@@ -51,7 +51,11 @@ QScrollBar::handle:horizontal:hover {
 #dialog_bottom QPushButton[class="accept_button"],
 #dialog_bottom QPushButton[class="accept_button"]:hover,
 QPushButton[class~="scope_action_tab"],
-#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"] {
+QPushButton[class~="scope_action_tab"]:hover,
+QPushButton[class~="scope_action_tab"]:pressed,
+#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"],
+#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"]:hover,
+#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"]:pressed {
     color: #ffffff;
 }
 

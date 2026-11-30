@@ -503,6 +503,17 @@ QPushButton[class~="scope_action_tab"],
     text-transform: uppercase;
 }
 
+/* It sits ON the tab artwork, so hovering or pressing must not paint the
+   plain button fill over it — that showed as a box over the slant. The
+   feedback is the label darkening, as on the dialogs' default button. */
+QPushButton[class~="scope_action_tab"]:hover,
+QPushButton[class~="scope_action_tab"]:pressed,
+#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"]:hover,
+#left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"]:pressed {
+    background: transparent;
+    color: #0d1319;
+}
+
 QPushButton[class~="scope_action_tab"]:disabled,
 #left_panel_speakers_panel_content_item QPushButton[class~="scope_action_tab"]:disabled {
     color: rgba(30, 43, 54, 120);
