@@ -890,6 +890,13 @@ QWidget#addons_panel_scroll_inner {
     background: transparent;
 }
 
+/* An add-on's settings dialog: its fields scroll on a short screen. */
+QScrollArea#addons_config_scroll,
+QWidget#addons_config_form {
+    background: transparent;
+    border: none;
+}
+
 QLabel[class='metadata_field_image'] {
     background: transparent;
     border: 0;

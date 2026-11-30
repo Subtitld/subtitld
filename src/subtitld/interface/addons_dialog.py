@@ -22,6 +22,7 @@ from PySide6.QtCore import Qt, QEvent, QThread, Signal, QPoint, QPointF, QRectF,
 from PySide6.QtGui import QIcon, QColor, QCursor, QPainter, QPainterPath, QLinearGradient
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -37,6 +38,8 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QDoubleSpinBox,
+    QStyle,
+    QStyleOptionButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -1071,6 +1074,19 @@ def _number_spinbox(field: dict, current_value):
     return spin
 
 
+def _wrapping_label(text: str) -> QLabel:
+    """A label that wraps, and asks for the height its wrapped text needs."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    # A wrapped label's height depends on the width it gets; without
+    # heightForWidth the layout keeps its one-line height and clips it.
+    label.setMinimumWidth(1)
+    policy = label.sizePolicy()
+    policy.setHeightForWidth(True)
+    label.setSizePolicy(policy)
+    return label
+
+
 class _AddonConfigDialog(utils.SimpleDialog):
     """Renders an add-on's `manifest['config_schema']['fields']` as a set
     of Qt widgets, persisting accepted values to `registry.options_for(id)`.
@@ -1117,6 +1133,24 @@ class _AddonConfigDialog(utils.SimpleDialog):
             self.reject_button.setVisible(False)
             return
 
+        # The fields sit in a scroll area: on a short screen, or at a
+        # fractional display scale, the dialog may not get the height its
+        # wrapped help text needs, and the rows would otherwise be squeezed
+        # over one another. Sized in `showEvent`.
+        self.setFixedWidth(self._WIDTH)
+        self._form = QWidget()
+        self._form.setObjectName('addons_config_form')
+        self._form.setLayout(QVBoxLayout())
+        self._form.layout().setContentsMargins(0, 0, 0, 0)
+        self._form.layout().setSpacing(10)
+        self._scroll = QScrollArea()
+        self._scroll.setObjectName('addons_config_scroll')
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setWidget(self._form)
+        self.content.layout().addWidget(self._scroll)
+
         current = dict(registry.options_for(addon_id))
         for field in fields:
             key = field.get('key')
@@ -1150,16 +1184,21 @@ class _AddonConfigDialog(utils.SimpleDialog):
 
         row = QWidget()
         row.setLayout(QVBoxLayout())
-        row.layout().setContentsMargins(0, 0, 0, 6)
-        row.layout().setSpacing(2)
+        row.layout().setContentsMargins(0, 0, 0, 0)
+        row.layout().setSpacing(4)
+        help_indent = 0
 
         if ftype == 'bool':
             cb = QCheckBox(label_text)
             cb.setChecked(bool(current_value))
             row.layout().addWidget(cb)
+            # The help lines up with the box's label, not its indicator.
+            opt = QStyleOptionButton()
+            cb.initStyleOption(opt)
+            help_indent = cb.style().subElementRect(QStyle.SE_CheckBoxContents, opt, cb).x()
             self._readers.append((key, lambda cb=cb: cb.isChecked()))
         elif ftype == 'select':
-            row.layout().addWidget(QLabel(label_text))
+            row.layout().addWidget(_wrapping_label(label_text))
             combo = QComboBox()
             options = field.get('options') or []
             default_val = field.get('default')
@@ -1182,12 +1221,12 @@ class _AddonConfigDialog(utils.SimpleDialog):
             # raw `value` — string, int, bool — depending on the manifest).
             self._readers.append((key, lambda c=combo: c.currentData()))
         elif ftype in addon_schema.NUMERIC_TYPES:
-            row.layout().addWidget(QLabel(label_text))
+            row.layout().addWidget(_wrapping_label(label_text))
             spin = _number_spinbox(field, current_value)
             row.layout().addWidget(spin)
             self._readers.append((key, lambda s=spin: s.value()))
         elif ftype == 'file':
-            row.layout().addWidget(QLabel(label_text))
+            row.layout().addWidget(_wrapping_label(label_text))
             picker = QHBoxLayout()
             picker.setSpacing(4)
             line = QLineEdit(str(current_value) if current_value else '')
@@ -1209,20 +1248,44 @@ class _AddonConfigDialog(utils.SimpleDialog):
             # already treat empty string as "no value".
             self._readers.append((key, lambda l=line: l.text().strip()))
         else:
-            row.layout().addWidget(QLabel(label_text))
+            row.layout().addWidget(_wrapping_label(label_text))
             line = QLineEdit('' if current_value is None else str(current_value))
             row.layout().addWidget(line)
             self._readers.append((key, lambda l=line: l.text()))
 
         if help_text:
-            help_lbl = QLabel(help_text)
-            help_lbl.setWordWrap(True)
+            help_lbl = _wrapping_label(help_text)
+            help_lbl.setContentsMargins(help_indent, 0, 0, 0)
             # Reuse the muted small-text styling from cards so the help
             # row reads as secondary information without needing new QSS.
             help_lbl.setProperty('class', 'addon_card_meta')
             row.layout().addWidget(help_lbl)
 
-        self.content.layout().addWidget(row)
+        self._form.layout().addWidget(row)
+
+    _WIDTH = 460
+
+    def showEvent(self, event):
+        # Tall enough for every field at the width the dialog has, the help
+        # text wrapped, but never taller than the screen: past that the
+        # fields scroll.
+        if hasattr(self, '_form'):
+            margins = self.content.layout().contentsMargins()
+            # The 1px inset row each side of the content (`build_dialog_chrome`).
+            width = self._WIDTH - 2 - margins.left() - margins.right()
+            self._form.layout().activate()
+            needed = self._form.layout().totalHeightForWidth(width)
+            screen = self.screen() or QApplication.primaryScreen()
+            chrome = self.sizeHint().height() - self._scroll.sizeHint().height()
+            room = screen.availableGeometry().height() - 80 - chrome if screen else needed
+            if needed > room:
+                # The scroll bar shows: keep the text clear of it.
+                gap = self._scroll.verticalScrollBar().sizeHint().width() + 6
+                self._form.layout().setContentsMargins(0, 0, gap, 0)
+                needed = self._form.layout().totalHeightForWidth(width)
+            self._scroll.setMinimumHeight(max(80, min(needed, room)))
+            self.adjustSize()
+        return super().showEvent(event)
 
     def _on_accept(self):
         # `options_for` returns the live dict — mutate in place so any
