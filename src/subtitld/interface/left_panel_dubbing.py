@@ -1410,11 +1410,10 @@ def update(self):
             _engine_combobox_set_id(self.left_panel_dubbing_engine_combobox, pinned_engine)
             session.CONFIG['dubbing']['selected_engine'] = pinned_engine
 
-    selected_engine = _engine_combobox_current_id(self.left_panel_dubbing_engine_combobox)
-    for widget in self.global_panel_dubbing_tabwidget.findChildren(QWidget):
-        if widget.property('dubbing_engine') == selected_engine and hasattr(widget, 'update_callback'):
-            widget.update_callback()
-            break
+    # Switch the stacked panel too, not only refresh it: the combobox may
+    # have just changed engine, and the previous engine's panel (its voice
+    # list) would otherwise stay on screen under the new engine's name.
+    global_panel_dubbing_tabwidget_update(self)
 
     preview = getattr(self, 'preview_panel_player', None)
     if preview is not None:
