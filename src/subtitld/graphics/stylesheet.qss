@@ -2346,6 +2346,22 @@ QWidget[class="editor_selector"] QComboBox {
     padding-left: 6;
 }
 
+/* The waveform style key: a group of one, both top corners rounded; its
+   icon is the style the timelines draw. */
+#playercontrols_widget_left_bottom_line #timeline_waveform_style_button {
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    icon: url(graphics:timeline_waveform_style_normal.svg);
+}
+
+#playercontrols_widget_left_bottom_line #timeline_waveform_style_button[waveform_style="bottom"] {
+    icon: url(graphics:timeline_waveform_style_bottom.svg);
+}
+
+#playercontrols_widget_left_bottom_line #timeline_waveform_style_button[waveform_style="spectral"] {
+    icon: url(graphics:timeline_waveform_style_spectral.svg);
+}
+
 #timeline_speaker_container #timeline_show_speaker_color_button {
     border-top-left-radius: 3px;
     icon: url(graphics:timeline_show_speaker_color.svg);

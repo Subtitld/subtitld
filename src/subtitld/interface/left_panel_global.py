@@ -484,6 +484,9 @@ def global_panel_waveform_changed(self):
         'style': self.global_panel_waveform_style_combobox.combobox.currentData() or 'normal',
         'opacity': int(round(self.global_panel_waveform_opacity_spinbox.value())),
     }
+    if hasattr(self, 'timeline_waveform_style_button'):
+        from subtitld.interface import playercontrols      # (it imports this module)
+        playercontrols.update_waveform_style_button(self)
     if hasattr(self, 'timeline_widget'):
         self.timeline_widget.update()
     vtimeline_panel = getattr(self, 'vtimeline_panel', None)

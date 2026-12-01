@@ -35,6 +35,7 @@ class EnterAbsorbingDoubleSpinBox(QDoubleSpinBox):
 import subtitld.modules.timecode as timecode
 from subtitld.interface import theme
 from subtitld.interface import timeline, left_panel, player_widgets, subtitle_text_editor
+from subtitld.interface import timeline_shapes
 from subtitld.interface.translation import _
 
 from subtitld.modules import cue_kinds
@@ -982,6 +983,16 @@ def load(self):
 
     self.playercontrols_widget_left_bottom_line.layout().addStretch()
 
+    # How the waveform is drawn (timeline_shapes.waveform_setting): one key that steps through the three styles,
+    # its icon the current one; the same setting as in the global panel.
+    self.timeline_waveform_style_button = QPushButton()
+    self.timeline_waveform_style_button.setObjectName('timeline_waveform_style_button')
+    self.timeline_waveform_style_button.setIconSize(QSize(16, 16))
+    self.timeline_waveform_style_button.setFixedWidth(28)
+    self.timeline_waveform_style_button.setSizePolicy(QSizePolicy(QSizePolicy.Maximum, QSizePolicy.Minimum))
+    self.timeline_waveform_style_button.clicked.connect(lambda: timeline_waveform_style_button_clicked(self))
+    self.playercontrols_widget_left_bottom_line.layout().addWidget(self.timeline_waveform_style_button)
+
     self.timeline_speaker_container = QWidget()
     self.timeline_speaker_container.setObjectName('timeline_speaker_container')
     self.timeline_speaker_container.setLayout(QHBoxLayout())
@@ -1858,6 +1869,7 @@ def update(self):
     self.add_subtitle_to_next_start.setChecked(session.CONFIG.get('new_subtitle_to_next_start', False))
     self.timeline_show_speaker_tracks_button.setChecked(session.CONFIG['timeline'].get('show_speaker_tracks', False))
     self.timeline_show_speaker_color_button.setChecked(session.CONFIG['timeline'].get('show_speaker_color', False))
+    update_waveform_style_button(self)
     self.timeline_show_marks_button.setChecked(cue_kinds.shown(cue_kinds.MARK))
     self.timeline_show_titles_button.setChecked(cue_kinds.shown(cue_kinds.TITLE))
     timelinescrolling_type_update(self)
@@ -3090,6 +3102,30 @@ def music_voice_separation_slider_changed(self):
         audio_device.set_dub_separation_gain(background_volume)
 
 
+def timeline_waveform_style_button_clicked(self):
+    style, opacity = timeline_shapes.waveform_setting()
+    styles = timeline_shapes.WAVEFORM_STYLES
+    session.CONFIG['waveform'] = {'style': styles[(styles.index(style) + 1) % len(styles)], 'opacity': round(opacity * 100)}
+    update_waveform_style_button(self)
+    waveform_combobox = getattr(self, 'global_panel_waveform_style_combobox', None)     # the same setting there
+    if waveform_combobox is not None:
+        waveform_combobox.combobox.setCurrentIndex(max(0, waveform_combobox.combobox.findData(session.CONFIG['waveform']['style'])))
+    self.timeline_widget.update()
+    vtimeline_panel = getattr(self, 'vtimeline_panel', None)
+    if vtimeline_panel is not None:
+        vtimeline_panel.scroll.canvas.update()
+
+
+def update_waveform_style_button(self):
+    """The waveform key's icon (from the stylesheet, by its style property) and tooltip: the current style."""
+    style = timeline_shapes.waveform_setting()[0]
+    button = self.timeline_waveform_style_button
+    button.setProperty('waveform_style', style)
+    button.style().unpolish(button)
+    button.style().polish(button)
+    button.setToolTip('{}: {}'.format(_('global_panel.waveform_style'), _(f'global_panel.waveform_style_{style}')))
+
+
 def timeline_show_speaker_color_button_clicked(self):
     self.timeline_widget.show_speaker_color = self.timeline_show_speaker_color_button.isChecked()
     session.CONFIG['timeline']['show_speaker_color'] = self.timeline_show_speaker_color_button.isChecked()
@@ -3183,6 +3219,7 @@ def translate(self):
         self.step_unit.setItemText(self.step_unit.findData(unit), label)
     self.zoomin_button.setToolTip(_('playercontrols.zoom_in'))
     self.zoomout_button.setToolTip(_('playercontrols.zoom_out'))
+    update_waveform_style_button(self)
     self.timeline_show_speaker_color_button.setToolTip(_('playercontrols.timeline_show_speaker_color'))
     self.timeline_show_speaker_tracks_button.setToolTip(_('playercontrols.timeline_show_speaker_tracks'))
     self.timeline_show_marks_button.setToolTip(_('playercontrols.timeline_show_marks'))
