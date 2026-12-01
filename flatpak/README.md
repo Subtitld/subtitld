@@ -31,8 +31,7 @@ BaseApp has it.
 
 then remove the `numpy-*.whl` sources from the result. The list follows
 `dependencies` in `pyproject.toml`, minus PySide6 and NumPy (the BaseApp's),
-with the headless OpenCV, and without mediapipe, which is optional and drags
-in a second OpenCV and matplotlib.
+with the headless OpenCV.
 
 ## Flathub
 

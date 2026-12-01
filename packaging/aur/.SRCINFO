@@ -33,7 +33,6 @@ pkgbase = subtitld
 	depends = qt6-multimedia
 	depends = qt6-svg
 	depends = hicolor-icon-theme
-	optdepends = python-mediapipe: speaker face and mouth detection
 	source = subtitld-26.03.0.0.tar.gz::https://github.com/Subtitld/subtitld/archive/refs/tags/v26.03.0.0.tar.gz
 	sha256sums = SKIP
 

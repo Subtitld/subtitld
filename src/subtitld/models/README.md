@@ -1,20 +1,26 @@
 # Models
 
-## blaze_face_full_range_sparse.tflite
+## face_detection_yunet_2023mar.onnx
 
-MediaPipe's BlazeFace Sparse (full-range) face detector, which the Speakers
-panel runs through MediaPipe's Tasks API (`modules/face_detection.py`) to pick
-a portrait for each speaker.
+YuNet, the face detector the Speakers panel runs through OpenCV
+(`cv2.FaceDetectorYN`, in `modules/face_detection.py`) to pick a portrait for
+each speaker.
 
-- Source: <https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/latest/blaze_face_full_range_sparse.tflite>
-- SHA-256: `2c3728e6da56f21e21a320433396fb06d40d9088f2247c05e5635a688d45dfe1`
-  (676,746 bytes), the same file as
-  `mediapipe/modules/face_detection/face_detection_full_range_sparse.tflite`
-  in the MediaPipe 0.10.21 wheel
-- Model card: <https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Sparse%20Model%20Card%20(Full%20Range).pdf>
-- By Google's MediaPipe team, under the Apache License 2.0 (`LICENSE` here)
+- Source: <https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet>
+- SHA-256: `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`
+  (232,589 bytes)
+- Paper: Wu, Peng, Yu, "YuNet: A Tiny Millisecond-level Face Detector",
+  Machine Intelligence Research, 2023
+- By Shiqi Yu and the OpenCV team, under the MIT License (`LICENSE` here)
 
-The Tasks API runs it from MediaPipe 0.10.33 on. The short-range model, which
-every Tasks release can run, is made for faces within 2 m of the camera (this
-one, 5 m); on film footage it missed the medium shots and found faces in
-rocket nozzles.
+The 2023mar file has a fixed input shape, which OpenCV 4's DNN engine and
+OpenCV 5's default one both resize to each frame. OpenCV 5 forced onto its
+ONNX Runtime engine needs the 2026may re-export with dynamic dimensions instead.
+
+It was trained on faces of about 10 to 300 pixels: `face_detection` looks at a
+frame at up to 1280 pixels, and again at 320 when that finds nothing, for
+close-ups.
+
+It replaced MediaPipe's BlazeFace (full-range), which needed MediaPipe and
+with it a second OpenCV and matplotlib, had no build for Haiku, and on film
+footage missed small faces in wide shots and took hands and flowers for faces.

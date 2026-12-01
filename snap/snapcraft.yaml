@@ -197,13 +197,11 @@ parts:
       $CRAFT_PART_INSTALL/bin/pip install --no-compile "$CRAFT_PART_SRC"
       # Slim it: pip installs more than the app uses.
       SITE="$CRAFT_PART_INSTALL/lib/python3.10/site-packages"
-      # The app asks for opencv-python and mediapipe for
-      # opencv-contrib-python: pip installs both, two whole OpenCVs, each
-      # with its own Qt 5. One headless contrib build (a superset, minus
-      # the windows neither of them opens) serves both.
-      OPENCV=$($CRAFT_PART_INSTALL/bin/pip show opencv-contrib-python | awk '/^Version:/{print $2}')
-      $CRAFT_PART_INSTALL/bin/pip uninstall -y opencv-python opencv-contrib-python
-      $CRAFT_PART_INSTALL/bin/pip install --no-compile --no-deps "opencv-contrib-python-headless==$OPENCV"
+      # opencv-python carries its own Qt 5 for windows the app never opens:
+      # the headless build of the same version, without it.
+      OPENCV=$($CRAFT_PART_INSTALL/bin/pip show opencv-python | awk '/^Version:/{print $2}')
+      $CRAFT_PART_INSTALL/bin/pip uninstall -y opencv-python
+      $CRAFT_PART_INSTALL/bin/pip install --no-compile --no-deps "opencv-python-headless==$OPENCV"
       # PySide6 comes whole. Drop the Qt modules the app never imports,
       # QML, and Qt's own translations, which it does not load. WebEngine
       # stays (200 MB): the subtitle renderer is its Chromium, with the

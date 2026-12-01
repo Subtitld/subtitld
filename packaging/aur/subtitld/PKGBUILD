@@ -44,9 +44,6 @@ depends=(
     'qt6-websockets'
     'hicolor-icon-theme'
 )
-optdepends=(
-    'python-mediapipe: speaker face and mouth detection'
-)
 makedepends=(
     'python-build'
     'python-installer'

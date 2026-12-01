@@ -29,12 +29,10 @@ dependencies = [
     # arriving unnoticed.
     "PySide6>=6.11.2,<6.12",
     "PySideSix-Frameless-Window",
-    # Speaker face detection (modules/face_detection.py). No release from
-    # 0.10.30 on has the legacy `solutions` API, and the Tasks API runs the
-    # bundled model from 0.10.33. Kept below 1.0, which runs the detector too
-    # but has not been tried with the whole app.
-    "mediapipe>=0.10.33,<0.11",
-    "opencv-python",
+    # Reads the video's frames for speaker portraits, and finds the faces in
+    # them with the bundled YuNet model (modules/face_detection.py), which
+    # OpenCV runs from 4.8 on.
+    "opencv-python>=4.8",
     "python-i18n",
     "python-docx",
     # Imported directly by file_io and usf; it used to arrive only through
@@ -73,11 +71,10 @@ dependencies = [
 # translation engines are add-ons (installed from the Add-ons panel), not
 # extras.
 [project.optional-dependencies]
-vision = ["mediapipe>=0.10.33,<0.11", "opencv-python"]
+vision = ["opencv-python>=4.8"]
 dub = ["edge-tts>=7.3.1", "gTTS"]
 all = [
-    "mediapipe>=0.10.33,<0.11",
-    "opencv-python",
+    "opencv-python>=4.8",
     "edge-tts>=7.3.1",
     "gTTS",
 ]
