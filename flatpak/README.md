@@ -18,16 +18,16 @@ so a local `.venv` would be copied in too.
 
 `python-modules.json` is generated with
 [flatpak-pip-generator](https://github.com/flatpak/flatpak-builder-tools/tree/master/pip),
-against the SDK so the wheels match its Python. SciPy and OpenCV come as
-wheels (building them takes hours); NumPy is dropped afterwards, since the
+against the SDK so the wheels match its Python. OpenCV comes as a wheel
+(building it takes hours); NumPy is dropped afterwards, since the
 BaseApp has it.
 
     flatpak-pip-generator --runtime org.kde.Sdk//6.11 \
-        --prefer-wheels scipy,opencv-python-headless,numpy --wheel-arches x86_64 \
+        --prefer-wheels opencv-python-headless,numpy --wheel-arches x86_64 \
         -o flatpak/python-modules \
         PySideSix-Frameless-Window python-i18n python-docx beautifulsoup4 lxml \
         chardet==6.0.0 pysubs2 platformdirs pyphen certifi \
-        sounddevice soundfile edge-tts gTTS scipy opencv-python-headless
+        sounddevice soundfile edge-tts gTTS opencv-python-headless
 
 then remove the `numpy-*.whl` sources from the result. The list follows
 `dependencies` in `pyproject.toml`, minus PySide6 and NumPy (the BaseApp's),

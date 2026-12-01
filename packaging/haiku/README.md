@@ -60,8 +60,8 @@ cffi. From hpkg.subtitld.org only: QtWebEngine and PySide6's
 modules for it (pyside6_webengine), which haikuports does not carry; the
 preview draws the subtitles with them, and the CI build adds that repository
 before it builds. Left out on Haiku,
-as Subtitld runs without them: OpenCV and scipy (no 3.14 build there, so no
-speaker portraits) and edge-tts (aiohttp and
+as Subtitld runs without them: OpenCV (no 3.14 build there, so no speaker
+portraits) and edge-tts (aiohttp and
 its own dependencies have none either), so Edge's voices are not offered
 there.
 

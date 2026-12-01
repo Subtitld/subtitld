@@ -27,7 +27,6 @@ pkgbase = subtitld
 	depends = python-pysidesix-frameless-window
 	depends = python-pyphen
 	depends = python-pysubs2
-	depends = python-scipy
 	depends = python-sounddevice
 	depends = python-soundfile
 	depends = qt6-multimedia

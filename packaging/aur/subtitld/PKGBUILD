@@ -33,7 +33,6 @@ depends=(
     'python-pysidesix-frameless-window'
     'python-pyphen'
     'python-pysubs2'
-    'python-scipy'
     'python-sounddevice'
     'python-soundfile'
     # Optional for pyside6 on Arch, but the app needs them: QtWebEngine
