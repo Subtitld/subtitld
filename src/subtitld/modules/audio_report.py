@@ -12,7 +12,7 @@ import os
 
 import numpy as np
 
-from subtitld.modules import session
+from subtitld.modules import dsp, session
 from subtitld.modules.segment import text_of
 
 # The loudness programs aim at, in LUFS, the quietest first: the points on
@@ -150,13 +150,12 @@ def _lufs(power):
 def loudness(buffer, rate):
     """{'integrated': LUFS, 'peak': dBTP, 'range': LU} of `buffer`
     (frames, channels) at `rate`; None for a value silence has none of."""
-    from scipy.signal import lfilter, resample_poly
     buffer = np.asarray(buffer, dtype=np.float32)
     if buffer.ndim == 1:
         buffer = buffer[:, None]
     weighted = buffer
     for b, a in _k_weighting(rate):
-        weighted = lfilter(b, a, weighted, axis=0)
+        weighted = dsp.biquad_filter(b, a, weighted)
     # Integrated: 400 ms blocks, 75% overlap, gated at -70 LUFS and then
     # 10 LU under the loudness of what is left.
     blocks = _block_powers(weighted, rate, 0.4, 0.1)
@@ -184,7 +183,7 @@ def loudness(buffer, rate):
         first = max(0, start - margin)
         piece = buffer[first:start + chunk + margin]
         if len(piece):
-            up = np.abs(resample_poly(piece, 4, 1, axis=0))
+            up = np.abs(dsp.oversample(piece, 4))
             lead = (start - first) * 4
             keep = up[lead:lead + min(chunk, len(buffer) - start) * 4]
             if len(keep):

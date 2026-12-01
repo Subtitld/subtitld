@@ -17,9 +17,8 @@ Effect spec — a JSON-serialisable dict stored in the per-project effects model
     }
 
 Processors are stateful — IIR filter / envelope state is carried across blocks —
-and process one contiguous ``(frames, 2)`` float32 block **in place**. scipy
-supplies the vectorised IIR; if it's ever unavailable the effects degrade to
-no-ops (guarded import) so the app keeps running.
+and process one contiguous ``(frames, 2)`` float32 block **in place**. The EQ's
+biquads run in ``modules.dsp``.
 """
 from __future__ import annotations
 
@@ -30,17 +29,10 @@ import secrets
 
 import numpy as np
 
-try:
-    from scipy import signal as _sig
-except Exception:      # pragma: no cover - scipy is a declared dep; guard anyway
-    _sig = None
+from subtitld.modules import dsp
 
 SAMPLERATE_DEFAULT = 48000
 EFFECT_TYPES = ('eq', 'compressor', 'gate')
-
-
-def scipy_available() -> bool:
-    return _sig is not None
 
 
 # --------------------------------------------------------------------------- #
@@ -93,7 +85,7 @@ def _specs_key(specs) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# EQ — RBJ biquads via stateful scipy sosfilt                                  #
+# EQ — RBJ biquads, stateful (modules.dsp)                                     #
 # --------------------------------------------------------------------------- #
 def _biquad_sos(band: dict, fs: float) -> list:
     """One RBJ cookbook biquad as a normalised SOS row [b0,b1,b2,1,a1,a2]."""
@@ -173,18 +165,21 @@ class EQProcessor:
                     and abs(float(band.get('gain', 0.0))) < 1e-3:
                 continue
             rows.append(_biquad_sos(band, fs))
-        if not rows or _sig is None:
+        if not rows:
             self.sos = None
-            self.zi = None
             return
         self.sos = np.array(rows, dtype=np.float64)
-        zi = _sig.sosfilt_zi(self.sos)                 # (n_sections, 2)
-        self.zi = np.repeat(zi[:, :, None], 2, axis=2)  # (n_sections, 2, 2) stereo
+        # From silence. (scipy's sosfilt_zi, used before, is the state after
+        # a constant 1.0: a +12 dB low shelf burst to 3.0 at its start.)
+        self._filters = dsp.Biquads(self.sos, 2)
+        # The responses for the mixer's 2048-frame blocks, here rather than
+        # on the mixer thread's first block.
+        self._filters.process(np.zeros((2048, 2)))
 
     def process(self, block: np.ndarray) -> None:
-        if self.sos is None or _sig is None or block.shape[0] == 0:
+        if self.sos is None or block.shape[0] == 0:
             return
-        y, self.zi = _sig.sosfilt(self.sos, block, axis=0, zi=self.zi)
+        y = self._filters.process(block)
         # Cast float64 → block's float32 directly into the destination buffer
         # (no full-size temporary — this runs on the real-time mixer thread).
         block[:] = y
