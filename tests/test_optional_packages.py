@@ -1,7 +1,7 @@
 """Without OpenCV, edge-tts and aiohttp, which some platforms do not package
 (Haiku): Subtitld still starts. Edge is not offered, and asked anyway it
 answers each line with an error instead of failing; face extraction says why
-it cannot run, as it does without MediaPipe.
+it cannot run.
 
 The three are hidden from the imports; the add-ons catalog fetch is a
 stand-in, so nothing goes to the network.
@@ -65,7 +65,7 @@ check('one error per line, saying why', errors,
 provider.refresh_voices()
 check('no voice list fetch started', provider._voices_thread, None)
 
-print('face extraction without OpenCV says why, as without MediaPipe')
+print('face extraction without OpenCV says why')
 session.VIDEO = {'filepath': '/nowhere/video.mp4', 'duration': 60}
 subtitles.get_speaker_intervals = lambda name: [(1.0, 2.0)]
 thread = left_panel_speakers.FaceExtractorThread()

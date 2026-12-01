@@ -60,8 +60,8 @@ cffi. From hpkg.subtitld.org only: QtWebEngine and PySide6's
 modules for it (pyside6_webengine), which haikuports does not carry; the
 preview draws the subtitles with them, and the CI build adds that repository
 before it builds. Left out on Haiku,
-as Subtitld runs without them: OpenCV and scipy (no 3.14 build there; face
-detection needs MediaPipe anyway, which Haiku lacks) and edge-tts (aiohttp and
+as Subtitld runs without them: OpenCV and scipy (no 3.14 build there, so no
+speaker portraits) and edge-tts (aiohttp and
 its own dependencies have none either), so Edge's voices are not offered
 there.
 
@@ -73,9 +73,6 @@ Dropped on Haiku:
 
 * `PySideSix-Frameless-Window` — `__main__.py` only imports it off-Haiku, so the
   package does not need it. Verified by deleting the module and relaunching.
-* `mediapipe` — no Haiku build is realistic (Bazel, TFLite, XNNPACK, binary
-  wheels only). Guarded at its import sites; face detection degrades to an
-  error message.
 * `pywhispercpp` — not built for Haiku yet. Already guarded upstream. whisper.cpp
   is portable C++, so this one is a plausible future port.
 

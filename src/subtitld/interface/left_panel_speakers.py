@@ -4,7 +4,7 @@ import logging
 
 try:
     import cv2
-except Exception:  # optional, like MediaPipe: not packaged on some platforms (e.g. Haiku)
+except Exception:  # optional: not packaged on some platforms (e.g. Haiku)
     cv2 = None
 import numpy as np
 
@@ -48,8 +48,8 @@ class FaceExtractorThread(QThread):
         if not self.name or not intervals or not filepath:
             return
 
-        # MediaPipe is absent on platforms it does not ship for, and 0.10.30
-        # to 0.10.32 cannot run the face model (see modules/face_detection).
+        # OpenCV is absent on platforms it does not ship for (see
+        # modules/face_detection).
         try:
             if cv2 is None:
                 raise FaceDetectionUnavailable('OpenCV is not installed')
@@ -1339,7 +1339,7 @@ class remove_speaker_name_dialog(utils.SimpleDialog):
 
 def stop_face_extractor(self, milliseconds=5000):
     """Subtitld is quitting: stop the face search and wait for it. It checks
-    between frames; starting MediaPipe can't be cut short, hence the bound."""
+    between frames; a frame being read can't be cut short, hence the bound."""
     thread = self.left_panel_speakers_image_test_thread
     thread.stop()
     thread.wait(milliseconds)
