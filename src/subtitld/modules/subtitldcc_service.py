@@ -18,7 +18,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import i18n
 from PySide6.QtCore import QThread, Signal
 
 from subtitld import __version__
@@ -54,7 +53,8 @@ def site_url(path=''):
 
 def ui_language():
     """The interface language as a BCP 47 tag ("pt-BR"), for the API's messages."""
-    return str(i18n.get('locale') or 'en_US').replace('_', '-')
+    from subtitld.interface import translation
+    return translation.get_language().replace('_', '-')
 
 
 def _open(request, timeout):

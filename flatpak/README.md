@@ -25,7 +25,7 @@ BaseApp has it.
     flatpak-pip-generator --runtime org.kde.Sdk//6.11 \
         --prefer-wheels opencv-python-headless,numpy --wheel-arches x86_64 \
         -o flatpak/python-modules \
-        PySideSix-Frameless-Window python-i18n python-docx beautifulsoup4 lxml \
+        PySideSix-Frameless-Window python-docx beautifulsoup4 lxml \
         chardet==6.0.0 pysubs2 platformdirs pyphen certifi \
         sounddevice soundfile edge-tts gTTS opencv-python-headless
 

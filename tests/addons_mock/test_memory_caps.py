@@ -109,36 +109,6 @@ def _stub_file_io_deps():
         bs4.BeautifulSoup = object
 
 
-def _stub_i18n_if_missing():
-    """timeline.py → left_panel → utils → translation → i18n. Stub it
-    out if the dev env doesn't have python-i18n installed — the tests
-    here don't care about translation, they care about dtype/cache
-    invariants. Must run before importing the timeline module."""
-    try:
-        import i18n  # noqa: F401
-        return
-    except ImportError:
-        pass
-
-    import types
-
-    fake = types.ModuleType('i18n')
-    fake.load_path = []
-
-    class _Config(dict):
-        def get(self, key, default=None):
-            # The defaults translation.py reads: file_format='json',
-            # namespace_delimiter='.'. Anything else we don't care.
-            return super().get(key, default if default is not None
-                               else {'file_format': 'json',
-                                     'namespace_delimiter': '.'}.get(key, ''))
-
-    fake.config = _Config()
-    fake.set = lambda *a, **kw: None
-    fake.t = lambda text, **kw: text  # identity translation
-    sys.modules['i18n'] = fake
-
-
 def _ensure_qt():
     """A QGuiApplication is enough for QImage/QThread to behave. We
     don't need QApplication (QtWidgets) — and avoiding it sidesteps the
@@ -175,7 +145,6 @@ def case_waveform_int16_storage():
     # after the call. But QThread.start() requires a QCoreApplication
     # in this thread.
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_heavy_imports()
 
     # timeline.py drags in the whole UI tree (left_panel,
@@ -452,7 +421,6 @@ def case_usfx_phase1_member_selection():
     for blocks the open; everything else doesn't. A regression on which
     side a member lands on is a regression on perceived open time."""
     print('\n=== USFX Phase 1 selects only fast-path members ===')
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     from subtitld.modules.file_io import _is_phase1_usfx_member
 
@@ -504,7 +472,6 @@ def case_usfx_background_extractor_emits_progress():
     the signal-to-signal bridge actually delivers."""
     print('\n=== USFX Phase 2 emits monotonic 0..100 progress ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     import zipfile
     from PySide6.QtCore import QEventLoop, QTimer
@@ -595,7 +562,6 @@ def case_speaker_image_loader_runs_off_main():
     that name; no `image` key) — a bad PNG should not crash the load."""
     print('\n=== Speaker thumbnails decoded off main thread ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     from PySide6.QtCore import QEventLoop, QTimer, QByteArray, QBuffer, QIODevice
     from PySide6.QtGui import QImage
@@ -697,7 +663,6 @@ def case_usfx_background_extractor_streams_caches():
       * Missing zip members are tolerated (best-effort)."""
     print('\n=== USFX Phase 2 streams heavy assets to cache ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     import zipfile
 
@@ -816,7 +781,6 @@ def case_usfx_extractor_emits_member_ready_for_dubs():
         before os.replace would race against a missing file)."""
     print('\n=== USFX Phase 2 emits per-member ready for each dub ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     import zipfile
     from PySide6.QtCore import QEventLoop, QTimer
@@ -922,7 +886,6 @@ def case_usfx_extractor_extracts_dubs_without_cache_key():
     streams the dubs out and writes them to extract_dir."""
     print('\n=== USFX Phase 2 runs for dubs-only projects (no cache_key) ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     import zipfile
 
@@ -980,7 +943,6 @@ def case_save_button_gate_signals():
     enabled-state lifecycle matches the extractor's lifecycle."""
     print('\n=== Save button gates on background extractor lifecycle ===')
     _ensure_qt()
-    _stub_i18n_if_missing()
     _stub_file_io_deps()
     import zipfile
     from PySide6.QtCore import QEventLoop, QTimer

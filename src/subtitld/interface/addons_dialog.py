@@ -270,7 +270,7 @@ def _humanize_task(task_id: str) -> str:
     key = _TASK_TRANSLATION_KEYS.get(task_id)
     if key is not None:
         translated = _(key)
-        # `i18n.t` returns the key itself when no translation exists.
+        # `_` returns the key itself when no translation exists.
         # In that (unexpected) case, prefer the prettified raw id over an
         # ugly dotted key in the UI.
         if translated and translated != key:

@@ -68,7 +68,6 @@ REQUIRES="
 	pyside6_webengine_python314
 	pysubs2_python314
 	python_docx_python314
-	python_i18n_python314
 	requests_python314
 	sounddevice_python314
 	soundfile_python314

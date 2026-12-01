@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (QApplication, QWidget, QLabel, QAbstractButton, Q
                                QPlainTextEdit, QTabWidget, QComboBox, QGroupBox)
 from PySide6.QtCore import QLocale
 app = QApplication([])
-import i18n
 from subtitld.modules import session, config
 from subtitld.modules.addons import installer
 from subtitld.interface import translation, left_panel_global
@@ -46,7 +45,7 @@ PT = json.loads((session.PATH_LOCALE / 'pt_BR.json').read_text(encoding='utf-8')
 # A key only English has; pt_BR is complete, so one is added for the test.
 MISSING = next((key for key in EN if key not in PT), 'test.only_in_english')
 EN.setdefault(MISSING, 'Only in English')
-i18n.add_translation(MISSING, EN[MISSING], locale='en_US')
+translation._TRANSLATIONS['en_US'][MISSING] = EN[MISSING]
 # Every locale file, by its own name, in the order the picker lists them
 # (sorted by file name). Swedish is the stand-in for a language with no file.
 LANGUAGES = {
@@ -76,14 +75,14 @@ check('a key pt_BR has', translation._('global_panel.tab_general'), PT['global_p
 check('a key pt_BR lacks falls back to English', translation._(MISSING), EN[MISSING])
 check('an unknown key is itself', translation._('no.such.key'), 'no.such.key')
 loads = []
-_load_file = i18n.resource_loader.load_translation_file
-i18n.resource_loader.load_translation_file = lambda *args, **kwargs: (loads.append(args), _load_file(*args, **kwargs))
+_read = translation._read
+translation._read = lambda language: (loads.append(language), _read(language))[1]
 try:
     for _i in range(20):
         translation._(MISSING)
         translation._('no.such.key')
 finally:
-    i18n.resource_loader.load_translation_file = _load_file
+    translation._read = _read
 check('missing keys do not read the locale files again', len(loads), 0)
 translation.set_language('xx_XX')
 check('no file for a language: English', translation.get_language(), 'en_US')
