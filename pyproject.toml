@@ -34,18 +34,12 @@ dependencies = [
     # OpenCV runs from 4.8 on.
     "opencv-python>=4.8",
     "python-docx",
-    # Imported directly by file_io and usf; it used to arrive only through
-    # pycaption.
-    "beautifulsoup4",
-    # BeautifulSoup's XML parser ('lxml-xml'), which file_io and usf ask for
-    # by name: theirs to list, not left to pycaption (gone) or python-docx.
-    # Under 6.2: with lxml 6.2.0 BeautifulSoup (4.15.0) reads namespaced
-    # names without their prefix (subtitldcc:id comes back as id, and a
-    # plain id beside it is lost), so a USF opens without Subtitld's own
-    # IDs, themes, titles and looks.
-    "lxml<6.2",
+    # Reads and writes USF projects and USFX manifests (modules.xmltree),
+    # and the Kdenlive and Shotcut projects. lxml 6.2.0 drops namespace
+    # declarations on the way to a parser target; xmltree reads Subtitld's
+    # own namespace through it all the same.
+    "lxml",
     "chardet==6.0.0",
-    "platformdirs",
     # Where a word's syllables start, in the subtitle's language, for timing
     # it syllable by syllable (modules/segment.py).
     "pyphen",

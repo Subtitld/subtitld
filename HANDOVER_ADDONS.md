@@ -64,7 +64,7 @@ Code lives at `/home/jonata/Projetos/subtitld`. Key dirs:
 
 **Voice id namespacing:** project files use `<addon_id>:<voice_id>` (e.g. `edge-tts:pt-BR-AntonioNeural`). Compat layer in USF loader accepts unprefixed ids as `edge-tts:<id>`.
 
-**Directories** (via `platformdirs`):
+**Directories** (`session.user_folders()`, where platformdirs put them):
 
 - `PATH_SUBTITLD_USER_DATA` — `~/.local/share/subtitld` (Linux). Persistent user state.
 - `PATH_SUBTITLD_ADDONS = PATH_SUBTITLD_USER_DATA / 'addons'` — one subdir per installed add-on

@@ -56,12 +56,10 @@ PROVIDES="
 	"
 REQUIRES="
 	haiku
-	beautifulsoup4_python314
 	chardet_python314
 	gtts_python314
 	lxml_python314
 	numpy_python314
-	platformdirs_python314
 	pyside6_python314
 	# Timing by syllable; without it, by word.
 	pyphen_python314

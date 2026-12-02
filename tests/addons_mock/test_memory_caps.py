@@ -89,13 +89,13 @@ def _stub_heavy_imports():
 
 def _stub_file_io_deps():
     """file_io.py imports a small ecosystem of file-format parsers
-    (python-docx, chardet, beautifulsoup4) at
+    (python-docx, chardet) at
     top of module. None of them are touched by the speaker-image
     helpers we test — but a missing one trips the import. Stub the
     optional ones; if any actually IS installed, the real module
     stays."""
     import types
-    for name in ('docx', 'chardet', 'bs4'):
+    for name in ('docx', 'chardet'):
         try:
             __import__(name)
         except ImportError:
@@ -104,9 +104,6 @@ def _stub_file_io_deps():
     sys.modules.setdefault('docx', types.ModuleType('docx'))
     if not hasattr(sys.modules['docx'], 'Document'):
         sys.modules['docx'].Document = object
-    bs4 =sys.modules.setdefault('bs4', types.ModuleType('bs4'))
-    if not hasattr(bs4, 'BeautifulSoup'):
-        bs4.BeautifulSoup = object
 
 
 def _ensure_qt():
