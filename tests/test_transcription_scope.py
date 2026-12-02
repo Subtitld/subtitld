@@ -256,6 +256,50 @@ finally:
 check('it warns instead of starting', warned, [_('transcription_panel.error')])
 check('the subtitles are untouched', [s['text'] for s in session.SUBTITLE.segments], ['keep me'])
 
+print('marks and titles outlive a transcription')
+
+
+def marked_project():
+    mark = {'kind': 'mark', 'start': 5.5, 'end': 5.5, 'text': 'Act two', 'category': 'chapter', 'open_end': True}
+    title = {'kind': 'title', 'start': 6.0, 'end': 7.0, 'text': 'Lisbon', 'title_theme': 'subtitld.plain'}
+    session.SUBTITLE = Subtitle({'segments': [cue(1.0, 2.0, 'before'), cue(5.0, 8.0, 'inside'), mark, title]})
+    session.SPEAKERS = {'A': {}}
+
+
+def kinds_and_texts():
+    return [(s.get('kind', 'subtitle'), s['text']) for s in session.SUBTITLE.segments]
+
+
+marked_project()
+finished(fake_panel(scope_range=(5.0, 8.0), offset=5.0), [{'start': 0.5, 'end': 1.5, 'text': 'new'}])
+check('a scoped run replaces only the subtitles in its range', kinds_and_texts(),
+      [('subtitle', 'before'), ('mark', 'Act two'), ('subtitle', 'new'), ('title', 'Lisbon')])
+
+marked_project()
+picked = session.SUBTITLE.segments[1]
+finished(fake_panel(target=picked, scope_range=(5.0, 8.0), offset=5.0), [{'start': 0.0, 'end': 1.0, 'text': 'rewritten'}])
+check('a selection run keeps the marks and titles inside it', kinds_and_texts(),
+      [('subtitle', 'before'), ('subtitle', 'rewritten'), ('mark', 'Act two'), ('title', 'Lisbon')])
+
+marked_project()
+host.timeline_widget = types.SimpleNamespace(update=lambda: None)
+real_panel = lpi._current_engine_panel
+lpi._current_engine_panel = lambda self: None
+real_progress = lpi.global_panel_import_start_transcription_progress_start
+lpi.global_panel_import_start_transcription_progress_start = lambda self: None
+lpi.utils.SimpleDialog = FakeDialog
+try:
+    lpi._start_transcription(host, None)
+finally:
+    lpi.utils.SimpleDialog = real_dialog
+    lpi._current_engine_panel = real_panel
+    lpi.global_panel_import_start_transcription_progress_start = real_progress
+check('a whole-media run clears only the subtitles', kinds_and_texts(), [('mark', 'Act two'), ('title', 'Lisbon')])
+finished(fake_panel(), [{'start': 0.0, 'end': 5.8, 'text': 'one'}, {'start': 9.0, 'end': 10.0, 'text': 'two'}])
+check('and its transcript lands around them', kinds_and_texts(),
+      [('subtitle', 'one'), ('mark', 'Act two'), ('title', 'Lisbon'), ('subtitle', 'two')])
+check('marks and titles add no speaker', sorted(session.SPEAKERS), ['A'])
+
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)
