@@ -69,5 +69,5 @@ lxc exec "$name" -- su - ubuntu -c '
 # keeps from starting). Its output goes through a pipe, as above: the
 # layer and the helper's messages together.
 lxc exec "$name" -- su - ubuntu -c '
-    template=/snap/subtitld/current/lib/python3.10/site-packages/subtitld/subtitle_styles/classic/style.html
+    template=/snap/subtitld/current/lib/python3.10/site-packages/subtitld/themes/classic.html
     cd $HOME && SMOKE_RENDER_LOG=$HOME/smoke-render.log smoke-render.sh "$template" subtitld-piped'

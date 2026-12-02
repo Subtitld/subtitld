@@ -80,5 +80,5 @@ WAYLAND_DISPLAY=wayland-1 SMOKE_LOG=/tmp/smoke-wayland.log \
     bash "$here/smoke.sh" 25 /tmp/squashfs-root/AppRun
 
 # The subtitle renderer: QtWebEngine bundled, and its Chromium runs here.
-template=$(find /tmp/squashfs-root -path '*subtitle_styles/classic/style.html' | head -1)
+template=$(find /tmp/squashfs-root -path '*/subtitld/themes/classic.html' | head -1)
 SMOKE_RENDER_LOG=/tmp/smoke-render.log bash "$here/smoke-render.sh" "$template" /tmp/squashfs-root/AppRun

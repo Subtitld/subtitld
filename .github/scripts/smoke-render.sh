@@ -4,10 +4,11 @@
 # Chromium are in the package and run, sandboxed or (where the sandbox
 # cannot start) not.
 #
-#   smoke-render.sh <style.html> <command> [args...]
+#   smoke-render.sh <theme.html> <command> [args...]
 #
-# <command> is the package's Subtitld; <style.html>, Classic's template in it,
-# as an absolute path (the helper refuses a style at any other URL).
+# <command> is the package's Subtitld; <theme.html>, the Classic theme in it
+# (themes/classic.html), as an absolute path (the helper refuses a theme at
+# any other URL).
 # Passes if a layer of the subtitle comes back within 60 seconds, wide enough
 # to hold its text: "Smoke test" at 60px of a 1080p picture is some 120px of
 # this 640x360 one, and a layer with the box alone (no font, no text) is not.

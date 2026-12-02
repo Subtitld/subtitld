@@ -32,6 +32,6 @@ dbus-run-session -- flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QPA_PLA
 # the Flatpak, sandboxed by Flatpak's own sandbox or (where that cannot
 # start) not.
 template=$(flatpak run --command=sh org.subtitld.Subtitld -c \
-    'ls /app/lib/python3*/site-packages/subtitld/subtitle_styles/classic/style.html' | head -1)
+    'ls /app/lib/python3*/site-packages/subtitld/themes/classic.html' | head -1)
 SMOKE_RENDER_LOG=/tmp/smoke-flatpak-render.log bash "$here/smoke-render.sh" "$template" \
     dbus-run-session -- flatpak run org.subtitld.Subtitld

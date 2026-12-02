@@ -107,7 +107,7 @@ sudo -u builder env HOME=/tmp/smoke QT_QPA_PLATFORM=offscreen python /tmp/collab
 
 # The subtitle renderer: Arch's QtWebEngine, through the installed command.
 echo "== subtitle renderer"
-template=$(ls /usr/lib/python3*/site-packages/subtitld/subtitle_styles/classic/style.html | head -1)
+template=$(ls /usr/lib/python3*/site-packages/subtitld/themes/classic.html | head -1)
 sudo -u builder env HOME=/tmp/smoke XDG_CONFIG_HOME=/tmp/smoke/c XDG_DATA_HOME=/tmp/smoke/d \
     XDG_CACHE_HOME=/tmp/smoke/k SMOKE_RENDER_LOG=/tmp/smoke/render.log \
     bash "$SRC/.github/scripts/smoke-render.sh" "$template" subtitld
