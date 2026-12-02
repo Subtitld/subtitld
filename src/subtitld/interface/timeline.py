@@ -3566,6 +3566,31 @@ class Timeline(QWidget):
         widget._show_shot_changes_progress(0.0)
         thread.start()
 
+    def close_project(widget):
+        """The project was closed: its waveforms, onsets and shot changes
+        go, and what was still loading them says nothing more."""
+        if widget.audio_thread.isRunning():
+            widget.audio_thread.cancel()    # its ffmpeg ends: the wait is short
+            widget.audio_thread.wait()
+        widget.audio_thread._cancelled = False    # it loads the next video's
+        widget.stop_shot_change_detection()
+        thread, widget.background_onset_thread = widget.background_onset_thread, None
+        if thread is not None and thread.isRunning() and hasattr(thread, 'cancel'):
+            thread.cancel()
+        # The levels still being worked out for the old waveforms are threads of theirs, with no parent:
+        # the waveforms are kept until those end.
+        retired = [widget.waveform_manager, *widget.stem_managers.values()]
+        widget._retired_waveforms = [manager for manager in getattr(widget, '_retired_waveforms', []) + retired
+                                     if manager.workers]
+        widget.waveform_manager = WaveformManager()
+        widget.stem_managers = {}
+        widget._waveform_tiles = timeline_shapes.TileCache(WAVEFORM_TILES_BYTES)
+        widget.background_onsets = None
+        widget.dub_peaks = {}
+        widget.dub_onsets = {}
+        widget.selected_onset = None
+        widget._dub_waveform_path_cache = {}
+
     def stop_shot_change_detection(widget):
         thread = widget.shot_change_thread
         widget.shot_change_thread = None

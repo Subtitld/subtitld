@@ -6,7 +6,7 @@ import datetime
 import math
 
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget, QSizePolicy, QLabel, QSpacerItem, QGraphicsOpacityEffect, QFileDialog, QDialog, QCheckBox, QRadioButton, QButtonGroup, QApplication
-from PySide6.QtCore import Qt, QPropertyAnimation, QEasingCurve, QSize, Signal, QEvent, Property, QPointF
+from PySide6.QtCore import Qt, QObject, QPropertyAnimation, QEasingCurve, QSize, Signal, QEvent, Property, QPointF
 from PySide6.QtGui import QPainter, QColor, QRadialGradient
 
 import subtitld
@@ -122,6 +122,7 @@ def load(self):
     self.titleBar_left_container.opacity = QGraphicsOpacityEffect()
     self.titleBar_left_container.opacity.setOpacity(0)
     self.titleBar_left_container.setGraphicsEffect(self.titleBar_left_container.opacity)
+    self.titleBar_left_container.setEnabled(False)    # unseen until a project opens: nothing to click either
     self.titleBar_left_container.animation = QPropertyAnimation(self.titleBar_left_container, b'pos')
     self.titleBar_left_container.animation.setEasingCurve(QEasingCurve.OutQuint)
     
@@ -338,6 +339,19 @@ def load(self):
     _set_mark()
     theme.notifier.changed.connect(_set_mark)
 
+    # Close the project: in the version tab, before the mark, while the
+    # pointer is on the title bar and a project is open. The tab widens to
+    # its left to take it, so the mark and the name stay where they are.
+    self.titleBar_close_project_button = QPushButton(self.tilteBar_subtitld_label)
+    self.titleBar_close_project_button.setObjectName('titleBar_close_project_button')
+    self.titleBar_close_project_button.setIconSize(QSize(16, 16))
+    self.titleBar_close_project_button.setFixedSize(QSize(22, 22))
+    self.titleBar_close_project_button.move(21, 7)
+    self.titleBar_close_project_button.setVisible(False)
+    self.titleBar_close_project_button.clicked.connect(lambda: _close_project_clicked(self))
+    self._title_bar_hover = _TitleBarHover(self)
+    self.titleBar.installEventFilter(self._title_bar_hover)
+
 
 def update(self):
     filename = _('top_bar.untitled_file')
@@ -353,13 +367,54 @@ def show(self):
     update(self)
     # Opacity = 1 immediately — see preview_panel.show() for rationale.
     self.titleBar_left_container.opacity.setOpacity(1.0)
+    self.titleBar_left_container.setEnabled(True)
     # animate_element keeps it from painting until the slide's first tick.
     utils.animate_element(self.titleBar_left_container.animation, duration=1000, effect='slide_from_left')
+
+
+def hide(self):
+    """No project is open: the save and export tabs go, and so does Close."""
+    self.titleBar_left_container.opacity.setOpacity(0)
+    self.titleBar_left_container.setEnabled(False)
+    show_close_project_button(self, False)
+
+
+class _TitleBarHover(QObject):
+    """The pointer on the title bar shows the Close button, while a project is open."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Enter:
+            window = self.window
+            show_close_project_button(window, window.central_widget.layout().currentWidget() is not window.start_screen)
+        elif event.type() == QEvent.Leave:
+            show_close_project_button(self.window, False)
+        return False
+
+
+def show_close_project_button(self, shown):
+    button = self.titleBar_close_project_button
+    if button.isVisible() == shown:
+        return
+    button.setVisible(shown)
+    label = self.tilteBar_subtitld_label
+    label.setProperty('project_close', shown)
+    # Polishing it again keeps a label's old padding: its style sheet set again takes the new one.
+    label.setStyleSheet(label.styleSheet())
+
+
+def _close_project_clicked(self):
+    from subtitld.interface import startscreen
+    startscreen.close_project(self)
 
 
 def translate(self):
     self.titleBar_left_save_button.setToolTip(_('top_bar.save'))
     self.titleBar_left_export_button.setToolTip(_('top_bar.export'))
+    self.titleBar_close_project_button.setToolTip(_('top_bar.close_project'))
 
 
 def _show_save_error_dialog(window, path, detail):
@@ -381,9 +436,10 @@ def _show_save_error_dialog(window, path, detail):
     dialog.exec()
 
 
-def toppanel_save_button_clicked(self):
+def toppanel_save_button_clicked(self, after=None):
     """Save the project as USFX. Prompts for a path the first time (or when
-    the current file isn't .usfx); subsequent clicks save in place."""
+    the current file isn't .usfx); subsequent clicks save in place.
+    `after` is called once it is saved; not if it wasn't."""
     # Defensive guard: the button is also disabled by the signal-wired
     # gate in `load()`, but if a keyboard shortcut or programmatic click
     # ever bypasses that path while the background extractor is still
@@ -431,6 +487,8 @@ def toppanel_save_button_clicked(self):
             # save-as dialog above). Without this, a first-time save
             # leaves the title showing the parent dir + "Untitled".
             update(self)
+            if after is not None:
+                after()
         else:
             # Atomic-rename guarantees the original .usfx on disk is
             # untouched — but the in-memory document is still unsaved.

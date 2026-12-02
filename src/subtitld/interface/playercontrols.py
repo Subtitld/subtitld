@@ -363,6 +363,21 @@ class MusicAudioExtractorThread(QObject):
         self.error.emit(message)
         self._disconnect_provider()
 
+    def stop(self) -> None:
+        """The project was closed: what is still being decoded or separated
+        for its video says nothing more. A separator already at work finishes
+        into the cache, where the video finds it when it is opened again."""
+        self.filename = None
+        thread, self._decode_thread = self._decode_thread, None
+        if thread is not None:
+            try:
+                thread.decoded.disconnect(self._on_original_decoded)
+            except (TypeError, RuntimeError):
+                pass
+        self._disconnect_provider()
+        if self._run is not None:
+            self._end_run()
+
     def _disconnect_provider(self) -> None:
         provider = self._connected_provider
         if provider is None:
@@ -3017,6 +3032,19 @@ def music_voice_separation_drop_tracks(self):
         track = getattr(audio_device, name, None)
         if track is not None and track in audio_device.tracks:
             audio_device.tracks.remove(track)
+
+
+def music_voice_separation_close(self):
+    """The project was closed: its video's sound, whole and separated, out
+    of the player, and nothing more comes for it."""
+    self.music_voice_separation_thread.stop()
+    music_voice_separation_drop_tracks(self)
+    audio_device = self.preview_panel_player._audio_device
+    track = getattr(audio_device, 'original_track', None)
+    if track is not None and track in audio_device.tracks:
+        audio_device.tracks.remove(track)
+    audio_device.original_track = audio_device.background_sound = audio_device.vocals_sound = None
+    self.music_voice_separation_box.setToolTip('')
 
 
 def music_voice_separation_music_icon_clicked(self):
