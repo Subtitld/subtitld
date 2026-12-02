@@ -2,7 +2,7 @@ import pathlib
 import datetime
 
 from PySide6.QtWidgets import QPushButton, QLabel, QListWidget, QVBoxLayout, QWidget, QHBoxLayout, QSizePolicy, QFileDialog, QListWidgetItem, QAbstractItemView, QGraphicsOpacityEffect
-from PySide6.QtCore import QPropertyAnimation, Qt, QEasingCurve, QTimer, QSize
+from PySide6.QtCore import QPropertyAnimation, Qt, QEasingCurve, QTimer, QSize, QUrl
 from PySide6.QtGui import QIcon, QPixmap
 
 from subtitld.modules import cue_kinds
@@ -385,6 +385,79 @@ def load_productionscreen(self, collab=None):
         QTimer.singleShot(400, lambda: missing_themes_dialog.offer(self, lambda: themes_installed(self)))
 
     QTimer.singleShot(0, _post_show_setup)
+
+
+def close_project(self):
+    """Close the open project and go back to the start screen, where another
+    is opened. Unsaved changes are saved first, or not, or the close is called
+    off (the dialog's close button), as the person says."""
+    if not session.UNSAVED:
+        _close_project(self)
+        return
+
+    # Two answers, as on quitting: save, or don't. The dialog's own close
+    # button calls the close off.
+    dialog = utils.SimpleDialog(self, title=_('confirm_exit_dialog.title'))
+    dialog.content.layout().addWidget(QLabel(_('confirm_exit_dialog.text')))
+    dialog.accept_button.setText(_('close_project_dialog.save_button'))
+    dialog.reject_button.setText(_('close_project_dialog.dont_save_button'))
+
+    chosen = {'action': 'cancel'}
+
+    def _choose(action):
+        chosen['action'] = action
+        dialog.accept()
+
+    for button in (dialog.accept_button, dialog.reject_button):
+        try:
+            button.clicked.disconnect()
+        except Exception:
+            pass
+    dialog.accept_button.clicked.connect(lambda: _choose('save'))
+    dialog.reject_button.clicked.connect(lambda: _choose('discard'))
+    dialog.exec()
+
+    if chosen['action'] == 'discard':
+        _close_project(self)
+    elif chosen['action'] == 'save':
+        # Closed once it is saved: not if the save failed or no place was picked for it.
+        top_bar.toppanel_save_button_clicked(self, after=lambda: _close_project(self))
+
+
+def _close_project(self):
+    """Nothing open, nothing of it left for the next project, and the start
+    screen up. What a project leaves running, its video and sound in the
+    player, its waveform and the loads behind it, stops here."""
+    from subtitld.modules import collab_service
+
+    session.persist_current_playback_position()
+    recent_cards.remember(self, look_ahead=True)
+    session.CONFIG.save()
+
+    self.autosave_backup_timer.stop()
+    self.autosave_original_timer.stop()
+    if collab_state.shared():
+        collab_service.drop()
+
+    player = self.preview_panel_player
+    player.stop()
+    player._media_player.setSource(QUrl())
+    player._audio_device.sync_subtitle_dubs([])
+    playercontrols.music_voice_separation_close(self)
+    self.timeline_widget.close_project()
+    for loader in (session.USFX_BACKGROUND_LOAD, session.SPEAKER_IMAGE_LOAD):
+        if loader is not None and loader.isRunning():
+            loader.requestInterruption()
+
+    history.history_clear()
+    session.document_closed()
+    playercontrols.music_voice_separation_box_update(self)
+
+    top_bar.hide(self)
+    # Not productionscreen.hide(): the panels it slides away are slid in from
+    # where they are when the next project opens, and would stay away.
+    self.central_widget.layout().setCurrentWidget(self.start_screen)
+    show(self)
 
 
 def themes_installed(self):

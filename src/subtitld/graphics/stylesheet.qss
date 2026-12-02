@@ -1646,6 +1646,28 @@ QGroupBox::title {
     font-family: Montserrat;
 }
 
+/* the Close button shown: the tab widens to its left for it (interface/top_bar.py) */
+#tilteBar_subtitld_label[project_close=true] {
+    padding-left: 28px;
+}
+
+#titleBar_close_project_button {
+    border: 0;
+    border-radius: 3px;
+    padding: 0;
+    background: transparent;
+    icon: url(graphics:dialog_close_icon.svg);
+}
+
+#titleBar_close_project_button:hover {
+    background: rgba(255, 255, 255, 0.06);
+    icon: url(graphics:dialog_close_icon_hover.svg);
+}
+
+#titleBar_close_project_button:pressed {
+    background: rgba(255, 255, 255, 0.12);
+}
+
 #start_screen_bottom_line {
     border-image: url(graphics:start_screen_top_shadow.svg) 150 10 0 10 stretch;
     border: 150 0 0 0;

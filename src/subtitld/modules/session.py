@@ -576,6 +576,8 @@ _save_success_callbacks = []
 _document_change_callbacks = []
 # Called once a project is opened or started (document_loaded): a shared one connects (modules.collab_service).
 _document_loaded_callbacks = []
+# Called once the open project is closed (document_closed): what a view kept of it goes.
+_document_closed_callbacks = []
 # Called before each change is recorded, and when a project opens: what the document holds is brought up to
 # date, such as each dub file's hash (modules.collab_media).
 _before_capture_callbacks = []
@@ -605,6 +607,32 @@ def document_loaded():
     journal.reset(SUBTITLE.segments, SPEAKERS, SUBTITLE)
     collab_state.opened()
     for callback in list(_document_loaded_callbacks):
+        callback()
+
+
+def document_closed():
+    """The open project was closed: nothing is open, and nothing of it is
+    left for the next project to find."""
+    global VIDEO, FORMAT, UNSAVED, AUTOSAVE_BACKUP_DIRTY, AUTOSAVE_LAST_BACKUP, AUTOSAVE_LAST_ORIGINAL
+    for name in Subtitle.FIELDS:
+        delattr(SUBTITLE, name)
+    SUBTITLE.reset()
+    SPEAKERS.clear()
+    VIDEO = {}
+    FORMAT = {}
+    REPEAT_DURATION_BUFFER.clear()
+    set_last_export(None)
+    AUTOSAVE_BACKUP_DIRTY = False
+    AUTOSAVE_LAST_BACKUP = None
+    AUTOSAVE_LAST_ORIGINAL = None
+    collab_state.forget_opening()
+    collab_state.clear()
+    journal.reset(SUBTITLE.segments, SPEAKERS, SUBTITLE)
+    was_unsaved, UNSAVED = UNSAVED, False
+    if was_unsaved:
+        for callback in _unsaved_change_callbacks:
+            callback()
+    for callback in list(_document_closed_callbacks):
         callback()
 
 
