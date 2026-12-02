@@ -66,7 +66,6 @@ REQUIRES="
 	# The preview draws the subtitles with QtWebEngine. HaikuPorts does not
 	# carry it: it comes from Subtitld's repository, hpkg.subtitld.org.
 	pyside6_webengine_python314
-	pysubs2_python314
 	python_docx_python314
 	python_i18n_python314
 	requests_python314
