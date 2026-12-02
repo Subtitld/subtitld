@@ -286,7 +286,8 @@ jobs:
       - name: Build with PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller .
+          # Pillow: PyInstaller makes the .exe's icon from the PNG with it.
+          pip install pyinstaller pillow .
           pyinstaller subtitld-windows.spec --clean --noconfirm
           if (-not (Test-Path dist\Subtitld\datachannel.dll)) { throw 'libdatachannel is not in the bundle' }
           if (-not (Test-Path dist\Subtitld\opus.dll)) { throw 'libopus is not in the bundle' }
@@ -331,7 +332,7 @@ jobs:
         # The preview's subtitle renderer: the app again, as a helper, with QtWebEngine's Chromium.
         shell: bash
         run: |
-          template=$(cygpath -m "$(find "$PWD/dist/Subtitld" -path '*subtitle_styles/classic/style.html' | head -1)")
+          template=$(cygpath -m "$(find "$PWD/dist/Subtitld" -path '*/subtitld/themes/classic.html' | head -1)")
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld/Subtitld.exe
       - name: Portable (zip)
         run: Compress-Archive dist\Subtitld "Subtitld-$env:VERSION-portable.zip"
@@ -398,7 +399,8 @@ jobs:
       - name: Build with PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller .
+          # Pillow: PyInstaller makes the app's .icns from the PNG with it.
+          pip install pyinstaller pillow .
           pyinstaller subtitld-macos.spec --clean --noconfirm
       - name: The voice call's codec works through ctypes
         # opus_encoder_ctl is variadic, which ctypes may pass wrongly on Apple Silicon: modules/opus.py checks a
@@ -440,7 +442,7 @@ jobs:
       - name: Render a subtitle
         # The preview's subtitle renderer: the app again, as a helper, with QtWebEngine's Chromium.
         run: |
-          template=$(find "$PWD/dist/Subtitld.app" -path '*subtitle_styles/classic/style.html' | head -1)
+          template=$(find "$PWD/dist/Subtitld.app" -path '*/subtitld/themes/classic.html' | head -1)
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld.app/Contents/MacOS/Subtitld
       - name: Create the DMG
         run: |

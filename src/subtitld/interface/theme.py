@@ -16,6 +16,7 @@ graphics/stylesheet_light.qss, added after the turned-over stylesheet.
 import colorsys
 import os
 import re
+import sys
 
 from PySide6.QtCore import QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QIconEngine, QImage, QPainter, QPixmap
@@ -578,7 +579,14 @@ _PIECE_RE = re.compile(r'^button_|_tab(_|\.)|^scrollbar_handle|^titleBar_left_\w
 
 
 def _module_mtime():
-    return os.path.getmtime(__file__)
+    """When the colour mapping above last changed: this file's date, or, in a
+    frozen build (PyInstaller's: no .py files), the program's."""
+    for path in (__file__, sys.executable):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            pass
+    return 0
 
 
 def graphic(name):
