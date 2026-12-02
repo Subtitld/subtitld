@@ -28,7 +28,6 @@ depends=(
     'python-lxml'
     'python-numpy'
     'python-opencv'
-    'python-platformdirs'
     'python-pysidesix-frameless-window'
     'python-pyphen'
     'python-sounddevice'

@@ -26,7 +26,7 @@ BaseApp has it.
         --prefer-wheels opencv-python-headless,numpy --wheel-arches x86_64 \
         -o flatpak/python-modules \
         PySideSix-Frameless-Window python-docx beautifulsoup4 lxml \
-        chardet==6.0.0 platformdirs pyphen certifi \
+        chardet==6.0.0 pyphen certifi \
         sounddevice soundfile edge-tts gTTS opencv-python-headless
 
 then remove the `numpy-*.whl` sources from the result. The list follows

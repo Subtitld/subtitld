@@ -61,7 +61,6 @@ REQUIRES="
 	gtts_python314
 	lxml_python314
 	numpy_python314
-	platformdirs_python314
 	pyside6_python314
 	# The preview draws the subtitles with QtWebEngine. HaikuPorts does not
 	# carry it: it comes from Subtitld's repository, hpkg.subtitld.org.

@@ -6,7 +6,7 @@ import tempfile
 import subprocess
 import datetime
 import subtitld
-import platformdirs
+import os
 from subtitld.modules import collab_state, cue_ids, journal
 from subtitld.modules.segment import Subtitle
 
@@ -14,12 +14,34 @@ PATH_SUBTITLD = pathlib.Path(subtitld.__file__).parent
 PATH_HOME = pathlib.Path.home()
 PATH_LOCALE = PATH_SUBTITLD / 'locale'
 PATH_SUBTITLD_GRAPHICS = PATH_SUBTITLD / 'graphics'
-PATH_SUBTITLD_USER_CONFIG = pathlib.Path(platformdirs.user_config_dir('subtitld'))
-PATH_SUBTITLD_USER_CACHE = pathlib.Path(platformdirs.user_cache_dir('subtitld'))
+
+
+def user_folders(app='subtitld'):
+    """The (config, cache, data) folders for `app`, where platformdirs put
+    them before Subtitld looked for them itself, so settings and add-ons stay
+    where they are: Windows' Local AppData (twice the name, as platformdirs
+    did); on macOS Application Support and Caches; elsewhere (Linux, the BSDs,
+    Haiku) ~/.config, ~/.cache and ~/.local/share. An absolute XDG_*_HOME
+    takes over on macOS and elsewhere."""
+    if sys.platform == 'win32':
+        local = pathlib.Path(os.environ.get('LOCALAPPDATA') or PATH_HOME / 'AppData' / 'Local') / app / app
+        return local, local / 'Cache', local
+    if sys.platform == 'darwin':
+        support = PATH_HOME / 'Library' / 'Application Support'
+        defaults = support, PATH_HOME / 'Library' / 'Caches', support
+    else:
+        defaults = PATH_HOME / '.config', PATH_HOME / '.cache', PATH_HOME / '.local' / 'share'
+    found = []
+    for variable, default in zip(('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'), defaults):
+        path = os.environ.get(variable, '').strip()
+        found.append((pathlib.Path(path) if os.path.isabs(path) else default) / app)
+    return tuple(found)
+
+
 # User-data dir is *persistent* (unlike cache, which some systems wipe). Used
 # for installed AI add-ons that the user explicitly downloaded — losing them
 # on a cache cleanup would force a multi-hundred-MB redownload.
-PATH_SUBTITLD_USER_DATA = pathlib.Path(platformdirs.user_data_dir('subtitld'))
+PATH_SUBTITLD_USER_CONFIG, PATH_SUBTITLD_USER_CACHE, PATH_SUBTITLD_USER_DATA = user_folders()
 FFMPEG_EXECUTABLE = 'ffmpeg'
 FFPROBE_EXECUTABLE = 'ffprobe'
 STARTUPINFO = None

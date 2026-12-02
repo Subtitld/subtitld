@@ -22,7 +22,6 @@ pkgbase = subtitld
 	depends = python-lxml
 	depends = python-numpy
 	depends = python-opencv
-	depends = python-platformdirs
 	depends = python-pysidesix-frameless-window
 	depends = python-pyphen
 	depends = python-sounddevice
