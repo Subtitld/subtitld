@@ -8,6 +8,7 @@ from subtitld.interface import left_panel
 from subtitld.interface.translation import _
 from subtitld.interface import utils
 from subtitld.modules import clone_ref
+from subtitld.modules import cue_kinds
 from subtitld.modules import closed_captions
 from subtitld.modules import session
 from subtitld.modules import file_io
@@ -225,7 +226,7 @@ class _GenericASRPanel(QWidget):
                 f, t = scope_range
                 existing = session.SUBTITLE.segments
                 kept = [s for s in existing
-                        if s is target or not (f - 1e-6 <= float(s.get('start', 0.0)) < t)]
+                        if s is target or not _subtitle_in(s, f, t)]
                 kept.sort(key=lambda s: float(s.get('start', 0.0)))
                 session.SUBTITLE.segments = kept
             elif scope_range is not None:
@@ -234,15 +235,19 @@ class _GenericASRPanel(QWidget):
                 # keep everything outside it, then splice the results in.
                 f, t = scope_range
                 existing = session.SUBTITLE.segments
-                merged = [s for s in existing
-                          if not (f - 1e-6 <= float(s.get('start', 0.0)) < t)]
+                merged = [s for s in existing if not _subtitle_in(s, f, t)]
                 merged.extend(segments)
                 merged.sort(key=lambda s: float(s.get('start', 0.0)))
                 session.SUBTITLE.segments = merged
             else:
-                session.SUBTITLE.segments = list(segments)
+                # Whole-media run: the transcript is all the subtitles; the
+                # marks and titles stay where they are.
+                merged = [s for s in session.SUBTITLE.segments if not cue_kinds.is_subtitle(s)]
+                merged.extend(segments)
+                merged.sort(key=lambda s: float(s.get('start', 0.0)))
+                session.SUBTITLE.segments = merged
             any_added = False
-            for seg in session.SUBTITLE.segments:
+            for seg in cue_kinds.subtitles(session.SUBTITLE.segments):
                 speaker = seg.get('speaker', 'A')
                 if speaker not in session.SPEAKERS:
                     session.SPEAKERS[speaker] = {'image': None}
@@ -682,6 +687,12 @@ def timed_words(segments):
     return out
 
 
+def _subtitle_in(segment, start, end):
+    """Whether `segment` is a subtitle starting inside [start, end): what a
+    scoped transcription replaces. Marks and titles are never replaced."""
+    return cue_kinds.is_subtitle(segment) and start - 1e-6 <= float(segment.get('start', 0.0)) < end
+
+
 def _joined_text(segments):
     """Every returned segment's text as one line — what a selection-scoped
     run puts in the selected subtitle."""
@@ -1108,15 +1119,15 @@ def _start_transcription(self, scope_range):
     selected engine."""
     if scope_range is None:
         # Whole-media transcription REPLACES all subtitles → confirm when
-        # some already exist, then clear.
-        if session.SUBTITLE.segments:
+        # some already exist, then clear them. Marks and titles stay.
+        if cue_kinds.subtitles(session.SUBTITLE.segments):
             confirm_dialog = utils.SimpleDialog(self, title=_('transcription_panel.start_transcription'))
             label = QLabel(_('transcription_panel.start_transcription_text'))
             confirm_dialog.content.layout().addWidget(label)
             confirm_dialog.exec()
             if confirm_dialog.result() != 1:
                 return
-        session.SUBTITLE.segments = []
+        session.SUBTITLE.segments = [s for s in session.SUBTITLE.segments if not cue_kinds.is_subtitle(s)]
         self.timeline_widget.update()
     # A scoped (range/selection) run MERGES: it only replaces subtitles
     # inside the range (handled in _on_finished), so no clear / confirm.
