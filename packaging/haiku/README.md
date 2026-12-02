@@ -55,8 +55,7 @@ keeps every package.
 ## Dependencies
 
 For Python 3.14, from HaikuPorts: pyside6, numpy, lxml, requests, certifi,
-chardet, typing_extensions, click, pycparser, soupsieve, beautifulsoup4 and
-cffi. From hpkg.subtitld.org only: QtWebEngine and PySide6's
+chardet, typing_extensions, click, pycparser and cffi. From hpkg.subtitld.org only: QtWebEngine and PySide6's
 modules for it (pyside6_webengine), which haikuports does not carry; the
 preview draws the subtitles with them, and the CI build adds that repository
 before it builds. Left out on Haiku,

@@ -19,7 +19,6 @@ depends=(
     'portaudio'
     'pyside6'
     'python'
-    'python-beautifulsoup4'
     'python-certifi'
     'python-chardet'
     'python-docx'

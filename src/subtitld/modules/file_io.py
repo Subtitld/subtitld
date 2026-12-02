@@ -18,7 +18,6 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 from docx import Document
 import datetime
-from bs4 import BeautifulSoup
 
 from PySide6.QtWidgets import QFileDialog
 from PySide6.QtCore import Qt, QThread, Signal, QByteArray, QBuffer, QIODevice
@@ -99,6 +98,7 @@ from subtitld.modules import ultrastar
 from subtitld.modules import utils
 from subtitld.modules import video_subtitles
 from subtitld.modules import vobsub
+from subtitld.modules import xmltree
 
 
 class CorruptedProjectFileError(Exception):
@@ -260,7 +260,7 @@ def _usfx_attachments(zf, names):
     if 'manifest.xml' not in names:
         return {}
     try:
-        manifest = BeautifulSoup(zf.read('manifest.xml'), 'lxml-xml')
+        manifest = xmltree.parse(zf.read('manifest.xml'))
     except Exception:
         return {}
     found = {}
@@ -1970,7 +1970,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             manifest_soup = None
             if os.path.isfile(manifest_path):
                 try:
-                    manifest_soup = BeautifulSoup(open(manifest_path, encoding='utf-8').read(), 'lxml-xml')
+                    manifest_soup = xmltree.parse(open(manifest_path, encoding='utf-8').read())
                 except Exception:
                     manifest_soup = None
 
@@ -3371,7 +3371,7 @@ def peek_usfx_video(usfx_path):
             except KeyError:
                 return None
 
-        soup = BeautifulSoup(manifest_data, 'lxml-xml')
+        soup = xmltree.parse(manifest_data)
         source = soup.find('source')
         if source is None:
             return None
