@@ -15,8 +15,7 @@ for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
-import pysubs2
-from subtitld.modules import ass, file_io, session
+from subtitld.modules import ass, file_io, session, substation
 from subtitld.modules.segment import text_of
 
 fails = []
@@ -113,22 +112,22 @@ written = ass.write(segments, 1920, 800)
 events = [line for line in written.splitlines() if line.startswith('Dialogue:')]
 check('sized to the video', ('PlayResX: 1920' in written, 'PlayResY: 800' in written, 'ScaledBorderAndShadow: yes' in written),
       (True, True, True))
-style = pysubs2.SSAFile.from_string(written).styles['Default']
+style = substation.parse(written).styles['Default']
 check('the style scaled to its height', (style.fontname, style.fontsize, style.outline, style.marginv, int(style.alignment)),
       ('Arial', 44.0, 2.2, 40, 2))
 check('events in order, the speaker as the actor, empty ones left out', events, [
     "Dialogue: 0,0:00:01.00,0:00:02.50,Default,Thom,0,0,0,,{\\an8}{\\c&H00D7FF&}Why{\\c}\\N{\\i1}you're {\\b1}freaked{\\b0} out{\\i0}",
     'Dialogue: 0,0:00:03.00,0:00:04.00,Default,Celia,0,0,0,,Second'])
-check('read back as written', [(s['text'], s.get('speaker')) for s in ass.segments_of(pysubs2.SSAFile.from_string(written))],
+check('read back as written', [(s['text'], s.get('speaker')) for s in ass.segments_of(substation.parse(written))],
       [(segments[1]['text'], 'Thom'), ('Second', 'Celia')])
 preview = {'font_family': 'Montserrat', 'color': '#ffffd700', 'shadow_enabled': True, 'shadow_color': '#ff000000', 'shadow_x': 2,
            'backgroundbox_enabled': True, 'backgroundbox_color': '#55000000', 'backgroundbox_padding': 10}
-looked = pysubs2.SSAFile.from_string(ass.write(segments, 1920, 1080, look='preview', preview=preview)).styles['Default']
+looked = substation.parse(ass.write(segments, 1920, 1080, look='preview', preview=preview)).styles['Default']
 check("the preview's look: font, colour, a translucent box, no shadow behind it",
       (looked.fontname, looked.primarycolor, looked.borderstyle, looked.outlinecolor, looked.outline, looked.shadow),
-      ('Montserrat', pysubs2.Color(255, 0xd7, 0, 0), 3, pysubs2.Color(0, 0, 0, 0xaa), 10.0, 0))
+      ('Montserrat', substation.Color(255, 0xd7, 0, 0), 3, substation.Color(0, 0, 0, 0xaa), 10.0, 0))
 preview['backgroundbox_enabled'] = False
-looked = pysubs2.SSAFile.from_string(ass.write(segments, 1920, 1080, look='preview', preview=preview)).styles['Default']
+looked = substation.parse(ass.write(segments, 1920, 1080, look='preview', preview=preview)).styles['Default']
 check('without the box: its shadow', (looked.borderstyle, looked.outline, looked.shadow), (1, 0, 2.0))
 ssa_text = ass.write(segments, 1920, 1080, fmt='ssa')
 check('SSA v4: its sections and its codes for the position', ('[V4 Styles]' in ssa_text, '{\\a6}' in ssa_text, '\\an' in ssa_text),
@@ -151,7 +150,7 @@ session.CONFIG['subtitle_style'] = {'settings': {'subtitld.classic': {'font_fami
 for look, font in (('clean', 'Arial'), ('preview', 'Ubuntu')):
     session.FORMAT['options'] = {'look': look}
     file_io.save_file(str(folder / 'out.ass'), 'ASS')
-    saved = pysubs2.SSAFile.load(str(folder / 'out.ass'))
+    saved = substation.parse((folder / 'out.ass').read_text(encoding='utf-8'))
     check(f'exported, {look}', (saved.info['PlayResY'], saved.styles['Default'].fontname, saved.styles['Default'].fontsize),
           ('720', font, 40.0))
 session.FORMAT['options'] = {}
@@ -174,7 +173,6 @@ again = _SubtitlesPanel()
 check('remembered', again.look_combo.combobox.currentData(), 'preview')
 
 print('placed more finely than the nine places')
-import pysubs2                                                           # noqa: E402
 placed = [{'start': 1, 'end': 2, 'text': 'Plain'},
           {'start': 3, 'end': 4, 'text': '{\\an8}High', 'position': {'v': '5%', 'rotate': {'z': 45}}},
           {'start': 5, 'end': 6, 'text': '{\\an4}Side', 'position': {'h': '5%'}}]
@@ -183,7 +181,7 @@ lines = [line.split(',', 9) for line in written.splitlines() if line.startswith(
 check('margins as the event\'s own, rotation as an override code',
       [(line[5], line[6], line[7], line[9]) for line in lines],
       [('0', '0', '0', 'Plain'), ('0', '0', '54', '{\\frz45}{\\an8}High'), ('96', '0', '0', '{\\an4}Side')])
-back = ass.segments_of(pysubs2.SSAFile.from_string(written))
+back = ass.segments_of(substation.parse(written))
 check('read back as they were', [(s['text'], s.get('position')) for s in back],
       [('Plain', None), ('{\\an8}High', {'v': '5%', 'rotate': {'z': 45.0}}), ('{\\an4}Side', {'h': '5%'})])
 
@@ -220,7 +218,7 @@ check('its events read, text and speaker in place',
 check('the two vertical margins become the one', '20,20,30,0' in ass._from_v4plusplus(V4PP), True)
 
 print('the look a line brings with it')
-looks = {text_of(s): s.get('look') for s in ass.segments_of(pysubs2.SSAFile.from_string(ASS))}
+looks = {text_of(s): s.get('look') for s in ass.segments_of(substation.parse(ASS))}
 check("a Sign line, and one that opens by switching to Sign, look as Sign does beyond Default",
       (looks['{\\an8}<font color="#ffff00"><b>ROBOTICS LAB</b></font>'],
        looks['{\\an8}<font color="#ffff00"><b>Restyled as a sign</b></font>']),
@@ -232,7 +230,7 @@ HEADER = (ASS.split('[Events]')[0]
 
 
 def look_of(line, header=HEADER):
-    return ass.segments_of(pysubs2.SSAFile.from_string(header + line + '\n'))[0].get('look')
+    return ass.segments_of(substation.parse(header + line + '\n'))[0].get('look')
 
 
 check('the codes a line opens with: font, size, outline and shadow and their colours',
@@ -249,7 +247,7 @@ check('an opaque box (BorderStyle 3): its colour, and the outline\'s width as it
       {'background': '#bf000000', 'padding': [1.0] * 4})
 NO_DEFAULT = HEADER.replace('Style: Default,', 'Style: Main,')
 check('with no Default, the style most lines use is the file\'s own look',
-      [s.get('look') for s in ass.segments_of(pysubs2.SSAFile.from_string(
+      [s.get('look') for s in ass.segments_of(substation.parse(
           NO_DEFAULT + 'Dialogue: 0,0:00:01.00,0:00:02.00,Main,,0,0,0,,One\n'
                        'Dialogue: 0,0:00:03.00,0:00:04.00,Main,,0,0,0,,Two\n'
                        'Dialogue: 0,0:00:05.00,0:00:06.00,Sign,,0,0,0,,Three\n'))],
@@ -267,10 +265,10 @@ check('a style for each look, shared by the lines that look alike; the rest stay
       [line.split(',')[3] for line in looked.split('\n') if line.startswith('Dialogue:')],
       ['Look1', 'Look1', 'Look2', 'Default', 'Default'])
 check('read back as it was: font, size, outline, shadow, a box and its padding',
-      [s.get('look') for s in ass.segments_of(pysubs2.SSAFile.from_string(looked))],
+      [s.get('look') for s in ass.segments_of(substation.parse(looked))],
       [LOOK, LOOK, BOX, None, None])
 check("a script Subtitld wrote brings no look of its own back, in either of its looks",
-      [[s.get('look') for s in ass.segments_of(pysubs2.SSAFile.from_string(
+      [[s.get('look') for s in ass.segments_of(substation.parse(
           ass.write([{'start': 1, 'end': 2, 'text': 'Plain'}], look=chosen)))] for chosen in ass.LOOKS],
       [[None], [None]])
 
@@ -285,7 +283,7 @@ check('80 characters a line, decoded back to the bytes', ({len(line) for line in
                                                          ass.uudecode(ass.uuencode(data)) == data), ({80}, True))
 attached = {'fonts': {'My Font.ttf': b'font bytes'}, 'graphics': {'logo.png': b'\x89PNG'}}
 for fmt in ('ass', 'ssa'):
-    script = pysubs2.SSAFile.from_string(ass.write([{'start': 1, 'end': 2, 'text': 'Hi'}], fmt=fmt, attachments=attached))
+    script = substation.parse(ass.write([{'start': 1, 'end': 2, 'text': 'Hi'}], fmt=fmt, attachments=attached))
     # A name is a word in the file: its space would end it.
     check(f'{fmt.upper()}: written in [Fonts] and [Graphics] and read back',
           ass.attachments_of(script), {'fonts': {'My_Font.ttf': b'font bytes'}, 'graphics': {'logo.png': b'\x89PNG'}})

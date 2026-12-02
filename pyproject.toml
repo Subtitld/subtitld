@@ -45,7 +45,6 @@ dependencies = [
     # IDs, themes, titles and looks.
     "lxml<6.2",
     "chardet==6.0.0",
-    "pysubs2",
     "platformdirs",
     # Where a word's syllables start, in the subtitle's language, for timing
     # it syllable by syllable (modules/segment.py).

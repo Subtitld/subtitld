@@ -1,8 +1,8 @@
 """SubStation Alpha (.ssa) and Advanced SubStation Alpha (.ass): read the
 files subtitlers and fansubbers write, write what players show.
 
-pysubs2 reads and writes the files' sections; this module turns their
-events into Subtitld's subtitles and back.
+modules.substation reads and writes the files' sections; this module
+turns their events into Subtitld's subtitles and back.
 
 Reading:
 
@@ -50,15 +50,13 @@ embedded font/picture encoding", which Aegisub's ass_attachment and libass
 follow): a group of three bytes as four characters, six bits each plus
 33, a last group of one or two bytes as two or three characters; lines of
 80 characters; under "fontname: <name>" in [Fonts] and "filename: <name>"
-in [Graphics]. pysubs2 keeps the lines as they stand.
+in [Graphics]. modules.substation keeps the lines as they stand.
 """
 
 import json
 import re
 
-import pysubs2
-
-from subtitld.modules import karaoke, look as subtitld_look, markup, position
+from subtitld.modules import karaoke, look as subtitld_look, markup, position, substation
 from subtitld.modules.srt import decode
 
 _BLOCK = re.compile(r'\{([^{}]*)\}')
@@ -79,7 +77,7 @@ def _color_hex(color):
 
 
 def _style_look(style):
-    """(Style, keypad) a pysubs2 style gives its events' text."""
+    """(Style, keypad) a script's style gives its events' text."""
     if style is None:
         return markup.PLAIN, 2
     color = _color_hex(style.primarycolor)
@@ -167,7 +165,7 @@ def _text(event, styles, wrap):
 
 
 def _hex(color):
-    """A pysubs2 Color as a look's "#aarrggbb": ASS counts alpha the other
+    """A script's Color as a look's "#aarrggbb": ASS counts alpha the other
     way, 0 for opaque."""
     return f'#{255 - color.a:02x}{color.r:02x}{color.g:02x}{color.b:02x}'
 
@@ -269,7 +267,7 @@ def _as_percent(pixels, size):
 
 
 def segments_of(subfile):
-    """Subtitld's subtitles for a pysubs2 file, sorted by start."""
+    """Subtitld's subtitles for a script (modules.substation), sorted by start."""
     try:
         wrap = int(str(subfile.info.get('WrapStyle', '0')).strip() or 0)
     except ValueError:
@@ -422,7 +420,7 @@ def read_file(path):
         text = decode(ass_file.read())
     if is_v4plusplus(text):
         text = _from_v4plusplus(text)
-    subfile = pysubs2.SSAFile.from_string(text)
+    subfile = substation.parse(text)
     return segments_of(subfile), attachments_of(subfile)
 
 
@@ -432,13 +430,13 @@ def read(path):
 
 
 def _argb(value, default):
-    """pysubs2 Color for a '#rrggbb' or '#aarrggbb' (Qt's) colour; ASS's
+    """The script Color for a '#rrggbb' or '#aarrggbb' (Qt's) colour; ASS's
     alpha counts the other way (0 opaque)."""
     value = str(value or default).lstrip('#')
     if len(value) == 6:
         value = 'ff' + value
     alpha, red, green, blue = (int(value[i:i + 2], 16) for i in (0, 2, 4, 6))
-    return pysubs2.Color(red, green, blue, 255 - alpha)
+    return substation.Color(red, green, blue, 255 - alpha)
 
 
 def default_style(height, look='clean', preview=None):
@@ -447,11 +445,11 @@ def default_style(height, look='clean', preview=None):
     (`preview`, CONFIG['videoplayer']): its font, colour, shadow and
     background box."""
     scale = height / 1080
-    style = pysubs2.SSAStyle(
-        fontname='Arial', fontsize=round(60 * scale), primarycolor=pysubs2.Color(255, 255, 255, 0),
-        outlinecolor=pysubs2.Color(0, 0, 0, 0), backcolor=pysubs2.Color(0, 0, 0, 128),
+    style = substation.Style(
+        fontname='Arial', fontsize=round(60 * scale), primarycolor=substation.Color(255, 255, 255, 0),
+        outlinecolor=substation.Color(0, 0, 0, 0), backcolor=substation.Color(0, 0, 0, 128),
         outline=round(3 * scale, 1), shadow=round(1 * scale, 1), borderstyle=1,
-        alignment=pysubs2.Alignment.BOTTOM_CENTER,
+        alignment=2,
         marginl=round(96 * scale), marginr=round(96 * scale), marginv=round(54 * scale))
     if look == 'preview':
         preview = preview or {}
@@ -513,13 +511,13 @@ def title_style(segment, height):
     from subtitld.modules import title_themes
     settings = title_themes.export_look(segment) or dict(title_themes.EXPORT_DEFAULTS)
     scale = height / 1080
-    style = pysubs2.SSAStyle(
+    style = substation.Style(
         fontname=str(settings.get('font_family') or 'Arial'), fontsize=round(float(settings.get('font_size') or 72) * scale),
-        primarycolor=_argb(settings.get('color'), '#ffffffff'), outlinecolor=pysubs2.Color(0, 0, 0, 0),
+        primarycolor=_argb(settings.get('color'), '#ffffffff'), outlinecolor=substation.Color(0, 0, 0, 0),
         backcolor=_argb(settings.get('shadow_color'), '#aa000000'), outline=0,
         shadow=round(2 * scale, 1) if settings.get('shadow_enabled') else 0, borderstyle=1,
         bold=bool(settings.get('bold')), italic=bool(settings.get('italic')),
-        alignment=pysubs2.Alignment(title_themes.PLACEMENTS.get(settings.get('placement'), 5)),
+        alignment=title_themes.PLACEMENTS.get(settings.get('placement'), 5),
         marginl=round(96 * scale), marginr=round(96 * scale), marginv=round(54 * scale))
     if settings.get('box_enabled'):
         style.borderstyle = 3
@@ -539,7 +537,7 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
     """ASS (or, with fmt 'ssa', SSA v4) text for `segments`, with the
     fonts and pictures in `attachments` (as attachments_of gives them)."""
     width, height = int(width or 1920), int(height or 1080)
-    subfile = pysubs2.SSAFile()
+    subfile = substation.Script()
     for kind, opaque in (('fonts', subfile.fonts_opaque), ('graphics', subfile.graphics_opaque)):
         for name, data in ((attachments or {}).get(kind) or {}).items():
             # A name is one word in the file ("fontname: <name>"); what
@@ -583,7 +581,7 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
             text = '{' + turned + '}' + text
         start = float(segment.get('start', 0))
         end = max(start, float(segment.get('end', start)))
-        event = pysubs2.SSAEvent(start=int(round(start * 1000)), end=int(round(end * 1000)), text=text,
+        event = substation.Event(start=int(round(start * 1000)), end=int(round(end * 1000)), text=text,
                                  name=str(segment.get('speaker') or '').strip())
         styling = subtitld_look.of(segment)
         if segment.get('kind') == 'title':
@@ -618,7 +616,7 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
                 event.marginl = pixels
             else:
                 event.marginr = pixels
-        subfile.append(event)
+        subfile.events.append(event)
     return subfile.to_string(fmt)
 
 

@@ -89,13 +89,13 @@ def _stub_heavy_imports():
 
 def _stub_file_io_deps():
     """file_io.py imports a small ecosystem of file-format parsers
-    (python-docx, chardet, pysubs2, beautifulsoup4) at
+    (python-docx, chardet, beautifulsoup4) at
     top of module. None of them are touched by the speaker-image
     helpers we test — but a missing one trips the import. Stub the
     optional ones; if any actually IS installed, the real module
     stays."""
     import types
-    for name in ('docx', 'chardet', 'pysubs2', 'bs4'):
+    for name in ('docx', 'chardet', 'bs4'):
         try:
             __import__(name)
         except ImportError:
