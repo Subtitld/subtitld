@@ -19,7 +19,6 @@ pkgbase = subtitld
 	depends = python-docx
 	depends = python-edge-tts
 	depends = python-gtts
-	depends = python-i18n
 	depends = python-lxml
 	depends = python-numpy
 	depends = python-opencv

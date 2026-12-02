@@ -33,7 +33,6 @@ dependencies = [
     # them with the bundled YuNet model (modules/face_detection.py), which
     # OpenCV runs from 4.8 on.
     "opencv-python>=4.8",
-    "python-i18n",
     "python-docx",
     # Imported directly by file_io and usf; it used to arrive only through
     # pycaption.

@@ -16,9 +16,8 @@ from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, QPushButton,
 from PySide6.QtCore import Qt, QSize, QRectF, QEvent, QTimer, QUrl, QDate, QLocale
 from PySide6.QtGui import QColor, QPainter, QFont, QFontMetrics, QDesktopServices
 
-import i18n
 
-from subtitld.interface import theme
+from subtitld.interface import theme, translation
 from subtitld.interface import left_panel
 from subtitld.interface import utils as interface_utils
 from subtitld.interface.translation import _
@@ -206,7 +205,7 @@ def _day_title(day, today):
         return _('autosave_panel.today')
     if day == today - datetime.timedelta(days=1):
         return _('autosave_panel.yesterday')
-    locale = QLocale(str(i18n.get('locale') or 'en'))
+    locale = QLocale(translation.get_language())
     return locale.toString(QDate(day.year, day.month, day.day), 'd MMMM yyyy')
 
 
