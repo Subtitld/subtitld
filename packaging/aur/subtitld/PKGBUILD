@@ -25,7 +25,6 @@ depends=(
     'python-docx'
     'python-edge-tts'
     'python-gtts'
-    'python-i18n'
     'python-lxml'
     'python-numpy'
     'python-opencv'
