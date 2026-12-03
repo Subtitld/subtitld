@@ -361,9 +361,11 @@ class GTTSProvider(TTSProvider):
                 subtitle['locked'] = False
                 # Auto-fit to the subtitle duration if the speaker opted in;
                 # keeps the un-stretched original in the dub list. Skipped when
-                # the request opted out (a manual-stretch re-render).
+                # the request opted out (a manual-stretch re-render); a regenerated
+                # fitted take keeps its stretch (`fit_rate`).
                 from subtitld.modules import dub_fit
-                dub_fit.maybe_fit_dub(subtitle, original_subtitle.get('fit', True))
+                dub_fit.maybe_fit_dub(subtitle, original_subtitle.get('fit', True),
+                                      original_subtitle.get('fit_rate'))
                 break
         for window in QApplication.topLevelWidgets():
             preview = getattr(window, 'preview_panel_player', None)

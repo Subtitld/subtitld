@@ -1111,9 +1111,20 @@ def regenerate_dub_for_selected(self):
     # Rate / pitch: clip's recorded values first (whether or not the
     # engine matches — these are scalar parameters, not engine-specific
     # tokens). Then per-subtitle override, speaker default, and finally 0.
-    rate = last_dub.get('rate',
-                         overrides.get('rate',
-                                       speaker_dubbing.get('rate', 0)))
+    # A fitted take's `rate` is the fit's stretch, not the take's own rate:
+    # read that from the un-fitted original kept behind it, and have the new
+    # take stretched by the same fit instead of fitted to the subtitle again.
+    rate_source = last_dub
+    fit_rate = None
+    if last_dub.get('fitted'):
+        fit_rate = int(last_dub.get('rate', 0) or 0)
+        original_uid = str(last_dub.get('uid', '')).removesuffix('_fit')
+        rate_source = next((dub for dub in selected['dubbing'][1:]
+                            if isinstance(dub, dict) and not dub.get('fitted')
+                            and dub.get('uid') == original_uid), {})
+    rate = rate_source.get('rate',
+                           overrides.get('rate',
+                                         speaker_dubbing.get('rate', 0)))
     pitch = last_dub.get('pitch',
                           overrides.get('pitch',
                                         speaker_dubbing.get('pitch', 0)))
@@ -1138,6 +1149,8 @@ def regenerate_dub_for_selected(self):
         # line here must not change the speaker's voice.
         'seed': _stable_seed_for_speaker(speaker_name),
     }
+    if fit_rate is not None:
+        request['fit_rate'] = fit_rate
     # The speaker inside a multi-speaker voice: the take's, so regenerating
     # keeps the same speaker; then the line's and the speaker's choices.
     voice_speaker = _resolve_voice_speaker(provider, voice_id, last_dub, overrides, speaker_dubbing)
