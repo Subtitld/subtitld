@@ -5,6 +5,7 @@ import time
 from bisect import bisect
 import numpy as np
 import subprocess
+import threading
 
 from PySide6.QtWidgets import QWidget, QScrollArea, QSizePolicy
 from PySide6.QtGui import QPainter, QPen, QColor, QFont, QPainterPath, QLinearGradient, QRadialGradient, QFontMetrics, QPixmap, QCursor, QBrush
@@ -86,30 +87,64 @@ class TimelineScroll(QScrollArea):
         event.accept()
 
 
-# How much of ffmpeg's raw output is read at a time: 4 MB, about 22 seconds of mono float32 at 48 kHz.
+# How much of ffmpeg's raw output is read at a time: 4 MB, about 44 seconds of mono int16 at 48 kHz.
 _PCM_READ_BYTES = 4 * 1024 * 1024
+
+# One waveform cache written at a time (WaveformManager._save_to_cache): they are each as big as the samples.
+_CACHE_WRITES = threading.Lock()
+
+
+def _read_waveform_cache(cache_path):
+    """(samples as int16, levels) from a waveform cache, or None. Slow for a long video (its samples are
+    about 1 GB for three hours), so it is read in AudioLoaderThread, not where the timeline paints."""
+    if not cache_path or not os.path.exists(cache_path):
+        return None
+    try:
+        # Not pickled: the file can come from a .usfx or a collaborator (modules/waveform_cache.py).
+        cached = waveform_cache.load_waveform(cache_path)
+    except Exception:
+        return None
+    if cached is None:
+        return None
+    samples, levels = cached
+    # Migrate legacy float32 caches to int16 on read so we don't
+    # pay double the RAM forever just because the cache was
+    # written before the dtype change. Rewritten in the new form
+    # with the next level saved.
+    if samples is not None and samples.dtype != np.int16:
+        samples_f = samples.astype(np.float32, copy=False)
+        np.clip(samples_f, -1.0, 1.0, out=samples_f)
+        samples = (samples_f * 32767.0).astype(np.int16)
+    return samples, levels
 
 
 class AudioLoaderThread(QThread):
     """
-    Thread that loads audio samples and normalizes them for waveform visualization.
-    Emits (samples, samplerate) when done.
+    Thread that loads a waveform's samples: from its cache (`cache_path`) when there is one, else from
+    `filepath` through ffmpeg. Emits (samples, samplerate, levels) when done; levels is None when the
+    samples were decoded, and their levels are still to be worked out.
     """
-    finished = Signal(object, int)
+    finished = Signal(object, int, object)
 
     def __init__(self, samplerate=48000, parent=None):
         super().__init__(parent)
         self.filepath = None
+        self.cache_path = None
         self.target_samplerate = samplerate
         self.proc = None
         self._cancelled = False
 
     def run(self):
         try:
+            cached = _read_waveform_cache(self.cache_path)
+            if cached is not None:
+                if not self._cancelled:
+                    self.finished.emit(cached[0], self.target_samplerate, cached[1])
+                return
             if self.filepath:
                 samples, samplerate = self._load_audio(self.filepath, self.target_samplerate)
                 if not self._cancelled:
-                    self.finished.emit(samples, samplerate)
+                    self.finished.emit(samples, samplerate, None)
         except Exception:
             # You might emit a signal for error if needed
             pass
@@ -121,14 +156,20 @@ class AudioLoaderThread(QThread):
         Read from ffmpeg a piece at a time and turned into int16 a piece at a time. Taking the whole
         float32 decode at once (communicate, then a copy, then a scaled copy, then the int16) held
         four full-length copies: 1.8 GB at the peak for a 40-minute video, enough to have the app
-        killed on an 8 GB machine (issue #59). This way the peak is the float32 decode once."""
+        killed on an 8 GB machine (issue #59).
+
+        ffmpeg hands over int16 too, not float32: the pieces held until the loudest sample is known
+        are then half the size, about 1 GB for three hours, where float32 pieces were 2 GB, and the
+        float32 decode and its int16 copy together had a three-hour video swap the computer until it
+        stopped answering. Quiet sound brought up to full scale loses the lowest bits of its detail
+        that way, which a waveform drawn in pixels never shows."""
         cmd = [
             session.FFMPEG_EXECUTABLE,
             "-v", "error",
             "-i", filepath,
             "-ac", "1",
             "-ar", str(samplerate),
-            "-f", "f32le", "-",
+            "-f", "s16le", "-",
         ]
 
         # Use Popen to allow termination
@@ -139,15 +180,16 @@ class AudioLoaderThread(QThread):
             startupinfo=session.STARTUPINFO
         )
 
-        pieces, peak = [], 0.0
+        pieces, peak = [], 0
         try:
             while not self._cancelled:
                 data = self.proc.stdout.read(_PCM_READ_BYTES)
                 if not data:
                     break
-                piece = np.frombuffer(data[:len(data) - len(data) % 4], dtype=np.float32)
+                piece = np.frombuffer(data[:len(data) - len(data) % 2], dtype=np.int16)
                 if piece.size:
-                    peak = max(peak, float(np.max(np.abs(piece))))
+                    # As ints: np.abs of -32768 in int16 is -32768.
+                    peak = max(peak, int(piece.max()), -int(piece.min()))
                     pieces.append(piece)
             self.proc.wait()
         except Exception:
@@ -163,8 +205,9 @@ class AudioLoaderThread(QThread):
         start = 0
         pieces.reverse()
         while pieces:
-            piece = pieces.pop() * scale  # each float32 piece is let go as soon as it's written
+            piece = pieces.pop() * scale  # each int16 piece is let go as soon as it's written
             np.clip(piece, -32767.0, 32767.0, out=piece)
+            np.rint(piece, out=piece)
             samples[start:start + piece.size] = piece
             start += piece.size
         return samples, samplerate
@@ -269,44 +312,44 @@ class WaveformManager:
 
 
     def _load_from_cache(self):
-        """Load all cached data (samples + levels) from a single file."""
-        cache_path = self._cache_path()
-        if not cache_path or not os.path.exists(cache_path):
+        """Load all cached data (samples + levels) from a single file, here and now. The timeline
+        has AudioLoaderThread read it instead (_read_waveform_cache), off the thread that paints."""
+        cached = _read_waveform_cache(self._cache_path())
+        if cached is None:
             return False
+        self.samples, self.levels = cached
+        return True
 
-        try:
-            # Not pickled: the file can come from a .usfx or a collaborator (modules/waveform_cache.py).
-            cached = waveform_cache.load_waveform(cache_path)
-            if cached is None:
-                return False
-            samples, levels = cached
-            # Migrate legacy float32 caches to int16 on read so we don't
-            # pay double the RAM forever just because the cache was
-            # written before the dtype change. The worker tolerates both
-            # but ongoing storage costs half as much in int16.
-            if samples is not None and samples.dtype != np.int16:
-                samples_f = samples.astype(np.float32, copy=False)
-                np.clip(samples_f, -1.0, 1.0, out=samples_f)
-                samples = (samples_f * 32767.0).astype(np.int16)
-                # Rewrite the cache in the new format on a future save.
-                # _schedule_cache_save isn't invoked here on purpose — we
-                # let the next level_ready do it so we don't block
-                # project-open on disk I/O.
-            self.samples = samples
-            self.levels = levels
-            return True
-        except Exception:
-            return False
+    def adopt(self, samples, levels):
+        """What AudioLoaderThread loaded: the cache's samples with their levels, or decoded samples
+        (levels None) whose levels are still to be worked out."""
+        if levels is None:
+            self.set_samples(samples)
+        else:
+            self.samples, self.levels = samples, levels
+            self._start_worker_if_missing(512)
 
     def _save_to_cache(self):
-        """Save all data (samples + levels) to a single cache file."""
-        try:
-            os.makedirs(self.cache_dir, exist_ok=True)
-            cache_path = self._cache_path()
-            if cache_path and self.samples is not None:
-                waveform_cache.save_waveform(cache_path, self.samples, self.levels)
-        except Exception:
-            pass  # Silently fail if cache write fails
+        """Save all data (samples + levels) to a single cache file, in a thread of its own: the
+        samples are about 1 GB for a three-hour video, and writing them where the timeline paints
+        had the app stop answering. Returns that thread (None when there is nothing to save)."""
+        cache_path = self._cache_path()
+        if not cache_path or self.samples is None:
+            return None
+        samples, levels = self.samples, dict(self.levels)  # the arrays themselves never change
+
+        def write():
+            with _CACHE_WRITES:
+                try:
+                    os.makedirs(self.cache_dir, exist_ok=True)
+                    waveform_cache.save_waveform(cache_path, samples, levels)
+                except Exception:
+                    pass  # Silently fail if cache write fails
+
+        # Not a daemon: quitting waits for the file rather than leaving its .part behind.
+        thread = threading.Thread(target=write, name='waveform-cache')
+        thread.start()
+        return thread
 
     def set_samples(self, samples):
         # Compact storage: int16 instead of float32 cuts the RAM cost of
@@ -898,24 +941,24 @@ class Timeline(QWidget):
             manager = WaveformManager(filepath=path)
             manager.on_change = widget._waveforms_changed
             widget.stem_managers[kind] = manager
-            if manager._load_from_cache():
-                manager._start_worker_if_missing(512)
-                continue
-            if not os.path.isfile(path):
+            # The cache too is read by the loader: this runs while the timeline paints.
+            cache_path = manager._cache_path()
+            if not os.path.isfile(path) and not (cache_path and os.path.exists(cache_path)):
                 continue
             thread = AudioLoaderThread(parent=widget)
             thread.filepath = path
-            thread.finished.connect(lambda samples, _rate, manager=manager: widget._on_stem_loaded(manager, samples))
-            thread.finished.connect(lambda _samples, _rate, thread=thread: widget._forget_stem_thread(thread))
+            thread.cache_path = cache_path
+            thread.finished.connect(lambda samples, _rate, levels, manager=manager: widget._on_stem_loaded(manager, samples, levels))
+            thread.finished.connect(lambda _samples, _rate, _levels, thread=thread: widget._forget_stem_thread(thread))
             widget.stem_threads.append(thread)
             thread.start()
         return widget.stem_managers['background'], widget.stem_managers['vocals']
 
-    def _on_stem_loaded(widget, manager, samples):
+    def _on_stem_loaded(widget, manager, samples, levels):
         if manager not in widget.stem_managers.values():
             return
-        manager.set_samples(samples)
-        manager._save_to_cache()
+        # Decoded samples are saved with their first level, a moment later (_on_level_ready).
+        manager.adopt(samples, levels)
         widget._waveforms_changed()
 
     def _forget_stem_thread(widget, thread):
@@ -3530,19 +3573,10 @@ class Timeline(QWidget):
         # Update waveform manager filepath for cache key
         widget.waveform_manager.filepath = filepath
 
-        # Try to load everything from cache (samples + levels)
-        if widget.waveform_manager._load_from_cache():
-            # Cache hit - start worker for base zoom level if needed
-            widget.waveform_manager._start_worker_if_missing(512)
-            # Onset markers ride alongside the waveform cache: load from
-            # disk if present, otherwise kick off the background detector
-            # on the now-loaded samples.
-            widget._load_or_compute_background_onsets()
-            QTimer.singleShot(100, lambda: widget.update())
-            return
-
-        # Cache miss - load audio from file
+        # From the cache (samples + levels) when there is one, else from the file: either way in
+        # the loader's thread, as the cache of a long video is a big read (on_waveform_loaded).
         widget.audio_thread.filepath = filepath
+        widget.audio_thread.cache_path = widget.waveform_manager._cache_path()
         widget.audio_thread.start()
 
     def load_shot_changes(widget):
@@ -3614,13 +3648,16 @@ class Timeline(QWidget):
         if vtimeline is not None:
             vtimeline.canvas.update()
 
-    def on_waveform_loaded(widget, samples, samplerate):
+    def on_waveform_loaded(widget, samples, samplerate, levels):
         session.VIDEO["samplerate"] = samplerate
-        widget.waveform_manager.set_samples(samples)
-        # Save samples to cache (levels will be saved as workers complete)
-        widget.waveform_manager._save_to_cache()
+        # Decoded samples are saved to the cache with their first level, a moment later and in a
+        # thread of their own (_on_level_ready).
+        widget.waveform_manager.adopt(samples, levels)
+        # Onset markers ride alongside the waveform cache: load from
+        # disk if present, otherwise kick off the background detector
+        # on the now-loaded samples.
         widget._load_or_compute_background_onsets()
-        QTimer.singleShot(1000, lambda: widget.update())
+        QTimer.singleShot(100 if levels else 1000, lambda: widget.update())
 
     def _background_onsets_cache_path(widget, source='mix'):
         """Cache file for the main-audio onset times. `source` is 'mix'
