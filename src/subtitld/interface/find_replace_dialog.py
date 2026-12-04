@@ -54,12 +54,15 @@ import re
 from PySide6.QtCore import Qt, QSize, QObject, QEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QPlainTextEdit,
     QSizePolicy,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -754,6 +757,32 @@ def _get_or_create_dialog(host) -> FindReplaceDialog:
     return dialog
 
 
+def _selected_text(host) -> str:
+    """The text selected in the cue text editor, to search for.
+
+    The focused editor first (the shortcut leaves focus there), then the
+    subtitle list's own text boxes. A selection across lines is left
+    out: the Find field holds one line.
+    """
+    candidates = [
+        QApplication.focusWidget(),
+        getattr(host, 'left_panel_subtitleslist_textedit', None),
+        getattr(host, 'left_panel_subtitleslist_translation_textedit', None),
+    ]
+    for widget in candidates:
+        if widget is not None and isinstance(widget.window(), FindReplaceDialog):
+            continue
+        if isinstance(widget, (QTextEdit, QPlainTextEdit)):
+            text = widget.textCursor().selectedText()
+        elif isinstance(widget, QLineEdit):
+            text = widget.selectedText()
+        else:
+            continue
+        if text and '\u2029' not in text and '\n' not in text:
+            return text
+    return ''
+
+
 def show_find_replace_dialog(host) -> None:
     """Open (or raise) the Find & Replace dialog for ``host``.
 
@@ -761,7 +790,10 @@ def show_find_replace_dialog(host) -> None:
     dialog is open. ``raise_()`` + ``activateWindow()`` brings it back
     to the front if it was already visible but obscured.
     """
+    selected = _selected_text(host)
     dialog = _get_or_create_dialog(host)
+    if selected:
+        dialog._find_field.lineedit.setText(selected)
     dialog.show()
     dialog.raise_()
     dialog.activateWindow()
