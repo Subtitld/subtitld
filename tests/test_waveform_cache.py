@@ -118,9 +118,11 @@ np.save(cache, np.array({'samples': samples, 'levels': {}, 'x': Payload()}, dtyp
 check('a pickled cache (from a .usfx or a collaborator): not used', manager._load_from_cache(), False)
 check('… and its code never ran', marker.exists(), False)
 manager.samples, manager.levels = samples, levels
-manager._save_to_cache()
+manager._save_to_cache().join()  # written in a thread of its own
 fresh = timeline.WaveformManager(filepath=str(video))
 check('saved again in the new form, it loads', fresh._load_from_cache(), True)
+check('the loader reads the cache, with its levels',
+      sorted(timeline._read_waveform_cache(str(cache))[1]), [512, 4096])
 check('… with its samples and levels', [np.array_equal(fresh.samples, samples), sorted(fresh.levels)], [True, [512, 4096]])
 check('the cache key is the one the extractor and co-editing use',
       cache.name, f'{utils.get_cache_key(str(video))}_waveform.npy')

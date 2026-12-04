@@ -29,7 +29,7 @@ def speaker_fit_enabled(speaker_name: str | None) -> bool:
     return bool(dubbing.get('fit_to_subtitle', False))
 
 
-def maybe_fit_dub(subtitle: dict, allow: bool = True) -> bool:
+def maybe_fit_dub(subtitle: dict, allow: bool = True, rate: int | None = None) -> bool:
     """If the subtitle's speaker has auto-fit enabled, replace ``dubbing[0]``
     with a copy time-stretched to the subtitle's duration and push the
     original down to ``dubbing[1]``.
@@ -37,6 +37,11 @@ def maybe_fit_dub(subtitle: dict, allow: bool = True) -> bool:
     `allow` is a caller gate: a re-render that was itself triggered by a
     *manual* stretch passes ``allow=False`` so the auto-fit doesn't snap the
     hand-resized clip back to the subtitle width.
+
+    `rate`, when given, is the fit to apply instead of the subtitle's
+    duration: regenerating a single fitted take keeps that take's stretch
+    rather than fitting the new take again. It applies whatever the
+    speaker's auto-fit setting, as the take being replaced was fitted.
 
     The fit is encoded as the dub's ``rate`` (speed %, where rendered
     duration == raw_duration / (1 + rate/100)) rather than an opaque one-off
@@ -54,7 +59,7 @@ def maybe_fit_dub(subtitle: dict, allow: bool = True) -> bool:
         return False
     if not isinstance(subtitle, dict):
         return False
-    if not speaker_fit_enabled(subtitle.get('speaker', 'A')):
+    if rate is None and not speaker_fit_enabled(subtitle.get('speaker', 'A')):
         return False
 
     dubs = subtitle.get('dubbing') or []
@@ -65,7 +70,7 @@ def maybe_fit_dub(subtitle: dict, allow: bool = True) -> bool:
         return False
 
     target = float(subtitle.get('end', 0.0) or 0.0) - float(subtitle.get('start', 0.0) or 0.0)
-    if target <= 0:
+    if rate is None and target <= 0:
         return False
 
     # Fit against the engine's untouched output — the dub's `rate` is defined
@@ -77,9 +82,14 @@ def maybe_fit_dub(subtitle: dict, allow: bool = True) -> bool:
     if raw_dur <= 0:
         return False
 
-    # rendered_dur == raw_dur / (1 + rate/100) == target  ->  the rate that fits.
-    fit_rate = int(round((raw_dur / target - 1.0) * 100))
+    if rate is None:
+        # rendered_dur == raw_dur / (1 + rate/100) == target  ->  the rate that fits.
+        fit_rate = int(round((raw_dur / target - 1.0) * 100))
+    else:
+        fit_rate = int(rate)
     fit_rate = max(-100, min(100, fit_rate))
+    if rate is not None:
+        target = raw_dur / (1.0 + fit_rate / 100.0) if fit_rate > -100 else raw_dur
     if fit_rate == int(original.get('rate', 0) or 0):
         return False  # the freshly generated clip already fits at its own rate
 
