@@ -65,6 +65,10 @@ second_id = segments[1]['id']
 subtitles.merge_next_subtitle(selected_subtitle=segments[0])
 check('a merge keeps the first', ids(segments), [first_id])
 
+segments = fresh({'start': 0, 'end': 4, 'text': 'one two', 'speaker': 'B'})
+subtitles.slice_subtitle(selected_subtitle=segments[0], position=2.0, last_text='one', next_text='two')
+check('both halves of a split keep the speaker', [s.get('speaker') for s in segments], ['B', 'B'])
+
 segments = fresh({'start': 0, 'end': 1, 'text': 'a'})
 segments.append({'start': 2, 'end': 3, 'text': 'b'})
 session.set_unsaved()

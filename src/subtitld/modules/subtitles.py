@@ -108,9 +108,10 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
 
 
 def _kind_fields(cue):
-    """What makes `cue` the kind it is, for a cue cut from it."""
+    """What makes `cue` the kind it is, for a cue cut from it. A
+    subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
-        return None
+        return {'speaker': cue['speaker']} if cue.get('speaker') else None
     fields = {key: cue[key] for key in ('kind', 'category', 'title_theme') if key in cue}
     for key in ('title_settings', 'title_transform'):
         if isinstance(cue.get(key), dict):
