@@ -70,7 +70,7 @@ FILES = [value for value in args.file or [] if not subtitldcc_links.is_link(valu
 from subtitld.modules import library_path
 library_path.install()
 
-from PySide6.QtWidgets import QApplication, QWidget, QStackedLayout, QHBoxLayout, QLabel, QDialog, QMenu, QAbstractItemView
+from PySide6.QtWidgets import QApplication, QWidget, QStackedLayout, QHBoxLayout, QLabel, QDialog, QMenu, QAbstractItemView, QComboBox, QAbstractScrollArea
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QShortcut, QKeySequence, QIcon
 from PySide6.QtCore import QDir, QEvent, QObject, QTimer, Qt
 # Haiku draws every window with its own native decorator (the yellow tab),
@@ -198,6 +198,24 @@ class RoundedPopups(QObject):
                 if watched.width() < need:
                     watched.resize(need, watched.height())
         return False
+
+
+class WheelSkipsComboBoxes(QObject):
+    """The mouse wheel over a combo box never changes its choice: it scrolls
+    the panel the box is in, if any. The open list is a window of its own, so
+    the wheel still scrolls it."""
+
+    def eventFilter(self, watched, event):
+        if event.type() != QEvent.Wheel or not isinstance(watched, QComboBox):
+            return False
+        parent = watched.parentWidget()
+        while parent is not None and not isinstance(parent, QAbstractScrollArea):
+            parent = parent.parentWidget()
+        if parent is not None:
+            delta = event.angleDelta()
+            scrollbar = parent.horizontalScrollBar() if abs(delta.x()) > abs(delta.y()) else parent.verticalScrollBar()
+            QApplication.sendEvent(scrollbar, event)
+        return True
 
 
 class Window(_MainWindowBase):
@@ -562,6 +580,7 @@ def main():
     app.setWindowIcon(QIcon(os.path.join(session.PATH_SUBTITLD_GRAPHICS, 'subtitld.png')))
 
     app.installEventFilter(RoundedPopups(app))
+    app.installEventFilter(WheelSkipsComboBoxes(app))
     main_window = Window()
     main_window.show()
     # Ctrl+C in the terminal closes the window, as its close button does
