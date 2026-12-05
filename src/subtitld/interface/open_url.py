@@ -431,7 +431,15 @@ class OpenUrlCard(QWidget):
     def _fit(self):
         """As tall as its texts need at its width: centred on the start screen, the card gets its size hint,
         which doesn't follow wrapped text."""
+        # A label's new text, or a row just shown or hidden, reaches the cached heights of the widgets around it
+        # only once their pending layout requests run, after this; drop those caches now, or the card keeps the
+        # height of the state before.
+        for widget in self.findChildren(QWidget):
+            if widget.layout() is not None:
+                widget.layout().invalidate()
+                widget.updateGeometry()
         layout = self.layout()
+        layout.invalidate()
         layout.activate()
         height = layout.totalHeightForWidth(self.width()) if layout.hasHeightForWidth() else layout.sizeHint().height()
         self.setFixedHeight(max(height, layout.minimumSize().height()))
