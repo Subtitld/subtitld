@@ -86,4 +86,4 @@ where = ["src"]
 include = ["subtitld*"]
 
 [tool.setuptools.package-data]
-subtitld = ["graphics/*", "graphics/light/*", "locale/*", "ftfy/*", "models/*", "subtitle_styles/*", "timeline_themes/*", "themes/*"]
+subtitld = ["graphics/*", "graphics/light/*", "locale/*", "ftfy/*", "spylls/LICENSE", "models/*", "subtitle_styles/*", "timeline_themes/*", "themes/*"]

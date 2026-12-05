@@ -41,6 +41,7 @@ datas_list = [
     ('src/subtitld/timeline_themes', 'subtitld/timeline_themes'),
     ('src/subtitld/themes', 'subtitld/themes'),
     ('src/subtitld/ftfy', 'subtitld/ftfy'),
+    ('src/subtitld/spylls/LICENSE', 'subtitld/spylls'),
     ('src/subtitld/models', 'subtitld/models'),
 ]
 

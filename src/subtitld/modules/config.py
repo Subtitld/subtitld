@@ -86,6 +86,8 @@ class Config(dict):
         self.setdefault('appimage', {})
         # A locale file's name ('pt_BR'), or '' to follow the system's language.
         self.setdefault('interface_language', '')
+        # Spell checking as the user types (modules.spelling).
+        self.setdefault('spelling', {'enabled': True})
 
     @staticmethod
     def get_valid_keys():
@@ -119,6 +121,7 @@ class Config(dict):
             'subtitldcc',
             'appimage',
             'interface_language',
+            'spelling',
         }
 
     @staticmethod

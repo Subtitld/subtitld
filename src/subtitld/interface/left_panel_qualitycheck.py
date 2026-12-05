@@ -1,9 +1,11 @@
-from PySide6.QtWidgets import QVBoxLayout, QWidget, QLabel, QScrollArea, QCheckBox, QGroupBox, QHBoxLayout, QSpinBox, QDoubleSpinBox, QSlider
+from PySide6.QtWidgets import QVBoxLayout, QWidget, QLabel, QScrollArea, QCheckBox, QGroupBox, QHBoxLayout, QSpinBox, QDoubleSpinBox, QSlider, QPushButton
 from PySide6.QtCore import Qt
 
 from subtitld.interface import left_panel
+from subtitld.interface import spelling_highlighter
 from subtitld.interface.translation import _
 from subtitld.modules import session
+from subtitld.modules import spelling
 
 
 def load(self):
@@ -201,7 +203,38 @@ def load(self):
     self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox.clicked.connect(lambda: save_quality_settings(self))
     self.global_panel_tabwidget_quality_lines_vbox.addWidget(self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox)
 
+    # Words the dictionary does not know (modules.spelling).
+    self.left_panel_qualitycheck_spelling_checkbox = QCheckBox()
+    self.left_panel_qualitycheck_spelling_checkbox.clicked.connect(lambda: save_quality_settings(self))
+    self.global_panel_tabwidget_quality_enable_groupbox.layout().addWidget(self.left_panel_qualitycheck_spelling_checkbox)
+
     self.left_panel_qualitycheck_panel_widget.layout().addWidget(self.global_panel_tabwidget_quality_enable_groupbox)
+
+    # Spelling checked as the user types, and the dictionaries it is checked with.
+    self.left_panel_qualitycheck_panel_widget.layout().addSpacing(20)
+    self.left_panel_qualitycheck_spelling_label = QLabel()
+    self.left_panel_qualitycheck_spelling_label.setProperty('class', 'widget_label')
+    self.left_panel_qualitycheck_panel_widget.layout().addWidget(self.left_panel_qualitycheck_spelling_label)
+
+    self.left_panel_qualitycheck_spelling_typing_checkbox = QCheckBox()
+    self.left_panel_qualitycheck_spelling_typing_checkbox.clicked.connect(spelling_highlighter.set_enabled)
+    self.left_panel_qualitycheck_panel_widget.layout().addWidget(self.left_panel_qualitycheck_spelling_typing_checkbox)
+
+    self.left_panel_qualitycheck_spelling_dictionaries = []
+    for language in (spelling.subtitle_language, spelling.translation_language):
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(5)
+        label = QLabel()
+        label.setProperty('class', 'units_label')
+        label.setWordWrap(True)
+        line.addWidget(label, 1)
+        button = QPushButton()
+        button.clicked.connect(lambda _checked=False, language=language: (spelling.download_async(language()), update_spelling(self)))
+        line.addWidget(button, 0, Qt.AlignRight)
+        self.left_panel_qualitycheck_panel_widget.layout().addLayout(line)
+        self.left_panel_qualitycheck_spelling_dictionaries.append((language, label, button))
+    spelling_highlighter.answers().arrived.connect(lambda _language: update_spelling(self))
 
     self.left_panel_qualitycheck_panel_widget.layout().addStretch()
 
@@ -222,9 +255,34 @@ def update(self):
     self.global_panel_tabwidget_quality_prefer_compact_checkbox.setChecked(session.CONFIG['quality_check'].get('prefer_compact', False))
     self.global_panel_tabwidget_quality_balanceratio_checkbox.setChecked(session.CONFIG['quality_check'].get('balance_ratio_enabled', False))
     self.global_panel_tabwidget_quality_balanceratio_slider.setValue(session.CONFIG['quality_check'].get('balance_ratio', 50))
+    self.left_panel_qualitycheck_spelling_checkbox.setChecked(session.CONFIG['quality_check'].get('spelling', True))
+    update_spelling(self)
     self.global_panel_tabwidget_quality_balanceratio_slider_label.setText('Ratio ({p}% the shortest should be of the largest)'.format(p=session.CONFIG['quality_check'].get('balance_ratio', 50)))
 
     
+def update_spelling(self):
+    """Checking as the user types, and each dictionary's state."""
+    self.left_panel_qualitycheck_spelling_typing_checkbox.setChecked(spelling.enabled())
+    show_translations = session.CONFIG['translation'].get('engine_options', {}).get('show_translations', False)
+    for index, (language, label, button) in enumerate(self.left_panel_qualitycheck_spelling_dictionaries):
+        code = language()
+        visible = index == 0 or show_translations
+        name = spelling_highlighter.language_name(code)
+        status = spelling.status(code)
+        text = {spelling.READY: 'spelling.dictionary', spelling.AVAILABLE: 'spelling.dictionary',
+                spelling.LOADING: 'spelling.loading', spelling.DOWNLOADING: 'spelling.downloading',
+                spelling.FAILED: 'spelling.failed', spelling.UNSUPPORTED: 'spelling.unsupported',
+                spelling.DOWNLOADABLE: 'spelling.missing'}[status]
+        label.setText(_(text).format(language=name) + (
+            '\n' + _('spelling.download_failed').format(language=name, error=spelling.download_error(code))
+            if status == spelling.DOWNLOADABLE and spelling.download_error(code) else ''))
+        label.setVisible(visible)
+        size, licence = spelling.download_size(code)
+        button.setText(_('spelling.download_button').format(size=spelling_highlighter.file_size(size)))
+        button.setToolTip(licence)
+        button.setVisible(visible and status == spelling.DOWNLOADABLE)
+
+
 def hide(self):
     pass
 
@@ -244,6 +302,9 @@ def translate(self):
     self.global_panel_tabwidget_quality_prefer_compact_checkbox.setText(_('qualitycontrol.prefer_compact_subtitles'))
     self.global_panel_tabwidget_quality_balanceratio_checkbox.setText(_('qualitycontrol.balance_line_length'))
     self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox.setText(_('qualitycontrol.break_text_when_sending_text_to_adjacent'))
+    self.left_panel_qualitycheck_spelling_checkbox.setText(_('qualitycontrol.spelling'))
+    self.left_panel_qualitycheck_spelling_label.setText(_('spelling.title'))
+    self.left_panel_qualitycheck_spelling_typing_checkbox.setText(_('spelling.check_while_typing'))
 
 
 
@@ -260,6 +321,7 @@ def save_quality_settings(self):
     session.CONFIG['quality_check']['balance_ratio_enabled'] = self.global_panel_tabwidget_quality_balanceratio_checkbox.isChecked()
     session.CONFIG['quality_check']['balance_ratio'] = self.global_panel_tabwidget_quality_balanceratio_slider.value()
     session.CONFIG['quality_check']['break_text_when_sending_text_to_adjacent'] = self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox.isChecked()
+    session.CONFIG['quality_check']['spelling'] = self.left_panel_qualitycheck_spelling_checkbox.isChecked()
 
     from subtitld.interface import left_panel_subtitleslist
     left_panel_subtitleslist.update(self)
