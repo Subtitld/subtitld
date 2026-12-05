@@ -6,6 +6,7 @@ from subtitld.interface import theme
 from subtitld.interface import utils
 from subtitld.interface import left_panel
 from subtitld.interface import preview_panel
+from subtitld.interface import spelling_highlighter
 from subtitld.interface import subtitle_text_editor
 from subtitld.interface import timed_text_strip
 from subtitld.interface import editor_selector
@@ -25,6 +26,7 @@ from subtitld.modules import history
 from subtitld.modules import utils as modules_utils
 from subtitld.modules import quality_check
 from subtitld.modules import segment as segments
+from subtitld.modules import spelling
 from subtitld.modules.segment import set_text, text_of
 
 
@@ -377,6 +379,9 @@ def load(self):
     self.left_panel_subtitleslist_textedit.textChanged.connect(lambda: left_panel_subtitleslist_textedit_changed(self))
     self.left_panel_subtitleslist_textedit.installEventFilter(_TextEditHistoryFilter(self, self.left_panel_subtitleslist_textedit))
     self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_textedit)
+    # Misspelled words underlined, in the subtitles' language.
+    self.left_panel_subtitleslist_textedit_spelling = spelling_highlighter.attach(
+        self.left_panel_subtitleslist_textedit, spelling.subtitle_language)
 
     # A title's other parts, under its text: one field for each slot of its
     # theme (a role, a logo, a list of names).
@@ -405,6 +410,12 @@ def load(self):
     self.left_panel_subtitleslist_translation_textedit.textChanged.connect(lambda: left_panel_subtitleslist_translation_textedit_changed(self))
     self.left_panel_subtitleslist_translation_textedit.installEventFilter(_TextEditHistoryFilter(self, self.left_panel_subtitleslist_translation_textedit))
     self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_translation_textedit)
+    # And in the translation's.
+    self.left_panel_subtitleslist_translation_textedit_spelling = spelling_highlighter.attach(
+        self.left_panel_subtitleslist_translation_textedit, spelling.translation_language)
+    # The quality check's spelling answers arrive after the list and the
+    # timeline are drawn: they are drawn again then.
+    spelling_highlighter.answers().arrived.connect(lambda _language: _spelling_answered(self))
 
     # The quality check's badges, on a line of their own; under them the
     # formatting, then what the cue is (its theme, a mark's category) and
@@ -683,12 +694,24 @@ def show_text_or_pieces(self):
         not (isinstance(selected, dict) and segments.timed_pieces(selected)))
 
 
+def _spelling_answered(self):
+    if (session.CONFIG.get('quality_check') or {}).get('enabled', False):
+        self.subtitles_panel_qlistwidget.viewport().update()
+        timeline_widget = getattr(self, 'timeline_widget', None)
+        if timeline_widget is not None:
+            timeline_widget.update()
+
+
 def left_panel_subtitleslist_textedit_changed(self):
     if session.SUBTITLE.selected:
         text = subtitle_text_editor.text(self.left_panel_subtitleslist_textedit)
         if cue_kinds.kind_of(session.SUBTITLE.selected) == cue_kinds.MARK:
             # A mark's text is plain: no formatting.
             text = markup.plain(text)
+        if text == session.SUBTITLE.selected.text():
+            # Not typed: the spelling's underlines drawn again tell the
+            # editor its text changed all the same.
+            return
         set_text(session.SUBTITLE.selected, text)
         self.left_panel_subtitleslist_timed_text.refresh()
         show_text_or_pieces(self)
@@ -845,6 +868,10 @@ def left_panel_subtitleslist_translation_textedit_changed(self):
     if session.SUBTITLE.selected:
         if not 'translations' in session.SUBTITLE.selected:
             session.SUBTITLE.selected['translations'] = {}
+        target = session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us')
+        if session.SUBTITLE.selected['translations'].get(target, '') == self.left_panel_subtitleslist_translation_textedit.toPlainText():
+            # Not typed: the spelling's underlines drawn again.
+            return
         session.SUBTITLE.selected['translations'][session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us')] = self.left_panel_subtitleslist_translation_textedit.toPlainText()
         session.set_unsaved(True)
     self.timeline_widget.update()
@@ -879,7 +906,9 @@ def update(self):
     self.subtitles_panel_qlistwidget.update_content()
 
     reconcile_visibility(self)
-    
+    # The subtitles' or the translation's language may have changed.
+    spelling_highlighter.refresh()
+
     if session.SUBTITLE.selected is None:
         self.subtitles_panel_qlistwidget.clearSelection()
     else:

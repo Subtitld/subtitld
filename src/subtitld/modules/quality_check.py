@@ -5,6 +5,7 @@
 from subtitld.modules import cue_kinds
 from subtitld.modules import markup
 from subtitld.modules import session
+from subtitld.modules import spelling
 from subtitld.modules.segment import text_of
 
 
@@ -58,5 +59,13 @@ def check_subtitle(subtitle=[]):
                 if len(min(text.split('\n'), key=len)) < len(max(text.split('\n'), key=len))*(settings.get('balance_ratio', 50)/100):
                     approved = False
                     reasons.append('The shortest line length is less than {p}% the largest.'.format(p=settings.get('balance_ratio', 50)))
+        # Only what is known already: this runs while the timeline is
+        # painted. The rest is looked up meanwhile (modules.spelling).
+        if settings.get('spelling', True):
+            unknown = list(dict.fromkeys(found[2] for found in spelling.misspelled(spelling.subtitle_language(), text, urgent=False)))
+            if unknown:
+                approved = False
+                reasons.append('Spelling: {w} not in the dictionary.'.format(w=', '.join(unknown)))
+                issues.append('spelling')
 
     return approved, reasons, issues

@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from subtitld.interface import left_panel
 from subtitld.interface.translation import _
 from subtitld.interface import utils
+from subtitld.interface import spelling_highlighter
 from subtitld.modules import clone_ref
 from subtitld.modules import cue_kinds
 from subtitld.modules import closed_captions
@@ -1019,6 +1020,8 @@ def hide(self):
 def global_panel_import_language_combobox_activated(self):
     chosen = session.LANGUAGE_DICT_LIST[self.global_panel_import_language_combobox.currentText()]
     session.SUBTITLE.language = chosen
+    # The subtitles are checked in the new language.
+    spelling_highlighter.refresh()
     # The user is explicitly declaring what's spoken in the source media,
     # so source_language tracks language here — pre-translation, the two
     # are the same. Stamping unconditionally (vs. setdefault) so that

@@ -206,6 +206,12 @@ def has_markup(text):
     return bool(text) and _TOKEN.search(text) is not None
 
 
+def tag_ranges(text):
+    """Where `text`'s tags and override codes are, as (start, end) pairs:
+    what is between them is the text that reads."""
+    return [match.span() for match in _TOKEN.finditer(text or '')]
+
+
 def color_hex(value):
     """'#rrggbb' for a colour as SRT writes it (hex, short hex or a common
     name), or '' when it is not one."""

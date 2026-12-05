@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QSize, Signal
 from subtitld.interface import theme
 from subtitld.interface import left_panel
 from subtitld.interface import utils
+from subtitld.interface import spelling_highlighter
 from subtitld.interface.translation import _
 from subtitld.interface.scope_selector import ScopeFooter, SlantProgressBar
 from subtitld.modules import session
@@ -384,6 +385,8 @@ def global_panel_translation_target_language_combobox_activated(self):
     if not 'engine_options' in session.CONFIG['translation']:
         session.CONFIG['translation']['engine_options'] = {}
     session.CONFIG['translation']['engine_options']['target_language'] = session.LANGUAGE_DICT_LIST[self.global_panel_translation_target_language_combobox.currentText()]
+    # The translation box is checked in the new language.
+    spelling_highlighter.refresh()
     self.timeline_widget.update()
     # Re-evaluate the "Invert translation" button for the newly selected
     # language — it's shown only when at least one subtitle already has a
@@ -431,6 +434,7 @@ def global_panel_translation_invert_translation_button_clicked(self):
 
         session.set_unsaved(True)
         update(self)
+        spelling_highlighter.refresh()
 
         self.timeline_widget.update()
 
