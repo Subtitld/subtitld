@@ -132,31 +132,28 @@ class _GenericASRPanel(QWidget):
 
         widget.layout().addStretch()
 
-        # Wire provider signals through to the host's progress UI.
-        try:
-            provider.transcript_started.connect(lambda: widget.transcript_started.emit())
-        except Exception:
-            pass
-        try:
-            provider.progress.connect(lambda v, _msg='': widget.transcript_progress.emit(int(v * 100)))
-        except Exception:
-            pass
-        try:
-            provider.transcript_finished.connect(lambda segments: widget._on_finished(segments))
-        except Exception:
-            pass
-        try:
-            provider.partial.connect(lambda seg: widget._on_partial(seg))
-        except Exception:
-            pass
-        try:
-            provider.error.connect(lambda msg: widget._on_error(msg))
-        except Exception:
-            pass
+        # Wire provider signals through to the host's progress UI. Bound
+        # methods, not lambdas: the provider outlives this panel, and Qt
+        # drops a connection to a method of a deleted panel by itself.
+        for signal, slot in (('transcript_started', widget._on_started),
+                             ('progress', widget._on_progress),
+                             ('transcript_finished', widget._on_finished),
+                             ('partial', widget._on_partial),
+                             ('error', widget._on_error)):
+            try:
+                getattr(provider, signal).connect(slot)
+            except Exception:
+                pass
 
         widget.update_callback = widget.update
         widget.transcript_callback = widget.transcript
         widget.translate_callback = widget.translate
+
+    def _on_started(widget):
+        widget.transcript_started.emit()
+
+    def _on_progress(widget, value, _message=''):
+        widget.transcript_progress.emit(int(value * 100))
 
     def _on_partial(widget, segment):
         # Append directly so live updates show on the timeline.
@@ -820,11 +817,16 @@ def _populate_asr_addons(self):
         # Drop combobox entries past the built-ins.
         while combobox.count() > _BUILTIN_ASR_COUNT:
             combobox.removeItem(combobox.count() - 1)
-        # Drop add-on widgets in the stacked widget — also past the built-ins.
+        # Take the add-on widgets out of the stacked widget — also past the
+        # built-ins. A panel whose provider is still registered as the same
+        # object goes back in below: a run it started (its scope, its
+        # selection) finishes there. Any add-on registering emits
+        # `providers_changed`, so this runs mid-transcription too.
+        previous_panels = {}
         while stack.count() > _BUILTIN_ASR_COUNT:
             widget = stack.widget(stack.count() - 1)
             stack.removeWidget(widget)
-            widget.deleteLater()
+            previous_panels[widget.property('transcription_engine')] = widget
 
         # "import" (file import) first, then the video's own closed captions
         # and subtitle tracks, then the real ASR engines by id — the most
@@ -834,6 +836,15 @@ def _populate_asr_addons(self):
         for provider in providers:
             if provider.id in _BUILTIN_ASR_IDS:
                 continue
+            panel = previous_panels.pop(provider.id, None)
+            if panel is not None and panel.provider is provider:
+                if isinstance(panel, _SubtitleTracksPanel):
+                    panel._list(again=True)          # an OCR add-on may have come or gone
+                stack.addWidget(panel)
+                combobox.addItem(provider.id)
+                continue
+            if panel is not None:
+                panel.deleteLater()
             if provider.id == 'import':
                 panel = _ImportASRPanel(provider)
             elif provider.id == 'captions':
@@ -847,6 +858,8 @@ def _populate_asr_addons(self):
             panel.transcript_finished.connect(lambda: global_panel_import_start_transcription_progress_finish(self))
             stack.addWidget(panel)
             combobox.addItem(provider.id)
+        for panel in previous_panels.values():
+            panel.deleteLater()
 
         if previous_selection:
             combobox.setCurrentText(previous_selection)

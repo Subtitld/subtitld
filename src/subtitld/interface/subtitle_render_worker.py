@@ -389,12 +389,15 @@ def main():
     worker = Worker()
 
     def read():
-        for line in sys.stdin.buffer:
-            try:
-                worker.command.emit(json.loads(line))
-            except ValueError:
-                continue
-        worker.command.emit(None)     # Subtitld is gone
+        try:
+            for line in sys.stdin.buffer:
+                try:
+                    worker.command.emit(json.loads(line))
+                except ValueError:
+                    continue
+            worker.command.emit(None)     # Subtitld is gone
+        except RuntimeError:
+            pass                          # the worker went first: the helper is closing anyway
 
     threading.Thread(target=read, daemon=True, name='subtitle-render-commands').start()
     send({'hello': {'views': VIEWS}})

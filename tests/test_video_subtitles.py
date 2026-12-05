@@ -27,7 +27,7 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtCore import QDir, QEventLoop, QThread, QTimer
+from PySide6.QtCore import QDir, QEvent, QEventLoop, QThread, QTimer
 from PySide6.QtWidgets import (QApplication, QLabel, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 app = QApplication([])
@@ -498,6 +498,31 @@ check('and what was declared is kept', session.SUBTITLE.source_language, 'en-us'
 check('an engine that brings subtitles in, never the default transcription engine',
       ('subtitles' in SOURCE_ENGINES, manager.default_for_task(TASK_ASR_TRANSCRIBE)), (True, None))
 check('nor does a run leave files behind', leftovers(session.PATH_TEMP), [])
+
+print('another add-on registering leaves the engine panels, and a run, in place')
+panel = lpi._current_engine_panel(window)
+panel._scope_range = (5.0, 8.0)
+old_captions = manager.get('captions')
+manager.register(captions_provider.CaptionsProvider())     # same id, a new object: its panel is made anew
+lpi._populate_asr_addons(window)                           # what load() runs on providers_changed
+QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)  # the old one's deleteLater
+check('the subtitles panel is the same one, its run scope kept',
+      (lpi._current_engine_panel(window) is panel, panel._scope_range), (True, (5.0, 8.0)))
+check('a replaced engine gets a new panel',
+      [type(w).__name__ for w in window.global_panel_import_tabwidget.findChildren(lpi._CaptionsPanel)
+       if w.provider is manager.get('captions')], ['_CaptionsPanel'])
+errors = []
+real_hook = sys.excepthook
+sys.excepthook = lambda *exc: errors.append(exc[1])
+try:
+    session.SUBTITLE = Subtitle({'segments': [], 'language': 'en-us'})
+    panel._scope_range = None
+    old_captions.transcript_finished.emit([])            # the old provider: its panel is gone
+    manager.get('subtitles').transcript_finished.emit([{'start': 1.0, 'end': 2.0, 'text': 'Hi'}])
+finally:
+    sys.excepthook = real_hook
+check('no slot left on a deleted panel', [str(e) for e in errors], [])
+check('the finished run lands once', [s['text'] for s in session.SUBTITLE.segments], ['Hi'])
 
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
