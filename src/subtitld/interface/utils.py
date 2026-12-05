@@ -507,9 +507,34 @@ class SimpleDialog(QDialog):
         if outer.hasHeightForWidth():
             self.resize(self.width(), outer.totalHeightForWidth(self.width()))
 
+    def _grow_to_wrapped_text(self):
+        """Grow to the height wrapped labels need at the dialog's width.
+
+        A window's minimum size follows its layout's minimum, which leaves
+        height-for-width out, so a dialog with a wrapped label among other
+        widgets (a combo box, a progress bar) gets the label's one-line
+        height and clips its text. The same happens when a label is shown or
+        its text changes while the dialog is open. Only ever grows: a dialog
+        taller than its content (resized, or holding a list) keeps its size.
+        """
+        outer = self.layout()
+        if outer is None or not outer.hasHeightForWidth():
+            return
+        height = outer.totalHeightForWidth(self.width())
+        if height > self.height():
+            self.resize(self.width(), height)
+
     def showEvent(self, event):
         self._prepare_text_content()
+        self._grow_to_wrapped_text()
         return super().showEvent(event)
+
+    def event(self, event):
+        result = super().event(event)
+        # The layout has just been redone (a label shown, its text changed).
+        if event.type() == QEvent.LayoutRequest and self.isVisible():
+            self._grow_to_wrapped_text()
+        return result
 
     def add_bottom_button(self, button, before_default=True):
         """Add an extra action button to the bottom-right tab.
