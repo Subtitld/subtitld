@@ -128,7 +128,10 @@ def hit(widget, pos, ctrl=False):
     """('edge', piece, 'start' | 'end' | 'between'), ('piece', piece) or,
     with `ctrl`, ('cut', piece, index in its text, x) for a point on the
     selected subtitle's pieces, else None. 'between' is the edge piece
-    `piece` ends on where the next one starts."""
+    `piece` ends on where the next one starts. None while the subtitle is
+    being split ("/"): the pointer is the split's."""
+    if getattr(widget, 'is_smart_splicing', False):
+        return None
     subtitle = _selected()
     strip = getattr(widget, '_pieces_strip', None)
     if subtitle is None or strip is None or strip[0] != subtitle.get('id'):

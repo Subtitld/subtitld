@@ -24,6 +24,7 @@ from subtitld.modules import quality_check
 from subtitld.modules import timeline_frames
 from subtitld.modules import timeline_style
 from subtitld.modules import timeline_svg
+from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import text_of, timed_pieces
 
 from subtitld.interface import left_panel
@@ -1544,7 +1545,6 @@ class Timeline(QWidget):
             show_translations = translation_opts.get('show_translations', False)
             translation_target_lang = translation_opts.get('target_language', 'en-us')
             dub_waveform_color = look.color('dub_waveform_color')
-            smart_splice_divider_color = theme.color(QColor("#1a000000"))
             _rec_pending = getattr(widget, 'record_pending', None) or ()
             if _rec_pending:
                 # Not `_, _, pen, body = ...`: assigning `_` anywhere in this
@@ -1579,6 +1579,10 @@ class Timeline(QWidget):
                      text_color_selected, qc_failed_color, translation_separator_color, smart_splice_line_color,
                      subtitle_font, text_flags, box_look) = (*widget.lane(kind), *box_paints[kind])
                     qc_text_color_unselected, qc_text_color_selected = text_color_unselected, text_color_selected
+                    # The smart split's divider between the words: the box's text, faint,
+                    # to show on a box of any colour.
+                    smart_splice_divider_color = QColor(text_color_unselected)
+                    smart_splice_divider_color.setAlpha(90)
                     # The kind's frames place the speaker's colour: no strip of the timeline's.
                     kind_places_speaker = timeline_frames.places_speaker(box_look)
                     painter.setFont(subtitle_font)
@@ -3306,8 +3310,10 @@ class Timeline(QWidget):
                             'left': [1 - proportion, left_words],
                             'right': [proportion, right_words]
                         }
+                        _timed_split_halves(widget, widget.subtitle_under_the_cursor)
                     elif isinstance(widget.is_smart_splicing, dict) and widget.is_smart_splicing['mode'] == 'split' and (widget.is_smart_splicing['boundaries'][0] <= event.pos().x() <= widget.is_smart_splicing['boundaries'][1]):
                         widget.is_smart_splicing['position'] = event.pos().x()
+                        _timed_split_halves(widget, widget.subtitle_under_the_cursor)
 
         if session.SUBTITLE.selected is not None and session.SUBTITLE.selected in session.SUBTITLE.segments:
             # Its neighbours on its own line: with speaker tracks, the
@@ -4542,6 +4548,23 @@ _VERTICAL_ALIGNMENT = {'top': Qt.AlignTop, 'center': Qt.AlignVCenter, 'bottom': 
 _LINE_STYLES = {'solid': Qt.SolidLine, 'dashed': Qt.DashLine, 'dotted': Qt.DotLine}
 
 
+def _timed_split_halves(widget, subtitle):
+    """A subtitle timed word by word is cut where the time is
+    (subtitles.slice_subtitle): the smart split shows the words each side
+    of its line as the cut will leave them."""
+    if not timed_pieces(subtitle):
+        return
+    split = widget.is_smart_splicing
+    at = split['position'] / widget.width_proportion - subtitle['start']
+    halves = segment_text.cut(subtitle, at)
+    if halves:
+        split['left'][1], split['right'][1] = text_of(halves[0]), text_of(halves[1])
+    elif at <= timed_pieces(subtitle)[0]['start']:
+        split['left'][1], split['right'][1] = '', text_of(subtitle)
+    else:
+        split['left'][1], split['right'][1] = text_of(subtitle), ''
+
+
 def _box_paint(widget, box):
     """What the timeline paints a kind's boxes with, made once a paint:
     in the order its paint loop takes them."""
@@ -4553,7 +4576,7 @@ def _box_paint(widget, box):
             QPen(box.color('selected_border_color'), border_width) if border_width else Qt.NoPen,
             box['padding_x'], box['padding_y'], box['speaker_strip_height'], box.color('border_color'),
             box.color('text_color'), box.color('selected_text_color'), box.color('failed_check_text_color'),
-            QPen(box.color('text_color'), 1), box.color('fill_color'), box.font,
+            QPen(box.color('text_color'), 1), box.color('selected_text_color'), box.font,
             widget.subtitle_alignment | _VERTICAL_ALIGNMENT[box['text_vertical_alignment']] | Qt.TextWordWrap, box)
 
 
