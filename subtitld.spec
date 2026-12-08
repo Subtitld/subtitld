@@ -79,8 +79,20 @@ a = Analysis(
 # 22.04's 1.2.6) they fail to load, the sound has no "default" output, and
 # PortAudio plays it to the first free card: an HDMI port, on a desktop with
 # PipeWire (issue #59). Every Linux desktop has a libasound.
+#
+# Qt's GTK platform theme (libqgtk3) out, and the GTK it alone brings: it
+# draws the file dialogs with the build machine's GTK, into which GTK then
+# loads the system's own modules (gdk-pixbuf's SVG loader, GIO's gvfs and
+# dconf), built for the system's newer GLib and librsvg. They fail to load;
+# on a system whose icon theme has only SVG icons (Debian 13's Adwaita) GTK
+# has no icon for the dialog and aborts the app (issue #94). The AppRun
+# picks the desktop portal's file dialogs instead (xdgdesktopportal, which
+# stays), drawn by the desktop outside the app.
+GTK_THEME_ONLY = ('libqgtk3.so', 'libgtk-3.so.0', 'libgdk-3.so.0', 'libepoxy.so.0',
+                  'libatk-1.0.so.0', 'libatk-bridge-2.0.so.0', 'libatspi.so.0')
 a.binaries = [entry for entry in a.binaries
-              if os.path.basename(entry[0]) not in ('libstdc++.so.6', 'libgcc_s.so.1', 'libasound.so.2')]
+              if os.path.basename(entry[0]) not in ('libstdc++.so.6', 'libgcc_s.so.1', 'libasound.so.2')
+              + GTK_THEME_ONLY]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

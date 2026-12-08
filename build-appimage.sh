@@ -66,10 +66,15 @@ cp -r flatpak/icons/hicolor $APP_DIR/usr/share/icons/
 # with host drivers (GLX FBConfig fails on some systems otherwise).
 # QtMultimedia renders video via its own bundled ffmpeg, so disabling
 # Qt's GLX integration has no visible effect on playback.
+# QT_QPA_PLATFORMTHEME=xdgdesktopportal: the desktop's own file dialogs,
+# through its portal, and its light or dark scheme; Qt's widget dialogs
+# where no portal runs. The only theme the AppImage has (subtitld.spec
+# leaves GTK's out), so it is set over any other the system asks for.
 cat > $APP_DIR/AppRun << 'EOF'
 #!/bin/bash
 APPDIR="$(dirname "$(readlink -f "$0")")"
 export QT_XCB_GL_INTEGRATION=${QT_XCB_GL_INTEGRATION:-none}
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 exec "$APPDIR/usr/bin/subtitld/subtitld" "$@"
 EOF
 chmod +x $APP_DIR/AppRun

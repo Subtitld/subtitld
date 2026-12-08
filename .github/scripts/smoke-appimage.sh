@@ -52,6 +52,14 @@ for lib in libdatachannel.so libopus.so.0 PySide6/Qt/lib/libQt6WebSockets.so.6; 
         exit 1
     fi
 done
+# No GTK of the build machine's: the system's GTK modules load into it and
+# fail, and the file dialog aborts the app (issue #94, subtitld.spec).
+for lib in PySide6/Qt/plugins/platformthemes/libqgtk3.so libgtk-3.so.0; do
+    if [ -e "/tmp/squashfs-root/usr/bin/subtitld/_internal/$lib" ]; then
+        echo "::error::$lib is in the AppImage"
+        exit 1
+    fi
+done
 SMOKE_LOG=/tmp/smoke.log bash "$here/smoke.sh" 25 xvfb-run -a /tmp/squashfs-root/AppRun
 
 # The preview's picture: a few seconds of AV1, the format of most YouTube
