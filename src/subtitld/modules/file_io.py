@@ -924,10 +924,8 @@ def _open_txt(path):
 def _word_limits():
     """The length the quality check asks of a subtitle, for files of words
     grouped into subtitles (modules.json_subtitles.from_words)."""
-    quality = session.CONFIG.get('quality_check') or {}
-    return {'characters': int(quality.get('maximum_characters_per_line') or 42),
-            'lines': int(quality.get('maximum_lines') or 2),
-            'seconds': float(quality.get('maximum_duration') or 7)}
+    from subtitld.modules.quality_check import presets as quality_presets
+    return quality_presets.limits()
 
 
 def _transcript_opened(segments_list, language=None):
@@ -999,6 +997,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # And the subtitle theme it is drawn with: a file that names none is
     # drawn with the app's (modules.subtitle_styles).
     session.SUBTITLE.theme = None
+    # And what it is quality-checked by: the app's presets, for a file
+    # that names none (modules.quality_check.presets).
+    session.SUBTITLE.quality = None
     # So are the fonts and pictures it carries (an ASS script's [Fonts] and
     # [Graphics], a USFX's assets/attachments/).
     session.SUBTITLE.attachments = None
@@ -1782,6 +1783,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
+            session.SUBTITLE.quality = reader.quality
             # Speaker color/dubbing metadata is cheap — set synchronously.
             # Image decode + downscale moves to `_SpeakerImageLoader` so
             # 20 HD face crops don't add 0.5–2 s to the main-thread open.
@@ -1890,6 +1892,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
+            session.SUBTITLE.quality = reader.quality
 
             # Speaker color/dubbing metadata stays inline; image decode
             # is dispatched to `_SpeakerImageLoader` (same rationale as
@@ -2083,10 +2086,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                     segments_list.append(segment)
                 language = data.get('language') if isinstance(data, dict) else None
             else:
-                quality = session.CONFIG.get('quality_check') or {}
-                limits = {'characters': int(quality.get('maximum_characters_per_line') or 42),
-                          'lines': int(quality.get('maximum_lines') or 2),
-                          'seconds': float(quality.get('maximum_duration') or 7)}
+                limits = _word_limits()
                 try:
                     segments_list, language, _tool = json_subtitles.read(data, limits)
                 except ValueError as error:
@@ -3100,6 +3100,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 source_language=SUBTITLE.source_language,
                 mark_categories=cue_kinds.project_table(SUBTITLE.segments),
                 theme=subtitle_styles.project_table(SUBTITLE.segments),
+                quality=SUBTITLE.quality,
             ))
 
         elif subtitle_format in ['USFX']:
@@ -3221,6 +3222,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 source_language=SUBTITLE.source_language,
                 mark_categories=cue_kinds.project_table(segments_copy),
                 theme=subtitle_styles.project_table(segments_copy),
+                quality=SUBTITLE.quality,
             )
 
             def _mime_for(path_in_zip):

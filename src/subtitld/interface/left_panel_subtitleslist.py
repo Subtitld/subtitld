@@ -196,8 +196,8 @@ class subtitles_panel_qlistwidget(QListView):
                     # painter.drawRect(QRect(0, option.rect.y(), 20, option.rect.height()))
 
                 sub_is_ok = True
-                if session.CONFIG.get('quality_check', {}).get('enabled', False):
-                    sub_is_ok, _, _ = quality_check.check_subtitle(session.SUBTITLE.segments[index.row()])
+                if quality_check.enabled():
+                    sub_is_ok = quality_check.approved(session.SUBTITLE.segments[index.row()])
 
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(theme.color(QColor(session.CONFIG.get('subtitle_list', {}).get('number_background_color', '#aa2e3e4c') if sub_is_ok else session.CONFIG.get('subtitle_list', {}).get('number_background_warning_color', '#aa9e1a1a'))))
@@ -992,7 +992,7 @@ def update(self):
             )
 
             if quality_check_enabled:
-                _, reasons, issues = quality_check.check_subtitle(sel)
+                issues = quality_check.stats_failed(sel)
 
                 ok_solid = theme.css('#5a55d43f')
                 ok_soft = theme.css('#3355d43f')
