@@ -157,6 +157,17 @@ cues = project([{'start': cut - 0.3, 'end': cut - 0.1, 'text': 'Hi'}], cuts=[cut
 check('made longer within its shot', qc.fix_for([i for i in qc.issues_for(cues[0]) if i.code == 'too_short'][0]),
       {'start': round(cut - 2 / 24 - 20 / 24, 3), 'end': round(cut - 2 / 24, 3)})
 
+cues = project([{'start': 6.0, 'end': cut - 5 / 24, 'text': 'Before the cut.'},
+                {'start': cut + 5 / 24, 'end': 12.0, 'text': 'After the cut.'}], cuts=[cut])
+plan = qc.plan_all()
+check('fixing all chains them on the cut', [change.after for change in plan],
+      [{'end': round(cut - 2 / 24, 3)}, {'start': cut}])
+qc.apply_changes(plan)
+check('and nothing is left', codes(), [])
+cues = project([{'start': 6.0, 'end': cut - 0.1, 'text': 'Gap with a cut in it.'},
+                {'start': cut + 0.1, 'end': 12.0, 'text': 'Next.'}], cuts=[cut])
+check('a gap over a cut is not closed across it', [i.code for i in qc.report() if i.rule == 'gap'], [])
+
 print('line rules')
 cues = project([{'start': 0.0, 'end': 3.0, 'text': 'Keep this\nshort'},
                 {'start': 4.0, 'end': 8.0, 'text': 'We walked all the way to the\nend of the road together'}])

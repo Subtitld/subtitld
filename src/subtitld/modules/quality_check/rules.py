@@ -281,7 +281,8 @@ def check_gap(cue, context, values, track):
     close_under = context.frames(context.seconds(values.get('close_under')))
     if frames < minimum:
         return [Issue('gap', 'too_small', cue, track, ERROR, {'value': frames, 'limit': minimum})]
-    if close_under and minimum < frames < close_under:
+    # A gap with a cut in it is the shot-change rules' to set.
+    if close_under and minimum < frames < close_under and not context.cuts_between(cue['end'], following['start'] + 1e-3):
         return [Issue('gap', 'closable', cue, track, WARNING, {'value': frames, 'limit': minimum, 'under': close_under})]
     return []
 
@@ -291,7 +292,14 @@ def _end_before_next(issue, context):
     if following is None:
         return None
     end = following['start'] - context.gap_minimum()
-    if end <= issue.cue['start'] + 1 / context.fps or abs(end - issue.cue['end']) < 1e-6:
+    half = 0.5 / context.fps
+    shots = context.rules(None).get('shot_changes')
+    if end > issue.cue['end'] and shots is not None and context.cuts:
+        # A gap is closed up to a shot change, not across it.
+        cut = context.cut_after(issue.cue['end'] + half)
+        if cut is not None and cut < end + half:
+            end = min(end, cut - context.seconds(shots.get('end_gap')))
+    if end <= issue.cue['start'] + 1 / context.fps or abs(end - issue.cue['end']) < half:
         return None
     return {'end': _rounded(end)}
 
@@ -347,15 +355,17 @@ def fix_shot_changes(issue, context):
     gap = context.gap_minimum()
     preceding, following = context.previous(cue), context.next(cue)
     frame = 1 / context.fps
+    # Times are kept to the millisecond: compared to half a frame.
+    half = frame / 2
     if issue.code == 'start_after_cut':
-        if preceding is not None and cut < preceding['end'] + gap - 1e-6:
+        if preceding is not None and cut < preceding['end'] + gap - half:
             return None
         return {'start': _rounded(cut)}
     if issue.code == 'start_before_cut':
         # Speech starting just before a cut: the subtitle comes in earlier,
         # as far before the cut as the window, or else on it.
         new = cut - context.seconds(values.get('start_before'))
-        if preceding is not None and new < preceding['end'] + gap - 1e-6:
+        if preceding is not None and new < preceding['end'] + gap - half:
             new = cut
         if new >= cue['end'] - frame:
             return None
@@ -363,12 +373,12 @@ def fix_shot_changes(issue, context):
     end_gap = context.seconds(values.get('end_gap'))
     if issue.code in ('end_before_cut', 'end_after_cut'):
         new = cut - end_gap
-        if following is not None and new > following['start'] - gap + 1e-6:
+        if following is not None and new > following['start'] - gap + half:
             return None
         minimum = context.seconds((context.rules(None).get('duration') or {}).get('minimum'))
-        if new - cue['start'] < max(minimum, frame) - 1e-6:
+        if new - cue['start'] < max(minimum, frame) - half:
             return None
-        if abs(new - cue['end']) < 1e-6:
+        if abs(new - cue['end']) < half:
             return None
         return {'end': _rounded(new)}
     return None
