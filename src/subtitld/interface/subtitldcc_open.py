@@ -71,6 +71,12 @@ def open_link(window, text):
 
         timeline_theme_browser.open_link(window, link['theme'])
         return
+    if link is not None and not problem and 'preset' in link:
+        # A quality preset: in the Quality check panel, or in a dialog of its own on the start screen.
+        from subtitld.interface import preset_browser
+
+        preset_browser.open_link(window, link['preset'])
+        return
     if editor_shown(window):
         left_panel.show_panel(window, TAB)
         if problem:

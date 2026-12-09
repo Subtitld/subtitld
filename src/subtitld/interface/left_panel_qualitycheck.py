@@ -6,6 +6,8 @@ variants (children's programmes, SDH, ...) are check boxes under it, and
 a card draws what the preset asks (interface.quality_preset_card).
 Changing a value makes the track's preset the project's own, "custom",
 which can be saved as a preset of the user's, exported, or imported back.
+Its subtitld.cc button opens, under it, the presets people share there,
+for the track's language, to install and check by (interface.preset_browser).
 
 The problems are listed in time order. Picking one goes to its subtitle;
 Fix fixes it; Fix all shows what fixing every one that has a fix would
@@ -19,13 +21,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, Q
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
-from subtitld.interface import left_panel
+from subtitld.interface import left_panel, preset_browser
 from subtitld.interface import spelling_highlighter
 from subtitld.interface import utils as interface_utils
 from subtitld.interface.quality_preset_card import PresetCard
 from subtitld.interface.translation import _
 from subtitld.modules import quality_check, session, spelling, utils
-from subtitld.modules.quality_check import presets
+from subtitld.modules.quality_check import presets, store
 
 
 def load(self):
@@ -100,6 +102,19 @@ def load(self):
     self.qc_delete = QPushButton()
     self.qc_delete.clicked.connect(lambda: _delete(self))
     group.layout().addLayout(_button_grid(self.qc_save_as, self.qc_import, self.qc_export, self.qc_delete))
+
+    # -- presets on subtitld.cc, opened in the panel ------------------------ #
+    self.qc_browse = QPushButton()
+    self.qc_browse.setObjectName('qc_browse')
+    self.qc_browse.setCheckable(True)
+    self.qc_browse.toggled.connect(lambda on: _store_show(self, on))
+    group.layout().addWidget(self.qc_browse, 0, Qt.AlignLeft)
+    self.qc_store = preset_browser.PresetBrowser(lambda: _current_track(self))
+    self.qc_store.installed.connect(lambda: (refresh_preset(self), _refresh_views(self)))
+    self.qc_store.used.connect(lambda: (refresh_preset(self), _refresh_views(self)))
+    self.qc_store.hide()
+    group.layout().addWidget(self.qc_store)
+    self.qc_store_show = lambda on: _store_show(self, on)
 
     # -- the rules ---------------------------------------------------------- #
     self.qc_rules_label = _widget_label()
@@ -328,6 +343,8 @@ def refresh_preset(self):
     self.qc_source.setVisible(bool(parts))
     self.qc_delete.setVisible(preset['id'] in presets.user_presets())
     _build_rules(self, track, presets.apply_variants(preset, variants))
+    if self.qc_store.isVisible():
+        self.qc_store.track_changed()
 
 
 def _build_rules(self, track, rules):
@@ -486,6 +503,16 @@ def _save_switches(self):
     _refresh_views(self)
 
 
+def _store_show(self, on):
+    """The presets on subtitld.cc, under the picker, or not."""
+    if self.qc_browse.isChecked() != on:
+        self.qc_browse.setChecked(on)       # comes back here
+        return
+    self.qc_store.setVisible(on)
+    if on and self.qc_store.share_id is None:
+        self.qc_store.track_changed()
+
+
 def _preset_picked(self, index):
     preset_id = self.qc_preset.itemData(index)
     if not preset_id or preset_id == presets.CUSTOM_ID:
@@ -580,6 +607,7 @@ def _delete(self):
     dialog.retranslate()
     if dialog.exec():
         presets.delete(preset['id'])
+        store.forget(preset['id'])
         quality = getattr(session.SUBTITLE, 'quality', None) or {}
         (quality.get('tracks') or {}).pop(track, None)
         presets.changed()
@@ -787,6 +815,8 @@ def translate(self):
     self.qc_import.setText(_('quality_check.import'))
     self.qc_export.setText(_('quality_check.export'))
     self.qc_delete.setText(_('quality_check.delete'))
+    self.qc_browse.setText(_('preset_store.open'))
+    self.qc_store.translate()
     self.qc_rules_label.setText(_('quality_check.rules'))
     self.qc_problems_label.setText(_('quality_check.problems'))
     self.qc_previous.setText(_('quality_check.previous'))
