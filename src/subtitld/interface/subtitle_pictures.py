@@ -16,7 +16,9 @@ drawn once settled, after its intro: a picture for a file. For a video
 them one picture: a theme holds still between its intro and its outro.
 Unless the cue is timed word by word: then a picture from each word's
 start, and a picture a frame while a word moves as it is sung (the
-theme's timing "sung").
+theme's timing "sung"). So too, in a video, a timed subtitle in a style
+that is not animated: a picture from each word's start, and a frame each
+while a word wipes or pops in, as the preview draws it.
 """
 
 import os
@@ -27,7 +29,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
 from subtitld.interface import subtitle_renderer
-from subtitld.modules import markup, themes
+from subtitld.modules import cue_kinds, markup, subtitle_styles, themes
 from subtitld.modules.segment import text_of, timed_pieces
 
 BATCH = 8                    # subtitles sent to the helper at once
@@ -39,17 +41,17 @@ def moments(segment, fps=None, style_id=None):
     each drawn at its moment and shown from `from` to `until`. One, over
     the whole cue, unless its theme is animated: then the one settled
     after the intro, or (`fps`) a frame each through the intro and the
-    outro and one for the time between. `style_id`: the style every
+    outro and one for the time between. For a video (`fps`), a subtitle
+    timed word by word is a picture from each word's start too, and a frame
+    each while a word wipes or pops in (still()). `style_id`: the style every
     subtitle is drawn in, as draw() takes it."""
     start, end = float(segment['start']), float(segment['end'])
     timing = themes.animation(segment, style_id)
-    if not timing:
+    if not timing and not (fps and timed_pieces(segment) and cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE):
         return [(start, start, end)]
-    intro, outro = timing
-    settled = min(end, start + intro)
+    settled = min(end, start + timing[0]) if timing else start
     if not fps:
         return [(settled, start, end)]
-    leaving = max(settled, end - outro)
     out = []
 
     def frames(first, last):
@@ -60,6 +62,10 @@ def moments(segment, fps=None, style_id=None):
                 return
             out.append((at, at, min(last, first + (number + 1) / fps)))
             number += 1
+    if not timing:
+        still(segment, style_id, out, frames)
+        return out
+    leaving = max(settled, end - timing[1])
     frames(start, settled)
     middle(settled, leaving, segment, style_id, out, frames)
     frames(leaving, end)
@@ -76,22 +82,49 @@ def middle(first, last, segment, style_id, out, frames):
     starts = sorted({start + piece['start'] for piece in timed_pieces(segment) or []
                      if piece['end'] > piece['start']})
     sung = themes.sung(segment, style_id) if starts else None
-    moving = []
-    for at in starts if sung else []:
-        a, b = max(first, at), min(last, at + sung)
+    _through(first, last, starts, [(at, at + sung) for at in starts] if sung else [], out, frames)
+
+
+def still(segment, style_id, out, frames):
+    """The pictures of a subtitle timed word by word in a style that is not
+    animated, into `out`: one from its start and from each word's, and
+    `frames` while a word wipes or pops in (its effect, else the style's:
+    subtitle_renderer), as the preview draws it."""
+    start, end = float(segment['start']), float(segment['end'])
+    pieces = timed_pieces(segment)
+    style = subtitle_styles.get(style_id) if style_id else subtitle_styles.of(segment)
+    speaker = segment.get('speaker') if any(f.get('per_speaker') for f in style.fields) else None
+    attributes = subtitle_styles.html_attributes(style.id, subtitle_styles.values(style.id, speaker))
+    effects = subtitle_renderer._effects(pieces, attributes.get('data-karaoke-effect'))
+    lengths = subtitle_renderer._lengths(pieces, effects)
+    timed = [(piece, effect, length) for piece, effect, length in zip(pieces, effects, lengths)
+             if piece['end'] > piece['start']]
+    starts = sorted({start + piece['start'] for piece, _effect, _length in timed})
+    moving = [(start + piece['start'], start + piece['start'] + length) for piece, effect, length in timed
+              if effect in ('wipe', 'pop')]
+    _through(start, end, starts, moving, out, frames)
+
+
+def _through(first, last, starts, moving, out, frames):
+    """Into `out`, from `first` to `last`: `frames` through each span in
+    `moving` (those that meet run together), and between them a picture
+    held from each moment in `starts` to the next."""
+    spans = []
+    for a, b in sorted(moving):
+        a, b = max(first, a), min(last, b)
         if b <= a + 1e-6:
             continue
-        if moving and a <= moving[-1][1] + 1e-6:
-            moving[-1] = (moving[-1][0], max(moving[-1][1], b))
+        if spans and a <= spans[-1][1] + 1e-6:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], b))
         else:
-            moving.append((a, b))
+            spans.append((a, b))
 
     def hold(a, b):
         cuts = [a] + [at for at in starts if a + 1e-6 < at < b - 1e-6] + [b]
         for begin, until in zip(cuts, cuts[1:]):
             out.append((begin, begin, until))
     cursor = first
-    for a, b in moving:
+    for a, b in spans:
         if a > cursor + 1e-6:
             hold(cursor, a)
         frames(a, b)
