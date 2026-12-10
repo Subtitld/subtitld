@@ -22,15 +22,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QGridLayout
                                QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
-from subtitld.interface import left_panel, spelling_highlighter
+from subtitld.interface import left_panel, review_marks, spelling_highlighter
 from subtitld.interface.translation import _
 from subtitld.modules import history, review, session, utils
+from subtitld.modules.shortcuts import shortcut
 
 FILTERS = ('attention', 'not_approved', 'changes', 'notes', 'reviewed')
 STATE_BUTTONS = ((review.REVIEW, 'review.set.review'), (review.CHANGES, 'review.set.changes'),
                  (review.APPROVED, 'review.set.approve'))
-# The state's colour, for the list (the timeline's and the list's own come with milestone 4).
-STATE_COLORS = {review.REVIEW: '#e5a823', review.CHANGES: '#e0574f', review.APPROVED: '#7fc77a'}
+STATE_COLORS = review_marks.STATE_COLORS
 
 
 def load(self):
@@ -58,7 +58,8 @@ def load(self):
     # -- the track and how far it is ---------------------------------------- #
     self.review_track_label = _widget_label()
     self.review_track = QComboBox()
-    self.review_track.activated.connect(lambda _index: refresh(self))
+    self.review_track.activated.connect(lambda _index: (review_marks.remember_track(current_track(self)),
+                                                        refresh(self), _refresh_views(self)))
     page.layout().addWidget(self.review_track_label)
     page.layout().addWidget(self.review_track)
     self.review_progress = QProgressBar()
@@ -257,7 +258,7 @@ def refresh(self):
 
 
 def refresh_tracks(self):
-    current = current_track(self)
+    current = current_track(self) if self.review_track.count() else review_marks.track()
     found = review.tracks(session.SUBTITLE.segments)
     if [self.review_track.itemData(index) for index in range(self.review_track.count())] != found:
         self.review_track.blockSignals(True)
@@ -594,3 +595,52 @@ def translate(self):
     self.review_track.clear()     # named again on the next refresh
     _note_changed(self)
     refresh(self)
+
+
+# --------------------------------------------------------------------------- #
+# Keys (the keyboard panel lists them; each can be changed there)              #
+# --------------------------------------------------------------------------- #
+def _shown(window):
+    """Bring the Review panel up, for a key that works in it."""
+    if not window.left_panel_review_panel.isVisible():
+        left_panel.show_panel(window, 'review')
+    refresh(window)
+
+
+@shortcut('review_next', 'shortcuts.review_next', ['N'])
+def review_next(self):
+    _shown(self)
+    go_to_next(self)
+
+
+@shortcut('review_previous', 'shortcuts.review_previous', ['Shift+N'])
+def review_previous(self):
+    _shown(self)
+    go_to_next(self, backwards=True)
+
+
+@shortcut('review_next_unapproved', 'shortcuts.review_next_unapproved', ['Alt+N'])
+def review_next_unapproved(self):
+    _shown(self)
+    go_to_next(self, test=review.not_approved)
+
+
+@shortcut('review_approve_next', 'shortcuts.review_approve_next', ['A'])
+def review_approve_next(self):
+    _shown(self)
+    approve_and_next(self)
+
+
+@shortcut('review_add_note', 'shortcuts.review_add_note', ['R'])
+def review_add_note(self):
+    review_marks.write_note(self)
+
+
+@shortcut('review_ask_changes', 'shortcuts.review_ask_changes', ['Shift+R'])
+def review_ask_changes(self):
+    """Ask for changes in the selected subtitle and write why."""
+    review_marks.write_note(self)
+    if _selected() is not None and review.state_of(_selected(), current_track(self)) != review.CHANGES:
+        _set_state(self, review.CHANGES)
+    self.review_note.setFocus()
+

@@ -1884,5 +1884,14 @@
     "review.filter.notes": "With notes",
     "review.filter.reviewed": "With notes or a state",
     "review.open_notes": "{count} open notes",
-    "review.list_empty": "Nothing to show."
+    "review.list_empty": "Nothing to show.",
+    "review.more_notes": "{count} more open notes",
+    "review.menu": "Review",
+    "review.menu.add_note": "Write a note…",
+    "shortcuts.review_next": "Review: next subtitle with an open note or changes asked",
+    "shortcuts.review_previous": "Review: previous subtitle with an open note or changes asked",
+    "shortcuts.review_next_unapproved": "Review: next subtitle not approved",
+    "shortcuts.review_approve_next": "Review: approve the selected subtitle and go to the next not approved",
+    "shortcuts.review_add_note": "Review: write a note on the selected subtitle",
+    "shortcuts.review_ask_changes": "Review: ask for changes in the selected subtitle"
 }

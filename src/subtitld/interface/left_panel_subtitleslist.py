@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QComboBox, QVBoxLayout, QWidget, QHBoxLayout, QSplitter, QPushButton, QListView, QStyledItemDelegate, QFrame, QLabel, QTextEdit, QSizePolicy, QLineEdit, QStyle, QDialog, QListWidget, QListWidgetItem, QAbstractScrollArea, QGraphicsOpacityEffect
+from PySide6.QtWidgets import QMenu, QComboBox, QVBoxLayout, QWidget, QHBoxLayout, QSplitter, QPushButton, QListView, QStyledItemDelegate, QFrame, QLabel, QTextEdit, QSizePolicy, QLineEdit, QStyle, QDialog, QListWidget, QListWidgetItem, QAbstractScrollArea, QGraphicsOpacityEffect
 from PySide6.QtCore import Qt, QAbstractListModel, QRect, QMargins, QSize, Signal, QPoint, QPropertyAnimation, QEasingCurve, QObject, QEvent
 from PySide6.QtGui import QColor, QFontMetrics, QFont, QPainter, QPainterPath, QPixmap
 
@@ -6,6 +6,7 @@ from subtitld.interface import theme
 from subtitld.interface import utils
 from subtitld.interface import left_panel
 from subtitld.interface import preview_panel
+from subtitld.interface import review_marks
 from subtitld.interface import spelling_highlighter
 from subtitld.interface import subtitle_text_editor
 from subtitld.interface import timed_text_strip
@@ -225,6 +226,18 @@ class subtitles_panel_qlistwidget(QListView):
 
                 painter.drawRect(text_rect)
 
+                if kind == cue_kinds.SUBTITLE:
+                    # Review (interface.review_marks): each text's state a bar at its left, the open notes a
+                    # badge at the top right.
+                    review_marks.paint_state_bar(painter, text_rect, segment, '')
+                    if session.CONFIG['translation'].get('engine_options', {}).get('show_translations', False):
+                        target = session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us')
+                        half = QRect(text_rect.x() + int(text_rect.width() * .5), text_rect.y(),
+                                     text_rect.width() - int(text_rect.width() * .5), text_rect.height())
+                        review_marks.paint_state_bar(painter, half, segment, target)
+                    review_marks.paint_note_badge(painter, text_rect, segment)
+                    painter.setPen(Qt.NoPen)
+
                 if kind != cue_kinds.SUBTITLE:
                     # What it is, above its text: the mark's category, "Title".
                     label_rect = QRect(text_rect.x() + 10, text_rect.y() + 6, text_rect.width() - 20, KIND_LABEL_HEIGHT)
@@ -272,6 +285,20 @@ class subtitles_panel_qlistwidget(QListView):
         widget.setModel(widget.model)
         widget.setItemDelegate(widget.delegate)
         widget.clicked.connect(lambda index: widget.item_selected(index))
+        # Right-click: the subtitle's Review menu (interface.review_marks).
+        widget.setContextMenuPolicy(Qt.CustomContextMenu)
+        widget.customContextMenuRequested.connect(lambda point: widget.review_menu(point))
+
+    def review_menu(widget, point):
+        index = widget.indexAt(point)
+        if not index.isValid():
+            return
+        cue = session.SUBTITLE.segments[index.row()]
+        if not review_marks.is_reviewed(cue):
+            return
+        menu = QMenu(widget)
+        review_marks.add_menu(menu, widget.window(), cue)
+        menu.exec(widget.viewport().mapToGlobal(point))
 
     def resizeEvent(widget, event):
         widget.model.layoutChanged.emit()
