@@ -46,7 +46,7 @@ import re
 import secrets
 
 from subtitld.modules import collab_state, cue_kinds, session
-from subtitld.modules.segment import text_of
+from subtitld.modules.segment import _visible, text_of
 
 NONE, REVIEW, CHANGES, APPROVED = '', 'review', 'changes', 'approved'
 STATES = (REVIEW, CHANGES, APPROVED)
@@ -123,6 +123,34 @@ def track_text(cue, track=''):
     if not track:
         return text_of(cue)
     return text_of((cue.get('translations') or {}).get(track) or '')
+
+
+def tracks(segments):
+    """The tracks of `segments` there is something to review in: '' (the
+    original), then each language a subtitle is translated into."""
+    found = []
+    for cue in reviewed(segments):
+        for language in (cue.get('translations') or {}):
+            if language and language not in found:
+                found.append(language)
+    return [''] + sorted(found)
+
+
+def visible(text):
+    """(the words of `text` without its formatting, [the place in `text` of
+    each of their characters]): to show a text and quote from it."""
+    places = _visible(str(text or ''))
+    return ''.join(character for _index, character in places), [index for index, _character in places]
+
+
+def quote_from_visible(text, start, end):
+    """(start, end) in `text` of the characters `start` to `end` of its
+    visible words (visible()), or None for none."""
+    _words, places = visible(text)
+    start, end = max(0, min(start, end)), min(len(places), max(start, end))
+    if start >= end:
+        return None
+    return places[start], places[end - 1] + 1
 
 
 def text_hash(text):

@@ -5260,3 +5260,24 @@ QLabel#export_dialog_preview_busy_note {
     color: rgba(255, 255, 255, 150);
     font-size: 11px;
 }
+
+/* Review panel (interface/left_panel_review.py): the selected subtitle's
+   state, its button marked in the state's colour (the marks' To-do, Note
+   and Comment colours), and each thread of notes set off by a rule. */
+QPushButton[review_state="review"]:checked {
+    border-bottom: 3px solid #e5a823;
+}
+
+QPushButton[review_state="changes"]:checked {
+    border-bottom: 3px solid #e0574f;
+}
+
+QPushButton[review_state="approved"]:checked {
+    border-bottom: 3px solid #7fc77a;
+}
+
+QFrame#review_thread {
+    border: 0;
+    border-left: 2px solid #566f84;
+    padding-left: 6px;
+}
