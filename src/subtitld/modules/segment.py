@@ -567,6 +567,7 @@ class Subtitle:
                          set of it (modules.subtitle_styles)
         quality          what the quality check checks it by, per track
                          (modules.quality_check.presets)
+        review_settings  the project's review settings (modules.review)
         current          the subtitle under the playhead
 
     It is also a mapping of the same names, for what edits a project as a
@@ -577,7 +578,7 @@ class Subtitle:
     """
 
     FIELDS = ('position', 'language', 'source_language', 'filepath', 'metadata', 'origin', 'translations', 'attachments',
-              'mark_categories', 'theme', 'quality', 'current')
+              'mark_categories', 'theme', 'quality', 'review_settings', 'current')
     _NAMES = ('segments', 'selected') + FIELDS
 
     def __init__(self, fields=None, **more):
