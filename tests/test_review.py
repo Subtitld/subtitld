@@ -223,6 +223,14 @@ check('settings()', review.settings(), {'approve_needs_check': True})
 session.SUBTITLE.review_settings = None
 check('settings() defaults', review.settings(), {'approve_needs_check': False})
 
+print('IDs')
+_draws = iter(['_startsLow123', 'AfterThat_12'])
+_token = review.secrets.token_urlsafe
+review.secrets.token_urlsafe = lambda _n: next(_draws)
+check('never starting with "_" (a key the app keeps to itself)', review.new_id(), 'AfterThat_12')
+review.secrets.token_urlsafe = _token
+check('12 characters', {len(review.new_id()) for _ in range(200)}, {12})
+
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

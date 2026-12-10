@@ -18,7 +18,8 @@ Line-numbered transcript (``numbered``)
 Dialogue list (``script``)
     A table, a line for each subtitle: its time, its speaker, its text, as
     a dialogue list (as-broadcast script) for delivery; and, if asked, a
-    column for notes (the dialogue list's annotations).
+    column for notes (the dialogue list's annotations), with each subtitle's
+    open review notes in it (modules.review) and room for more.
 
 Spotting list (``spotting``)
     A table of the subtitles as they are cued: each one's number, in, out,
@@ -37,6 +38,13 @@ Dubbing script (``dubbing``)
 Speaker list (``speakers``)
     Who speaks, and how much: subtitles, words, time speaking and its
     share, and when each first and last speaks.
+
+Review report (``review``)
+    A table of the review (modules.review): each subtitle with a review
+    state or notes, its number, time, text (in each track reviewed, the
+    track's), its state with who set it and when, and its notes with their
+    answers, authors and times; the open notes only, or, if asked, the
+    resolved too. For the person who answers them.
 
 Markers (``markers``)
     CSV only: Adobe Audition's marker list (modules.csv_export).
@@ -67,13 +75,14 @@ TRANSLATION = 'translation'
 DUBBING = 'dubbing'
 SPEAKERS = 'speakers'
 MARKERS = 'markers'
+REVIEW = 'review'
 
 # The formats, as the dialog lists them, and what each can hold (the
 # first is the one chosen when none is).
-_PAGES = (TRANSCRIPT, NUMBERED, SCRIPT, SPOTTING, TRANSLATION, DUBBING, SPEAKERS)
+_PAGES = (TRANSCRIPT, NUMBERED, SCRIPT, SPOTTING, TRANSLATION, DUBBING, SPEAKERS, REVIEW)
 FORMATS = {
-    'CSV': {'extension': 'csv', 'contents': (SCRIPT, SPOTTING, TRANSLATION, DUBBING, SPEAKERS, MARKERS)},
-    'TXT': {'extension': 'txt', 'contents': (TRANSCRIPT, NUMBERED, SCRIPT, SPOTTING, SPEAKERS)},
+    'CSV': {'extension': 'csv', 'contents': (SCRIPT, SPOTTING, TRANSLATION, DUBBING, SPEAKERS, REVIEW, MARKERS)},
+    'TXT': {'extension': 'txt', 'contents': (TRANSCRIPT, NUMBERED, SCRIPT, SPOTTING, SPEAKERS, REVIEW)},
     'DOCX': {'extension': 'docx', 'contents': _PAGES},
     'ODT': {'extension': 'odt', 'contents': _PAGES},
     'PDF': {'extension': 'pdf', 'contents': _PAGES},
@@ -86,7 +95,7 @@ TIMES = ('none', 'start', 'start_end')
 TIME_FORMATS = ('clock', 'frames')
 # What the options are, when none are given.
 DEFAULTS = {'times': 'start', 'time_format': 'clock', 'speakers': True, 'title': True,
-            'languages': None, 'by_speaker': False, 'notes': False, 'pauses': False}
+            'languages': None, 'by_speaker': False, 'notes': False, 'pauses': False, 'resolved': False}
 # A pause this long, in seconds, starts a new paragraph of a transcript.
 PARAGRAPH_PAUSE = 2.0
 # A pause shorter than this is not timed in a line-numbered transcript
@@ -107,7 +116,7 @@ TEXTS = {
     'content_transcript': 'Transcript', 'content_numbered': 'Line-numbered transcript',
     'content_script': 'Dialogue list', 'content_spotting': 'Spotting list',
     'content_translation': 'Translation sheet', 'content_dubbing': 'Dubbing script',
-    'content_speakers': 'Speaker list',
+    'content_speakers': 'Speaker list', 'content_review': 'Review report',
     'column_number': '#', 'column_start': 'Start', 'column_end': 'End', 'column_time': 'Time',
     'column_speaker': 'Speaker', 'column_character': 'Character', 'column_text': 'Text',
     'column_duration': 'Duration', 'column_characters': 'Characters', 'column_cps': 'Chars/s',
@@ -117,6 +126,10 @@ TEXTS = {
     'detail_words': 'Words', 'detail_frame_rate': 'Frame rate', 'detail_languages': 'Languages',
     'detail_date': 'Date', 'section_cast': 'Characters', 'section_script': 'Script',
     'no_speaker': 'No speaker', 'page': 'Page',
+    'column_track': 'Track', 'column_state': 'State', 'original': 'Original',
+    'state_review': 'To review', 'state_changes': 'Changes asked', 'state_approved': 'Approved',
+    'state_edited': 'Edited since approved', 'resolved': 'Resolved',
+    'detail_approved': 'Approved', 'detail_changes': 'Changes asked', 'detail_open_notes': 'Open notes',
 }
 
 # The colours of the page: its ink, the softer ink of what is said about
@@ -127,6 +140,8 @@ HAIRLINE = '#dce3e9'
 ACCENT = '#1a73a8'
 WASH = '#e8f1f8'
 WARNING = '#c4472f'
+# A review state's colour on the page: to review, changes asked, approved.
+STATE_INKS = {'review': '#b07d0c', 'changes': '#c4472f', 'approved': '#2e8b4a'}
 # A speaker's colour, when the project gives it none.
 _SPEAKER_COLORS = ('#1a73a8', '#c5653a', '#2e8b6e', '#8a5cb0', '#b88a1b', '#c2456e', '#4f7f9f', '#6b8e23')
 _COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -247,6 +262,8 @@ class Document:
         self.colors = dict(self.speakers)
         # The word for a page, for a text's pages.
         self.page = TEXTS['page']
+        # A review state's words, by the colour they are printed in.
+        self.state_inks = {}
 
     @property
     def table(self):
@@ -258,6 +275,7 @@ class Document:
 # The share of the page's width a column of each kind takes, in percent;
 # the texts share what is left.
 _WIDTH = {'number': 5, 'time': 13, 'speaker': 15, 'duration': 10, 'characters': 11, 'cps': 9, 'notes': 18,
+          'track': 11, 'state': 13,
           'subtitles': 10, 'words': 9, 'speaking': 11, 'share': 17, 'first': 12, 'last': 12}
 
 
@@ -347,6 +365,13 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
     def table(header, kinds, rows, heading=None):
         return Section('table', heading, header=header, kinds=kinds, rows=rows)
 
+    def note_cells(segment):
+        """The notes column's cell: the subtitle's open review notes, every
+        track's, a translation's named."""
+        if not options['notes']:
+            return []
+        return [review_notes(segment, None, words, resolved=False, named=True)]
+
     if content == TRANSCRIPT:
         turns, turn, last = [], None, None
         for segment in ordered:
@@ -366,7 +391,7 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
     elif content == SCRIPT:
         speaker = ([words['column_speaker']], ['speaker']) if options['speakers'] else ([], [])
         rows = [time_cells(s) + ([str(s.get('speaker') or '')] if options['speakers'] else []) + [_text(text_of(s))]
-                + [''] * len(notes[0]) for s in ordered]
+                + note_cells(s) for s in ordered]
         document.sections = [table(time_header + speaker[0] + [words['column_text']] + notes[0],
                                    time_kinds + speaker[1] + ['text'] + notes[1], rows)]
 
@@ -386,7 +411,7 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
         languages = [language for language in languages if language]
         rows = [time_cells(s) + [_text(text_of(s))] +
                 [_text((s.get('translations') or {}).get(language, '')) for language in languages]
-                + [''] * len(notes[0]) for s in ordered]
+                + note_cells(s) for s in ordered]
         document.sections = [table(time_header + [words['column_text']] + list(languages) + notes[0],
                                    time_kinds + ['text'] * (1 + len(languages)) + notes[1], rows)]
 
@@ -399,7 +424,7 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
             text = _text(text_of(segment))
             rows.append([str(number), str(segment.get('speaker') or ''), when(segment['start']),
                          when(segment['end']), long(segment), text,
-                         str(len(text.replace('\n', ' ')))] + [''] * len(notes[0]))
+                         str(len(text.replace('\n', ' ')))] + note_cells(segment))
         sections = []
         if options['title']:
             sections.append(table(
@@ -417,6 +442,16 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
             sections.append(table(header, kinds, rows, words['section_script'] if sections else None))
         document.sections = sections
 
+    elif content == REVIEW:
+        document.sections = [_review_table(segments, options, words, when, document)]
+        if options['title']:
+            from subtitld.modules import review
+            counts = review.progress(segments)
+            every = [review.progress(segments, track) for track in review.tracks(segments)]
+            document.details[-1:-1] = [(words['detail_approved'], f'{counts[review.APPROVED]} / {counts["total"]}'),
+                                     (words['detail_changes'], str(sum(found[review.CHANGES] for found in every))),
+                                     (words['detail_open_notes'], str(sum(found['open_notes'] for found in every)))]
+
     elif content == SPEAKERS:
         total = sum(entry[3] for entry in stats) or 1.0
         rows = [[name, str(count), str(said), length(seconds), f'{100 * seconds / total:.0f}%', when(first),
@@ -431,6 +466,76 @@ def build(content, segments, options=None, fps=None, title='', texts=None, speak
     document.colors = colors
     document.page = words['page']
     return document
+
+
+def review_notes(cue, track, words=None, resolved=False, named=False):
+    """`cue`'s review notes in `track` (None: every track) as a cell's
+    lines: each thread "Author, date: text", what it quotes before it,
+    its answers under it; resolved ones only if `resolved`, marked so; a
+    translation's named first if `named`."""
+    from subtitld.modules import review
+    words = dict(TEXTS, **(words or {}))
+    lines = []
+
+    def said(note):
+        who = str(note.get('author_name') or note.get('author') or '')
+        day = str(note.get('at') or '')[:10]
+        head = ', '.join(part for part in (who, day) if part)
+        text = ' '.join(str(note.get('text') or '').split())
+        if note.get('quote'):
+            text = f'\u201c{" ".join(str(note["quote"]).split())}\u201d \u2014 {text}'
+        return f'{head}: {text}' if head else text
+
+    for _thread_id, first, answers in review.threads(cue, track):
+        if first.get('resolved') and not resolved:
+            continue
+        marks = []
+        if named and first.get('track'):
+            marks.append(f'[{first["track"]}]')
+        if first.get('resolved'):
+            marks.append(f'[{words["resolved"]}]')
+        lines.append(' '.join(marks + [said(first)]))
+        lines += [f'  \u21b3 {said(answer)}' for _answer_id, answer in answers]
+    return '\n'.join(lines)
+
+
+def _review_table(segments, options, words, when, document):
+    """The review report's table: a row for each subtitle and track with a
+    state or notes to show, in time order, the original before its
+    translations."""
+    from subtitld.modules import review
+    cues = sorted(review.reviewed(segments), key=lambda s: (float(s.get('start', 0)), float(s.get('end', 0))))
+    numbers = {id(cue): number for number, cue in enumerate(cues, start=1)}
+    found = []
+    for cue in cues:
+        for track in review.tracks([cue]):
+            state = review.state_of(cue, track)
+            notes = review_notes(cue, track, words, resolved=options['resolved'])
+            if state or notes:
+                found.append((cue, track, state, notes))
+    tracked = any(track for _cue, track, _state, _notes in found)
+    document.state_inks = {}
+    rows = []
+    for cue, track, state, notes in found:
+        cell = ''
+        if state:
+            cell = words['state_edited'] if review.edited_since_approved(cue, track) else words[f'state_{state}']
+            document.state_inks[cell] = STATE_INKS[state]
+            entry = review.states(cue).get(track) or {}
+            who = str(entry.get('by_name') or entry.get('by') or '')
+            day = str(entry.get('at') or '')[:10]
+            if who or day:
+                cell += '\n' + ', '.join(part for part in (who, day) if part)
+        rows.append([str(numbers[id(cue)]), when(cue['start'])] + ([track or words['original']] if tracked else [])
+                    + [_text(review.track_text(cue, track)), cell, notes])
+    header = [words['column_number'], words['column_time']] + ([words['column_track']] if tracked else []) + \
+        [words['column_text'], words['column_state'], words['column_notes']]
+    kinds = ['number', 'time'] + (['track'] if tracked else []) + ['text', 'state', 'notes']
+    section = Section('table', header=header, kinds=kinds, rows=rows)
+    # The notes are what the report is for: as wide as the text.
+    fixed = sum(_WIDTH[kind] for kind in kinds if kind not in ('text', 'notes'))
+    section.widths = [(100 - fixed) / 2 if kind in ('text', 'notes') else _WIDTH[kind] for kind in kinds]
+    return section
 
 
 def _numbered(ordered, options, when):
@@ -514,6 +619,7 @@ def txt(document):
             order = [index for index, kind in enumerate(section.kinds) if kind not in ('text', 'notes')] + \
                     [index for index, kind in enumerate(section.kinds) if kind == 'text']
             said = 'text' in section.kinds
+            noted = section.kinds.index('notes') if 'notes' in section.kinds else None
             table = [section.header] + [[' / '.join(part for part in cell.split('\n') if part) for cell in row]
                                         for row in section.rows]
             widths = {index: max(len(row[index]) for row in table) for index in order}
@@ -529,6 +635,9 @@ def txt(document):
                 lines.append('  '.join(cells).rstrip())
                 if not at:
                     lines.append('-' * len(lines[-1]))
+                elif noted is not None and section.rows[at - 1][noted]:
+                    # Its notes under it, a line each.
+                    lines += ['    ' + line for line in section.rows[at - 1][noted].split('\n')]
             lines.append('')
     return '\n'.join(lines).rstrip('\n') + '\n'
 
@@ -541,7 +650,8 @@ def csv_text(document):
     if table is not None:
         writer.writerow(table.header)
         for row in table.rows:
-            writer.writerow([cell.replace('\n', ' ') for cell in row])
+            writer.writerow([cell if kind == 'notes' else cell.replace('\n', ' \u00b7 ' if kind == 'state' else ' ')
+                             for cell, kind in zip(row, table.kinds)])
     return out.getvalue()
 
 
@@ -687,6 +797,11 @@ def _html_table(document, section):
                 cells.append(f'<td class="cell">{_dot(document.colors.get(cell, MUTED))}&nbsp;{text}</td>')
             elif kind == 'cps' and _over(cell):
                 cells.append(f'<td class="cell"><span class="warning">{text}</span></td>')
+            elif kind == 'state' and cell:
+                state, _sep, rest = text.partition('<br>')
+                ink = document.state_inks.get(cell.split('\n')[0], INK)
+                cells.append(f'<td class="cell"><b style="color: {ink};">{state}</b>'
+                             + (f'<br><span class="muted">{rest}</span>' if rest else '') + '</td>')
             elif kind == 'share':
                 share = max(0, min(100, int(cell.rstrip('%') or 0)))
                 bar = (f'<td width="{max(1, share)}%" style="background-color: {ACCENT}; font-size: 1pt;">&nbsp;</td>'
@@ -834,6 +949,9 @@ def save_docx(path, document):
                             _run(target, line, 9.5)
                         elif kind == 'cps' and _over(line):
                             _run(target, line, 9.5, bold=True, color=WARNING)
+                        elif kind == 'state':
+                            _run(target, line, 9.5, bold=True, color=document.state_inks.get(line, INK)) if not at \
+                                else _run(target, line, 8.5, color=MUTED)
                         else:
                             _run(target, line, 9.5)
                     target.paragraph_format.space_before = target.paragraph_format.space_after = Pt(2)
@@ -1099,6 +1217,9 @@ def save_odt(path, document):
                         inner = p('Cell', dot(document.colors.get(text, MUTED)) + _odt(text))
                     elif kind == 'cps' and _over(text):
                         inner = p('Cell', span('Warning', text))
+                    elif kind == 'state' and text:
+                        inner = p('Cell', span('Bold', lines[0])) + ''.join(p('Cell', span('Muted', line))
+                                                                            for line in lines[1:])
                     else:
                         inner = ''.join(p('Cell', _odt(line)) for line in lines)
                     cells.append(cell('BodyCell', inner))

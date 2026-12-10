@@ -83,8 +83,13 @@ def now():
 
 
 def new_id():
-    """A note's ID: 12 characters of [A-Za-z0-9_-], as chat messages have."""
-    return secrets.token_urlsafe(9)
+    """A note's ID: 12 characters of [A-Za-z0-9_-], as chat messages have;
+    never starting with "_", which marks a key the app keeps to itself
+    (docops.plain drops it: the note would not be sent, nor undone)."""
+    while True:
+        found = secrets.token_urlsafe(9)
+        if not found.startswith('_'):
+            return found
 
 
 def _system_user():

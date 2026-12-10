@@ -1900,5 +1900,18 @@
     "review.approve_refused.title": "Not approved",
     "review.approve_refused": "This project approves only subtitles the quality check passes, and it finds problems in this one:\n\n{problems}",
     "review.note_message": "Make a note of this",
-    "quality_check.note_this": "Note this"
+    "quality_check.note_this": "Note this",
+    "export_dialog.document_content_review": "Review report",
+    "export_dialog.document_column_track": "Track",
+    "export_dialog.document_column_state": "State",
+    "export_dialog.document_original": "Original",
+    "export_dialog.document_state_review": "To review",
+    "export_dialog.document_state_changes": "Changes asked",
+    "export_dialog.document_state_approved": "Approved",
+    "export_dialog.document_state_edited": "Edited since approved",
+    "export_dialog.document_resolved": "Resolved",
+    "export_dialog.document_detail_approved": "Approved",
+    "export_dialog.document_detail_changes": "Changes asked",
+    "export_dialog.document_detail_open_notes": "Open notes",
+    "export_dialog.document_with_resolved": "Resolved notes too"
 }

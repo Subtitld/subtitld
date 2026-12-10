@@ -1073,6 +1073,8 @@ class _DocumentsPanel(QWidget):
         self.layout().addWidget(self.pauses_check)
         self.notes_check = QCheckBox(_('export_dialog.document_notes'))
         self.layout().addWidget(self.notes_check)
+        self.resolved_check = QCheckBox(_('export_dialog.document_with_resolved'))
+        self.layout().addWidget(self.resolved_check)
         self.title_check = QCheckBox(_('export_dialog.document_title'))
         self.layout().addWidget(self.title_check)
 
@@ -1086,12 +1088,13 @@ class _DocumentsPanel(QWidget):
         self.by_speaker_check.setChecked(bool(remembered.get('by_speaker', documents.DEFAULTS['by_speaker'])))
         self.pauses_check.setChecked(bool(remembered.get('pauses', documents.DEFAULTS['pauses'])))
         self.notes_check.setChecked(bool(remembered.get('notes', documents.DEFAULTS['notes'])))
+        self.resolved_check.setChecked(bool(remembered.get('resolved', documents.DEFAULTS['resolved'])))
         self.title_check.setChecked(bool(remembered.get('title', documents.DEFAULTS['title'])))
         for combo in (self.format_combo, self.content_combo, self.times_combo, self.time_format_combo,
                       self.languages_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
         for check in (self.speakers_check, self.by_speaker_check, self.pauses_check, self.notes_check,
-                      self.title_check):
+                      self.resolved_check, self.title_check):
             check.toggled.connect(self.changed)
         self._refresh_format()
 
@@ -1127,15 +1130,16 @@ class _DocumentsPanel(QWidget):
         self._contents[fmt] = content
         timed = content in (documents.TRANSCRIPT, documents.NUMBERED, documents.SCRIPT, documents.TRANSLATION)
         self.times_combo.setVisible(timed)
-        self.time_format_combo.setVisible(content in (documents.SPOTTING, documents.DUBBING, documents.SPEAKERS) or (
+        self.time_format_combo.setVisible(content in (documents.SPOTTING, documents.DUBBING, documents.SPEAKERS,
+                                                      documents.REVIEW) or (
             timed and self.times_combo.combobox.currentData() != 'none'))
         self.languages_combo.setVisible(content == documents.TRANSLATION and self.languages_combo.combobox.count() > 2)
         self.speakers_check.setVisible(content in (documents.TRANSCRIPT, documents.NUMBERED, documents.SCRIPT))
         self.by_speaker_check.setVisible(content == documents.DUBBING and fmt != 'CSV')
         self.pauses_check.setVisible(content == documents.NUMBERED)
-        # A column for notes: on paper, to be written in, or in a sheet.
-        self.notes_check.setVisible(content in (documents.SCRIPT, documents.TRANSLATION, documents.DUBBING)
-                                    and fmt != 'TXT')
+        # A column for notes: the review's open ones, and room on paper, to be written in, or in a sheet.
+        self.notes_check.setVisible(content in (documents.SCRIPT, documents.TRANSLATION, documents.DUBBING))
+        self.resolved_check.setVisible(content == documents.REVIEW)
         self.title_check.setVisible(fmt != 'CSV' and content != documents.MARKERS)
 
     def export_choices(self):
@@ -1150,6 +1154,7 @@ class _DocumentsPanel(QWidget):
             'by_speaker': self.by_speaker_check.isChecked(),
             'pauses': self.pauses_check.isChecked(),
             'notes': self.notes_check.isChecked(),
+            'resolved': self.resolved_check.isChecked(),
             'title': self.title_check.isChecked(),
         }
 
