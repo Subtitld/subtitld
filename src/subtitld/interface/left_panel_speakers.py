@@ -900,6 +900,8 @@ class CollapsibleSection(QWidget):
     def set_title(self, text):
         # Uppercased here rather than trusting QSS text-transform.
         self.title_label.setText((text or '').upper())
+        # The arrow opens and closes the section: named after it for screen readers.
+        self.toggle_button.setAccessibleName(text or '')
 
     def set_content(self, content):
         self.body.layout().addWidget(content)

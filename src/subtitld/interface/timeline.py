@@ -1625,7 +1625,7 @@ class Timeline(QWidget):
                     half = box_border_width / 2.0
                     box_rect.adjust(half, half, -half, -half)
                 is_current = current_selected == subtitle
-                qc_approved = quality_check.check_subtitle(subtitle)[0] if quality_check_enabled else True
+                qc_approved = quality_check.approved(subtitle) if quality_check_enabled else True
                 # The state's SVG frame, if the kind's look has one: drawn in
                 # place of the fill and the border.
                 if held_still:
@@ -3529,8 +3529,7 @@ class Timeline(QWidget):
         if subtitle is session.SUBTITLE.selected:
             return 'selected'
         box = timeline_style.current().box(timeline_style.kind_of(subtitle))
-        if box['frame_failed_svg'] and session.CONFIG.get('quality_check', {}).get('enabled', False) \
-                and not quality_check.check_subtitle(subtitle)[0]:
+        if box['frame_failed_svg'] and not quality_check.approved(subtitle):
             return 'failed'
         if subtitle is widget.subtitle_under_the_cursor:
             return 'hover'

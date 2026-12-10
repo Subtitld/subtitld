@@ -565,6 +565,8 @@ class Subtitle:
                          (modules.cue_kinds)
         theme            the subtitle theme it is drawn with and what was
                          set of it (modules.subtitle_styles)
+        quality          what the quality check checks it by, per track
+                         (modules.quality_check.presets)
         current          the subtitle under the playhead
         video_url        the web page or file link its video was
                          downloaded from (interface/open_url.py), to get
@@ -578,7 +580,7 @@ class Subtitle:
     """
 
     FIELDS = ('position', 'language', 'source_language', 'filepath', 'metadata', 'origin', 'translations', 'attachments',
-              'mark_categories', 'theme', 'current', 'video_url')
+              'mark_categories', 'theme', 'quality', 'current', 'video_url')
     _NAMES = ('segments', 'selected') + FIELDS
 
     def __init__(self, fields=None, **more):

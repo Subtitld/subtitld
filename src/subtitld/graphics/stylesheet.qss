@@ -925,6 +925,20 @@ QCheckBox {
     spacing: 8px;
 }
 
+/* The text of a check box that wraps (left_panel_qualitycheck.py): a label
+   beside a bare box, read as the box's own. */
+QLabel[class='check_label'] {
+    font-family: 'Montserrat';
+    font-size: 11px;
+    font-weight: 400;
+    color: #b8cee0;
+    padding: 2px 0;
+}
+
+QLabel[class='check_label']:disabled {
+    color: #50b8cee0;
+}
+
 QPushButton[class="danger"] {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #c16161, stop:1 #a44141);
     color: #ffffff;
@@ -3039,6 +3053,7 @@ QWidget[class="editor_selector"] QComboBox {
 
 #speaker_option_section_toggle {
     background-color: transparent;
+    border: 0;                          /* flat on its header: no contact line */
     icon: url(graphics:dubbing_container_collapse_icon.svg);
 }
 
@@ -3048,6 +3063,29 @@ QWidget[class="editor_selector"] QComboBox {
 
 #speaker_option_section_body {
     background-color: #1a304251;
+}
+
+/* The same section standing alone in the Quality check panel (presets on
+   subtitld.cc): its own corners, the header's square at the foot when open. */
+#qc_store_section #speaker_option_section_header {
+    border-radius: 3px;
+    background-color: #b3304251;
+}
+
+#qc_store_section #speaker_option_section_header:hover {
+    background-color: #e6304251;
+}
+
+#qc_store_section[expanded="true"] #speaker_option_section_header {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* Set apart from the panel: a darker well, as the preset card's picture. */
+#qc_store_section #speaker_option_section_body {
+    background-color: #731c242c;
+    border-bottom-left-radius: 3px;
+    border-bottom-right-radius: 3px;
 }
 
 /* Icon buttons on the card's colour strip: flat, no contact line under them. */

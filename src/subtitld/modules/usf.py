@@ -109,6 +109,9 @@ SUBTITLDCC_MARK_CATEGORIES = 'mark-categories'
 # <metadata>; a subtitle drawn with another names it.
 SUBTITLDCC_THEME_TABLE = 'theme'
 SUBTITLDCC_THEME = 'subtitldcc:theme'
+# What the project is checked by (modules.quality_check.presets):
+# <subtitldcc:quality>{"tracks": …}</subtitldcc:quality> in <metadata>.
+SUBTITLDCC_QUALITY = 'quality'
 # Where a <k> goes, in the text as it is written into elements and read back.
 _K_MARK = karaoke.MARK
 # What the file says about itself. USF's <metadata> has a title, an author
@@ -402,6 +405,7 @@ class USFReader():
         self.video_url = None
         self.mark_categories = {}
         self.theme = None
+        self.quality = None
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}
@@ -452,6 +456,13 @@ class USFReader():
                     body = {}
                 body = body if isinstance(body, dict) else {}
                 self.theme = dict(body, id=theme.attrs['id'], version=theme.attrs.get('version') or '')
+            quality = meta.find(SUBTITLDCC_QUALITY)
+            if quality is not None and quality.namespace == SUBTITLDCC_NAMESPACE:
+                try:
+                    body = json.loads(quality.text or '{}')
+                except ValueError:
+                    body = None
+                self.quality = body if isinstance(body, dict) and isinstance(body.get('tracks'), dict) else None
             table = meta.find(SUBTITLDCC_MARK_CATEGORIES)
             if table is not None and table.namespace == SUBTITLDCC_NAMESPACE:
                 for entry in table.find_all('category'):
@@ -734,7 +745,7 @@ class USFWriter():
 
     def write(self, subtitles, speakers=None, language=None, metadata=None,
               embed_audio_clips=False, origin=None, names=None, source_language=None, mark_categories=None,
-              theme=None, video_url=None):
+              theme=None, quality=None, video_url=None):
         """Serialize subtitles to USF XML.
 
         Parameters:
@@ -760,6 +771,8 @@ class USFWriter():
                      marks use (modules.cue_kinds.project_table).
           theme:     the subtitle theme it is drawn with and what was set
                      of it (modules.subtitle_styles.project_table).
+          quality:   what the quality check checks it by, per track
+                     (modules.quality_check.presets).
           video_url: the web page or file link its video was downloaded
                      from.
         """
@@ -793,7 +806,7 @@ class USFWriter():
             meta_tag.append(xmltree.Element('comment', text=str(metadata['description']).strip()))
         if str(metadata.get('copyright') or '').strip():
             meta_tag.append(_own(SUBTITLDCC_COPYRIGHT, text=str(metadata['copyright']).strip()))
-        if (origin and origin.get('share_id')) or mark_categories or theme or any(subtitle.get('id') or subtitle.get('forced')
+        if (origin and origin.get('share_id')) or mark_categories or theme or quality or any(subtitle.get('id') or subtitle.get('forced')
                                                       or subtitle.get('kind')
                                                       or subtitle.get('hidden') or subtitle.get('look')
                                                       or subtitle.get('direction') or subtitle.get('bidi')
@@ -815,6 +828,9 @@ class USFWriter():
             body = {key: theme[key] for key in ('values', 'speakers') if theme.get(key)}
             meta_tag.append(_own(SUBTITLDCC_THEME_TABLE, {'id': theme['id'], 'version': str(theme.get('version') or '')},
                                  text=json.dumps(body, separators=(',', ':'), sort_keys=True)))
+        if quality and quality.get('tracks'):
+            meta_tag.append(_own(SUBTITLDCC_QUALITY, text=json.dumps(quality, ensure_ascii=False, separators=(',', ':'),
+                                                                    sort_keys=True)))
         if mark_categories:
             table = _own(SUBTITLDCC_MARK_CATEGORIES)
             for category_id, values in mark_categories.items():

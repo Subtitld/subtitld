@@ -192,14 +192,14 @@ session.CONFIG = config.Config(filepath=root / 'subtitld.config')
 check('on by default', spelling.enabled(), True)
 session.SUBTITLE.language = 'xx-yy'
 subtitle = {'start': 0.0, 'end': 3.0, 'text': '<i>Hello</i> wrold'}
-quality_check.check_subtitle(subtitle)
+quality_check.issues_for(subtitle)
 settle()
-approved, reasons, issues = quality_check.check_subtitle(subtitle)
-check('flagged', 'spelling' in issues, True)
-check('the reason names the word', any('wrold' in reason for reason in reasons), True)
-check('tags are not misspellings', any('<i>' in reason or 'i>' in reason for reason in reasons), False)
-session.CONFIG['quality_check']['spelling'] = False
-check('can be turned off', 'spelling' in quality_check.check_subtitle(subtitle)[2], False)
+found = [issue for issue in quality_check.issues_for(subtitle) if issue.code == 'spelling']
+check('flagged', bool(found), True)
+check('the issue names the word', any('wrold' in issue.values['words'] for issue in found), True)
+check('tags are not misspellings', any('i>' in issue.values['words'] for issue in found), False)
+quality_check.presets.set_rule(None, 'spelling', False)
+check('can be turned off', any(issue.code == 'spelling' for issue in quality_check.issues_for(subtitle)), False)
 session.CONFIG['spelling']['enabled'] = False
 check('typing check off', spelling.enabled(), False)
 check('worker is one thread', sum(t.name == 'spelling' for t in threading.enumerate()), 1)

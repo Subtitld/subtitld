@@ -397,8 +397,7 @@ class VerticalTimeline(QWidget):
         if subtitle is session.SUBTITLE.selected:
             return 'selected'
         box = timeline_style.current().box(timeline_style.kind_of(subtitle))
-        if box['frame_failed_svg'] and (session.CONFIG.get('quality_check') or {}).get('enabled', False) \
-                and not quality_check.check_subtitle(subtitle)[0]:
+        if box['frame_failed_svg'] and not quality_check.approved(subtitle):
             return 'failed'
         if self.hover is not None and self.hover[0] == id(subtitle):
             return 'hover'
@@ -847,7 +846,7 @@ class VerticalTimeline(QWidget):
             if inner.height() >= 8 and inner.width() >= 8:
                 painter.save()
                 painter.setFont(font)
-                if quality and not quality_check.check_subtitle(subtitle)[0]:
+                if quality and not quality_check.approved(subtitle):
                     painter.setPen(failed_color)
                 else:
                     painter.setPen(selected_text_color if is_selected else text_color)
