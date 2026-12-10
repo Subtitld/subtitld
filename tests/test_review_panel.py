@@ -89,7 +89,7 @@ def buttons(text):
 
 
 print('Nothing selected')
-check('progress', host.review_summary.text(), '0 of 3 approved · 0 with changes asked · 0 open notes')
+check('progress', host.review_summary.text(), 'Approved: 0 / 3 · Changes asked: 0 · Open notes: 0')
 check('asks to pick one', host.review_selected_title.text(), 'Pick a subtitle to write a note on it or set its state.')
 check('tracks: the original and pt-br', [host.review_track.itemData(i) for i in range(host.review_track.count())],
       ['', 'pt-br'])
@@ -114,7 +114,7 @@ app.processEvents()
 check('shown', [l.text() for l in host.review_threads.findChildren(QLabel) if l.text() == 'Stress this word?'
                 and l.isVisible()],
       ['Stress this word?'])
-check('progress counts it', host.review_summary.text(), '0 of 3 approved · 0 with changes asked · 1 open notes')
+check('progress counts it', host.review_summary.text(), 'Approved: 0 / 3 · Changes asked: 0 · Open notes: 1')
 
 print('Answering, resolving')
 buttons('Answer')[0].click()
@@ -127,7 +127,7 @@ check('an answer to the thread', [(a['text'], a['reply_to']) for _id, a in answe
 check('back to new notes', host.review_add.text(), 'Add note')
 buttons('Resolve')[0].click()
 check('resolved', review.notes(cue('c1'))[first_id].get('resolved'), True)
-check('no open notes', host.review_summary.text(), '0 of 3 approved · 0 with changes asked · 0 open notes')
+check('no open notes', host.review_summary.text(), 'Approved: 0 / 3 · Changes asked: 0 · Open notes: 0')
 buttons('Reopen')[0].click()
 check('open again', review.notes(cue('c1'))[first_id].get('resolved'), None)
 

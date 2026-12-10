@@ -84,7 +84,7 @@ check('no room: none', badge, None)
 print('Hovering')
 check('state and the first open note', review_marks.tooltip(cue), 'Changes asked\nAna: First')
 review.add_note(cue, 'Third')
-check('and how many more', review_marks.tooltip(cue).splitlines()[-1], '1 more open notes')
+check('and how many are open', review_marks.tooltip(cue).splitlines()[-1], 'Open notes: 2')
 check('a mark says nothing', review_marks.tooltip(mark), '')
 
 print('The Review menu')

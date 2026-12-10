@@ -17,7 +17,7 @@ takes them; when it does not, the panel only shows them).
 
 import html
 
-from PySide6.QtCore import QDateTime, QLocale, Qt, QTimer
+from PySide6.QtCore import QDateTime, QEvent, QLocale, QObject, Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                                QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
@@ -134,14 +134,14 @@ def load(self):
     self.review_next_unapproved.clicked.connect(lambda: go_to_next(self, test=review.not_approved))
     self.review_approve_next = QPushButton()
     self.review_approve_next.clicked.connect(lambda: approve_and_next(self))
-    grid = QGridLayout()
-    grid.setContentsMargins(0, 0, 0, 0)
-    grid.setSpacing(5)
-    for index, button in enumerate((self.review_previous, self.review_next, self.review_next_unapproved,
-                                    self.review_approve_next)):
-        grid.addWidget(button, index // 2, index % 2)
-    grid.setColumnStretch(2, 1)
-    page.layout().addLayout(grid)
+    self.review_go_grid = QGridLayout()
+    self.review_go_grid.setContentsMargins(0, 0, 0, 0)
+    self.review_go_grid.setSpacing(5)
+    self.review_go_columns = 0
+    page.layout().addLayout(self.review_go_grid)
+    # Two to a row while they fit, else one: in many languages they are long.
+    self.review_go_watch = _Resized(lambda: _arrange_go(self), page)
+    page.installEventFilter(self.review_go_watch)
 
     self.review_filter_label = _widget_label()
     page.layout().addWidget(self.review_filter_label)
@@ -241,6 +241,39 @@ def current_track(self):
 
 def update(self):
     refresh(self)
+
+
+class _Resized(QObject):
+    """Calls `then` when the widget it watches changes size."""
+
+    def __init__(self, then, parent=None):
+        super().__init__(parent)
+        self.then = then
+
+    def eventFilter(self, _watched, event):
+        if event.type() == QEvent.Resize:
+            self.then()
+        return False
+
+
+def _arrange_go(self):
+    """The Go to buttons two to a row when two of the widest fit the
+    panel's width, else one to a row."""
+    buttons = (self.review_previous, self.review_next, self.review_next_unapproved, self.review_approve_next)
+    room = self.review_go_watch.parent().width()
+    widest = max(button.sizeHint().width() for button in buttons)
+    columns = 2 if not room or 2 * widest + self.review_go_grid.spacing() <= room else 1
+    if columns == self.review_go_columns:
+        return
+    self.review_go_columns = columns
+    grid = self.review_go_grid
+    for button in buttons:
+        grid.removeWidget(button)
+    for column in range(3):
+        grid.setColumnStretch(column, 0)
+    for index, button in enumerate(buttons):
+        grid.addWidget(button, index // columns, index % columns)
+    grid.setColumnStretch(columns, 1)
 
 
 def refresh(self):
@@ -601,6 +634,8 @@ def translate(self):
     self.review_next.setText(_('review.next'))
     self.review_next_unapproved.setText(_('review.next_unapproved'))
     self.review_approve_next.setText(_('review.approve_next'))
+    self.review_go_columns = 0
+    _arrange_go(self)
     self.review_filter_label.setText(_('review.filter'))
     current = self.review_filter.currentData()
     self.review_filter.clear()

@@ -115,9 +115,8 @@ def tooltip(cue, track_value=None):
         author = first.get('author_name') or first.get('author') or ''
         text = str(first.get('text') or '')
         lines.append(f'{author}: {text[:200]}' + ('…' if len(text) > 200 else ''))
-        more = len(threads) - 1
-        if more:
-            lines.append(_('review.more_notes').format(count=more))
+        if len(threads) > 1:
+            lines.append(_('review.open_notes').format(count=len(threads)))
     return '\n'.join(lines)
 
 
