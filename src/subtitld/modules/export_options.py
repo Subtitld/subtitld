@@ -233,7 +233,7 @@ def _with_speaker(text, name):
     return f'{lead}{name}: {rest}'
 
 
-def prepare(segments, options=None, karaoke_codes=False, clamp=True):
+def prepare(segments, options=None, karaoke_codes=False, clamp=True, keep_timing=False):
     """Copies of `segments` with the text and times the options ask for,
     in order of start. A subtitle timed word by word (modules.segment) gives
     its words; with `karaoke_codes` (a format that reads them: KARAOKE_FORMATS,
@@ -242,7 +242,10 @@ def prepare(segments, options=None, karaoke_codes=False, clamp=True):
     showing the words up to it, from its start to the next one's. Removing
     the formatting takes the timing with it. A cue that starts before 0 starts
     at 0, unless not `clamp` (a burned-in video, which draws an animated
-    theme at the moment of its own time)."""
+    theme at the moment of its own time). With `keep_timing` (a burned-in
+    video, drawn as the preview draws it), a subtitle timed word by word
+    keeps its pieces, so its words light up as they are sung, unless its
+    translation is shown with it."""
     settings = dict(DEFAULTS)
     settings.update({key: value for key, value in (options or {}).items() if value is not None})
     language = settings['language']
@@ -258,19 +261,30 @@ def prepare(segments, options=None, karaoke_codes=False, clamp=True):
             shown = [(start, float(segment.get('end', 0)), karaoke.codes_of(pieces))]
         elif pieces and settings['timed'] == 'reveal':
             shown = _revealed(segment, pieces)
+        elif pieces and keep_timing and not (settings['text'] == 'both' and translated):
+            shown = [(start, float(segment.get('end', 0)), [dict(piece) for piece in pieces])]
         else:
             shown = [(start, float(segment.get('end', 0)), text_of(segment))]
         for number, (begin, end, original) in enumerate(shown):
-            if settings['text'] == 'translation' and translated:
+            speaker = str(segment.get('speaker') or '').strip()
+            if isinstance(original, list):
+                # Its pieces, the name before them a piece that takes no
+                # time, after any override codes the first starts with.
+                text = original
+                if settings['speakers'] == 'prefix' and speaker and markup.plain(text_of(text)).strip():
+                    lead, rest = markup.split_lead(text[0]['text'])
+                    text[0]['text'] = rest
+                    text.insert(0, {'text': f'{lead}{speaker}: ', 'start': 0.0, 'end': 0.0})
+            elif settings['text'] == 'translation' and translated:
                 text = translated
             elif settings['text'] == 'both' and translated:
                 text = original.rstrip() + '\n' + translated
             else:
                 text = original
-            speaker = str(segment.get('speaker') or '').strip()
-            if settings['speakers'] == 'prefix' and speaker and markup.plain(text).strip():
+            if not isinstance(text, list) and settings['speakers'] == 'prefix' and speaker \
+                    and markup.plain(text).strip():
                 text = _with_speaker(text, speaker)
-            if remove:
+            if remove and not isinstance(text, list):
                 text = markup.plain(text)
             begin, end = begin + offset, end + offset
             if end <= 0:
