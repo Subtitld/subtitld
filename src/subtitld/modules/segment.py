@@ -531,7 +531,9 @@ class SegmentList(list):
         super().insert(index, _segment(value))
 
     def extend(self, values):
-        super().extend(_segment(value) for value in values)
+        # A list first: extending a list by itself through a generator
+        # would read the items it is adding and never end.
+        super().extend([_segment(value) for value in values])
 
     def __iadd__(self, values):
         self.extend(values)
