@@ -531,7 +531,9 @@ class SegmentList(list):
         super().insert(index, _segment(value))
 
     def extend(self, values):
-        super().extend(_segment(value) for value in values)
+        # A list first: extending a list by itself through a generator
+        # would read the items it is adding and never end.
+        super().extend([_segment(value) for value in values])
 
     def __iadd__(self, values):
         self.extend(values)
@@ -567,6 +569,7 @@ class Subtitle:
                          set of it (modules.subtitle_styles)
         quality          what the quality check checks it by, per track
                          (modules.quality_check.presets)
+        review_settings  the project's review settings (modules.review)
         current          the subtitle under the playhead
         video_url        the web page or file link its video was
                          downloaded from (interface/open_url.py), to get
@@ -582,7 +585,7 @@ class Subtitle:
     """
 
     FIELDS = ('position', 'language', 'source_language', 'filepath', 'metadata', 'origin', 'translations', 'attachments',
-              'mark_categories', 'theme', 'quality', 'current', 'video_url', 'canvas')
+              'mark_categories', 'theme', 'quality', 'review_settings', 'current', 'video_url', 'canvas')
     _NAMES = ('segments', 'selected') + FIELDS
 
     def __init__(self, fields=None, **more):

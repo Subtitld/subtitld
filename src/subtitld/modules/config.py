@@ -91,6 +91,8 @@ class Config(dict):
         self.setdefault('interface_language', '')
         # Spell checking as the user types (modules.spelling).
         self.setdefault('spelling', {'enabled': True})
+        # Review (modules.review): the name notes are signed with when not signed in to subtitld.cc.
+        self.setdefault('review', {})
 
     @staticmethod
     def get_valid_keys():
@@ -125,6 +127,7 @@ class Config(dict):
             'appimage',
             'interface_language',
             'spelling',
+            'review',
         }
 
     @staticmethod

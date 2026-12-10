@@ -103,7 +103,10 @@ def texts(window):
             values += [widget.tabText(i) for i in range(widget.count())]
         if isinstance(widget, QComboBox):
             values += [widget.itemText(i) for i in range(widget.count())]
-        out += [(index, type(widget).__name__, value) for value in values if value]
+        kind = type(widget).__name__
+        if type(widget.parentWidget()).__name__ == '_BigKeycap':
+            kind = '_Keycap'                    # the big cap's legend is a key's name too
+        out += [(index, kind, value) for value in values if value]
     return out
 
 

@@ -166,6 +166,8 @@ class Connection(QObject):
 
     def _journal_changes(self, _ops, _undo):
         self.engine.local_changed()
+        # What the role may not change comes off the screen once the journal is done with this change.
+        QTimer.singleShot(0, self.engine.refuse_local)
 
     def _engine_news(self, kind, *args):
         self.changed.emit(kind)

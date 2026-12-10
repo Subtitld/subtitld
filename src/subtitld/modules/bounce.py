@@ -385,7 +385,7 @@ def _write_captioned_video(video, output, container, options, segments, info, la
         alpha = burned_video.is_alpha(container)
         size = (options.get('width'), options.get('height')) if alpha and options.get('width') else \
             (info.get('width'), info.get('height')) if info.get('width') else None
-        prepared = export_options.prepare(segments, options, clamp=False)
+        prepared = export_options.prepare(segments, options, clamp=False, keep_timing=True)
         duration = float(info.get('duration') or 0) or None
         # Sound alone: burned over its canvas (modules.canvas), the video made of it.
         still = None

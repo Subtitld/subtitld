@@ -29,6 +29,7 @@ from subtitld.modules.segment import text_of, timed_pieces
 
 from subtitld.interface import left_panel
 from subtitld.interface import playercontrols
+from subtitld.interface import review_marks
 from subtitld.interface import timeline_edges
 from subtitld.interface import timeline_pieces
 from subtitld.interface import timeline_shapes
@@ -1540,6 +1541,7 @@ class Timeline(QWidget):
             # callback. Hoist once.
             dubbing_enabled = session.CONFIG.get('dubbing', {}).get('enabled', False)
             quality_check_enabled = session.CONFIG.get('quality_check', {}).get('enabled', False)
+            review_track = review_marks.track()
             translation_cfg = session.CONFIG.get('translation', {})
             translation_opts = translation_cfg.get('engine_options', {}) if isinstance(translation_cfg, dict) else {}
             show_translations = translation_opts.get('show_translations', False)
@@ -1682,6 +1684,12 @@ class Timeline(QWidget):
                                               widget.devicePixelRatioF(), frame_name, speaker_hex, box_color.alphaF())
                 else:
                     painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
+                    # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
+                    review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
+                                                                            -min(box_radius, box_rect.width() / 4), 0),
+                                                 subtitle, review_track, vertical=False)
+                    review_marks.paint_note_badge(painter, box_rect, subtitle)
                 if held_still:
                     painter.restore()
                 # An animated theme's intro and outro (modules.themes): a
@@ -3244,6 +3252,9 @@ class Timeline(QWidget):
         cursor_tug_of_war_range = 10 / widget.width_proportion
 
         under = widget._subtitle_at(event.pos())
+        if under is not widget.subtitle_under_the_cursor:
+            # Its review, if it has one: its state and first open note.
+            widget.setToolTip(review_marks.tooltip(under) if under else '')
         if under is not widget.subtitle_under_the_cursor and any(
                 timeline_style.current().box(kind)['frame_hover_svg'] for kind in timeline_style.KINDS):
             widget.update()     # a box's hover frame on, another's off
@@ -4357,6 +4368,9 @@ class Timeline(QWidget):
                                      playercontrols.add_mark(window, position, category_id))
         menu.addAction(_('timeline.add_title_here')).triggered.connect(
             lambda: playercontrols.add_title(window, position))
+        if review_marks.is_reviewed(under):
+            menu.addSeparator()
+            review_marks.add_menu(menu, window, under)
         if under and cue_kinds.kind_of(under) == cue_kinds.MARK:
             menu.addSeparator()
             categories = menu.addMenu(_('timeline.mark_category'))

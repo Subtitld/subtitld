@@ -71,7 +71,12 @@ class _ChatField(QLineEdit):
         return super().event(event)
 
 
-BUTTONS = 34                                            # a bubble's Edit and Delete, less its own right padding
+BUTTON = 22                                             # a bubble's button (Make a note, Edit, Delete)
+PADDING = 10                                            # a bubble's own right padding
+
+
+def _buttons_width(count):
+    return max(0, count * BUTTON - PADDING)
 
 
 class _Bubble(QWidget):
@@ -91,7 +96,7 @@ class _Bubble(QWidget):
         button.setProperty('first', not self.buttons)    # the first one rounds its top-left corner
         button.setIcon(theme.icon(icon))
         button.setIconSize(QSize(12, 12))
-        button.setFixedSize(22, 20)
+        button.setFixedSize(BUTTON, 20)
         button.setToolTip(name)
         button.setAccessibleName(name)
         button.setCursor(Qt.PointingHandCursor)
@@ -112,7 +117,7 @@ class _Bubble(QWidget):
         for button in self.buttons:
             button.setVisible(True)
         if self.buttons and self.foot is not None:
-            self.foot.setContentsMargins(0, 0, BUTTONS, 0)
+            self.foot.setContentsMargins(0, 0, _buttons_width(len(self.buttons)), 0)
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
@@ -396,6 +401,7 @@ class ChatCard(QWidget):
         if message.get('edited'):
             foot.append(_('collab.chat_edited'))
         editable = mine and not message.get('pending') and not message.get('deleted')
+        notable = self._notable(message)
         body = (f'<i>{_("collab.chat_deleted")}</i>' if message.get('deleted')
                 else html.escape(message.get('text') or '').replace('\n', '<br>'))
         head = '' if mine or not first else f'<div style="color:{theme.css("#8fd19e")}; font-weight:700;">{html.escape(name)}</div>'
@@ -414,7 +420,7 @@ class ChatCard(QWidget):
         # the bubble is as tall as they need
         from PySide6.QtGui import QTextDocument
         widths = []
-        for text_label, extra in ((label, 0), (meta, BUTTONS if editable else 0)):
+        for text_label, extra in ((label, 0), (meta, _buttons_width(2 * editable + notable))):
             text_label.ensurePolished()
             document = QTextDocument()
             document.setDefaultFont(text_label.font())
@@ -426,6 +432,9 @@ class ChatCard(QWidget):
         meta.setFixedWidth(width)
 
         bubble = _Bubble()
+        # A message about a subtitle written down as a note on it (the Review panel).
+        if notable:
+            bubble.add_button('chat_note.svg', _('review.note_message'), lambda: self.write_note(message, me))
         if editable:
             bubble.add_button('chat_edit.svg', _('collab.chat_edit'), lambda: self._link(f'edit:{message["id"]}'))
             bubble.add_button('chat_delete.svg', _('collab.chat_delete'), lambda: self._link(f'delete:{message["id"]}'))
@@ -559,6 +568,21 @@ class ChatCard(QWidget):
         elif kind == 'go':
             cue_id, _sep, at_ms = rest.partition(':')
             self.go(cue_id or None, int(at_ms) if at_ms else None)
+
+    @staticmethod
+    def _notable(message):
+        """Whether `message` can be written as a note: it points at a subtitle still there, and notes can be
+        written."""
+        from subtitld.modules import review
+        return bool(message.get('cue_id') and not message.get('pending') and not message.get('deleted')
+                    and any(segment.get('id') == message['cue_id'] for segment in session.SUBTITLE.segments)
+                    and review.can_write())
+
+    def write_note(self, message, me):
+        """Write `message` as a note on the subtitle it points at, and go there."""
+        from subtitld.interface import review_marks
+        if review_marks.note_message(self.panel.window_, message, me):
+            self.go(message.get('cue_id'), None)
 
     def go(self, cue_id, at_ms):
         """Select the subtitle a message points at and move the playhead where it says."""

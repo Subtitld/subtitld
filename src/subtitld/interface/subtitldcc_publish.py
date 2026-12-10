@@ -19,8 +19,8 @@ import pathlib
 import re
 import uuid
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
     QSpinBox, QVBoxLayout, QWidget,
@@ -34,6 +34,7 @@ KINDS = ('movie', 'episode', 'other')
 VERSION_KINDS = ('fix', 'resync', 'translation')
 VISIBILITIES = ('public', 'unlisted', 'restricted')
 PUBLIC_LICENSE = 'CC-BY-4.0'
+STILL_PREVIEW = QSize(224, 126)
 EPISODE = re.compile(r'(?i)(?<![a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?![0-9])')
 
 
@@ -117,6 +118,8 @@ class PublishFlow(QWidget):
         self.target = target
         self.video = video
         self.upload = None
+        self.still = None  # the video's frame, as JPEG bytes, shown on the subtitle's page
+        self._still_sent = False  # a frame went up with this upload (a publish tried again may drop it)
         self.published = None  # (share_id, version) once published
         self.translation = None
         self._checked = None  # the USF that was checked
@@ -478,9 +481,43 @@ class PublishFlow(QWidget):
         self.with_video.toggled.connect(self.show_name.setEnabled)
         page.addWidget(self.with_video)
         page.addWidget(self.show_name)
+        self._build_still(page)
         self._new_only = [self.hearing_impaired, self.forced, self.machine_translated]
         self.pages.append(self.describe_page)
         layout.addWidget(self.describe_page)
+
+    def _build_still(self, page):
+        """The frame on screen, sent with the video: subtitld.cc shows it behind the subtitle's title."""
+        self.still_box = QWidget()
+        self.still_box.setProperty('class', 'transparent_panel')
+        box = QVBoxLayout(self.still_box)
+        box.setContentsMargins(0, 2, 0, 0)
+        box.setSpacing(4)
+        self.still_image = QLabel()
+        self.still_image.setObjectName('subtitldcc_still')
+        self.still_image.setFixedSize(STILL_PREVIEW)
+        self.still_image.setAlignment(Qt.AlignCenter)
+        box.addWidget(self.still_image)
+        self.still_show = QCheckBox(_('subtitldcc.still_show'))
+        self.still_show.setChecked(True)
+        box.addWidget(self.still_show)
+        hint = _text()
+        hint.setText(_('subtitldcc.still_hint'))
+        box.addWidget(hint)
+        self.still_refresh = _button(_('subtitldcc.still_refresh'))
+        self.still_refresh.clicked.connect(self._take_still)
+        box.addWidget(_row(self.still_refresh))
+        self.with_video.toggled.connect(self.still_box.setEnabled)
+        self.still_show.toggled.connect(lambda shown: self.still_image.setEnabled(shown))
+        page.addWidget(self.still_box)
+
+    def _take_still(self):
+        self.still = service.frame_for_publishing()
+        if self.still:
+            pixmap = QPixmap()
+            pixmap.loadFromData(self.still, 'JPEG')
+            self.still_image.setPixmap(pixmap.scaled(STILL_PREVIEW, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.still_box.setVisible(self.video is not None and self.still is not None)
 
     def _set_field(self, key, visible):
         self._fields[key][0].setVisible(visible)
@@ -500,6 +537,7 @@ class PublishFlow(QWidget):
         self.with_video.setVisible(has_video)
         self.show_name.setVisible(has_video)
         self.with_video.setChecked(has_video)
+        self._take_still()
         self.version_intro.setVisible(is_version)
         if is_version:
             self.version_intro.setText(_('subtitldcc.version_intro').format(
@@ -562,6 +600,9 @@ class PublishFlow(QWidget):
             return None
         return service.video_for_publishing(self.video, show_name=self.show_name.isChecked())
 
+    def _still_payload(self, video):
+        return self.still if video and self.still and self.still_show.isChecked() else None
+
     def publish(self, parent=None, as_checked=False):
         # What was checked is what gets published: say so if the subtitles changed since.
         if not as_checked and service.usf_for_publishing(self.translation) != self._checked:
@@ -570,6 +611,8 @@ class PublishFlow(QWidget):
             return
         upload_id = self.upload['id']
         video = self._video_payload()
+        still = self._still_payload(video)
+        sent_before, self._still_sent = self._still_sent, self._still_sent or bool(still)
         if self.target is not None:
             changelog = self.changelog.text().strip()
             if not changelog:
@@ -581,6 +624,7 @@ class PublishFlow(QWidget):
             kind, key = self.version_kind.currentData(), self._key
 
             def work():
+                service.send_still(upload_id, still, sent_before)
                 return service.client().new_version(share_id, upload_id, parent=parent, changelog=changelog,
                                                     kind=kind, video=video, idempotency_key=key)
         else:
@@ -607,6 +651,7 @@ class PublishFlow(QWidget):
             key = self._key
 
             def work():
+                service.send_still(upload_id, still, sent_before)
                 return service.client().publish(upload_id, idempotency_key=key, **fields)
 
         self._busy(True, _('subtitldcc.publishing'))

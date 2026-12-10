@@ -3,8 +3,12 @@
 A project shared through subtitld.cc for live co-editing remembers, in its
 .usfx:
 
-    collab.json     which shared document it is (`doc`, on `server`) and the
-                    server's change number its copy is up to (`seq`)
+    collab.json     which shared document it is (`doc`, on `server`), the
+                    server's change number its copy is up to (`seq`) and
+                    what the server last said it takes beyond the first
+                    version of the changes (`features`, docops.FEATURES),
+                    and this person's role in it and handle as it last said
+                    (`role`, `handle`; docops ROLES: what they may change)
     collab-base.json  the document as of that change, as the server has it
                     (`base`): what the server's later changes are applied to
     pending.jsonl   the changes made here that the server has not yet
@@ -28,7 +32,7 @@ import copy
 import json
 import secrets
 
-from subtitld.modules import collab_chat, journal
+from subtitld.modules import collab_chat, docops, journal
 
 VERSION = 1
 STATE_MEMBER = 'collab.json'
@@ -43,8 +47,12 @@ _RUN = secrets.token_hex(6)
 # they can turn it off).
 # chat: the editors' chat as this app has it (modules.collab_chat), chat_outbox: messages not sent yet,
 # chat_read: when this person last read it (ms), save_chat: keep the chat in the project file (off by default).
+# features: what the server said it takes in its last welcome (docops.FEATURES); [] until it has said.
+# role: this person's in the project as the server last said (docops ROLES); None: a server without roles, or
+# not said yet (everything goes, the server decides). handle: theirs, as the server knows them.
 STATE = {'doc': None, 'server': None, 'seq': 0, 'base': None, 'pending': [], 'share_media': True,
-         'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False}
+         'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False, 'features': [], 'role': None,
+         'handle': ''}
 _counter = 0
 _muted = 0
 # What the project file being opened holds, until its open is done.
@@ -61,13 +69,34 @@ def start(doc, server, seq=0, base=None):
     server's change `seq`, when its document was `base` (a docops document;
     None until the server sends it)."""
     STATE.update({'doc': doc, 'server': server, 'seq': int(seq), 'base': copy.deepcopy(base), 'pending': [],
-                  'share_media': True, 'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False})
+                  'share_media': True, 'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False,
+                  'features': [], 'role': None, 'handle': ''})
 
 
 def clear():
     """The open project is not shared (any more)."""
     STATE.update({'doc': None, 'server': None, 'seq': 0, 'base': None, 'pending': [], 'share_media': True,
-                  'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False})
+                  'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False, 'features': [],
+                  'role': None, 'handle': ''})
+
+
+def supports(feature):
+    """Whether changes of `feature` (docops.FEATURES) may be made: always
+    in a project that is not shared; in a shared one, when its server said
+    it takes them (the last time it was connected, if offline now)."""
+    return not shared() or feature in (STATE.get('features') or ())
+
+
+def role():
+    """This person's role in the open shared project (docops ROLES), or
+    None: not shared, or no role said (everything goes)."""
+    return STATE.get('role') if shared() else None
+
+
+def may(action):
+    """Whether this person may do `action` (docops.may: "edit", "note",
+    "state:<state>", "settings") in the open project."""
+    return docops.may(role(), action)
 
 
 def queue(ops):
@@ -117,7 +146,9 @@ def export():
     save_chat = bool(STATE.get('save_chat'))
     head = {'version': VERSION, 'doc': STATE['doc'], 'server': STATE['server'], 'seq': STATE['seq'],
             'share_media': bool(STATE.get('share_media')), 'save_chat': save_chat,
-            'chat_read': int(STATE.get('chat_read') or 0) if save_chat else 0}
+            'chat_read': int(STATE.get('chat_read') or 0) if save_chat else 0,
+            'features': [str(name) for name in STATE.get('features') or []],
+            'role': STATE.get('role'), 'handle': STATE.get('handle') or ''}
     lines = ''.join(json.dumps(batch, ensure_ascii=False) + '\n' for batch in STATE['pending'])
     members = {STATE_MEMBER: json.dumps(head, ensure_ascii=False, indent=2).encode('utf-8'),
                PENDING_MEMBER: lines.encode('utf-8')}
@@ -162,7 +193,11 @@ def read(state_bytes, pending_bytes=b'', base_bytes=None, chat_bytes=None):
     return {'doc': head['doc'], 'server': head.get('server'), 'seq': int(head.get('seq') or 0) if base else 0,
             'base': base, 'pending': pending, 'share_media': bool(head.get('share_media', True)),
             'chat': collab_chat.read(chat_bytes) if save_chat and chat_bytes else [], 'chat_outbox': [],
-            'chat_read': int(head.get('chat_read') or 0) if save_chat else 0, 'save_chat': save_chat}
+            'chat_read': int(head.get('chat_read') or 0) if save_chat else 0, 'save_chat': save_chat,
+            'features': [name for name in head.get('features') or [] if isinstance(name, str)]
+            if isinstance(head.get('features'), list) else [],
+            'role': head.get('role') if head.get('role') in docops.ROLES else None,
+            'handle': str(head.get('handle') or '')}
 
 
 def opening(state):

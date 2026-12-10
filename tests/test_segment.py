@@ -265,9 +265,9 @@ SUBTITLE_READERS = {
     'interface/record_controls.py': {'RecordController._untouched', 'RecordController._fill',
                                      'RecordController._fill._apply', 'RecordController._create_placeholder'},
 }
-# A 'text' key that is not a subtitle's: an export's choice, a theme's colour...
+# A 'text' key that is not a subtitle's: an export's choice, a theme's colour, a review note's...
 NOT_SUBTITLES = {'names', 'theme', 'self.formats', 'options', 'settings', 'message', 'problem', 'remembered', 'piece',
-                 'changes'}
+                 'changes', 'note'}
 source = Path(__file__).resolve().parents[1] / 'src' / 'subtitld'
 direct = []
 for rel, functions in SUBTITLE_READERS.items():

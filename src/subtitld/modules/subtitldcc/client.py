@@ -335,6 +335,14 @@ class Client:
     def discard_upload(self, upload_id: str) -> None:
         self.request("DELETE", f"/uploads/{upload_id}")
 
+    def set_still(self, upload_id: str, image: bytes, filename: str = "still.jpg") -> dict:
+        """A frame of the video (JPEG, PNG or WebP, at most 2 MB) for a checked upload, shown behind the
+        subtitle's title. Kept only if it is published with its ``video``. Sending another replaces it."""
+        return self.request("POST", f"/uploads/{upload_id}/still", files={"image": (filename, image)})
+
+    def remove_still(self, upload_id: str) -> None:
+        self.request("DELETE", f"/uploads/{upload_id}/still")
+
     def publish(self, upload_id: str, *, idempotency_key: str | None = None, **fields) -> dict:
         """Publish a checked upload as a new subtitle. ``fields``: visibility, language, kind, work_title,
         year, series_title, season, episode, owner, license, description, flags, release_names, video."""
@@ -414,9 +422,18 @@ class Client:
         """Stop sharing it (the owner): no one connects any more."""
         self.request("DELETE", f"/collab/projects/{doc_id}")
 
-    def add_member(self, doc_id: str, handle: str) -> dict:
-        """Share it with a person or a group, by handle (the owner). Returns the project."""
-        return self.request("POST", f"/collab/projects/{doc_id}/members", json_body={"handle": handle})
+    def add_member(self, doc_id: str, handle: str, role: str = "editor") -> dict:
+        """Share it with a person or a group, by handle, in a role: "editor", "reviewer" or "viewer" (the
+        owner). Returns the project."""
+        return self.request(
+            "POST", f"/collab/projects/{doc_id}/members", json_body={"handle": handle, "role": role}
+        )
+
+    def set_member_role(self, doc_id: str, handle: str, role: str) -> dict:
+        """Give a member another role (the owner). Returns the project."""
+        return self.request(
+            "PATCH", f"/collab/projects/{doc_id}/members/{handle.lstrip('@')}", json_body={"role": role}
+        )
 
     def project_published(self, doc_id: str, share_id: str, version: int) -> dict:
         """You published this version from the project: it publishes to that subtitle from now on, and the

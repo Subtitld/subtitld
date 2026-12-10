@@ -836,18 +836,12 @@ def _usf_language(code, name=''):
 
 
 def _plain_text_segments(text):
-    """The Import panel's reading of plain text: a subtitle a sentence,
-    five seconds each, one after the other."""
-    segments = []
-    pos = 0.0
-    for phrase in text.split('. '):
-        segments.append({
-            'start': pos,
-            'end': pos + 5.0,
-            'text': phrase + '.'
-        })
-        pos += 5.0
-    return segments
+    """The Import panel's reading of plain text: a subtitle a line, as
+    written, five seconds each, one after the other. Blank lines are
+    left out."""
+    lines = (line.strip() for line in text.splitlines())
+    return [{'start': index * 5.0, 'end': index * 5.0 + 5.0, 'text': line}
+            for index, line in enumerate(line for line in lines if line)]
 
 
 def _open_txt(path):
@@ -1008,6 +1002,8 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # And what it is quality-checked by: the app's presets, for a file
     # that names none (modules.quality_check.presets).
     session.SUBTITLE.quality = None
+    # And its review settings (modules.review).
+    session.SUBTITLE.review_settings = None
     # So are the fonts and pictures it carries (an ASS script's [Fonts] and
     # [Graphics], a USFX's assets/attachments/).
     session.SUBTITLE.attachments = None
@@ -1796,6 +1792,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
+            session.SUBTITLE.review_settings = reader.review_settings
             # Speaker color/dubbing metadata is cheap — set synchronously.
             # Image decode + downscale moves to `_SpeakerImageLoader` so
             # 20 HD face crops don't add 0.5–2 s to the main-thread open.
@@ -1907,6 +1904,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
+            session.SUBTITLE.review_settings = reader.review_settings
 
             # Speaker color/dubbing metadata stays inline; image decode
             # is dispatched to `_SpeakerImageLoader` (same rationale as
@@ -2180,8 +2178,10 @@ def process_video_file(video_file=False):
 
 
 def import_file(filename=False, subtitle_format=False):  # , fit_to_length=False, length=.01, distribute_fixed_duration=False):
-    """Function to import file into the subtitle project."""
-    session.SUBTITLE.segments = []
+    """The subtitles in a .txt, .srt or .docx, and the file's format, for
+    the Import panel to add to the project. A list of its own: the
+    project's subtitles are left as they are."""
+    segments = []
     if filename:
         if filename.lower().endswith(('.txt')):
             subtitle_format = 'TXT'
@@ -2192,30 +2192,19 @@ def import_file(filename=False, subtitle_format=False):  # , fit_to_length=False
             except UnicodeDecodeError:
                 # not UTF-8: an older file in the system's own code page
                 txt_content = data.decode(locale.getpreferredencoding(False), errors='replace')
-            session.SUBTITLE.segments += _plain_text_segments(txt_content)
+            segments += _plain_text_segments(txt_content)
 
         elif filename.lower().endswith(('.srt')):
             subtitle_format = 'SRT'
-            session.SUBTITLE.segments += process_subtitles_file(subtitle_file=filename, subtitle_format=subtitle_format)[0]
+            segments += process_subtitles_file(subtitle_file=filename, subtitle_format=subtitle_format)[0]
 
         elif filename.lower().endswith(('.docx')):
             subtitle_format = 'DOCX'
-            txt_content = ''
-
+            # a subtitle a paragraph, as plain text has one a line
             doc = Document(filename)
-            for par in doc.paragraphs:
-                txt_content += par.text
+            segments += _plain_text_segments('\n'.join(par.text for par in doc.paragraphs))
 
-            pos = 0.0
-            for phrase in txt_content.split('. '):
-                session.SUBTITLE.segments.append({
-                    'start': pos,
-                    'end': pos + 5.0,
-                    'text': phrase + '.'
-                })
-                pos += 5.0
-
-    return session.SUBTITLE.segments, subtitle_format
+    return segments, subtitle_format
 
 
 def _ensure_dub_files_present(segments, existing_usfx_path):
@@ -3126,6 +3115,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 mark_categories=cue_kinds.project_table(SUBTITLE.segments),
                 theme=subtitle_styles.project_table(SUBTITLE.segments),
                 quality=SUBTITLE.quality,
+                review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
                 canvas=SUBTITLE.canvas,
             ))
@@ -3250,6 +3240,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 mark_categories=cue_kinds.project_table(segments_copy),
                 theme=subtitle_styles.project_table(segments_copy),
                 quality=SUBTITLE.quality,
+                review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
                 canvas=SUBTITLE.canvas,
             )

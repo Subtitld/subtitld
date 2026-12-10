@@ -628,6 +628,14 @@ class PlayerWidget(QWidget):
             widget._last_video_frame = frame
             widget._picture_seen = True
 
+    def current_frame(widget):
+        """The video's frame on screen, as a QImage, or None (no video, or none decoded yet)."""
+        frame = widget._last_video_frame
+        if frame is None or not frame.isValid():
+            return None
+        image = frame.toImage()
+        return None if image.isNull() else image
+
     def thumbnail_png(widget):
         """The picture a .usfx carries, as PNG bytes: a card with the video's
         frame where the project is, its subtitle, and the timeline there
@@ -874,6 +882,9 @@ def load(self):
     # What a saved .usfx carries as its thumbnail.
     from subtitld.modules import file_io
     file_io.thumbnail_provider = self.preview_panel_player.thumbnail_png
+    # The frame sent to subtitld.cc with a subtitle published from here.
+    from subtitld.modules import subtitldcc_service
+    subtitldcc_service.frame_provider = self.preview_panel_player.current_frame
     self.preview_panel.layout().addWidget(self.preview_panel_player)
 
     self.preview_panel_container.layout().addWidget(self.preview_panel)

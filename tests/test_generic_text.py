@@ -317,8 +317,8 @@ for name, (text, want) in TAKEN.items():
     check(name, opened('taken.txt', text), ('SRT', want))
 
 print('plain text last, as the Import panel reads it')
-check('prose', opened('prose.txt', 'First sentence. Second sentence.'),
-      ('TXT', [(0.0, 5.0, 'First sentence.'), (5.0, 10.0, 'Second sentence..')]))
+check('a subtitle a line, blank lines left out', opened('lyrics.txt', 'First line\n\n  Second line. Still second  \n'),
+      ('TXT', [(0.0, 5.0, 'First line'), (5.0, 10.0, 'Second line. Still second')]))
 check('a log is plain text', opened('server.txt', NOT_SUBTITLES['a log with levels'])[0], 'TXT')
 check('a CSV of other things is plain text', opened('prices.txt', NOT_SUBTITLES['a CSV of other things'])[0], 'TXT')
 check('JSON with no times is plain text', opened('people.txt', NOT_SUBTITLES['JSON with no times'])[0], 'TXT')

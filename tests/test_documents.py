@@ -226,7 +226,8 @@ def listed(combobox):
 
 check('the formats, CSV first', listed(panel.format_combo.combobox), ['CSV', 'TXT', 'DOCX', 'ODT', 'PDF'])
 panel.choose('TXT')
-check('TXT: what it can hold', listed(contents), ['transcript', 'numbered', 'script', 'spotting', 'speakers'])
+check('TXT: what it can hold', listed(contents), ['transcript', 'numbered', 'script', 'spotting', 'speakers',
+                                                  'review'])
 panel.choose('PDF', 'numbered')
 check('a line-numbered transcript: the times, the speakers, the pauses', (
     panel.times_combo.isHidden(), panel.speakers_check.isHidden(), panel.pauses_check.isHidden(),
@@ -243,6 +244,13 @@ panel.choose('PDF', 'dubbing')
 check('a dubbing script: the time\'s format, by speaker, notes, no times to choose', (
     panel.times_combo.isHidden(), panel.time_format_combo.isHidden(), panel.by_speaker_check.isHidden(),
     panel.notes_check.isHidden()), (True, False, False, False))
+panel.choose('PDF', 'review')
+check('a review report: the time\'s format, resolved notes, no times or notes column to choose', (
+    panel.times_combo.isHidden(), panel.time_format_combo.isHidden(), panel.resolved_check.isHidden(),
+    panel.notes_check.isHidden()), (True, False, False, True))
+panel.choose('TXT', 'script')
+check('a dialogue list in TXT: notes too, now that they show', panel.notes_check.isHidden(), False)
+panel.choose('PDF', 'dubbing')
 _times = panel.times_combo.combobox
 panel.choose('DOCX', 'script')
 _times.setCurrentIndex(_times.findData('none'))

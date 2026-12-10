@@ -13,6 +13,7 @@ from subtitld.interface import left_panel_audio
 from subtitld.interface import left_panel_speakers
 from subtitld.interface import left_panel_dubbing
 from subtitld.interface import left_panel_qualitycheck
+from subtitld.interface import left_panel_review
 from subtitld.interface import left_panel_global
 from subtitld.interface import left_panel_interface
 from subtitld.interface import left_panel_keyboard
@@ -133,6 +134,7 @@ def load(self):
     left_panel_speakers.load(self)
     left_panel_dubbing.load(self)
     left_panel_qualitycheck.load(self)
+    left_panel_review.load(self)
     left_panel_global.load(self)
     left_panel_interface.load(self)
     left_panel_keyboard.load(self)

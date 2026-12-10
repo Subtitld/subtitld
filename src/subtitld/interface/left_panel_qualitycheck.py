@@ -160,7 +160,10 @@ def load(self):
     self.qc_fix.clicked.connect(lambda: _fix_selected(self))
     self.qc_fix_all = QPushButton()
     self.qc_fix_all.clicked.connect(lambda: fix_all(self))
-    group.layout().addLayout(_button_grid(self.qc_previous, self.qc_next, self.qc_fix, self.qc_fix_all))
+    # The problem picked, written as a note on its subtitle (the Review panel).
+    self.qc_note = QPushButton()
+    self.qc_note.clicked.connect(lambda: _note_selected(self))
+    group.layout().addLayout(_button_grid(self.qc_previous, self.qc_next, self.qc_fix, self.qc_fix_all, self.qc_note))
     self.qc_list = QListWidget()
     self.qc_list.setMinimumHeight(220)
     self.qc_list.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -706,6 +709,9 @@ def _update_fix_button(self):
     item = self.qc_list.currentItem()
     issue = item.data(Qt.UserRole) if item is not None else None
     self.qc_fix.setEnabled(issue is not None and quality_check.fix_for(issue) is not None)
+    if hasattr(self, 'qc_note'):
+        from subtitld.modules import review
+        self.qc_note.setEnabled(issue is not None and review.can_write())
 
 
 def _go_to(self, cue):
@@ -748,6 +754,14 @@ def go_to_problem(self, step):
         row = next((index for index in range(len(starts) - 1, -1, -1) if starts[index] < position - 1e-3),
                    len(starts) - 1)
     self.qc_list.setCurrentRow(row % len(self.qc_problems))
+
+
+def _note_selected(self):
+    item = self.qc_list.currentItem()
+    if item is None:
+        return
+    from subtitld.interface import review_marks
+    review_marks.note_issue(self, item.data(Qt.UserRole))
 
 
 def _fix_selected(self):
@@ -864,6 +878,7 @@ def translate(self):
     self.qc_next.setText(_('quality_check.next'))
     self.qc_fix.setText(_('quality_check.fix'))
     self.qc_fix_all.setText(_('quality_check.fix_all'))
+    self.qc_note.setText(_('quality_check.note_this'))
     if hasattr(self, 'qc_preset'):
         refresh_tracks(self)
         refresh_preset(self)
