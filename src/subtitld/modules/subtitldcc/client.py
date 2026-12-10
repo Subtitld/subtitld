@@ -436,7 +436,8 @@ class Client:
         return self.request("GET", f"/collab/projects/{doc_id}/media/{hash}")
 
     def add_project_media(self, doc_id: str, **description) -> dict:
-        """Describe a file of the project: hash, kind, size, chunk_size, chunks, fingerprint, name."""
+        """Describe a file of the project: hash, kind, size, chunk_size, chunks, fingerprint, name; a video's
+        source_url too, where it was downloaded from (an older subtitld.cc leaves it out)."""
         return self.request("POST", f"/collab/projects/{doc_id}/media", json_body=description)
 
     def media_received(self, doc_id: str, hash: str, sender: str = "", device_name: str = "") -> None:

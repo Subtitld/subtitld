@@ -58,7 +58,11 @@ import re
 
 from subtitld.modules import karaoke, look as subtitld_look, markup, position, substation
 from subtitld.modules.srt import decode
+from subtitld.modules.video_link import web_link
 
+# In [Script Info], the link the video was downloaded from (modules/video_link.py): players skip what they
+# don't know there.
+VIDEO_LINK = 'Video Link'
 _BLOCK = re.compile(r'\{([^{}]*)\}')
 _CODE = re.compile(r'\\(?:(?P<flag>[ibus])(?P<value>\d+)|(?P<cn>1?c)(?:&H(?P<bgr>[0-9a-fA-F]{1,8})&?)?(?![\w])|'
                    r'(?P<reset>r)(?P<style>[^\\]*)|an(?P<an>\d)|a(?P<a>\d{1,2})(?!\w)|p(?P<p>\d+)|'
@@ -424,6 +428,24 @@ def read_file(path):
     return segments_of(subfile), attachments_of(subfile)
 
 
+def video_link(text):
+    """The link the script's video was downloaded from: VIDEO_LINK in its
+    [Script Info], or None."""
+    section = None
+    for line in text.split('\n'):
+        line = line.strip()
+        if line.startswith('['):
+            section = line.lower()
+        elif section == '[script info]' and line.lower().startswith(VIDEO_LINK.lower() + ':'):
+            return web_link(line.split(':', 1)[1]) or None
+    return None
+
+
+def read_video_link(path):
+    with open(path, 'rb') as ass_file:
+        return video_link(decode(ass_file.read()))
+
+
 def read(path):
     """The subtitles in the .ass or .ssa file at `path`."""
     return read_file(path)[0]
@@ -533,9 +555,12 @@ def _turn(degrees):
     return str(int(degrees)) if float(degrees).is_integer() else str(float(degrees))
 
 
-def write(segments, width=None, height=None, fmt='ass', look='clean', preview=None, attachments=None):
+def write(segments, width=None, height=None, fmt='ass', look='clean', preview=None, attachments=None,
+          video_url=None):
     """ASS (or, with fmt 'ssa', SSA v4) text for `segments`, with the
-    fonts and pictures in `attachments` (as attachments_of gives them)."""
+    fonts and pictures in `attachments` (as attachments_of gives them) and
+    the link its video was downloaded from (`video_url`), as VIDEO_LINK in
+    [Script Info]."""
     width, height = int(width or 1920), int(height or 1080)
     subfile = substation.Script()
     for kind, opaque in (('fonts', subfile.fonts_opaque), ('graphics', subfile.graphics_opaque)):
@@ -548,6 +573,8 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
     subfile.info['PlayResX'] = str(width)
     subfile.info['PlayResY'] = str(height)
     subfile.info['ScaledBorderAndShadow'] = 'yes'
+    if web_link(video_url):
+        subfile.info[VIDEO_LINK] = web_link(video_url)
     subfile.styles['Default'] = default_style(height, look, preview)
     # One style for each look the subtitles use, Default with it laid
     # over: the file keeps the structure though the project holds a look
@@ -620,9 +647,9 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
     return subfile.to_string(fmt)
 
 
-def save(path, segments, width=None, height=None, look='clean', preview=None, attachments=None):
+def save(path, segments, width=None, height=None, look='clean', preview=None, attachments=None, video_url=None):
     """Write `segments` to `path`: SubStation Alpha v4 when it ends in .ssa,
     Advanced SubStation Alpha otherwise. UTF-8."""
     fmt = 'ssa' if str(path).lower().endswith('.ssa') else 'ass'
     with open(path, 'w', encoding='utf-8', newline='\n') as ass_file:
-        ass_file.write(write(segments, width, height, fmt, look, preview, attachments))
+        ass_file.write(write(segments, width, height, fmt, look, preview, attachments, video_url))
