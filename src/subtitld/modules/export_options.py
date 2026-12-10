@@ -192,7 +192,7 @@ LINE_ENDS = {'lf': '\n', 'crlf': '\r\n'}
 FRAME_RATES = (23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0)
 TIMECODES = ('drop', 'non-drop')
 
-DEFAULTS = {
+DEFAULTS = {  # notes: the review's open notes, in a format that writes them (NOTE_FORMATS)
     'text': 'original',
     'language': '',
     'speakers': 'none',
@@ -201,7 +201,11 @@ DEFAULTS = {
     'timed': 'words',
     'encoding': 'utf-8',
     'line_ends': 'lf',
+    'notes': False,
 }
+# The formats that can carry the review's notes (modules.review): ASS as
+# Comment lines, WebVTT as NOTE blocks, TTML as ttm:desc in a paragraph.
+NOTE_FORMATS = ('ASS', 'VTT', 'DFXP', 'TTML')
 
 
 def language_tag(language):
@@ -283,6 +287,16 @@ def prepare(segments, options=None, karaoke_codes=False, clamp=True):
                 copy['title_slots'] = dict(segment.get('title_slots') or {}, **slot_translations)
             if number and copy.get('id'):
                 copy['id'] = f'{copy["id"]}-{number}'
+            copy.pop('note_lines', None)
+            if settings['notes'] and not number:
+                # Its open notes, for a format that writes them (NOTE_FORMATS):
+                # those about the text it shows.
+                from subtitld.modules import review
+                tracks = [language] if settings['text'] == 'translation' and translated else \
+                    ['', language] if settings['text'] == 'both' and translated else ['']
+                lines = review.export_lines(segment, tracks)
+                if lines:
+                    copy['note_lines'] = lines
             prepared.append(copy)
     return prepared
 

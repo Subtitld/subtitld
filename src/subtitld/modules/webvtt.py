@@ -5,7 +5,8 @@ Reading forgives, as for SRT (modules.srt):
 - the bytes are decoded as SRT's are (a byte order mark, else UTF-8, else
   the detected encoding), with any line ends;
 - the header ("WEBVTT", a title, header lines) and the NOTE, STYLE and
-  REGION blocks are not subtitles; the colours a STYLE block gives classes
+  REGION blocks are not subtitles; a NOTE block is a note
+  (modules.review) on the cue after it; the colours a STYLE block gives classes
   (``::cue(.gold) { color: #ffd700 }``) are kept for the cues, and so are
   its bold (font-weight bold, or 600 and up), italic (font-style italic or
   oblique) and underline (text-decoration underline), which Apple TV+'s
@@ -25,7 +26,8 @@ Reading forgives, as for SRT (modules.srt):
   lasting to the next and the last to the cue's end; entities (&amp;,
   &lt;, &nbsp;, ...) are characters.
 
-Writing gives "WEBVTT" and the cues in order of start: times as
+Writing gives "WEBVTT" and the cues in order of start, each after its
+notes as NOTE blocks when the export asks for them (export_options): times as
 "HH:MM:SS.mmm"; italic, bold and underline as tags (WebVTT has no
 strikeout); a ruby around each reading and what it reads; a colour as a
 class, WebVTT's own where it is one of them, else one a STYLE block
@@ -229,6 +231,8 @@ def parse(text):
         while index < len(lines) and lines[index].strip():
             index += 1
     segments = []
+    notes = []                  # [(the time of the cue it comes before, None, text)]
+    waiting = []                # NOTE blocks read, for the next cue
     while index < len(lines):
         line = lines[index]
         if not line.strip():
@@ -243,6 +247,10 @@ def parse(text):
                 index += 1
             if block.group(1) == 'STYLE':
                 classes.update(_style_classes(' '.join([line[5:]] + body)))
+            elif block.group(1) == 'NOTE':
+                said = '\n'.join(part.strip() for part in [line[4:]] + body if part.strip())
+                if said:
+                    waiting.append(said)
             continue
         timing = _TIMING.match(line)
         if not timing:
@@ -273,6 +281,8 @@ def parse(text):
             else:
                 text_ = markup.with_alignment('', keypad) + text_
         segment = {'start': start, 'end': max(start, end), 'text': text_}
+        notes += [(start, None, said) for said in waiting]
+        waiting = []
         vertical = re.search(r'(?:^|\s)vertical:(rl|lr)(?:\s|$)', groups[8] or '')
         if vertical:
             segment['writing'] = _VERTICAL[vertical.group(1)]
@@ -280,6 +290,12 @@ def parse(text):
             segment['speaker'] = speaker
         segments.append(segment)
     segments.sort(key=lambda segment: segment['start'])
+    # A NOTE block is a note on the cue after it (one after the last, on
+    # the last): modules.review.
+    notes += [(float('inf'), None, said) for said in waiting]
+    if notes and segments:
+        from subtitld.modules import review
+        review.attach_read_notes(segments, notes)
     return segments
 
 
@@ -419,6 +435,11 @@ def write(segments, voices=False):
         if voices and speaker:
             body = f'<v {_escape(speaker)}>' + body
         settings = _settings(markup.alignment(lead), position.writing(segment))
+        for note in segment.get('note_lines') or []:
+            # Its notes before it, a NOTE block each: no blank line in one, no "-->".
+            said = [line.strip().replace('-->', '\u2192') for line in str(note).split('\n') if line.strip()]
+            if said:
+                cues.append('NOTE\n' + '\n'.join(said))
         cues.append(f'{format_time(start)} --> {format_time(end)}' + (f' {settings}' if settings else '') + '\n' + body)
     head = 'WEBVTT\n'
     if classes:

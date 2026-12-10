@@ -459,6 +459,13 @@ class _SubtitlesPanel(QWidget):
         from subtitld.modules import title_themes
         self._drawn_only = sum(1 for title in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
                                if not title_themes.exportable(title))
+        # The review's open notes (modules.review), off unless asked: as ASS
+        # Comment lines, WebVTT NOTE blocks, TTML ttm:desc.
+        self.notes_check = QCheckBox(_('export_dialog.include_notes'))
+        self.notes_check.setChecked(bool(remembered.get('notes', False)))
+        from subtitld.modules import review
+        self._has_notes = any(review.open_threads(cue) for cue in review.reviewed(session.SUBTITLE.segments))
+        self.layout().addWidget(self.notes_check)
         self.titles_note = QLabel(_('export_dialog.titles_drawn_only').format(count=self._drawn_only))
         self.titles_note.setObjectName('export_dialog_titles_note')
         self.titles_note.setWordWrap(True)
@@ -684,6 +691,7 @@ class _SubtitlesPanel(QWidget):
                                     + export_options.INLINE_TIMED_FORMATS)
         self.ass_options.setVisible(fmt in ('ASS', 'DFXP', 'TTML', 'IMSCMXF') or stpp)
         self.titles_check.setVisible(self._has_titles and fmt in file_io.TITLE_FORMATS)
+        self.notes_check.setVisible(self._has_notes and fmt in export_options.NOTE_FORMATS)
         self._show_titles_note()
         # TTML has no shadow to give.
         self.look_combo.combobox.setItemText(1, _('export_dialog.ass_look_preview') if fmt == 'ASS'
@@ -787,6 +795,7 @@ class _SubtitlesPanel(QWidget):
             'fps': self.fps_combo.combobox.currentData(),
             'look': self.look_combo.combobox.currentData(),
             'titles': self.titles_check.isChecked(),
+            'notes': self.notes_check.isChecked(),
             'profile': self.profile_combo.combobox.currentData(),
             'tunnel_608': self.tunnel_608_check.isChecked(),
             'dapt_audio': self.dapt_audio_combo.combobox.currentData(),
@@ -852,6 +861,8 @@ class _SubtitlesPanel(QWidget):
             options['pac_code_page'] = choices['pac_code_page']
         if fmt in ('ASS', 'DFXP', 'TTML', 'IMSCMXF'):
             options['look'] = choices['look']
+        if fmt in export_options.NOTE_FORMATS and self._has_notes:
+            options['notes'] = choices['notes']
         if fmt in ('DFXP', 'TTML'):
             options['profile'] = choices['profile']
             if choices['profile'] == 'smpte-tt':

@@ -473,3 +473,63 @@ def clean_settings(found):
     out = {key: found[key] for key, default in SETTINGS_DEFAULTS.items()
            if key in found and type(found[key]) is type(default)}
     return out or None
+
+
+# --------------------------------------------------------------------------- #
+# Notes in other formats (ASS Comment lines, WebVTT NOTE blocks, TTML         #
+# ttm:desc): written when an export asks, read back as notes                  #
+# --------------------------------------------------------------------------- #
+def export_lines(cue, tracks=('',)):
+    """`cue`'s open threads in `tracks` as other formats write notes: one
+    text each, "Name: text" (what it quotes in quotation marks before it),
+    its answers a line each, "↳ Name: text"; with more than one track, a
+    translation's named first, "[pt-br]"."""
+    tracks = list(tracks)
+    out = []
+
+    def said(note):
+        who = str(note.get('author_name') or note.get('author') or '').strip()
+        text = ' '.join(str(note.get('text') or '').split())
+        if note.get('quote'):
+            text = f'“{" ".join(str(note["quote"]).split())}” — {text}'
+        return f'{who}: {text}' if who else text
+
+    for track in tracks:
+        for _thread_id, first, answers in open_threads(cue, track):
+            lines = [('[' + track + '] ' if track and len(tracks) > 1 else '') + said(first)]
+            lines += [f'↳ {said(answer)}' for _answer_id, answer in answers]
+            out.append('\n'.join(line for line in lines if line.strip()))
+    return [text for text in out if text.strip()]
+
+
+def attach_read_notes(segments, found, nearest=True):
+    """Put the notes a file had, `found` as [(start, end, text)] (end None
+    for "the cue that follows"), on the subtitles of `segments`: a note
+    with times on the subtitle with the same times, else the one it starts
+    in, else (`nearest`) the nearest; one with no end on the first subtitle
+    starting at or after its start, else the last. Each is a note of the
+    person opening the file, written as the file has it."""
+    cues = [cue for cue in segments if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE]
+    if not cues:
+        return 0
+    cues.sort(key=lambda cue: (float(cue.get('start', 0)), float(cue.get('end', 0))))
+    who = me()
+    count = 0
+    for start, end, text in found:
+        text = '\n'.join(line.rstrip() for line in str(text or '').split('\n')).strip()
+        if not text:
+            continue
+        start = float(start)
+        if end is None:
+            cue = next((cue for cue in cues if float(cue['start']) >= start - 1e-3), cues[-1])
+        else:
+            cue = next((cue for cue in cues if abs(float(cue['start']) - start) < 1e-3
+                        and abs(float(cue['end']) - float(end)) < 1e-3), None) \
+                or next((cue for cue in cues if float(cue['start']) - 1e-3 <= start < float(cue['end'])), None)
+            if cue is None and nearest:
+                cue = min(cues, key=lambda cue: abs(float(cue['start']) - start))
+        if cue is None:
+            continue
+        add_note(cue, text, who=who)
+        count += 1
+    return count
