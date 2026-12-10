@@ -4818,6 +4818,23 @@ QLabel#live_member_handle {
     background: transparent;
 }
 
+/* A member's role, after their handle; their own, in the strip, for whoever cannot add people. */
+QLabel#live_member_role {
+    font-size: 10px;
+    color: #8fa6b8;
+    background: transparent;
+}
+
+/* The role someone added gets: beside the field, as flat as it is. */
+QComboBox#live_member_role_pick {
+    background: rgba(0, 0, 0, 0.30);
+    border: 0;
+    border-radius: 0;
+    padding: 0 6px;
+    font-size: 11px;
+    color: #c8d8e4;
+}
+
 /* In the circle's place, while the pointer is on the badge. */
 QPushButton#live_member_remove {
     background: #4a6376;
@@ -5268,4 +5285,25 @@ QLabel#left_panel_subtitleslist_animation_notice {
 QLabel#export_dialog_preview_busy_note {
     color: rgba(255, 255, 255, 150);
     font-size: 11px;
+}
+
+/* Review panel (interface/left_panel_review.py): the selected subtitle's
+   state, its button marked in the state's colour (the marks' To-do, Note
+   and Comment colours), and each thread of notes set off by a rule. */
+QPushButton[review_state="review"]:checked {
+    border-bottom: 3px solid #e5a823;
+}
+
+QPushButton[review_state="changes"]:checked {
+    border-bottom: 3px solid #e0574f;
+}
+
+QPushButton[review_state="approved"]:checked {
+    border-bottom: 3px solid #7fc77a;
+}
+
+QFrame#review_thread {
+    border: 0;
+    border-left: 2px solid #566f84;
+    padding-left: 6px;
 }

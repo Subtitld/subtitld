@@ -48,6 +48,7 @@ Reading:
   xml:space="preserve";
 - the ttm:agent of a paragraph (or of a span in it, or of its div) is its
   speaker, named by the agent's ttm:name;
+- a paragraph's own ttm:desc is a note on it (modules.review);
 - a subtitle a player would draw nothing of — tts:display="none" on it
   or on what holds it, tts:visibility="hidden", a region at tts:opacity 0
   — is read like any other and marked hidden, not left out;
@@ -87,7 +88,8 @@ Writing gives TTML 1 in the TTML namespace, ttp:timeBase="media", times as
 "HH:MM:SS.mmm", a region for each place the subtitles sit, formatting as
 spans with tts:fontStyle, tts:fontWeight, tts:textDecoration and
 tts:color, line breaks as <br/>, and, when asked, each speaker as a
-ttm:agent. Its one style is white with a black outline, or the look of
+ttm:agent, and, when the export asks, each subtitle's open notes as a
+ttm:desc first in its paragraph (not in EBU-TT). Its one style is white with a black outline, or the look of
 Subtitld's preview: its font, colour and box. A subtitle written down the
 picture gets a region of its own, with tts:writingMode; every profile here
 has vertical writing, IMSC 1.0.1's and EBU-TT-D's included. Karaoke codes
@@ -2308,6 +2310,14 @@ def _document(text, images=None, folder=None):
             across, down = _margins(keypad, region_origin, region_extent)
             if across is not None or down is not None:
                 position.store(segment, position.Place(h=_percent(across), v=_percent(down)))
+        # What the paragraph's ttm:desc says of it is a note on it (modules.review).
+        described = ['\n'.join(line.strip() for line in child.text.split('\n') if line.strip())
+                     for child in element if _local(child.tag) == 'desc' and (child.text or '').strip()]
+        if described:
+            from subtitld.modules import review
+            who = review.me()
+            for said in described:
+                review.add_note(segment, said, who=who)
         segments.append(segment)
 
     def walk(element, base, limit, props, region, preserve, agent, unshown=False, sizes=()):
@@ -3504,6 +3514,12 @@ def write(segments, language='en', agents=False, look='clean', preview=None, pro
         around = boxings.setdefault(boxing, f'lookbox{len(boxings) + 1}') if boxing else box
         if around:
             content = f'<span style="{around}">{content}</span>'
+        if profile not in _EBU_PROFILES:
+            # Its notes, when the export asks (modules.review): a ttm:desc
+            # each, first in the paragraph, as TTML's metadata goes. EBU-TT
+            # has no place for them.
+            content = ''.join(f'<ttm:desc>{escape(str(note).strip())}</ttm:desc>'
+                              for note in segment.get('note_lines') or [] if str(note).strip()) + content
         cues.append(f'      <p {attrs}>{content}</p>')
 
     if profile == 'ebu-tt':

@@ -35,6 +35,7 @@ from subtitld.modules import karaoke
 from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
+from subtitld.modules import review
 from subtitld.modules import xmltree
 from subtitld.modules.video_link import web_link
 from subtitld.modules.segment import EFFECTS, LEVELS, text_of, timed_pieces
@@ -112,6 +113,23 @@ SUBTITLDCC_THEME = 'subtitldcc:theme'
 # What the project is checked by (modules.quality_check.presets):
 # <subtitldcc:quality>{"tracks": …}</subtitldcc:quality> in <metadata>.
 SUBTITLDCC_QUALITY = 'quality'
+# Review (modules.review): a subtitle's states, one for each track, as JSON,
+# <subtitle subtitldcc:review='{"":{"state":"approved",…},"pt-br":{…}}'>, and
+# its notes as elements inside it, after its <text>:
+# <subtitldcc:note id="Xk3pQ9aZ2bT0" track="pt-br" author="maria"
+# author-name="Maria Souza" at="2026-12-10T14:05:40Z">The words.</subtitldcc:note>,
+# an answer with reply-to="…", a resolved thread's first note with
+# resolved="true" resolved-by="…" resolved-at="…", a quote with quote="…"
+# quote-start="4" quote-end="9". The project's review settings are JSON in
+# <metadata>: <subtitldcc:review-settings>{…}</subtitldcc:review-settings>.
+SUBTITLDCC_REVIEW = 'subtitldcc:review'
+SUBTITLDCC_NOTE = 'note'
+SUBTITLDCC_REVIEW_SETTINGS = 'review-settings'
+# A note's keys as attributes ('text' is the element's own text).
+_NOTE_ATTRIBUTES = (('author', 'author'), ('author_name', 'author-name'), ('at', 'at'), ('track', 'track'),
+                    ('reply_to', 'reply-to'), ('quote', 'quote'), ('quote_start', 'quote-start'),
+                    ('quote_end', 'quote-end'), ('resolved', 'resolved'), ('resolved_by', 'resolved-by'),
+                    ('resolved_at', 'resolved-at'), ('edited_at', 'edited-at'))
 # Where a <k> goes, in the text as it is written into elements and read back.
 _K_MARK = karaoke.MARK
 # What the file says about itself. USF's <metadata> has a title, an author
@@ -406,6 +424,7 @@ class USFReader():
         self.mark_categories = {}
         self.theme = None
         self.quality = None
+        self.review_settings = None
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}
@@ -463,6 +482,12 @@ class USFReader():
                 except ValueError:
                     body = None
                 self.quality = body if isinstance(body, dict) and isinstance(body.get('tracks'), dict) else None
+            review_settings = meta.find(SUBTITLDCC_REVIEW_SETTINGS)
+            if review_settings is not None and review_settings.namespace == SUBTITLDCC_NAMESPACE:
+                try:
+                    self.review_settings = review.clean_settings(json.loads(review_settings.text or '{}'))
+                except ValueError:
+                    self.review_settings = None
             table = meta.find(SUBTITLDCC_MARK_CATEGORIES)
             if table is not None and table.namespace == SUBTITLDCC_NAMESPACE:
                 for entry in table.find_all('category'):
@@ -677,6 +702,7 @@ class USFReader():
             subtitle['text'] = timed or subtitle['text'].replace(_K_MARK, '')
         if 'kind' not in subtitle:
             subtitle['speaker'] = speaker or 'A'
+        _read_review(element, subtitle)
         if not dubs:
             return subtitle
 
@@ -733,6 +759,56 @@ class USFReader():
         return subtitle
 
 
+def _read_review(element, subtitle):
+    """Give `subtitle` the review states and notes its <subtitle> holds."""
+    if element.attrs.get(SUBTITLDCC_REVIEW):
+        try:
+            found = review.clean_states(json.loads(element.attrs[SUBTITLDCC_REVIEW]))
+        except ValueError:
+            found = {}
+        if found:
+            subtitle['review'] = found
+    found = {}
+    for number, tag in enumerate(element.find_all(SUBTITLDCC_NOTE, recursive=False)):
+        if tag.namespace != SUBTITLDCC_NAMESPACE:
+            continue
+        note = {'text': tag.text}
+        for key, attribute in _NOTE_ATTRIBUTES:
+            value = tag.attrs.get(attribute)
+            if value is None:
+                continue
+            if key in ('quote_start', 'quote_end'):
+                value = _parse_numeric(value, int)
+            elif key == 'resolved':
+                value = True if _yes(value) else None
+            if value is not None:
+                note[key] = value
+        # A note with no ID (or one already used) gets one when cleaned.
+        note_id = tag.attrs.get('id')
+        found[note_id if note_id and note_id not in found else f'#{number}'] = note
+    found = review.clean_notes(found)
+    if found:
+        subtitle['notes'] = found
+
+
+def _review_elements(subtitle):
+    """The <subtitldcc:note>s of `subtitle`, threads in the order they were
+    written, each followed by its answers."""
+    out = []
+    for thread_id, first, answers in review.threads(subtitle):
+        for note_id, note in [(thread_id, first)] + answers:
+            attrs = {'id': note_id}
+            for key, attribute in _NOTE_ATTRIBUTES:
+                value = note.get(key)
+                if key == 'resolved':
+                    value = 'true' if value is True else None
+                if value is None or value == '':
+                    continue
+                attrs[attribute] = str(value)
+            out.append(_own(SUBTITLDCC_NOTE, attrs, text=str(note.get('text') or '').replace('\r\n', '\n')))
+    return out
+
+
 def _own(name, attrs=None, text=None):
     """An element in Subtitld's namespace, written with its "subtitldcc" prefix."""
     return xmltree.Element(name, attrs, prefix='subtitldcc', namespace=SUBTITLDCC_NAMESPACE, text=text)
@@ -745,7 +821,7 @@ class USFWriter():
 
     def write(self, subtitles, speakers=None, language=None, metadata=None,
               embed_audio_clips=False, origin=None, names=None, source_language=None, mark_categories=None,
-              theme=None, quality=None, video_url=None):
+              theme=None, quality=None, review_settings=None, video_url=None):
         """Serialize subtitles to USF XML.
 
         Parameters:
@@ -773,6 +849,7 @@ class USFWriter():
                      of it (modules.subtitle_styles.project_table).
           quality:   what the quality check checks it by, per track
                      (modules.quality_check.presets).
+          review_settings: the project's review settings (modules.review).
           video_url: the web page or file link its video was downloaded
                      from.
         """
@@ -806,12 +883,13 @@ class USFWriter():
             meta_tag.append(xmltree.Element('comment', text=str(metadata['description']).strip()))
         if str(metadata.get('copyright') or '').strip():
             meta_tag.append(_own(SUBTITLDCC_COPYRIGHT, text=str(metadata['copyright']).strip()))
-        if (origin and origin.get('share_id')) or mark_categories or theme or quality or any(subtitle.get('id') or subtitle.get('forced')
-                                                      or subtitle.get('kind')
-                                                      or subtitle.get('hidden') or subtitle.get('look')
-                                                      or subtitle.get('direction') or subtitle.get('bidi')
-                                                      or subtitld_position.writing(subtitle)
-                                                      for subtitle in subtitles) \
+        if (origin and origin.get('share_id')) or mark_categories or theme or quality or review_settings \
+                or any(subtitle.get('id') or subtitle.get('forced') or subtitle.get('kind')
+                       or subtitle.get('notes') or subtitle.get('review')
+                       or subtitle.get('hidden') or subtitle.get('look')
+                       or subtitle.get('direction') or subtitle.get('bidi')
+                       or subtitld_position.writing(subtitle)
+                       for subtitle in subtitles) \
                 or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url):
             usf['xmlns:subtitldcc'] = SUBTITLDCC_NAMESPACE
         if origin and origin.get('share_id'):
@@ -831,6 +909,9 @@ class USFWriter():
         if quality and quality.get('tracks'):
             meta_tag.append(_own(SUBTITLDCC_QUALITY, text=json.dumps(quality, ensure_ascii=False, separators=(',', ':'),
                                                                     sort_keys=True)))
+        if review_settings:
+            meta_tag.append(_own(SUBTITLDCC_REVIEW_SETTINGS, text=json.dumps(review_settings, separators=(',', ':'),
+                                                                             sort_keys=True)))
         if mark_categories:
             table = _own(SUBTITLDCC_MARK_CATEGORIES)
             for category_id, values in mark_categories.items():
@@ -921,6 +1002,9 @@ class USFWriter():
         kind = cue_kinds.kind_of(subtitle)
         if text_override is None and kind == cue_kinds.SUBTITLE and subtitle.get('theme'):
             new_sub[SUBTITLDCC_THEME] = subtitle['theme']
+        if text_override is None and review.states(subtitle):
+            new_sub[SUBTITLDCC_REVIEW] = json.dumps(review.states(subtitle), separators=(',', ':'), sort_keys=True,
+                                                    ensure_ascii=False)
         if kind != cue_kinds.SUBTITLE:
             # In a translation's block too: it is matched to its kind's.
             new_sub[SUBTITLDCC_KIND] = kind
@@ -965,6 +1049,9 @@ class USFWriter():
             _place_marks(text_tag, iter(marks))
             text_tag.name = 'karaoke'
         new_sub.append(text_tag)
+        if text_override is None:
+            for note_tag in _review_elements(subtitle):
+                new_sub.append(note_tag)
 
         if include_dubs:
             for dub in subtitle.get('dubbing', []):

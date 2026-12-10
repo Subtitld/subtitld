@@ -72,9 +72,14 @@ class FakeClient:
         return {'results': [dict(PROJECT, doc_id='Other0000aa', title='Tears of Steel', owner={'handle': 'joao'},
                                  permissions={'can_manage': False})], 'next_cursor': None}
 
-    def add_member(self, doc_id, handle):
+    def add_member(self, doc_id, handle, role='editor'):
         calls.append(('add', handle))
-        PROJECT['members'] = PROJECT['members'] + [{'handle': handle, 'name': handle, 'kind': 'user'}]
+        PROJECT['members'] = PROJECT['members'] + [{'handle': handle, 'name': handle, 'kind': 'user', 'role': role}]
+        return PROJECT
+
+    def set_member_role(self, doc_id, handle, role):
+        calls.append(('role', handle, role))
+        PROJECT['members'] = [dict(m, role=role) if m['handle'] == handle else m for m in PROJECT['members']]
         return PROJECT
 
     def remove_member(self, doc_id, handle):
@@ -250,7 +255,8 @@ connection.engine.locked_by = lambda cue: {'handle': 'joao'} if connection.engin
 editor = types.SimpleNamespace(left_panel_subtitleslist_textedit=QTextEdit(),
                                left_panel_subtitleslist_formatting_bar=QWidget(),
                                left_panel_subtitleslist_timed_text=QWidget(),
-                               left_panel_subtitleslist_locked_notice=QLabel())
+                               left_panel_subtitleslist_locked_notice=QLabel(),
+                               left_panel_subtitleslist_translation_textedit=QTextEdit())
 session.SUBTITLE.selected = first
 left_panel_subtitleslist.refresh_lock(editor)
 check('someone typing: the text can\'t be typed in here, and says who',
@@ -262,17 +268,34 @@ left_panel_subtitleslist.refresh_lock(editor)
 check('and can be once they stop', (editor.left_panel_subtitleslist_textedit.isReadOnly(),
                                     editor.left_panel_subtitleslist_timed_text.isEnabled()), (False, True))
 
+print('roles')
+collab_state.STATE['role'] = 'reviewer'
+left_panel_subtitleslist.refresh_lock(editor)
+check('a reviewer types no text, translations neither, and is told why',
+      (editor.left_panel_subtitleslist_textedit.isReadOnly(),
+       editor.left_panel_subtitleslist_translation_textedit.isReadOnly(),
+       editor.left_panel_subtitleslist_locked_notice.text()),
+      (True, True, 'You review this shared project: you write notes and set review states, without changing the text.'))
+collab_state.STATE['role'] = 'editor'
+left_panel_subtitleslist.refresh_lock(editor)
+check('an editor does', editor.left_panel_subtitleslist_textedit.isReadOnly(), False)
+collab_state.STATE['role'] = None
+
 print('conflicts')
 connection.engine.conflicts[:] = [{'cue_id': first['id'], 'field': 'text', 'mine': first['text'], 'theirs': 'Olá <b>', 'author': 'joao'},
-                                  {'client_op_id': 'x-1', 'reason': 'conflict', 'detail': '', 'ops': []}]
+                                  {'client_op_id': 'x-1', 'reason': 'conflict', 'detail': '', 'ops': []},
+                                  {'client_op_id': 'x-2', 'reason': 'forbidden', 'detail': 'state', 'ops': []}]
 connection.changed.emit('conflicts')
 wait(lambda: False, 0.2)
 check('both listed', wait(lambda: len(buttons('Use theirs')) == 1 and buttons('OK')), True)
 check('their text shown as text', any('Olá &lt;b&gt;' in w.text() for w in card.findChildren(QLabel)), True)
+check('a change refused for the role says which rule', any(w.text().startswith('Editors mark subtitles to review')
+                                                         for w in card.findChildren(QLabel)), True)
 undo_steps = len(history.ALL_HISTORY)
 buttons('Use theirs')[0].click()
 check('theirs, as an edit here (undoable)', (first['text'], len(history.ALL_HISTORY)), ('Olá <b>', undo_steps + 1))
-buttons('OK')[0].click() if wait(lambda: buttons('OK')) else None
+for _refused in range(2):
+    buttons('OK')[0].click() if wait(lambda: buttons('OK')) else None
 check('settled', collab_service.conflicts(), [])
 session.SUBTITLE.selected = None
 
@@ -488,9 +511,15 @@ check('asks to sign in again', (card.sign_in_button.isVisible(), card.status.tex
 print('who it is shared with')
 panel.live_bar.show_people()                            # in a pop-up at the live bar's foot
 card.member_field.setText('@joao')
+card.member_role.setCurrentIndex(card.member_role.findData('reviewer'))
 card.add_button.click()
 check('added', wait(lambda: ('add', 'joao') in calls), True)
-check('listed', wait(lambda: '@joao' in [w.text() for w in panel.findChildren(QLabel)]), True)
+check('listed, in the role picked', wait(lambda: '@joao' in [w.text() for w in panel.findChildren(QLabel)]
+                                       and 'Reviewer' in [w.text() for w in panel.findChildren(QLabel)]), True)
+check('as the server was asked', PROJECT['members'][-1]['role'], 'reviewer')
+card.set_role('joao', 'viewer')
+check('the owner gives another role', wait(lambda: ('role', 'joao', 'viewer') in calls
+                                        and 'Viewer' in [w.text() for w in panel.findChildren(QLabel)]), True)
 removes = lambda: [b for b in panel.findChildren(type(card.add_button)) if b.toolTip() == 'Remove' and b.parentWidget().isVisible()]
 check('with a Remove button for the owner', wait(removes), True)
 removes()[0].click()

@@ -21,7 +21,10 @@ document field and what to do with it:
     {'op': 'meta.unset', 'field': ...}
 
 A subtitle's translations change one language at a time: the field
-'translations.pt-br' is that language's text. A list of changes is applied
+'translations.pt-br' is that language's text. So do its review notes and
+states (Subtitld's modules.review), one note or one track at a time:
+'notes.<note id>' is a note, 'review.pt-br' that track's state ('review.'
+alone, an empty key, the original's). A list of changes is applied
 together, and `apply` returns the list that undoes it.
 
 What a document holds is only what collaborators share: keys starting with
@@ -30,6 +33,23 @@ picture and its bytes (SPEAKER_RUNTIME), which travel as media. A file's
 place on someone's computer (LOCAL_KEYS: a dub's "path" and "raw_path", at
 any depth) is theirs alone: a dub names its files by content ("hash",
 "raw_hash"), and each app finds or fetches its own copy.
+
+In a shared project each person has a role (ROLES), and `apply` given one
+refuses a change that role may not make (`Refused`), with the same rule
+on the server and in the app:
+
+    viewer    nothing (watches and chats)
+    reviewer  notes and review states only
+    editor    everything but setting a state other than "to review", and
+              the document's review settings
+    owner     everything
+
+For everyone, a note's words change or go only by its author (resolving
+it and opening it again are anyone's), and a new note or state is the
+sender's own: its 'author' or 'by' is their handle. A note or state the
+document already holds somewhere else (moved, as joining two subtitles
+does) or held before (`seen`: an undo) may be put back by anyone whose
+role writes notes or states.
 
 Pure Python, standard library only: the subtitld.cc server and Subtitld apply
 the same changes with this same module. Its home is the subtitld.cc
@@ -40,16 +60,98 @@ made with packages/collab/copy_into_subtitld.py. Change it there, then copy.
 import copy
 from bisect import bisect
 
-META_FIELDS = ("language", "source_language", "translations")
+# The document's own fields. "review_settings": how review works in it (Subtitld's modules.review).
+META_FIELDS = ("language", "source_language", "translations", "review_settings")
 SPEAKER_RUNTIME = ("image", "image_bytes")
 LOCAL_KEYS = ("path", "raw_path")
 # A subtitle's fields changed one key at a time, as 'field.key'.
-SPLIT_FIELDS = ("translations",)
+SPLIT_FIELDS = ("translations", "notes", "review")
+# What this module's changes can carry beyond the first version: the server says so to the apps that
+# connect (its welcome), and an app writes such changes only to a server that knows them. "review": notes
+# and review states one at a time (SPLIT_FIELDS); a server without it would keep 'notes.<id>' as a field
+# of that very name.
+FEATURES = ("review",)
+# Split fields a subtitle has none of when the last key goes: a subtitle without notes has no 'notes'.
+# (Translations stay, emptied: the app reads them as a set that is there.)
+PRUNED_FIELDS = ("notes", "review")
+
+# Roles in a shared project, least first.
+VIEWER, REVIEWER, EDITOR, OWNER = "viewer", "reviewer", "editor", "owner"
+ROLES = (VIEWER, REVIEWER, EDITOR, OWNER)
+# A note's fields anyone may change: resolving it, opening it again.
+RESOLVE_FIELDS = ("resolved", "resolved_by", "resolved_at")
 
 
 class OpError(ValueError):
     """A change that does not fit the document: its subtitle or speaker is
     not there, or is there already."""
+
+
+class Refused(ValueError):
+    """A change the sender's role may not make. `reason` says which rule:
+    "viewer", "reviewer" (not a note or state), "state" (an editor setting a
+    state other than "to review"), "settings" (the review settings, the
+    owner's), "not_yours" (another person's note, or a note or state in
+    someone else's name)."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def action_of(op, handle=""):
+    """What `op` does, as `may` names it: "note", "state:<state>" (a state
+    set in `handle`'s name; one in someone else's, moved or put back, and
+    clearing one are "state:"), "settings" or "edit"."""
+    if not isinstance(op, dict):
+        return "edit"
+    if op.get("op") in ("meta.set", "meta.unset") and op.get("field") == "review_settings":
+        return "settings"
+    field = op.get("field")
+    if op.get("op") not in ("cue.set", "cue.unset") or not isinstance(field, str):
+        return "edit"
+    head, dot, _key = field.partition(".")
+    if head == "notes":
+        return "note"
+    if head != "review":
+        return "edit"
+    value = op.get("value")
+    if op["op"] == "cue.set" and dot and isinstance(value, dict) and handle and value.get("by") == handle:
+        return f"state:{value.get('state')}"
+    return "state:"
+
+
+def refusal(role, ops, handle=""):
+    """Why `role` may not make `ops`, by what each does (`action_of`), or
+    None. What the app can tell before sending: whose notes and where a
+    state came from are the server's to check (`apply` with a role)."""
+    for op in ops:
+        action = action_of(op, handle)
+        if may(role, action):
+            continue
+        if role not in ROLES or role == VIEWER:
+            return VIEWER
+        if action == "settings":
+            return "settings"
+        return "state" if action.startswith("state:") else REVIEWER
+    return None
+
+
+def may(role, action):
+    """Whether `role` may do `action` at all: "edit" (text, times, anything
+    but notes and states), "note", "state:<state>" ("state:" alone clears
+    one), "settings". No role (a project not shared): everything."""
+    if role is None or role == OWNER:
+        return True
+    if role == VIEWER:
+        return False
+    if action in ("note", "state:", "state:review"):
+        return True
+    if action.startswith("state:"):
+        return role == REVIEWER
+    if action == "settings":
+        return False
+    return role == EDITOR
 
 
 def plain(value):
@@ -92,8 +194,8 @@ def _find(segments, sid):
 
 def _get(target, field):
     """(present, value) of `field` in `target`, 'field.key' one level down."""
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if not isinstance(inner, dict) or key not in inner:
             return False, None
@@ -104,8 +206,8 @@ def _get(target, field):
 
 
 def _put(target, field, value):
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if not isinstance(inner, dict):
             inner = target[head] = {}
@@ -115,19 +217,21 @@ def _put(target, field, value):
 
 
 def _drop(target, field):
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if isinstance(inner, dict):
             inner.pop(key, None)
+            if not inner and head in PRUNED_FIELDS:
+                target.pop(head, None)
     else:
         target.pop(field, None)
 
 
 def _undo_field(kind, ref, target, field):
     """The change that puts `field` of `target` back as it is now."""
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS and not isinstance(target.get(head), dict):
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS and not isinstance(target.get(head), dict):
         # No translations yet: undoing the first one leaves none, not an
         # empty set of them.
         field = head
@@ -207,13 +311,185 @@ def _apply_one(document, op):
     raise OpError(f"Unknown change {kind!r}")
 
 
-def apply(document, ops):
+def apply(document, ops, role=None, handle="", seen=None):
     """Apply `ops`, in order, to `document` in place. Returns the changes that
     undo them (apply those to get the document back). Raises OpError on a
-    change that does not fit, leaving the ones before it applied."""
-    undo = [_apply_one(document, op) for op in ops]
+    change that does not fit, leaving the ones before it applied.
+
+    With a `role`, each change is checked first and one that role may not
+    make raises Refused, likewise; `handle` is the sender's, and `seen(cue
+    id, field, value)` says whether the document held that note or state
+    before (its history: undoing puts back what was)."""
+    if role is not None:
+        context = _Context(document, ops, role, handle, seen)
+    undo = []
+    for op in ops:
+        if role is not None:
+            context.check(op)
+        undo.append(_apply_one(document, op))
     undo.reverse()
     return undo
+
+
+# --------------------------------------------------------------------------- #
+# Roles                                                                        #
+# --------------------------------------------------------------------------- #
+def _key(value):
+    return repr(_sorted(value))
+
+
+def _sorted(value):
+    if isinstance(value, dict):
+        return tuple(sorted((str(key), _sorted(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_sorted(item) for item in value)
+    return value
+
+
+class _Context:
+    """What checking a batch needs: where each note and state of the
+    document and of the subtitles the batch inserts is, and which notes the
+    batch deletes."""
+
+    def __init__(self, document, ops, role, handle, seen):
+        if role not in ROLES:
+            raise Refused(VIEWER)
+        self.document, self.role, self.handle, self.seen = document, role, handle or "", seen
+        self.where = {}  # (head, entry key) -> {subtitle ids holding it}
+        for segment in document.get("segments") or []:
+            self._index(segment)
+        for op in ops:
+            if isinstance(op, dict) and op.get("op") == "cue.insert" and isinstance(op.get("cue"), dict):
+                self._index(op["cue"])
+        self.deleting = set()
+        for op in ops:
+            for _kind, sid, head, key, _value in self._split(op):
+                if head == "notes" and _kind == "cue.unset":
+                    self.deleting.add((sid, key))
+
+    def _index(self, segment):
+        for head in ("notes", "review"):
+            entries = segment.get(head)
+            if isinstance(entries, dict):
+                for entry in entries.values():
+                    self.where.setdefault((head, _key(entry)), set()).add(segment.get("id"))
+
+    def _segment(self, sid):
+        return _find(self.document.get("segments") or [], sid)[1]
+
+    def _split(self, op):
+        """[(kind, subtitle id, head, key, value)]: `op` as changes to one
+        note or state each, when it changes notes or states."""
+        if not isinstance(op, dict) or op.get("op") not in ("cue.set", "cue.unset"):
+            return []
+        field = op.get("field")
+        if not isinstance(field, str):
+            return []
+        head, dot, key = field.partition(".")
+        if head not in ("notes", "review"):
+            return []
+        sid, kind = op.get("id"), op["op"]
+        if dot:
+            return [(kind, sid, head, key, op.get("value"))]
+        # The whole field at once: each of its entries.
+        segment = self._segment(sid)
+        now = (segment or {}).get(head)
+        now = now if isinstance(now, dict) else {}
+        new = op.get("value") if kind == "cue.set" and isinstance(op.get("value"), dict) else {}
+        return [("cue.set", sid, head, inner, value) for inner, value in new.items()] + [
+            ("cue.unset", sid, head, inner, None) for inner in now if inner not in new
+        ]
+
+    def check(self, op):
+        role = self.role
+        if role == VIEWER:
+            raise Refused(VIEWER)
+        parts = self._split(op)
+        if not parts:
+            if (
+                isinstance(op, dict)
+                and op.get("field") == "review_settings"
+                and op.get("op", "").startswith("meta.")
+            ):
+                if role != OWNER:
+                    raise Refused("settings")
+            elif role == REVIEWER:
+                raise Refused(REVIEWER)
+            return
+        for kind, sid, head, key, value in parts:
+            segment = self._segment(sid)
+            entries = (segment or {}).get(head)
+            current = entries.get(key) if isinstance(entries, dict) else None
+            if kind == "cue.set" and current is not None and value == current:
+                continue
+            if head == "notes":
+                self._note(kind, sid, key, current, value)
+            else:
+                self._state(kind, sid, key, value)
+
+    def _held(self, head, sid, field, value, elsewhere_only=False):
+        """Whether the document holds `value` (or a subtitle the batch
+        inserts does), or held it before."""
+        places = self.where.get((head, _key(value)), set())
+        if (places - {sid}) if elsewhere_only else places:
+            return True
+        return not elsewhere_only and self.seen is not None and bool(self.seen(sid, field, value))
+
+    def _note(self, kind, sid, key, current, value):
+        handle, field = self.handle, f"notes.{key}"
+        if kind == "cue.unset":
+            if current is None or not isinstance(current, dict):
+                return
+            if handle and current.get("author") == handle:
+                return
+            # Moved: it is in another subtitle (joining two puts theirs into one, undoing it takes them out).
+            if self._held("notes", sid, field, current, elsewhere_only=True):
+                return
+            # An answer in a thread its author deletes with the thread.
+            start = (self._segment(sid) or {}).get("notes", {}).get(current.get("reply_to") or "")
+            if (
+                (sid, current.get("reply_to")) in self.deleting
+                and isinstance(start, dict)
+                and handle
+                and (start.get("author") == handle)
+            ):
+                return
+            raise Refused("not_yours")
+        if not isinstance(value, dict):
+            raise Refused("not_yours")
+        if self._note_allowed(current, value) or self._held("notes", sid, field, value):
+            return
+        raise Refused("not_yours")
+
+    def _note_allowed(self, current, value):
+        """A new note in the sender's name, or a change to a note that is
+        theirs, or resolving or opening one again."""
+        handle = self.handle
+        if not isinstance(current, dict):
+            return bool(handle) and value.get("author") == handle
+        if value.get("author") != current.get("author"):
+            return False
+        words = {k: v for k, v in value.items() if k not in RESOLVE_FIELDS}
+        if words != {k: v for k, v in current.items() if k not in RESOLVE_FIELDS} and not (
+            handle and current.get("author") == handle
+        ):
+            return False
+        return not (
+            value.get("resolved")
+            and value.get("resolved_by") != handle
+            and ({k: value.get(k) for k in RESOLVE_FIELDS} != {k: current.get(k) for k in RESOLVE_FIELDS})
+        )
+
+    def _state(self, kind, sid, key, value):
+        if kind == "cue.unset":
+            return  # clearing a state: anyone who writes states
+        if not isinstance(value, dict):
+            raise Refused("not_yours")
+        if self.handle and value.get("by") == self.handle and may(self.role, f"state:{value.get('state')}"):
+            return
+        if self._held("review", sid, f"review.{key}", value):
+            return
+        raise Refused("not_yours" if value.get("by") != self.handle else "state")
 
 
 # --------------------------------------------------------------------------- #
@@ -232,8 +508,13 @@ def _diff_fields(kind, ref, old, new, runtime=()):
             continue
         if not isinstance(value, (str, int, float, bool, type(None))):
             value = plain(value)
-        if key in SPLIT_FIELDS and isinstance(value, dict) and isinstance(old.get(key), dict):
-            before = old[key]
+        # One key at a time, the first ones too for fields that two people may start at once (notes).
+        if (
+            key in SPLIT_FIELDS
+            and isinstance(value, dict)
+            and (isinstance(old.get(key), dict) or (key in PRUNED_FIELDS and key not in old))
+        ):
+            before = old.get(key) or {}
             for inner, text in value.items():
                 if inner not in before or before[inner] != text:
                     ops.append({"op": f"{kind}.set", **ref, "field": f"{key}.{inner}", "value": text})
@@ -244,7 +525,11 @@ def _diff_fields(kind, ref, old, new, runtime=()):
             ops.append({"op": f"{kind}.set", **ref, "field": key, "value": value})
     for key in old:
         if key != "id" and key not in keys:
-            ops.append({"op": f"{kind}.unset", **ref, "field": key})
+            if key in PRUNED_FIELDS and isinstance(old[key], dict) and old[key]:
+                # Its last ones gone: each of them, so as not to take a collaborator's new one with them.
+                ops.extend({"op": f"{kind}.unset", **ref, "field": f"{key}.{inner}"} for inner in old[key])
+            else:
+                ops.append({"op": f"{kind}.unset", **ref, "field": key})
     return ops
 
 

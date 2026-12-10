@@ -998,6 +998,8 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # And what it is quality-checked by: the app's presets, for a file
     # that names none (modules.quality_check.presets).
     session.SUBTITLE.quality = None
+    # And its review settings (modules.review).
+    session.SUBTITLE.review_settings = None
     # So are the fonts and pictures it carries (an ASS script's [Fonts] and
     # [Graphics], a USFX's assets/attachments/).
     session.SUBTITLE.attachments = None
@@ -1785,6 +1787,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
+            session.SUBTITLE.review_settings = reader.review_settings
             # Speaker color/dubbing metadata is cheap — set synchronously.
             # Image decode + downscale moves to `_SpeakerImageLoader` so
             # 20 HD face crops don't add 0.5–2 s to the main-thread open.
@@ -1895,6 +1898,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
+            session.SUBTITLE.review_settings = reader.review_settings
 
             # Speaker color/dubbing metadata stays inline; image decode
             # is dispatched to `_SpeakerImageLoader` (same rationale as
@@ -3095,6 +3099,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 mark_categories=cue_kinds.project_table(SUBTITLE.segments),
                 theme=subtitle_styles.project_table(SUBTITLE.segments),
                 quality=SUBTITLE.quality,
+                review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
             ))
 
@@ -3218,6 +3223,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 mark_categories=cue_kinds.project_table(segments_copy),
                 theme=subtitle_styles.project_table(segments_copy),
                 quality=SUBTITLE.quality,
+                review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
             )
 

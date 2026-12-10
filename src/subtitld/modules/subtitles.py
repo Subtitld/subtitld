@@ -5,7 +5,7 @@
 import os
 import secrets
 from bisect import bisect
-from subtitld.modules import cue_ids, cue_kinds, history, markup, session
+from subtitld.modules import cue_ids, cue_kinds, history, markup, review, session
 from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import set_text, text_of, timed_pieces
 
@@ -218,6 +218,8 @@ def merge_back_subtitle(selected_subtitle=False):
         new_dub = _concatenate_first_dubs(nearest_subttile, selected_subtitle)
         if new_dub is not None:
             nearest_subttile['dubbing'] = [new_dub]
+        # Its notes and the lower of the two review states (modules.review).
+        review.merge_into(nearest_subttile, selected_subtitle)
 
         remove_subtitle(selected_subtitle=selected_subtitle)
 
@@ -245,6 +247,8 @@ def merge_next_subtitle(selected_subtitle=False):
         new_dub = _concatenate_first_dubs(selected_subtitle, nearest_subttile)
         if new_dub is not None:
             selected_subtitle['dubbing'] = [new_dub]
+        # Its notes and the lower of the two review states (modules.review).
+        review.merge_into(selected_subtitle, nearest_subttile)
 
         remove_subtitle(selected_subtitle=nearest_subttile)
 

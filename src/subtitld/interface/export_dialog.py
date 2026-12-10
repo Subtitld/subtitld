@@ -459,6 +459,13 @@ class _SubtitlesPanel(QWidget):
         from subtitld.modules import title_themes
         self._drawn_only = sum(1 for title in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
                                if not title_themes.exportable(title))
+        # The review's open notes (modules.review), off unless asked: as ASS
+        # Comment lines, WebVTT NOTE blocks, TTML ttm:desc.
+        self.notes_check = QCheckBox(_('export_dialog.include_notes'))
+        self.notes_check.setChecked(bool(remembered.get('notes', False)))
+        from subtitld.modules import review
+        self._has_notes = any(review.open_threads(cue) for cue in review.reviewed(session.SUBTITLE.segments))
+        self.layout().addWidget(self.notes_check)
         self.titles_note = QLabel(_('export_dialog.titles_drawn_only').format(count=self._drawn_only))
         self.titles_note.setObjectName('export_dialog_titles_note')
         self.titles_note.setWordWrap(True)
@@ -684,6 +691,7 @@ class _SubtitlesPanel(QWidget):
                                     + export_options.INLINE_TIMED_FORMATS)
         self.ass_options.setVisible(fmt in ('ASS', 'DFXP', 'TTML', 'IMSCMXF') or stpp)
         self.titles_check.setVisible(self._has_titles and fmt in file_io.TITLE_FORMATS)
+        self.notes_check.setVisible(self._has_notes and fmt in export_options.NOTE_FORMATS)
         self._show_titles_note()
         # TTML has no shadow to give.
         self.look_combo.combobox.setItemText(1, _('export_dialog.ass_look_preview') if fmt == 'ASS'
@@ -787,6 +795,7 @@ class _SubtitlesPanel(QWidget):
             'fps': self.fps_combo.combobox.currentData(),
             'look': self.look_combo.combobox.currentData(),
             'titles': self.titles_check.isChecked(),
+            'notes': self.notes_check.isChecked(),
             'profile': self.profile_combo.combobox.currentData(),
             'tunnel_608': self.tunnel_608_check.isChecked(),
             'dapt_audio': self.dapt_audio_combo.combobox.currentData(),
@@ -852,6 +861,8 @@ class _SubtitlesPanel(QWidget):
             options['pac_code_page'] = choices['pac_code_page']
         if fmt in ('ASS', 'DFXP', 'TTML', 'IMSCMXF'):
             options['look'] = choices['look']
+        if fmt in export_options.NOTE_FORMATS and self._has_notes:
+            options['notes'] = choices['notes']
         if fmt in ('DFXP', 'TTML'):
             options['profile'] = choices['profile']
             if choices['profile'] == 'smpte-tt':
@@ -1073,6 +1084,8 @@ class _DocumentsPanel(QWidget):
         self.layout().addWidget(self.pauses_check)
         self.notes_check = QCheckBox(_('export_dialog.document_notes'))
         self.layout().addWidget(self.notes_check)
+        self.resolved_check = QCheckBox(_('export_dialog.document_with_resolved'))
+        self.layout().addWidget(self.resolved_check)
         self.title_check = QCheckBox(_('export_dialog.document_title'))
         self.layout().addWidget(self.title_check)
 
@@ -1086,12 +1099,13 @@ class _DocumentsPanel(QWidget):
         self.by_speaker_check.setChecked(bool(remembered.get('by_speaker', documents.DEFAULTS['by_speaker'])))
         self.pauses_check.setChecked(bool(remembered.get('pauses', documents.DEFAULTS['pauses'])))
         self.notes_check.setChecked(bool(remembered.get('notes', documents.DEFAULTS['notes'])))
+        self.resolved_check.setChecked(bool(remembered.get('resolved', documents.DEFAULTS['resolved'])))
         self.title_check.setChecked(bool(remembered.get('title', documents.DEFAULTS['title'])))
         for combo in (self.format_combo, self.content_combo, self.times_combo, self.time_format_combo,
                       self.languages_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
         for check in (self.speakers_check, self.by_speaker_check, self.pauses_check, self.notes_check,
-                      self.title_check):
+                      self.resolved_check, self.title_check):
             check.toggled.connect(self.changed)
         self._refresh_format()
 
@@ -1127,15 +1141,16 @@ class _DocumentsPanel(QWidget):
         self._contents[fmt] = content
         timed = content in (documents.TRANSCRIPT, documents.NUMBERED, documents.SCRIPT, documents.TRANSLATION)
         self.times_combo.setVisible(timed)
-        self.time_format_combo.setVisible(content in (documents.SPOTTING, documents.DUBBING, documents.SPEAKERS) or (
+        self.time_format_combo.setVisible(content in (documents.SPOTTING, documents.DUBBING, documents.SPEAKERS,
+                                                      documents.REVIEW) or (
             timed and self.times_combo.combobox.currentData() != 'none'))
         self.languages_combo.setVisible(content == documents.TRANSLATION and self.languages_combo.combobox.count() > 2)
         self.speakers_check.setVisible(content in (documents.TRANSCRIPT, documents.NUMBERED, documents.SCRIPT))
         self.by_speaker_check.setVisible(content == documents.DUBBING and fmt != 'CSV')
         self.pauses_check.setVisible(content == documents.NUMBERED)
-        # A column for notes: on paper, to be written in, or in a sheet.
-        self.notes_check.setVisible(content in (documents.SCRIPT, documents.TRANSLATION, documents.DUBBING)
-                                    and fmt != 'TXT')
+        # A column for notes: the review's open ones, and room on paper, to be written in, or in a sheet.
+        self.notes_check.setVisible(content in (documents.SCRIPT, documents.TRANSLATION, documents.DUBBING))
+        self.resolved_check.setVisible(content == documents.REVIEW)
         self.title_check.setVisible(fmt != 'CSV' and content != documents.MARKERS)
 
     def export_choices(self):
@@ -1150,6 +1165,7 @@ class _DocumentsPanel(QWidget):
             'by_speaker': self.by_speaker_check.isChecked(),
             'pauses': self.pauses_check.isChecked(),
             'notes': self.notes_check.isChecked(),
+            'resolved': self.resolved_check.isChecked(),
             'title': self.title_check.isChecked(),
         }
 

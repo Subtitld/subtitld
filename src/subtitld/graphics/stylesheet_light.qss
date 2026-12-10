@@ -138,3 +138,28 @@ QWidget#scope_footer[corner_tab="true"] QWidget#scope_footer_row {
 #find_replace_dialog #dialog_bottom QPushButton[class="find_replace_tab_button"][segment="last"] {
     border-left: 1px solid rgba(255, 255, 255, 70);
 }
+
+/* Review panel, light: the checked button on the pale ground find_toggle has; the colours as drawn. (interface/left_panel_review.py): the selected subtitle's
+   state, its button marked in the state's colour (the marks' To-do, Note
+   and Comment colours), and each thread of notes set off by a rule. */
+QPushButton[review_state]:checked {
+    background: #c8dbe9;
+}
+
+QPushButton[review_state="review"]:checked {
+    border-bottom: 3px solid #e5a823;
+}
+
+QPushButton[review_state="changes"]:checked {
+    border-bottom: 3px solid #e0574f;
+}
+
+QPushButton[review_state="approved"]:checked {
+    border-bottom: 3px solid #7fc77a;
+}
+
+QFrame#review_thread {
+    border: 0;
+    border-left: 2px solid #b8cee0;
+    padding-left: 6px;
+}

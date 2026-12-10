@@ -8,7 +8,10 @@ Reading:
 
 - the bytes are decoded as SRT's are (a byte order mark, else UTF-8, else
   the detected encoding);
-- Comment lines and drawings ({\\p1} ... {\\p0}) are not subtitles;
+- Comment lines and drawings ({\\p1} ... {\\p0}) are not subtitles; a
+  Comment line is a note (modules.review) on the subtitle with its times,
+  else the one it starts in, else the nearest, unless it is an automation
+  script's (Effect template, code, mixin or karaoke);
 - an event's style gives its whole text italic, bold, underline,
   strikeout, a colour other than white and a place on the screen; the
   override codes in the text change them as it goes ({\\i1}, {\\b1},
@@ -280,8 +283,17 @@ def segments_of(subfile):
     baseline = _baseline(subfile)
     base_look = _look_of_style(subfile.styles.get(baseline), height)
     segments = []
+    notes = []
     for event in subfile.events:
         if event.is_comment:
+            # A note (modules.review), unless it is an automation script's
+            # (Aegisub's karaoke templater: template, code, mixin lines, and
+            # the karaoke lines it comments out).
+            effect = (event.effect or '').strip().lower()
+            if not effect.startswith(('template', 'code', 'mixin', 'karaoke', 'kara')):
+                said = re.sub(r'\{[^{}]*\}', '', event.text or '')
+                said = said.replace('\\N', '\n').replace('\\n', '\n').replace('\\h', ' ')
+                notes.append((round(event.start / 1000, 3), round(event.end / 1000, 3), said))
             continue
         read_text = _text(event, subfile.styles, wrap)
         if read_text is None:
@@ -312,6 +324,9 @@ def segments_of(subfile):
             segment['text'] = karaoke.marked_pieces(text, marks) or text.replace(karaoke.MARK, '')
         segments.append(segment)
     segments.sort(key=lambda segment: segment['start'])
+    if notes and segments:
+        from subtitld.modules import review
+        review.attach_read_notes(segments, notes)
     return segments
 
 
@@ -644,6 +659,14 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
             else:
                 event.marginr = pixels
         subfile.events.append(event)
+        for note in segment.get('note_lines') or []:
+            # Its notes after it: a Comment line each, with its times, its
+            # Effect "Note" (modules.review).
+            said = '\\N'.join(line.strip() for line in str(note).split('\n') if line.strip())
+            said = said.replace('{', '(').replace('}', ')')
+            if said:
+                subfile.events.append(substation.Event(type='Comment', start=event.start, end=event.end,
+                                                       style=event.style, effect='Note', text=said))
     return subfile.to_string(fmt)
 
 

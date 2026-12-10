@@ -41,7 +41,7 @@ _chat_asked = set()      # collaborators asked for the chat so far, in this conn
 _call = None             # the voice call, while this person is in it (modules.collab_voice)
 CHAT_HISTORY_SENT = 500  # messages sent to someone who asks for the conversation
 DUB_DOWNLOADS = 4        # dub files coming in at once
-# callback(kind): 'state', 'document', 'peers', 'locks', 'conflicts' (from the connection), 'shared' (the
+# callback(kind): 'state', 'document', 'peers', 'locks', 'conflicts', 'role' (from the connection), 'shared' (the
 # project became shared or stopped being), 'failed' (the connection gave up: see failure()).
 listeners = []
 _failure = None
@@ -658,9 +658,16 @@ def follow_subtitle(project):
     return True
 
 
-def add_member(handle, on_success, on_failure):
+def add_member(handle, on_success, on_failure, role='editor'):
     doc_id = collab_state.STATE.get('doc')
-    return service.call(lambda: service.client().add_member(doc_id, handle.strip().lstrip('@')), on_success, on_failure)
+    return service.call(lambda: service.client().add_member(doc_id, handle.strip().lstrip('@'), role),
+                        on_success, on_failure)
+
+
+def set_role(handle, role, on_success, on_failure):
+    """Give a member of the open shared project another role (its owner)."""
+    doc_id = collab_state.STATE.get('doc')
+    return service.call(lambda: service.client().set_member_role(doc_id, handle, role), on_success, on_failure)
 
 
 def remove_member(handle, on_success, on_failure):
