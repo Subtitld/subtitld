@@ -3591,7 +3591,8 @@ class Timeline(QWidget):
         from subtitld.modules import shot_changes
         widget.stop_shot_change_detection()
         filepath = session.VIDEO.get('filepath')
-        if not filepath or not session.VIDEO.get('width'):
+        # An audio file's size is its canvas's (modules.canvas): no picture, no cuts.
+        if not filepath or not session.VIDEO.get('width') or session.VIDEO.get('kind') == 'audio':
             return
         cuts = shot_changes.cached_shot_changes(filepath)
         if cuts is not None:

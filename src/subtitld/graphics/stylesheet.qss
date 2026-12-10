@@ -3694,17 +3694,24 @@ QGroupBox[class="videoproperties_card"]::title {
 }
 
 #videoproperties_hint,
-#videoproperties_help {
+#videoproperties_help,
+#videoproperties_canvas_help {
     font-size: 11px;
     color: #c8dbe9;
 }
 
-/* Scale: an exclusive strip in the same frame; the chosen size is lit. */
-#videoproperties_scale_segments {
+/* Scale, and an audio file's canvas: exclusive strips in the same frame; the chosen one is lit. */
+#videoproperties_scale_segments,
+#videoproperties_canvas_size_segments,
+#videoproperties_canvas_rate_segments,
+#videoproperties_canvas_background_segments {
     border: 0;
 }
 
-#videoproperties_scale_segments QPushButton {
+#videoproperties_scale_segments QPushButton,
+#videoproperties_canvas_size_segments QPushButton,
+#videoproperties_canvas_rate_segments QPushButton,
+#videoproperties_canvas_background_segments QPushButton {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4a6376, stop:1 #324350);
     border: 0;
     border-bottom: 1px solid rgba(0, 0, 0, 115);
@@ -3715,36 +3722,60 @@ QGroupBox[class="videoproperties_card"]::title {
     color: #e1ebf2;
 }
 
-#videoproperties_scale_segments QPushButton[segment="first"] {
+#videoproperties_scale_segments QPushButton[segment="first"],
+#videoproperties_canvas_size_segments QPushButton[segment="first"],
+#videoproperties_canvas_rate_segments QPushButton[segment="first"],
+#videoproperties_canvas_background_segments QPushButton[segment="first"] {
     border-left: 0;
     border-top-left-radius: 3px;
     border-bottom-left-radius: 3px;
 }
 
-#videoproperties_scale_segments QPushButton[segment="last"] {
+#videoproperties_scale_segments QPushButton[segment="last"],
+#videoproperties_canvas_size_segments QPushButton[segment="last"],
+#videoproperties_canvas_rate_segments QPushButton[segment="last"],
+#videoproperties_canvas_background_segments QPushButton[segment="last"] {
     border-top-right-radius: 3px;
     border-bottom-right-radius: 3px;
 }
 
-#videoproperties_scale_segments QPushButton:hover {
+#videoproperties_scale_segments QPushButton:hover,
+#videoproperties_canvas_size_segments QPushButton:hover,
+#videoproperties_canvas_rate_segments QPushButton:hover,
+#videoproperties_canvas_background_segments QPushButton:hover {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #566f82, stop:1 #3e4f5e);
 }
 
-#videoproperties_scale_segments QPushButton:checked {
+#videoproperties_scale_segments QPushButton:checked,
+#videoproperties_canvas_size_segments QPushButton:checked,
+#videoproperties_canvas_rate_segments QPushButton:checked,
+#videoproperties_canvas_background_segments QPushButton:checked {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #222e39, stop:1 #344656);
     color: #ffffff;
     border-bottom-color: transparent;
     border-left-color: transparent;
 }
 
-#videoproperties_scale_segments QPushButton:disabled {
+#videoproperties_scale_segments QPushButton:disabled,
+#videoproperties_canvas_size_segments QPushButton:disabled,
+#videoproperties_canvas_rate_segments QPushButton:disabled,
+#videoproperties_canvas_background_segments QPushButton:disabled {
     background: #25323d;
     color: rgba(184, 206, 224, 0.35);
 }
 
-#videoproperties_scale_segments QPushButton:checked:disabled {
+#videoproperties_scale_segments QPushButton:checked:disabled,
+#videoproperties_canvas_size_segments QPushButton:checked:disabled,
+#videoproperties_canvas_rate_segments QPushButton:checked:disabled,
+#videoproperties_canvas_background_segments QPushButton:checked:disabled {
     background: #1f2a33;
     color: rgba(184, 206, 224, 0.6);
+}
+
+#videoproperties_canvas_label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #b8b8cee0;
 }
 
 #videoproperties_status_title {

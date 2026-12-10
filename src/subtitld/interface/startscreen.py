@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QPushButton, QLabel, QListWidget, QVBoxLayout, QWi
 from PySide6.QtCore import QPropertyAnimation, Qt, QEasingCurve, QTimer, QSize, QUrl
 from PySide6.QtGui import QIcon, QPixmap
 
+from subtitld.modules import canvas
 from subtitld.modules import cue_kinds
 from subtitld.modules import collab_state
 from subtitld.modules import file_io
@@ -35,10 +36,12 @@ for extensions in (session.LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS, session.LIST_O
         for ext in extensions[exttype]['extensions']:
             list_of_supported_extensions.append(ext)
             list_of_supported_subtitle_extensions.append(ext)
-for exttype in session.LIST_OF_SUPPORTED_VIDEO_EXTENSIONS:
-    for ext in session.LIST_OF_SUPPORTED_VIDEO_EXTENSIONS[exttype]['extensions']:
-        list_of_supported_extensions.append(ext)
-        list_of_supported_video_extensions.append(ext)
+# Sound alone opens as a video does, shown on a canvas (modules.canvas).
+for extensions in (session.LIST_OF_SUPPORTED_VIDEO_EXTENSIONS, session.LIST_OF_SUPPORTED_AUDIO_EXTENSIONS):
+    for exttype in extensions:
+        for ext in extensions[exttype]['extensions']:
+            list_of_supported_extensions.append(ext)
+            list_of_supported_video_extensions.append(ext)
 
 
 def _show_corrupted_project_dialog(window, filepath, detail):
@@ -286,6 +289,8 @@ def load_productionscreen(self, collab=None):
     # Where the video was downloaded from, when the opener knows (a collaborator's, interface/subtitldcc_open.py).
     video_url = session.VIDEO.get('source_url')
     session.VIDEO = file_io.process_video_file(session.VIDEO['filepath'])
+    # A project opened from its media alone has no canvas of its own yet.
+    session.SUBTITLE.canvas = None
 
     if session.SUBTITLE.filepath and pathlib.Path(session.SUBTITLE.filepath).exists():
         try:
@@ -325,6 +330,13 @@ def load_productionscreen(self, collab=None):
     # (media_links.remember), kept with the project when it is saved (modules/video_link.py).
     if not session.SUBTITLE.video_url:
         session.SUBTITLE.video_url = video_url or media_links.link_for(session.VIDEO.get('filepath')) or None
+    # Sound alone: shown on the project's canvas, or the audio file's own
+    # (modules.canvas), whose size and rate are the "video's". A video has none.
+    if canvas.is_audio():
+        session.SUBTITLE.canvas = canvas.normalized(session.SUBTITLE.canvas, session.VIDEO.get('cover'))
+        canvas.apply(session.VIDEO, session.SUBTITLE.canvas)
+    else:
+        session.SUBTITLE.canvas = None
     session.document_loaded()
 
     # Show the production screen NOW — data the widgets need for first

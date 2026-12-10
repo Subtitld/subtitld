@@ -7,10 +7,12 @@ from PySide6.QtGui import QPainter, QPen, QColor, QFont, QBrush, QImage
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaMetaData
 from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 
+from subtitld.interface import canvas_picture
 from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
 from subtitld.interface.translation import _
 
+from subtitld.modules import canvas
 from subtitld.modules import cue_kinds
 from subtitld.modules import console
 from subtitld.modules import history
@@ -120,7 +122,20 @@ class PlayerWidget(QWidget):
                 # Actual video content rect inside the item (letterboxed).
                 item_rect = self.boundingRect()
                 native = self.nativeSize()
-                if native is not None and native.width() > 0 and native.height() > 0:
+                shown_canvas = session.SUBTITLE.canvas if canvas.is_audio() else None
+                if shown_canvas:
+                    # Sound alone: its canvas where the picture would be
+                    # (modules.canvas), over whatever the player shows of it.
+                    picture = canvas_picture.image(shown_canvas)
+                    scale = min(item_rect.width() / picture.width(), item_rect.height() / picture.height())
+                    vw = picture.width() * scale
+                    vh = picture.height() * scale
+                    video_rect = QRectF(item_rect.x() + (item_rect.width() - vw) / 2.0,
+                                        item_rect.y() + (item_rect.height() - vh) / 2.0, vw, vh)
+                    painter.fillRect(item_rect, Qt.black)
+                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                    painter.drawImage(video_rect, picture)
+                elif native is not None and native.width() > 0 and native.height() > 0:
                     scale = min(item_rect.width() / native.width(), item_rect.height() / native.height())
                     vw = native.width() * scale
                     vh = native.height() * scale
@@ -278,6 +293,9 @@ class PlayerWidget(QWidget):
     def position_changed(widget, position):
         session.SUBTITLE.position = position / 1000.0
         widget.update_subtitle_layer()
+        if canvas.is_audio():
+            # No frames come to paint the subtitles of the moment: the canvas is drawn again.
+            widget._graphics_video_item.update()
         widget.position_changed_signal.emit()
 
         # Stop ~1 frame before the end so QMediaPlayer never reaches EndOfMedia
@@ -342,7 +360,7 @@ class PlayerWidget(QWidget):
         widget._video_start_timer.stop()
         widget._media_player.pause()
         widget._audio_device.pause()
-        if not widget._picture_seen and widget._media_player.hasVideo():
+        if not widget._picture_seen and widget._media_player.hasVideo() and not canvas.is_audio():
             # At the end without a frame shown: the picture cannot be decoded
             # here, and stepping back from the end would only leave the cursor
             # there. Back to the start, and say so (the proxy is offered).
@@ -421,13 +439,18 @@ class PlayerWidget(QWidget):
             widget.play()
             widget.pause()
             
-    def frameStep(widget):
+    def _frame_rate(widget):
+        """The video's frames a second; an audio file's canvas's."""
         fps = widget._media_player.metaData().value(QMediaMetaData.VideoFrameRate)
-        widget._media_player.setPosition(widget._media_player.position() + int(1000/fps))
+        if canvas.is_audio() or not fps:
+            fps = session.VIDEO.get('framerate') or 25
+        return float(fps)
+
+    def frameStep(widget):
+        widget._media_player.setPosition(widget._media_player.position() + int(1000/widget._frame_rate()))
 
     def frameBackStep(widget):
-        fps = widget._media_player.metaData().value(QMediaMetaData.VideoFrameRate)
-        widget._media_player.setPosition(widget._media_player.position() - int(1000/fps))
+        widget._media_player.setPosition(widget._media_player.position() - int(1000/widget._frame_rate()))
 
     def seek(widget, pos=0.0, method='absolute+exact', keep_repeat=False):
         """Function to seek at some position. If the backing media
@@ -613,6 +636,8 @@ class PlayerWidget(QWidget):
         from subtitld.interface import project_thumbnail
         frame = widget._last_video_frame
         image = frame.toImage() if frame is not None and frame.isValid() else None
+        if canvas.is_audio() and session.SUBTITLE.canvas:
+            image = canvas_picture.image(session.SUBTITLE.canvas)
         segments = cue_kinds.subtitles(session.SUBTITLE.segments)
         if (image is None or image.isNull()) and not segments:
             return None

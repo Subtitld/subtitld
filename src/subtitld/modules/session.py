@@ -144,6 +144,19 @@ LIST_OF_SUPPORTED_VIDEO_EXTENSIONS = {
     'AVI': {'description': 'AVI Video format', 'extensions': ['avi']},
 }
 
+# Sound alone: shown on a canvas of its own (modules.canvas).
+LIST_OF_SUPPORTED_AUDIO_EXTENSIONS = {
+    'MP3': {'description': 'MP3 audio', 'extensions': ['mp3']},
+    'FLAC': {'description': 'FLAC audio', 'extensions': ['flac']},
+    'WAV': {'description': 'WAV audio', 'extensions': ['wav']},
+    'OGG': {'description': 'Ogg audio', 'extensions': ['ogg', 'oga']},
+    'OPUS': {'description': 'Opus audio', 'extensions': ['opus']},
+    'M4A': {'description': 'MPEG-4 audio', 'extensions': ['m4a', 'aac']},
+    'MKA': {'description': 'Matroska audio', 'extensions': ['mka']},
+    'WMA': {'description': 'Windows Media audio', 'extensions': ['wma']},
+    'AIFF': {'description': 'AIFF audio', 'extensions': ['aif', 'aiff']},
+}
+
 LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS = {
     'SRT': {'description': 'SubRip Subtitle format', 'extensions': ['srt']},
     'DFXP': {'description': 'DFXP ITT Subtitle format', 'extensions': ['dfxp', 'itt']},
