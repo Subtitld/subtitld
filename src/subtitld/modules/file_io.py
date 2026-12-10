@@ -835,18 +835,12 @@ def _usf_language(code, name=''):
 
 
 def _plain_text_segments(text):
-    """The Import panel's reading of plain text: a subtitle a sentence,
-    five seconds each, one after the other."""
-    segments = []
-    pos = 0.0
-    for phrase in text.split('. '):
-        segments.append({
-            'start': pos,
-            'end': pos + 5.0,
-            'text': phrase + '.'
-        })
-        pos += 5.0
-    return segments
+    """The Import panel's reading of plain text: a subtitle a line, as
+    written, five seconds each, one after the other. Blank lines are
+    left out."""
+    lines = (line.strip() for line in text.splitlines())
+    return [{'start': index * 5.0, 'end': index * 5.0 + 5.0, 'text': line}
+            for index, line in enumerate(line for line in lines if line)]
 
 
 def _open_txt(path):
@@ -2186,20 +2180,9 @@ def import_file(filename=False, subtitle_format=False):  # , fit_to_length=False
 
         elif filename.lower().endswith(('.docx')):
             subtitle_format = 'DOCX'
-            txt_content = ''
-
+            # a subtitle a paragraph, as plain text has one a line
             doc = Document(filename)
-            for par in doc.paragraphs:
-                txt_content += par.text
-
-            pos = 0.0
-            for phrase in txt_content.split('. '):
-                segments.append({
-                    'start': pos,
-                    'end': pos + 5.0,
-                    'text': phrase + '.'
-                })
-                pos += 5.0
+            segments += _plain_text_segments('\n'.join(par.text for par in doc.paragraphs))
 
     return segments, subtitle_format
 

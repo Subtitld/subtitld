@@ -1,5 +1,6 @@
 """The Import tab's "Import from file" engine: a .txt, .srt or .docx adds its
-subtitles to the project once, next to the ones already there.
+subtitles to the project once, next to the ones already there; a .txt gives
+a subtitle a line and a .docx one a paragraph, blank ones left out.
 
 file_io.import_file used to empty the project's own list and hand that same
 list back. The panel's one-liner got away with it only because Python reads
@@ -75,7 +76,7 @@ def run_import(path):
 folder = Path(tempfile.mkdtemp())
 
 txt = folder / 'lyrics.txt'
-txt.write_text('First line. Second line', encoding='utf-8')
+txt.write_text('First line\n\nSecond line. Still second\n', encoding='utf-8')
 
 srt = folder / 'cues.srt'
 srt.write_text('1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n', encoding='utf-8')
@@ -84,12 +85,14 @@ docx_path = folder / 'script.docx'
 from docx import Document  # noqa: E402
 document = Document()
 document.add_paragraph('Hello there. General Kenobi')
+document.add_paragraph('')
+document.add_paragraph('Next paragraph')
 document.save(str(docx_path))
 
 for name, path, want in (
-    ('.txt', txt, ['First line.', 'Second line.', 'Already here.']),
+    ('.txt', txt, ['First line', 'Second line. Still second', 'Already here.']),
     ('.srt', srt, ['One', 'Two', 'Already here.']),
-    ('.docx', docx_path, ['Hello there.', 'General Kenobi.', 'Already here.']),
+    ('.docx', docx_path, ['Hello there. General Kenobi', 'Next paragraph', 'Already here.']),
 ):
     print(f'Importing a {name} adds its subtitles once, keeping the project\'s own')
     got = run_import(path)
