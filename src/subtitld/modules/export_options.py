@@ -272,8 +272,8 @@ def prepare(segments, options=None, karaoke_codes=False, clamp=True, keep_timing
                 # time, after any override codes the first starts with.
                 text = original
                 if settings['speakers'] == 'prefix' and speaker and markup.plain(text_of(text)).strip():
-                    lead, rest = markup.split_lead(text[0]['text'])
-                    text[0]['text'] = rest
+                    piece = text[0]
+                    lead, piece['text'] = markup.split_lead(piece['text'])
                     text.insert(0, {'text': f'{lead}{speaker}: ', 'start': 0.0, 'end': 0.0})
             elif settings['text'] == 'translation' and translated:
                 text = translated
