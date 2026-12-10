@@ -21,7 +21,10 @@ document field and what to do with it:
     {'op': 'meta.unset', 'field': ...}
 
 A subtitle's translations change one language at a time: the field
-'translations.pt-br' is that language's text. A list of changes is applied
+'translations.pt-br' is that language's text. So do its review notes and
+states (Subtitld's modules.review), one note or one track at a time:
+'notes.<note id>' is a note, 'review.pt-br' that track's state ('review.'
+alone, an empty key, the original's). A list of changes is applied
 together, and `apply` returns the list that undoes it.
 
 What a document holds is only what collaborators share: keys starting with
@@ -44,7 +47,15 @@ META_FIELDS = ("language", "source_language", "translations")
 SPEAKER_RUNTIME = ("image", "image_bytes")
 LOCAL_KEYS = ("path", "raw_path")
 # A subtitle's fields changed one key at a time, as 'field.key'.
-SPLIT_FIELDS = ("translations",)
+SPLIT_FIELDS = ("translations", "notes", "review")
+# What this module's changes can carry beyond the first version: the server says so to the apps that
+# connect (its welcome), and an app writes such changes only to a server that knows them. "review": notes
+# and review states one at a time (SPLIT_FIELDS); a server without it would keep 'notes.<id>' as a field
+# of that very name.
+FEATURES = ("review",)
+# Split fields a subtitle has none of when the last key goes: a subtitle without notes has no 'notes'.
+# (Translations stay, emptied: the app reads them as a set that is there.)
+PRUNED_FIELDS = ("notes", "review")
 
 
 class OpError(ValueError):
@@ -92,8 +103,8 @@ def _find(segments, sid):
 
 def _get(target, field):
     """(present, value) of `field` in `target`, 'field.key' one level down."""
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if not isinstance(inner, dict) or key not in inner:
             return False, None
@@ -104,8 +115,8 @@ def _get(target, field):
 
 
 def _put(target, field, value):
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if not isinstance(inner, dict):
             inner = target[head] = {}
@@ -115,19 +126,21 @@ def _put(target, field, value):
 
 
 def _drop(target, field):
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS:
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS:
         inner = target.get(head)
         if isinstance(inner, dict):
             inner.pop(key, None)
+            if not inner and head in PRUNED_FIELDS:
+                target.pop(head, None)
     else:
         target.pop(field, None)
 
 
 def _undo_field(kind, ref, target, field):
     """The change that puts `field` of `target` back as it is now."""
-    head, _, key = field.partition(".")
-    if key and head in SPLIT_FIELDS and not isinstance(target.get(head), dict):
+    head, dot, key = field.partition(".")
+    if dot and head in SPLIT_FIELDS and not isinstance(target.get(head), dict):
         # No translations yet: undoing the first one leaves none, not an
         # empty set of them.
         field = head
@@ -232,8 +245,13 @@ def _diff_fields(kind, ref, old, new, runtime=()):
             continue
         if not isinstance(value, (str, int, float, bool, type(None))):
             value = plain(value)
-        if key in SPLIT_FIELDS and isinstance(value, dict) and isinstance(old.get(key), dict):
-            before = old[key]
+        # One key at a time, the first ones too for fields that two people may start at once (notes).
+        if (
+            key in SPLIT_FIELDS
+            and isinstance(value, dict)
+            and (isinstance(old.get(key), dict) or (key in PRUNED_FIELDS and key not in old))
+        ):
+            before = old.get(key) or {}
             for inner, text in value.items():
                 if inner not in before or before[inner] != text:
                     ops.append({"op": f"{kind}.set", **ref, "field": f"{key}.{inner}", "value": text})
@@ -244,7 +262,11 @@ def _diff_fields(kind, ref, old, new, runtime=()):
             ops.append({"op": f"{kind}.set", **ref, "field": key, "value": value})
     for key in old:
         if key != "id" and key not in keys:
-            ops.append({"op": f"{kind}.unset", **ref, "field": key})
+            if key in PRUNED_FIELDS and isinstance(old[key], dict) and old[key]:
+                # Its last ones gone: each of them, so as not to take a collaborator's new one with them.
+                ops.extend({"op": f"{kind}.unset", **ref, "field": f"{key}.{inner}"} for inner in old[key])
+            else:
+                ops.append({"op": f"{kind}.unset", **ref, "field": key})
     return ops
 
 

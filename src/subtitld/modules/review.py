@@ -33,7 +33,10 @@ None.
 
 Every change here is to the subtitle given, in place, and returns what it
 made; the caller records it for undo (history.history_append() first) and
-says the project is unsaved, as any edit does. Qt-free.
+says the project is unsaved, as any edit does. In a shared project the
+journal sends each note and each track's state as a change of its own
+(docops SPLIT_FIELDS); `can_write()` says whether the project's server
+takes them. Qt-free.
 """
 
 import datetime
@@ -42,7 +45,7 @@ import os
 import re
 import secrets
 
-from subtitld.modules import cue_kinds, session
+from subtitld.modules import collab_state, cue_kinds, session
 from subtitld.modules.segment import text_of
 
 NONE, REVIEW, CHANGES, APPROVED = '', 'review', 'changes', 'approved'
@@ -57,6 +60,18 @@ _TIME = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')
 NOTE_FIELDS = ('author', 'author_name', 'at', 'text', 'track', 'reply_to', 'quote', 'quote_start', 'quote_end',
                'resolved', 'resolved_by', 'resolved_at', 'edited_at')
 STATE_FIELDS = ('state', 'by', 'by_name', 'at', 'text_hash')
+
+
+# What a shared project's server must take for notes and states to be
+# written in it (docops.FEATURES): one that does not would keep
+# 'notes.<id>' as a field of that very name.
+FEATURE = 'review'
+
+
+def can_write():
+    """Whether notes and states may be written in the open project: always,
+    unless it is shared through a server that does not take them."""
+    return collab_state.supports(FEATURE)
 
 
 # --------------------------------------------------------------------------- #

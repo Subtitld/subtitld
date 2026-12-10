@@ -221,6 +221,10 @@ class Engine:
     def _on_welcome(self, message):
         self.peer, self.you = message.get('peer'), message.get('you')
         self.ice = [relay for relay in message.get('ice') or [] if isinstance(relay, dict)]
+        # What the server takes beyond the first version of the changes (docops.FEATURES): a server that
+        # says nothing takes none of them.
+        features = message.get('features')
+        self.store['features'] = [name for name in features if isinstance(name, str)] if isinstance(features, list) else []
 
     def _on_snapshot(self, message):
         """The whole document as of `seq`: the base starts again from it."""
