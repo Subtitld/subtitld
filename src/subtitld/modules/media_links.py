@@ -174,3 +174,31 @@ def folder():
 
 def set_folder(path):
     session.CONFIG.setdefault('open_link', {})['folder'] = path
+
+
+# The files downloaded here and the link each came from, newest last: a video opened again (without the project
+# that names its link) still has it, so a project saved with it keeps it.
+REMEMBERED = 500
+
+
+def remember(path, url):
+    """`path` was downloaded from `url`."""
+    from subtitld.modules.video_link import web_link
+
+    url = web_link(url)
+    if not path or not url or not isinstance(session.CONFIG, dict):
+        return
+    links = session.CONFIG.setdefault('open_link', {}).setdefault('downloaded', {})
+    key = os.path.abspath(path)
+    links.pop(key, None)
+    links[key] = url
+    for old in list(links)[:-REMEMBERED]:
+        del links[old]
+
+
+def link_for(path):
+    """The link the file at `path` was downloaded from here, or None."""
+    if not path or not isinstance(session.CONFIG, dict):
+        return None
+    links = (session.CONFIG.get('open_link') or {}).get('downloaded') or {}
+    return links.get(os.path.abspath(path)) if isinstance(links, dict) else None

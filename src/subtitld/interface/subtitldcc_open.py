@@ -31,6 +31,7 @@ from subtitld.interface.translation import _
 from subtitld.modules import collab_media, collab_service, collab_state, session
 from subtitld.modules import subtitldcc_links as links
 from subtitld.modules import subtitldcc_service as service
+from subtitld.modules import usf
 
 TAB = 'subtitldcc'
 
@@ -114,6 +115,7 @@ class OpenCard(QWidget):
         self._asked = set()       # videos asked for from the collaborators, by hash
         self._video_error = ''
         self._opening = False
+        self._usf_link = None     # (the subtitle's USF, the link its video was downloaded from)
 
         self.kicker = _text('subtitldcc_kicker')
         layout.addWidget(self.kicker)
@@ -142,9 +144,12 @@ class OpenCard(QWidget):
         self.primary.clicked.connect(lambda: self._primary_action and self._primary_action())
         self.secondary = _button(small=False)
         self.secondary.clicked.connect(lambda: self._secondary_action and self._secondary_action())
+        # The video where it was downloaded from, when the project says (modules/video_link.py).
+        self.web_button = _button(small=False)
+        self.web_button.clicked.connect(self.download_from_web)
         self.cancel_button = _button(small=False)
         self.cancel_button.clicked.connect(self.cancel)
-        layout.addWidget(_row(self.primary, self.secondary, self.cancel_button))
+        layout.addWidget(_row(self.primary, self.secondary, self.web_button, self.cancel_button))
         self._primary_action = None
         self._secondary_action = None
 
@@ -381,14 +386,68 @@ class OpenCard(QWidget):
             collab_service.cancel_download(row['hash'])
         self._open_editor(path)
 
-    def _open_editor(self, path):
+    def _video_url(self):
+        """Where the video was downloaded from, as the project's media list (or the subtitle) says: '' when
+        it doesn't, or the video is here already."""
+        if self._subtitle is not None:
+            if self._state != 'subtitle_video' or not self._usf:
+                return ''
+            if self._usf_link is None or self._usf_link[0] is not self._usf:
+                reader = usf.USFReader()
+                try:
+                    reader.read(self._usf)
+                except ValueError:
+                    pass
+                self._usf_link = (self._usf, reader.video_url or '')
+            return self._usf_link[1]
+        if self._state != 'joined':
+            return ''
+        row = self._video_row()
+        return row['source_url'] if row is not None and row['state'] != 'here' else ''
+
+    def download_from_web(self):
+        """Download the video where it came from, with the "Open a link" card (interface/open_url.py), in
+        place of waiting for a collaborator to send it."""
+        from subtitld.interface import open_url
+
+        url = self._video_url()
+        if not url:
+            return
+        if self._subtitle is None:
+            row = self._video_row()
+            if row is not None and row['state'] in ('downloading', 'checking'):
+                collab_service.cancel_download(row['hash'])
+                self._asked.add(row['hash'])  # not again from the collaborators while the web gets it
+        self.hide()
+        open_url.offer_video(self.window_, url, lambda path: self._downloaded(path, url),
+                             cancelled=self._web_cancelled, start=True)
+
+    def _downloaded(self, path, url):
+        if self._subtitle is not None:
+            if self._state == 'subtitle_video':
+                self._open_subtitle(path)
+        elif self._state == 'joined':
+            self._open_editor(path, url)
+
+    def _web_cancelled(self):
+        """Not from the web after all: the card again, as it was."""
+        if self._state in ('joined', 'subtitle_video'):
+            self.show()
+            if self._state == 'joined':
+                self.try_again()  # from the collaborators again, as before
+            else:
+                self.render()
+
+    def _open_editor(self, path, video_url=None):
         """The video is here: the editor opens with it and the project, which stays shared and connected."""
         from subtitld.interface import left_panel, startscreen
 
         self._opening = True
         self._state = None
         self.hide()
-        session.VIDEO = {'filepath': path}
+        row = self._video_row()
+        video_url = video_url or (row or {}).get('source_url')
+        session.VIDEO = {'filepath': path, 'source_url': video_url} if video_url else {'filepath': path}
         session.SUBTITLE.filepath = ''
         # Opening the editor starts the project anew: it is still this shared project.
         startscreen.load_productionscreen(self.window_, collab=copy.deepcopy(collab_state.STATE))
@@ -449,6 +508,7 @@ class OpenCard(QWidget):
                 button.setText(action[0])
         self._primary_action = primary[1] if primary else None
         self._secondary_action = secondary[1] if secondary else None
+        self.web_button.setVisible(bool(self._video_url()))
         self.cancel_button.setVisible(cancel)
 
     def render(self):
@@ -534,6 +594,7 @@ class OpenCard(QWidget):
     def retranslate(self):
         self.kicker.setText(_('open_link.subtitle_kicker') if self._subtitle is not None else _('collab.title'))
         self.folder_button.setText(_('open_link.change_folder'))
+        self.web_button.setText(_('open_link.video_from_web'))
         self.cancel_button.setText(_('subtitldcc.cancel'))
         if not self.isHidden():
             self.render()

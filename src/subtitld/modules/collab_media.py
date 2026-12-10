@@ -111,12 +111,17 @@ def index():
 
 
 def project_files():
-    """The open project's media files here: [{'kind', 'name', 'path', 'fingerprint'}]. `name` is what the
-    others see (a stem's is its role); `fingerprint` is the video's (subtitld.cc's lookup hash)."""
+    """The open project's media files here: [{'kind', 'name', 'path', 'fingerprint'}], the video's with its
+    'source_url' too. `name` is what the others see (a stem's is its role); `fingerprint` is the video's
+    (subtitld.cc's lookup hash); `source_url` where it was downloaded from, for the others to download it
+    there too ('' when not known, modules/video_link.py)."""
+    from subtitld.modules.video_link import web_link
+
     video = (session.VIDEO or {}).get('filepath')
     if not video or not os.path.isfile(video):
         return []
-    files = [{'kind': 'video', 'name': os.path.basename(video), 'path': video, 'fingerprint': ''}]
+    files = [{'kind': 'video', 'name': os.path.basename(video), 'path': video, 'fingerprint': '',
+              'source_url': web_link(session.SUBTITLE.video_url)}]
     key = utils.get_cache_key(video)
     if key:
         waveform = os.path.join(session.PATH_SUBTITLD_USER_CACHE, 'waveform', f'{key}_waveform.npy')

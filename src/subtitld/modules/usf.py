@@ -36,6 +36,7 @@ from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
 from subtitld.modules import xmltree
+from subtitld.modules.video_link import web_link
 from subtitld.modules.segment import EFFECTS, LEVELS, text_of, timed_pieces
 
 
@@ -54,6 +55,9 @@ SUBTITLDCC_NAMESPACE = 'https://subtitld.cc/ns/usf/1'
 # <language> in Subtitld's namespace. Voice cloning pairs the speaker's
 # audio with the subtitles in it (modules.clone_ref).
 SUBTITLDCC_SOURCE_LANGUAGE = 'source-language'
+# <subtitldcc:video-link href="https://..."/> in <metadata>: the web page or
+# file link its video was downloaded from, to get it again where it is not.
+SUBTITLDCC_VIDEO_LINK = 'video-link'
 SUBTITLDCC_ID = 'subtitldcc:id'
 # Forced: shown even where a viewer asked for no subtitles. USF has no word
 # for it, so it is Subtitld's own, in Subtitld's namespace.
@@ -372,6 +376,7 @@ class USFReader():
         self.speakers = {}  # name -> {'color': '#RRGGBB'}
         self.origin = None  # {'share_id', 'version'} when the file came from subtitld.cc
         self.source_language = None  # what the media speaks, when the file says
+        self.video_url = None  # where its video was downloaded from, when the file says
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}   # name -> {'italic', 'bold', 'underline', 'color', 'alignment'}
@@ -394,6 +399,7 @@ class USFReader():
         self.speakers = {}
         self.origin = None
         self.source_language = None
+        self.video_url = None
         self.mark_categories = {}
         self.theme = None
         self.has_embedded_images = False
@@ -435,6 +441,9 @@ class USFReader():
             spoken = meta.find(SUBTITLDCC_SOURCE_LANGUAGE)
             if spoken is not None and spoken.namespace == SUBTITLDCC_NAMESPACE and spoken.attrs.get('code'):
                 self.source_language = self.language_of(spoken.attrs['code'], spoken.text.strip())
+            link = meta.find(SUBTITLDCC_VIDEO_LINK)
+            if link is not None and link.namespace == SUBTITLDCC_NAMESPACE:
+                self.video_url = web_link(link.attrs.get('href')) or None
             theme = meta.find(SUBTITLDCC_THEME_TABLE)
             if theme is not None and theme.namespace == SUBTITLDCC_NAMESPACE and theme.attrs.get('id'):
                 try:
@@ -725,7 +734,7 @@ class USFWriter():
 
     def write(self, subtitles, speakers=None, language=None, metadata=None,
               embed_audio_clips=False, origin=None, names=None, source_language=None, mark_categories=None,
-              theme=None):
+              theme=None, video_url=None):
         """Serialize subtitles to USF XML.
 
         Parameters:
@@ -751,6 +760,8 @@ class USFWriter():
                      marks use (modules.cue_kinds.project_table).
           theme:     the subtitle theme it is drawn with and what was set
                      of it (modules.subtitle_styles.project_table).
+          video_url: the web page or file link its video was downloaded
+                     from.
         """
         speakers = speakers or {}
         metadata = metadata or {}
@@ -788,7 +799,7 @@ class USFWriter():
                                                       or subtitle.get('direction') or subtitle.get('bidi')
                                                       or subtitld_position.writing(subtitle)
                                                       for subtitle in subtitles) \
-                or str(metadata.get('copyright') or '').strip() or source_language:
+                or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url):
             usf['xmlns:subtitldcc'] = SUBTITLDCC_NAMESPACE
         if origin and origin.get('share_id'):
             origin_tag = _own('origin')
@@ -798,6 +809,8 @@ class USFWriter():
             meta_tag.append(origin_tag)
         if source_language:
             meta_tag.append(language_tag(source_language, SUBTITLDCC_SOURCE_LANGUAGE, own=True))
+        if web_link(video_url):
+            meta_tag.append(_own(SUBTITLDCC_VIDEO_LINK, {'href': web_link(video_url)}))
         if theme and theme.get('id'):
             body = {key: theme[key] for key in ('values', 'speakers') if theme.get(key)}
             meta_tag.append(_own(SUBTITLDCC_THEME_TABLE, {'id': theme['id'], 'version': str(theme.get('version') or '')},
