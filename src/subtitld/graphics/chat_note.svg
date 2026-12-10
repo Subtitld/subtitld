@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A chat message's Make a note of this (a speech bubble with a plus) (subtitldcc_chat.ChatCard, at its bubble's foot). -->
+<svg width="12" height="12" version="1.1" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
+ <g fill="none" stroke="#9fc4e4" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.5">
+  <path d="M2.3 1.6h7.4c.6 0 1 .4 1 1v4.6c0 .6-.4 1-1 1H5.4L3 10.3V8.2h-.7c-.6 0-1-.4-1-1V2.6c0-.6.4-1 1-1z"/>
+  <path d="M6 3.2v3.2M4.4 4.8h3.2"/>
+ </g>
+</svg>

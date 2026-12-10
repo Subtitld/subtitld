@@ -1893,5 +1893,12 @@
     "shortcuts.review_next_unapproved": "Review: next subtitle not approved",
     "shortcuts.review_approve_next": "Review: approve the selected subtitle and go to the next not approved",
     "shortcuts.review_add_note": "Review: write a note on the selected subtitle",
-    "shortcuts.review_ask_changes": "Review: ask for changes in the selected subtitle"
+    "shortcuts.review_ask_changes": "Review: ask for changes in the selected subtitle",
+    "review.approve_needs_check": "Approve only when the quality check passes",
+    "review.approve_anyway.title": "Approve anyway?",
+    "review.approve_anyway": "The quality check finds problems in this subtitle:\n\n{problems}\n\nApprove it anyway?",
+    "review.approve_refused.title": "Not approved",
+    "review.approve_refused": "This project approves only subtitles the quality check passes, and it finds problems in this one:\n\n{problems}",
+    "review.note_message": "Make a note of this",
+    "quality_check.note_this": "Note this"
 }

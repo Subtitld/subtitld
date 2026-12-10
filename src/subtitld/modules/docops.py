@@ -43,7 +43,8 @@ made with packages/collab/copy_into_subtitld.py. Change it there, then copy.
 import copy
 from bisect import bisect
 
-META_FIELDS = ("language", "source_language", "translations")
+# The document's own fields. "review_settings": how review works in it (Subtitld's modules.review).
+META_FIELDS = ("language", "source_language", "translations", "review_settings")
 SPEAKER_RUNTIME = ("image", "image_bytes")
 LOCAL_KEYS = ("path", "raw_path")
 # A subtitle's fields changed one key at a time, as 'field.key'.

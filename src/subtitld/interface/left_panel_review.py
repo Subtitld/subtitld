@@ -18,7 +18,7 @@ takes them; when it does not, the panel only shows them).
 import html
 
 from PySide6.QtCore import QDateTime, QLocale, Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                                QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
@@ -155,6 +155,12 @@ def load(self):
     self.review_list.setSelectionMode(QAbstractItemView.SingleSelection)
     self.review_list.itemClicked.connect(lambda item: _go_to(self, item.data(Qt.UserRole)))
     page.layout().addWidget(self.review_list)
+
+    # -- the project's setting ---------------------------------------------- #
+    self.review_approve_check = QCheckBox()
+    self.review_approve_check.clicked.connect(
+        lambda on: (review_marks.set_approve_needs_check(self, on), refresh(self)))
+    page.layout().addWidget(self.review_approve_check)
     page.layout().addStretch()
 
     self.review_reply = None          # the thread the box answers, or None for a new note
@@ -255,6 +261,8 @@ def refresh(self):
     for button in (self.review_previous, self.review_next):
         button.setEnabled(bool(counts['open_notes'] or counts[review.CHANGES]))
     self.review_next_unapproved.setEnabled(counts[review.APPROVED] < counts['total'])
+    self.review_approve_check.setChecked(bool(review.settings().get('approve_needs_check')))
+    self.review_approve_check.setEnabled(can)
 
 
 def refresh_tracks(self):
@@ -482,6 +490,9 @@ def _set_state(self, state):
     cue = _selected()
     if cue is not None:
         track = current_track(self)
+        if state == review.APPROVED and not review_marks.may_approve(self, cue, track):
+            refresh_selected(self)      # the button back as it was
+            return
         _edit(self, lambda: review.set_state(cue, state, track))
 
 
@@ -565,7 +576,10 @@ def approve_and_next(self):
     if cue is None:
         return
     track = current_track(self)
-    _edit(self, lambda: review.set_state(cue, review.APPROVED, track))
+    if review.state_of(cue, track) != review.APPROVED:
+        if not review_marks.may_approve(self, cue, track):
+            return
+        _edit(self, lambda: review.set_state(cue, review.APPROVED, track))
     following = review.next_cue(session.SUBTITLE.segments, cue['start'], track, test=review.not_approved)
     if following is not None and following is not cue:
         _go_to(self, following)
@@ -581,6 +595,7 @@ def translate(self):
     for state, key in STATE_BUTTONS:
         self.review_state_buttons[state].setText(_(key))
     self.review_cancel_reply.setText(_('review.cancel'))
+    self.review_approve_check.setText(_('review.approve_needs_check'))
     self.review_go_label.setText(_('review.go'))
     self.review_previous.setText(_('review.previous'))
     self.review_next.setText(_('review.next'))

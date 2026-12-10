@@ -4,6 +4,12 @@ count, in the subtitles list and on the timeline; the first open note when
 the pointer is over a subtitle on the timeline; and a Review menu on a
 subtitle, in the list's and the timeline's right-click menus.
 
+And what review shares with the rest of the app: approving a subtitle the
+quality check finds errors in asks first, or is refused when the project
+says "Approve only when the quality check passes" (may_approve); a quality
+check problem or a chat message about a subtitle written down as a note
+(note_issue, note_message).
+
 The timeline shows the track the Review panel was last set to
 (CONFIG['review']['track']); the list, each text it shows its own.
 """
@@ -140,6 +146,8 @@ def set_state(window, cue, state):
     """Set `cue`'s state in the timeline's track, as one undo step."""
     if not review.can_write() or not is_reviewed(cue):
         return
+    if state == review.APPROVED and not may_approve(window, cue, track()):
+        return
     history.history_append(session.SUBTITLE.segments)
     review.set_state(cue, state, track())
     session.set_unsaved()
@@ -170,3 +178,91 @@ def refresh_views(window):
     widget = getattr(window, 'timeline_widget', None)
     if widget is not None:
         widget.update()
+
+
+# --------------------------------------------------------------------------- #
+# The quality check and the chat                                               #
+# --------------------------------------------------------------------------- #
+def problems(cue, track_value=''):
+    """The quality check's errors in `cue`'s `track_value`, in words; none
+    while the check is off."""
+    from subtitld.modules import quality_check
+    if not quality_check.enabled() or not is_reviewed(cue):
+        return []
+    wanted = track_value or None
+    return [_issue_text(issue) for issue in quality_check.issues_for(cue)
+            if issue.severity == quality_check.ERROR and (issue.track or None) == wanted]
+
+
+def _issue_text(issue):
+    """What a quality check problem is, without its track (a note has its own)."""
+    import dataclasses
+    from subtitld.modules import quality_check
+    return quality_check.message(dataclasses.replace(issue, track=None))
+
+
+def may_approve(window, cue, track_value=''):
+    """Whether `cue` may be approved in `track_value`: yes when the quality
+    check finds no errors in it; otherwise the person is asked, or, when the
+    project approves only what passes, told why not."""
+    found = problems(cue, track_value)
+    if not found:
+        return True
+    from PySide6.QtWidgets import QMessageBox
+    listed = '\n'.join(f'• {text}' for text in found[:8]) + ('\n…' if len(found) > 8 else '')
+    if review.settings().get('approve_needs_check'):
+        QMessageBox.information(window, _('review.approve_refused.title'),
+                                _('review.approve_refused').format(problems=listed))
+        return False
+    answer = QMessageBox.question(window, _('review.approve_anyway.title'),
+                                  _('review.approve_anyway').format(problems=listed),
+                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+    return answer == QMessageBox.Yes
+
+
+def _write(window, cue, text, track_value):
+    """`text` as a note on `cue` in `track_value`, as one undo step, unless
+    an open note there says that already. Returns the note's ID."""
+    if not review.can_write() or not is_reviewed(cue) or not text.strip():
+        return None
+    for thread_id, first, _answers in review.open_threads(cue, track_value):
+        if str(first.get('text') or '').strip() == text.strip():
+            return thread_id
+    history.history_append(session.SUBTITLE.segments)
+    note_id = review.add_note(cue, text.strip(), track_value)
+    session.set_unsaved()
+    refresh_views(window)
+    return note_id
+
+
+def note_issue(window, issue):
+    """A quality check problem written as a note on its subtitle, in its
+    track."""
+    return _write(window, issue.cue, _issue_text(issue), issue.track or '')
+
+
+def note_message(window, message, me=None):
+    """A chat message that points at a subtitle written as a note on it,
+    in the track the timeline shows; someone else's with their name."""
+    cue_id = message.get('cue_id')
+    cue = next((s for s in session.SUBTITLE.segments if cue_id and s.get('id') == cue_id), None)
+    if cue is None or message.get('deleted'):
+        return None
+    author = message.get('author') or {}
+    text = str(message.get('text') or '')
+    if author.get('handle') and author.get('handle') != me:
+        text = f'{author.get("name") or author.get("handle")}: {text}'
+    return _write(window, cue, text, track())
+
+
+def set_approve_needs_check(window, on):
+    """The project setting "Approve only when the quality check passes", as
+    one undo step."""
+    if not review.can_write():
+        return
+    history.history_append(session.SUBTITLE.segments)
+    session.SUBTITLE.review_settings = review.clean_settings(
+        {key: value for key, value in dict(review.settings(), approve_needs_check=bool(on)).items()
+         if value != review.SETTINGS_DEFAULTS.get(key)})
+    session.set_unsaved()
+
