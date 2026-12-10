@@ -94,6 +94,7 @@ from subtitld.modules import webvtt
 from subtitld.modules import xml_dialects
 from subtitld.modules import youtube_timedtext
 from subtitld.modules import usf
+from subtitld.modules.video_link import web_link
 from subtitld.modules import ultrastar
 from subtitld.modules import utils
 from subtitld.modules import video_subtitles
@@ -994,6 +995,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # before must not lend its title to the next.
     session.SUBTITLE.metadata = None
     session.SUBTITLE.mark_categories = None
+    # And where its video was downloaded from: a file that says none leaves
+    # it to the video (interface/startscreen.load_productionscreen).
+    session.SUBTITLE.video_url = None
     # And the subtitle theme it is drawn with: a file that names none is
     # drawn with the app's (modules.subtitle_styles).
     session.SUBTITLE.theme = None
@@ -1028,6 +1032,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
         elif subtitle_file.lower().endswith(('.vtt', '.webvtt')):
             subtitle_format = 'VTT'
             segments_list = webvtt.read(subtitle_file)
+            session.SUBTITLE.video_url = webvtt.read_video_link(subtitle_file)
 
         elif subtitle_file.lower().endswith('.m3u8'):
             # HLS: the WebVTT segments a playlist lists, as one file again;
@@ -1365,6 +1370,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             segments_list, attachments = ass.read_file(subtitle_file)
             if attachments:
                 session.SUBTITLE.attachments = attachments
+            session.SUBTITLE.video_url = ass.read_video_link(subtitle_file)
 
         elif subtitle_file.lower().endswith(('.sub')):
             # MicroDVD, counted in frames: the rate it declares, else the
@@ -1782,6 +1788,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 session.SUBTITLE.source_language = None
             if reader.metadata:
                 session.SUBTITLE.metadata = reader.metadata
+            session.SUBTITLE.video_url = reader.video_url
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
@@ -1892,6 +1899,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 session.SUBTITLE.source_language = None
             if reader.metadata:
                 session.SUBTITLE.metadata = reader.metadata
+            session.SUBTITLE.video_url = reader.video_url
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
@@ -2372,7 +2380,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
 
         elif subtitle_format == 'VTT':
             # Speakers as voice tags when the export asks for them.
-            webvtt.save(final_file, segments, voices=options.get('speakers') == 'voice')
+            webvtt.save(final_file, segments, voices=options.get('speakers') == 'voice', video_url=SUBTITLE.video_url)
 
         elif subtitle_format == 'HLS':
             # The playlist and its WebVTT segments, in a folder beside it,
@@ -2532,7 +2540,8 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             # Sized to the video, in the export's look; .ssa as SSA v4.
             ass.save(final_file, segments, VIDEO.get('width'), VIDEO.get('height'),
                      look=options.get('look') if options.get('look') in ass.LOOKS else 'clean',
-                     preview=subtitle_styles.preview_look(), attachments=SUBTITLE.attachments)
+                     preview=subtitle_styles.preview_look(), attachments=SUBTITLE.attachments,
+                     video_url=SUBTITLE.video_url)
 
         elif subtitle_format == 'MCC':
             # Captions the way the export asks for them, in CEA-608 and
@@ -3106,6 +3115,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 theme=subtitle_styles.project_table(SUBTITLE.segments),
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
+                video_url=SUBTITLE.video_url,
             ))
 
         elif subtitle_format in ['USFX']:
@@ -3229,6 +3239,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 theme=subtitle_styles.project_table(segments_copy),
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
+                video_url=SUBTITLE.video_url,
             )
 
             def _mime_for(path_in_zip):
@@ -3282,10 +3293,18 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                               '<manifest version="1.0">',
                               '  <format>USFX</format>',
                               '  <generator>Subtitld</generator>']
-            if video_path:
-                escaped_path = video_path.replace('&', '&amp;').replace('"', '&quot;')
-                escaped_basename = os.path.basename(video_path).replace('&', '&amp;').replace('"', '&quot;')
-                manifest_lines.append(f'  <source path="{escaped_path}" basename="{escaped_basename}"/>')
+            video_link = web_link(SUBTITLE.video_url)
+            if video_path or video_link:
+                quoted = {chr(34): '&quot;'}
+                source_attributes = ''
+                if video_path:
+                    source_attributes += (f' path="{xml_escape(video_path, quoted)}"'
+                                          f' basename="{xml_escape(os.path.basename(video_path), quoted)}"')
+                if video_link:
+                    # Where the video was downloaded from: opened where it is
+                    # not, the project offers to download it again.
+                    source_attributes += f' url="{xml_escape(video_link, quoted)}"'
+                manifest_lines.append(f'  <source{source_attributes}/>')
             mvs = VIDEO.get('music_voice_separation') if isinstance(VIDEO, dict) else None
             if isinstance(mvs, dict) and 'volume' in mvs:
                 try:
@@ -3393,6 +3412,55 @@ def peek_usfx_video(usfx_path):
     except Exception:
         return None
     return None
+
+
+def peek_usfx_video_url(usfx_path):
+    """The link a USFX's video was downloaded from, as its manifest keeps
+    it (else its USF's), or None. For the start screen, when the video is
+    not where the project left it."""
+    try:
+        with zipfile.ZipFile(usfx_path, 'r') as zf:
+            names = set(zf.namelist())
+            if 'manifest.xml' in names:
+                source = xmltree.parse(zf.read('manifest.xml').decode('utf-8')).find('source')
+                link = web_link(source.get('url')) if source is not None else ''
+                if link:
+                    return link
+            if 'subtitles.usf' in names:
+                reader = usf.USFReader()
+                reader.read(zf.read('subtitles.usf'))
+                return reader.video_url
+    except Exception:
+        return None
+    return None
+
+
+def peek_video_url(subtitle_path):
+    """The link a subtitle file says its video was downloaded from (USFX, USF, ASS, SSA, WebVTT), or None."""
+    extension = str(subtitle_path or '').rsplit('.', 1)[-1].lower()
+    try:
+        if extension == 'usfx':
+            return peek_usfx_video_url(subtitle_path)
+        if extension == 'usf':
+            return peek_usf_video_url(subtitle_path)
+        if extension in ('ass', 'ssa'):
+            return ass.read_video_link(subtitle_path)
+        if extension in ('vtt', 'webvtt'):
+            return webvtt.read_video_link(subtitle_path)
+    except (OSError, ValueError, UnicodeError):
+        return None
+    return None
+
+
+def peek_usf_video_url(usf_path):
+    """The link a USF's video was downloaded from, or None."""
+    try:
+        reader = usf.USFReader()
+        with open(usf_path, 'rb') as usf_file:
+            reader.read(usf_file.read())
+        return reader.video_url
+    except Exception:
+        return None
 
 
 def _autosave_filename_stem():

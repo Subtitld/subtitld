@@ -5165,6 +5165,15 @@ QLabel#subtitldcc_text {
     font-size: 11px;
 }
 
+QLabel#subtitldcc_still {
+    background: #07090b;
+    border-radius: 3px;
+}
+
+QLabel#subtitldcc_still:disabled {
+    background: rgba(7, 9, 11, 0.4);
+}
+
 QLabel#subtitldcc_code {
     color: #ffffff;
     background: rgba(0, 0, 0, 0.22);

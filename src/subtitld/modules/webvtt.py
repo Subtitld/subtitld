@@ -45,6 +45,7 @@ import re
 
 from subtitld.modules import karaoke, markup, position
 from subtitld.modules.srt import decode
+from subtitld.modules.video_link import web_link
 
 _STAMP = r'(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d+))?'
 _TIMING = re.compile(r'^\s*' + _STAMP + r'\s*-{1,2}>\s*' + _STAMP + r'(.*)$')
@@ -411,9 +412,35 @@ def _timestamped(body, times, start, end):
     return ''.join(out)
 
 
-def write(segments, voices=False):
+# A NOTE block after the header, "Video: <link>": where the video was downloaded from (modules/video_link.py).
+VIDEO_NOTE = 'Video: '
+
+
+def video_link(text):
+    """The link a NOTE block of WebVTT text says the video was downloaded from, or None."""
+    in_note = False
+    for line in text.split('\n'):
+        line = line.strip()
+        if not line:
+            in_note = False
+        elif _TIMING.match(line):
+            return None  # the cues: a NOTE among them is no header's
+        elif line == 'NOTE' or line.startswith(('NOTE ', 'NOTE\t')):
+            in_note = True
+            line = line[4:].strip()
+        if in_note and line.startswith(VIDEO_NOTE):
+            return web_link(line[len(VIDEO_NOTE):]) or None
+    return None
+
+
+def read_video_link(path):
+    with open(path, 'rb') as vtt_file:
+        return video_link(decode(vtt_file.read()))
+
+
+def write(segments, voices=False, video_url=None):
     """WebVTT text for `segments`; with `voices`, each subtitle's speaker as
-    a voice tag."""
+    a voice tag; with `video_url`, a NOTE that names it (VIDEO_NOTE)."""
     classes = {}                                # '#rrggbb': class, for the STYLE block
     cues = []
     for segment in sorted(segments, key=lambda s: (float(s.get('start', 0)), float(s.get('end', 0)))):
@@ -442,12 +469,15 @@ def write(segments, voices=False):
                 cues.append('NOTE\n' + '\n'.join(said))
         cues.append(f'{format_time(start)} --> {format_time(end)}' + (f' {settings}' if settings else '') + '\n' + body)
     head = 'WEBVTT\n'
+    link = web_link(video_url)
+    if link and '-->' not in link:
+        head += f'\nNOTE\n{VIDEO_NOTE}{link}\n'
     if classes:
         head += '\nSTYLE\n' + '\n'.join(f'::cue(.{name}) {{ color: {color}; }}' for color, name in classes.items()) + '\n'
     return head + ('\n' + '\n\n'.join(cues) + '\n' if cues else '')
 
 
-def save(path, segments, voices=False):
+def save(path, segments, voices=False, video_url=None):
     """Write `segments` to `path` as WebVTT (always UTF-8, as WebVTT is)."""
     with open(path, 'w', encoding='utf-8', newline='\n') as vtt_file:
-        vtt_file.write(write(segments, voices))
+        vtt_file.write(write(segments, voices, video_url))

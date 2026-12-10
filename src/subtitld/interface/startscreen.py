@@ -10,6 +10,7 @@ from subtitld.modules import collab_state
 from subtitld.modules import file_io
 from subtitld.modules import session
 from subtitld.modules import history
+from subtitld.modules import media_links
 
 from subtitld.interface import productionscreen
 from subtitld.interface import utils
@@ -194,11 +195,13 @@ def start_screen_open_button_clicked(self):
     open_files(self, selected_files)
 
 
-def open_files(self, filepaths, ask=True):
+def open_files(self, filepaths, ask=True, offer_download=True):
     """Open the first subtitle and the first video among `filepaths`: what
     the Open button picked, or what the command line passed (a file
     association passes the one file). A .usfx names its own video; a
-    subtitle without one asks for it, unless `ask` is False. True if the
+    subtitle without one asks for it, unless `ask` is False: one that says
+    where its video was downloaded from offers to download it again
+    (interface/open_url.py), unless `offer_download` is False. True if the
     project opened."""
     selected_subtitle_filepath = False
     selected_video_filepath = False
@@ -218,6 +221,12 @@ def open_files(self, filepaths, ask=True):
         peeked = file_io.peek_usfx_video(selected_subtitle_filepath)
         if peeked:
             selected_video_filepath = peeked
+
+    if not selected_video_filepath and selected_subtitle_filepath and ask and offer_download:
+        link = file_io.peek_video_url(selected_subtitle_filepath)
+        if link:
+            open_url.offer_project_video(self, selected_subtitle_filepath, link)
+            return False
 
     if not selected_video_filepath and selected_subtitle_filepath and ask:
         supported_video_files = _('file_io.video_files') + ' ({})'.format(" ".join(["*.{}".format(fo) for fo in list_of_supported_video_extensions]))
@@ -274,6 +283,8 @@ def load_productionscreen(self, collab=None):
     # Total budget ~200 ms - 1 s on big projects; small enough that the
     # user perceives the open as "instant" rather than the multi-second
     # freeze of the pre-refactor path.
+    # Where the video was downloaded from, when the opener knows (a collaborator's, interface/subtitldcc_open.py).
+    video_url = session.VIDEO.get('source_url')
     session.VIDEO = file_io.process_video_file(session.VIDEO['filepath'])
 
     if session.SUBTITLE.filepath and pathlib.Path(session.SUBTITLE.filepath).exists():
@@ -310,6 +321,10 @@ def load_productionscreen(self, collab=None):
             return
         for name in {segment.get('speaker', 'A') for segment in cue_kinds.subtitles(session.SUBTITLE.segments)}:
             session.SPEAKERS.setdefault(name, {})
+    # Where the video was downloaded from: as the project says, else as the opener or this computer knows
+    # (media_links.remember), kept with the project when it is saved (modules/video_link.py).
+    if not session.SUBTITLE.video_url:
+        session.SUBTITLE.video_url = video_url or media_links.link_for(session.VIDEO.get('filepath')) or None
     session.document_loaded()
 
     # Show the production screen NOW — data the widgets need for first

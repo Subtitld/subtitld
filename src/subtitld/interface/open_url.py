@@ -7,9 +7,14 @@ into a folder the person can change (their Videos folder at first), and the edit
 video file is opened.
 
 A subtitld:// link typed in opens as one clicked would (interface/subtitldcc_open.py).
+
+The link stays with the video (media_links.remember) and the project made with it (Subtitle.video_url,
+modules/video_link.py). A project whose video is not here, but whose link is, has the card offer to download
+it again (offer_video): a project file opened, a project shared on subtitld.cc (interface/subtitldcc_open.py).
 """
 
 import html
+import os
 
 from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import QApplication, QFileDialog, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
@@ -33,6 +38,34 @@ def load(window):
 
 def show(window):
     window.open_url_card.begin()
+
+
+def offer_video(window, url, done, choose=None, cancelled=None, text=None, start=False):
+    """Offer to download the video at `url` (a project's, which isn't here): `done(path)` once it is,
+    `choose()` for the person to pick a copy they have instead, `cancelled()` when they give up. `text` says
+    what for (the card's own words otherwise). `start`: the person asked already; the download starts."""
+    window.open_url_card.offer(url, done, choose, cancelled, text, start)
+
+
+def offer_project_video(window, subtitle_path, url):
+    """A project file whose video is not here, downloaded from `url` before: offered again, the project
+    opens with it, or with a video the person picks."""
+    from subtitld.interface import startscreen
+
+    def choose():
+        startscreen.open_files(window, [subtitle_path], ask=True, offer_download=False)
+
+    offer_video(window, url, lambda path: startscreen.open_files(window, [subtitle_path, path], ask=False),
+                choose=choose,
+                text=_('open_url.project_video').format(
+                    name=f'<b>{html.escape(os.path.basename(subtitle_path))}</b>',
+                    link=_link_text(url)))
+
+
+def _link_text(url):
+    """The link as the card shows it: clickable, shortened when long."""
+    shown = url if len(url) <= 60 else url[:57] + '…'
+    return f'<a href="{html.escape(url, quote=True)}">{html.escape(shown)}</a>'
 
 
 class _Job(QThread):
@@ -114,8 +147,11 @@ class OpenUrlCard(QWidget):
         layout = self.content.layout()
         layout.setSpacing(8)
 
-        self._state = None     # 'enter', 'looking', 'file', 'need_addon', 'no_addon', 'installing', 'page', 'failed'
+        self._state = None     # 'enter', 'offer', 'looking', 'file', 'need_addon', 'no_addon', 'installing', 'page',
+        #                        'failed'
         self._url = ''
+        self._link = ''        # the link as given, kept with the video (media_links.remember)
+        self._purpose = None   # offer(): {'done', 'choose', 'cancelled', 'text'}; None opens the video alone
         self._file = None      # what media_links.probe found: the file at the link
         self._entry = None     # the add-on to install, from the catalog
         self._job = None
@@ -128,6 +164,7 @@ class OpenUrlCard(QWidget):
         layout.addWidget(self.field)
         self.status = _text()
         self.status.setTextFormat(Qt.RichText)
+        self.status.setOpenExternalLinks(True)
         layout.addWidget(self.status)
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)
@@ -142,6 +179,11 @@ class OpenUrlCard(QWidget):
         self.folder_row = _row(self.folder, self.folder_button)
         self.folder_row.layout().setStretch(0, 1)
         layout.addWidget(self.folder_row)
+        # offer(): a copy the person has instead.
+        self.choose_button = _button()
+        self.choose_button.clicked.connect(self.choose_video)
+        self.choose_row = _row(self.choose_button)
+        layout.addWidget(self.choose_row)
         self.error = _text('subtitldcc_error')
         layout.addWidget(self.error)
 
@@ -159,6 +201,9 @@ class OpenUrlCard(QWidget):
 
     def begin(self):
         """Ask for a link (the one being opened stays, if one is)."""
+        if self._purpose is not None and self._state in ('offer', 'failed', 'no_addon', 'need_addon'):
+            self._give_up_purpose()  # a link of its own now, not a project's video
+            self._state = None
         if self._state not in (None, 'failed', 'no_addon'):
             self.show()
             return
@@ -170,9 +215,38 @@ class OpenUrlCard(QWidget):
         self.field.lineedit.setFocus()
         self.field.lineedit.selectAll()
 
+    def offer(self, url, done, choose=None, cancelled=None, text=None, start=False):
+        """Offer to download a project's video from `url` (offer_video)."""
+        if self._state not in (None, 'offer', 'enter', 'failed', 'no_addon', 'need_addon'):
+            self.cancel()  # a download of another link gives way
+        elif self._purpose is not None:
+            self._give_up_purpose()
+        self._purpose = {'done': done, 'choose': choose, 'cancelled': cancelled, 'text': text}
+        self.field.setText(url)
+        self._state, self._problem, self._detail = 'offer', '', ''
+        self.show()
+        if start:
+            self.open()
+            return
+        self.render()
+        self.primary.setFocus()
+
+    def _give_up_purpose(self):
+        purpose, self._purpose = self._purpose, None
+        if purpose is not None and purpose.get('cancelled'):
+            purpose['cancelled']()
+
+    def choose_video(self):
+        """offer(): the person has a copy of the video; they pick it instead."""
+        choose = (self._purpose or {}).get('choose')
+        self._purpose = None
+        self.cancel()
+        if choose is not None:
+            choose()
+
     def open(self):
         text = self.field.text().strip()
-        if is_subtitld_link(text):
+        if is_subtitld_link(text) and self._purpose is None:
             from subtitld.interface import subtitldcc_open
 
             self.cancel()
@@ -183,6 +257,7 @@ class OpenUrlCard(QWidget):
             self._state, self._problem = 'enter', _('open_url.not_a_link')
             self.render()
             return
+        self._link = url
         self._url, self._file, self._problem, self._detail = url, None, '', ''
         self._state = 'looking'
         self.render()
@@ -347,12 +422,19 @@ class OpenUrlCard(QWidget):
         self.render()
 
     def _open_editor(self, path):
-        """The video is here: the editor opens with it, as for a video file opened."""
+        """The video is here: the editor opens with it, as for a video file opened (or the project it was
+        offered for does, offer())."""
         from subtitld.interface import startscreen
 
         self._job = None
         self._state = None
         self.hide()
+        # Where it came from stays with it: a project saved with it keeps the link (Subtitle.video_url).
+        media_links.remember(path, self._link)
+        purpose, self._purpose = self._purpose, None
+        if purpose is not None:
+            purpose['done'](path)
+            return
         startscreen.open_files(self.window_, [path], ask=False)
 
     def choose_folder(self):
@@ -369,6 +451,7 @@ class OpenUrlCard(QWidget):
             provider.cancel()
         self._state, self._problem = None, ''
         self.hide()
+        self._give_up_purpose()
 
     # --- What it shows ------------------------------------------------------------------------------------------
 
@@ -383,7 +466,9 @@ class OpenUrlCard(QWidget):
     def render(self):
         state = self._state
         typing = self.field.lineedit.hasFocus()
-        self.field.setVisible(state in ('enter', 'failed', 'no_addon'))
+        offered = self._purpose is not None
+        # A project's video: its link is the project's, not one to edit (try again gets the same).
+        self.field.setVisible(state in ('enter', 'failed', 'no_addon') and not offered)
         if typing and self.field.isHidden():
             # Not to the next button in line, Cancel, where the next Enter would give up the download.
             self.setFocus()
@@ -392,8 +477,10 @@ class OpenUrlCard(QWidget):
         self.detail.setVisible(state in ('file', 'page') and bool(self.detail.text()))
         if state not in ('file', 'page'):
             self.detail.setText('')
-        self.folder_row.setVisible(state in ('enter', 'failed', 'no_addon', 'file', 'page', 'need_addon'))
-        self.folder_button.setVisible(state in ('enter', 'failed', 'no_addon', 'need_addon'))
+        self.folder_row.setVisible(state in ('enter', 'offer', 'failed', 'no_addon', 'file', 'page', 'need_addon'))
+        self.folder_button.setVisible(state in ('enter', 'offer', 'failed', 'no_addon', 'need_addon'))
+        self.choose_row.setVisible(offered and bool(self._purpose.get('choose'))
+                                   and state in ('offer', 'failed', 'no_addon', 'need_addon'))
         self.folder.setText(_('open_url.folder').format(folder=html.escape(media_links.folder())))
         self.error.setVisible(bool(self._problem) and state in ('enter', 'failed', 'no_addon'))
         self.error.setText(self._problem)
@@ -401,6 +488,10 @@ class OpenUrlCard(QWidget):
         if state == 'enter':
             self.status.setText(_('open_url.hint'))
             self._actions(primary=again)
+        elif state == 'offer':
+            self.status.setText(self._purpose.get('text') or _('open_url.offer_video').format(
+                link=_link_text(self.field.text().strip())))
+            self._actions(primary=(_('open_url.download'), self.open))
         elif state == 'looking':
             self.status.setText(_('open_url.looking'))
             self._actions()
@@ -450,6 +541,7 @@ class OpenUrlCard(QWidget):
         self.field.setLabel(_('open_url.field'))
         self.field.lineedit.setPlaceholderText('https://')
         self.folder_button.setText(_('open_url.change_folder'))
+        self.choose_button.setText(_('open_url.choose_video'))
         self.cancel_button.setText(_('open_url.cancel'))
         if not self.isHidden():
             self.render()

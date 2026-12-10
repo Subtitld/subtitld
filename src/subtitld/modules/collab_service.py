@@ -347,9 +347,10 @@ def cancel_download(file_hash):
 
 def media_status():
     """The project's media list as the person sees it: [{'hash', 'kind', 'name', 'size', 'state', 'fraction',
-    'holders', 'path'}]. state: 'here', 'downloading', 'checking', 'failed', 'available' (someone online has
+    'holders', 'path', 'fingerprint', 'source_url'}]. state: 'here', 'downloading', 'checking', 'failed', 'available' (someone online has
     it), 'unavailable'."""
     from subtitld.modules import collab_media
+    from subtitld.modules.video_link import web_link
     here = {item['hash']: item['path'] for item in _media_files}
     rows = []
     for file_hash, entry in media_list().items():
@@ -364,7 +365,8 @@ def media_status():
             state, fraction = ('available' if holders else 'unavailable'), 0.0
         rows.append({'hash': file_hash, 'kind': entry.get('kind'), 'name': entry.get('name') or '',
                      'size': entry.get('size') or 0, 'state': state, 'fraction': fraction, 'holders': len(holders),
-                     'path': path, 'fingerprint': entry.get('fingerprint') or ''})
+                     'path': path, 'fingerprint': entry.get('fingerprint') or '',
+                     'source_url': web_link(entry.get('source_url'))})
     rows = [row for row in rows if row['kind'] != 'dub']  # dub files come by themselves (dubs_status)
     order = {'video': 0, 'waveform': 1, 'stem': 2}
     return sorted(rows, key=lambda row: (order.get(row['kind'], 9), row['name']))
@@ -398,8 +400,12 @@ def list_media():
         client = service.client()
         listed = {entry['hash']: entry for entry in client.project_media(doc_id)}
         for item in files:
-            if item['hash'] not in listed:
+            # The video's link too, when it was listed without one (subtitld.cc takes it then).
+            link_missing = item.get('source_url') and not (listed.get(item['hash']) or {}).get('source_url')
+            if item['hash'] not in listed or link_missing:
                 description = {key: item[key] for key in ('hash', 'kind', 'size', 'chunk_size', 'chunks', 'fingerprint', 'name')}
+                if item.get('source_url'):
+                    description['source_url'] = item['source_url']
                 listed[item['hash']] = client.add_project_media(doc_id, **description)
         return files, listed
 
