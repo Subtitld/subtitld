@@ -574,6 +574,8 @@ class Subtitle:
         video_url        the web page or file link its video was
                          downloaded from (interface/open_url.py), to get
                          it again where the video is not
+        canvas           what an audio file is shown with, its size and
+                         frame rate (modules.canvas); None for a video
 
     It is also a mapping of the same names, for what edits a project as a
     document of plain values (modules.docops: co-editing and undo change
@@ -583,7 +585,7 @@ class Subtitle:
     """
 
     FIELDS = ('position', 'language', 'source_language', 'filepath', 'metadata', 'origin', 'translations', 'attachments',
-              'mark_categories', 'theme', 'quality', 'review_settings', 'current', 'video_url')
+              'mark_categories', 'theme', 'quality', 'review_settings', 'current', 'video_url', 'canvas')
     _NAMES = ('segments', 'selected') + FIELDS
 
     def __init__(self, fields=None, **more):

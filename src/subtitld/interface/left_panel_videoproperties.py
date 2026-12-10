@@ -1,6 +1,7 @@
 """Left-panel "Video properties" tab.
 
-Two tabs: **Source** shows the loaded video's facts as cards, and **Proxy**
+Two tabs: **Source** shows the loaded video's facts as cards (and, for an
+audio file, the canvas it is shown on: modules.canvas), and **Proxy**
 creates a downscaled, video-only H.264 stand-in for large (4K/8K) files and
 edits against it. Only the preview picture uses the proxy — Subtitld's audio
 engine, the timeline and the waveform keep using the original, so timing stays
@@ -12,7 +13,7 @@ import os
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QProgressBar,
     QButtonGroup, QTabWidget, QScrollArea, QGroupBox, QLayout, QSizePolicy,
-    QStackedWidget, QGridLayout,
+    QStackedWidget, QGridLayout, QFileDialog, QColorDialog,
 )
 from PySide6.QtCore import Qt, QRect, QRectF, QSize, QPoint, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics
@@ -21,6 +22,7 @@ from subtitld.interface import theme
 from subtitld.interface import left_panel
 from subtitld.interface import utils
 from subtitld.interface.translation import _
+from subtitld.modules import canvas
 from subtitld.modules import session
 from subtitld.modules import proxy
 
@@ -359,8 +361,165 @@ def _build_source_tab(self):
         cards.addWidget(card)
     body.addWidget(self.videoproperties_source_cards)
 
+    _build_canvas(self, body)
+
     body.addStretch()
     return tab
+
+
+def _strip(object_name, choices, toggled):
+    """A joined, exclusive strip of buttons, one a choice ((value, text)):
+    `toggled(value)` when one is chosen."""
+    strip = QWidget()
+    strip.setObjectName(object_name)
+    strip.setAttribute(Qt.WA_StyledBackground, True)
+    strip.setLayout(QHBoxLayout())
+    strip.layout().setContentsMargins(1, 1, 1, 1)
+    strip.layout().setSpacing(0)
+    strip.group = QButtonGroup(strip)
+    strip.group.setExclusive(True)
+    strip.buttons = {}
+    for index, (value, text) in enumerate(choices):
+        button = QPushButton(text)
+        button.setCheckable(True)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setProperty('segment', 'first' if index == 0 else 'last' if index == len(choices) - 1 else 'middle')
+        strip.group.addButton(button)
+        button.clicked.connect(lambda _checked=False, v=value: toggled(v))
+        strip.buttons[value] = button
+        strip.layout().addWidget(button)
+    strip.layout().addStretch()
+    return strip
+
+
+def _check(strip, value):
+    for key, button in strip.buttons.items():
+        button.blockSignals(True)
+        button.setChecked(key == value)
+        button.blockSignals(False)
+
+
+def _build_canvas(self, body):
+    """What an audio file is shown on (modules.canvas): its size, frame rate
+    and background. Shown only for an audio file."""
+    self.videoproperties_canvas = QWidget()
+    self.videoproperties_canvas.setProperty('class', 'transparent_panel')
+    column = QVBoxLayout(self.videoproperties_canvas)
+    column.setContentsMargins(0, 6, 0, 0)
+    column.setSpacing(8)
+
+    self.videoproperties_canvas_help = QLabel()
+    self.videoproperties_canvas_help.setObjectName('videoproperties_canvas_help')
+    self.videoproperties_canvas_help.setWordWrap(True)
+    column.addWidget(self.videoproperties_canvas_help)
+
+    def labelled(label, widget):
+        column.addWidget(label)
+        column.addWidget(widget)
+
+    self.videoproperties_canvas_size_label = QLabel()
+    self.videoproperties_canvas_size_label.setObjectName('videoproperties_canvas_label')
+    self.videoproperties_canvas_size = _strip(
+        'videoproperties_canvas_size_segments', [(size, f'{size[0]}×{size[1]}') for size in canvas.SIZES],
+        lambda size: _change_canvas(self, width=size[0], height=size[1]))
+    labelled(self.videoproperties_canvas_size_label, self.videoproperties_canvas_size)
+
+    self.videoproperties_canvas_rate_label = QLabel()
+    self.videoproperties_canvas_rate_label.setObjectName('videoproperties_canvas_label')
+    self.videoproperties_canvas_rate = _strip(
+        'videoproperties_canvas_rate_segments', [(rate, f'{rate:g}fps') for rate in (24.0, 25.0, 30.0, 60.0)],
+        lambda rate: _change_canvas(self, framerate=rate))
+    labelled(self.videoproperties_canvas_rate_label, self.videoproperties_canvas_rate)
+
+    self.videoproperties_canvas_background_label = QLabel()
+    self.videoproperties_canvas_background_label.setObjectName('videoproperties_canvas_label')
+    self.videoproperties_canvas_background = _strip(
+        'videoproperties_canvas_background_segments', [(name, '') for name in canvas.BACKGROUNDS],
+        lambda background: _background_chosen(self, background))
+    labelled(self.videoproperties_canvas_background_label, self.videoproperties_canvas_background)
+
+    actions = QWidget()
+    actions.setProperty('class', 'transparent_panel')
+    actions.setLayout(QHBoxLayout())
+    actions.layout().setContentsMargins(0, 0, 0, 0)
+    actions.layout().setSpacing(8)
+    self.videoproperties_canvas_picture_button = QPushButton()
+    self.videoproperties_canvas_picture_button.clicked.connect(lambda: _choose_picture(self))
+    actions.layout().addWidget(self.videoproperties_canvas_picture_button)
+    self.videoproperties_canvas_color_button = QPushButton()
+    self.videoproperties_canvas_color_button.clicked.connect(lambda: _choose_color(self))
+    actions.layout().addWidget(self.videoproperties_canvas_color_button)
+    actions.layout().addStretch()
+    column.addWidget(actions)
+
+    body.addWidget(self.videoproperties_canvas)
+
+
+def _change_canvas(self, **changes):
+    """Change the open audio file's canvas: the "video's" size and rate
+    follow, and what is drawn on it is drawn again."""
+    if not canvas.is_audio() or not session.SUBTITLE.canvas:
+        return
+    shown = dict(session.SUBTITLE.canvas, **changes)
+    session.SUBTITLE.canvas = canvas.normalized(shown, session.VIDEO.get('cover'))
+    canvas.apply(session.VIDEO, session.SUBTITLE.canvas)
+    session.set_unsaved()
+    player = getattr(self, 'preview_panel_player', None)
+    if player is not None:
+        player._graphics_video_item.update()
+    if hasattr(self, 'timeline_widget'):
+        self.timeline_widget.update()
+    update(self)
+
+
+def _background_chosen(self, background):
+    shown = session.SUBTITLE.canvas or {}
+    if background == 'picture' and not shown.get('picture'):
+        _choose_picture(self)
+        update(self)
+        return
+    _change_canvas(self, background=background)
+
+
+def _choose_picture(self):
+    from subtitld.interface import canvas_picture
+    pictures = _('videoproperties_panel.canvas_pictures') + ' (*.png *.jpg *.jpeg *.webp *.bmp *.gif)'
+    path = QFileDialog.getOpenFileName(parent=self, caption=_('videoproperties_panel.canvas_choose_picture'),
+                                       dir=os.path.dirname(session.VIDEO.get('filepath') or '') or str(session.PATH_HOME),
+                                       filter=pictures)[0]
+    if not path:
+        return
+    data = canvas_picture.picture_bytes(path)
+    if data:
+        _change_canvas(self, picture=data, background='picture')
+
+
+def _choose_color(self):
+    shown = session.SUBTITLE.canvas or {}
+    color = QColorDialog.getColor(QColor(shown.get('color') or canvas.DEFAULT_COLOR), self,
+                                  _('videoproperties_panel.canvas_color'))
+    if color.isValid():
+        changes = {'color': color.name()}
+        # The colour is the whole canvas where no picture is shown.
+        if not canvas.shown_picture(shown):
+            changes['background'] = 'color'
+        _change_canvas(self, **changes)
+
+
+def _update_canvas(self):
+    audio = canvas.is_audio() and bool(session.SUBTITLE.canvas)
+    self.videoproperties_canvas.setVisible(audio)
+    tabs = self.left_panel_videoproperties_tabwidget
+    tabs.setTabVisible(_TAB_PROXY, not canvas.is_audio())
+    if not audio:
+        return
+    shown = session.SUBTITLE.canvas
+    _check(self.videoproperties_canvas_size, (int(shown['width']), int(shown['height'])))
+    _check(self.videoproperties_canvas_rate, float(shown['framerate']))
+    _check(self.videoproperties_canvas_background, shown['background'])
+    cover = self.videoproperties_canvas_background.buttons['cover']
+    cover.setEnabled(bool(session.VIDEO.get('cover')))
+    cover.setToolTip('' if session.VIDEO.get('cover') else _('videoproperties_panel.canvas_no_cover'))
 
 
 def _build_proxy_tab(self):
@@ -659,6 +818,7 @@ def update(self):
     encoding = self._videoproperties_encode_thread is not None
 
     _update_source_tab(self, video, has_video)
+    _update_canvas(self)
 
     width = int(video.get('width', 0) or 0)
     height = int(video.get('height', 0) or 0)
@@ -738,6 +898,16 @@ def translate(self):
     self.videoproperties_codec_card.setTitle(_('videoproperties_panel.codec'))
     self.videoproperties_proxy_resolution_card.setTitle(_('videoproperties_panel.resolution'))
     self.videoproperties_proxy_help.setText(_('videoproperties_panel.proxy_help'))
+    self.videoproperties_canvas_help.setText(_('videoproperties_panel.canvas_help'))
+    self.videoproperties_canvas_size_label.setText(_('videoproperties_panel.canvas_size'))
+    self.videoproperties_canvas_rate_label.setText(_('videoproperties_panel.framerate'))
+    self.videoproperties_canvas_background_label.setText(_('videoproperties_panel.canvas_background'))
+    backgrounds = self.videoproperties_canvas_background.buttons
+    backgrounds['cover'].setText(_('videoproperties_panel.canvas_cover'))
+    backgrounds['picture'].setText(_('videoproperties_panel.canvas_picture'))
+    backgrounds['color'].setText(_('videoproperties_panel.canvas_color'))
+    self.videoproperties_canvas_picture_button.setText(_('videoproperties_panel.canvas_choose_picture'))
+    self.videoproperties_canvas_color_button.setText(_('videoproperties_panel.canvas_choose_color'))
     self.videoproperties_delete_button.setToolTip(_('videoproperties_panel.delete_proxy'))
     # One width for every label the button can wear, so switching state
     # never shifts the row.

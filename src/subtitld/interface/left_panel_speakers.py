@@ -45,7 +45,8 @@ class FaceExtractorThread(QThread):
         intervals = subtitles.get_speaker_intervals(self.name)
         # A project without a video keeps session.VIDEO empty.
         filepath = (session.VIDEO or {}).get('filepath')
-        if not self.name or not intervals or not filepath:
+        # Sound alone has no faces to find (modules.canvas).
+        if not self.name or not intervals or not filepath or (session.VIDEO or {}).get('kind') == 'audio':
             return
 
         # OpenCV is absent on platforms it does not ship for (see

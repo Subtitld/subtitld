@@ -24,6 +24,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QByteArray, QBuffer, QIODevice
 from PySide6.QtGui import QImage, QPixmap
 
 from subtitld.modules import ass
+from subtitld.modules import canvas
 from subtitld.modules import chapters
 from subtitld.modules import cue_kinds
 from subtitld.modules import title_themes
@@ -992,6 +993,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # And where its video was downloaded from: a file that says none leaves
     # it to the video (interface/startscreen.load_productionscreen).
     session.SUBTITLE.video_url = None
+    # And the canvas an audio file is shown with: a file that has none gets
+    # the audio file's own (modules.canvas).
+    session.SUBTITLE.canvas = None
     # And the subtitle theme it is drawn with: a file that names none is
     # drawn with the app's (modules.subtitle_styles).
     session.SUBTITLE.theme = None
@@ -1783,6 +1787,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             if reader.metadata:
                 session.SUBTITLE.metadata = reader.metadata
             session.SUBTITLE.video_url = reader.video_url
+            session.SUBTITLE.canvas = reader.canvas
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
@@ -1894,6 +1899,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             if reader.metadata:
                 session.SUBTITLE.metadata = reader.metadata
             session.SUBTITLE.video_url = reader.video_url
+            session.SUBTITLE.canvas = reader.canvas
             # The categories its marks use, as it carries them.
             session.SUBTITLE.mark_categories = cue_kinds.adopt(reader.mark_categories) or None
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
@@ -2157,6 +2163,16 @@ def process_video_file(video_file=False):
         video_file, language_of=_known_language)
     video_metadata['filepath'] = video_file
     video_metadata['shot_changes'] = []
+    # Sound and no picture (a song, whose cover art is not a picture to edit
+    # over): shown on a canvas (modules.canvas), which gives it the size and
+    # rate the rest of the app reads. The project's canvas, once it is read,
+    # takes the default's place (interface/startscreen.load_productionscreen).
+    if 'width' not in video_metadata and video_metadata['audio_is_present']:
+        video_metadata['kind'] = 'audio'
+        video_metadata['codec'] = next((str(stream.get('codec_name') or '') for stream in json_result.get('streams', [])
+                                        if stream.get('codec_type') == 'audio'), '')
+        video_metadata['cover'] = canvas.read_cover(video_file)
+        canvas.apply(video_metadata, canvas.default(video_metadata['cover']))
 
     return video_metadata
 
@@ -3101,6 +3117,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
+                canvas=SUBTITLE.canvas,
             ))
 
         elif subtitle_format in ['USFX']:
@@ -3225,6 +3242,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
                 video_url=SUBTITLE.video_url,
+                canvas=SUBTITLE.canvas,
             )
 
             def _mime_for(path_in_zip):

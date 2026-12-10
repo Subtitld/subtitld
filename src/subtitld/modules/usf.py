@@ -30,6 +30,7 @@ import json
 import os
 import re
 
+from subtitld.modules import canvas as canvas_module
 from subtitld.modules import cue_kinds
 from subtitld.modules import karaoke
 from subtitld.modules import look as subtitld_look
@@ -59,6 +60,8 @@ SUBTITLDCC_SOURCE_LANGUAGE = 'source-language'
 # <subtitldcc:video-link href="https://..."/> in <metadata>: the web page or
 # file link its video was downloaded from, to get it again where it is not.
 SUBTITLDCC_VIDEO_LINK = 'video-link'
+# What an audio file is shown with: its size, rate and picture (modules.canvas).
+SUBTITLDCC_CANVAS = 'canvas'
 SUBTITLDCC_ID = 'subtitldcc:id'
 # Forced: shown even where a viewer asked for no subtitles. USF has no word
 # for it, so it is Subtitld's own, in Subtitld's namespace.
@@ -398,6 +401,7 @@ class USFReader():
         self.origin = None  # {'share_id', 'version'} when the file came from subtitld.cc
         self.source_language = None  # what the media speaks, when the file says
         self.video_url = None  # where its video was downloaded from, when the file says
+        self.canvas = None  # what its audio file is shown with (modules.canvas), when it says
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}   # name -> {'italic', 'bold', 'underline', 'color', 'alignment'}
@@ -421,6 +425,7 @@ class USFReader():
         self.origin = None
         self.source_language = None
         self.video_url = None
+        self.canvas = None
         self.mark_categories = {}
         self.theme = None
         self.quality = None
@@ -467,6 +472,9 @@ class USFReader():
             link = meta.find(SUBTITLDCC_VIDEO_LINK)
             if link is not None and link.namespace == SUBTITLDCC_NAMESPACE:
                 self.video_url = web_link(link.attrs.get('href')) or None
+            shown = meta.find(SUBTITLDCC_CANVAS)
+            if shown is not None and shown.namespace == SUBTITLDCC_NAMESPACE:
+                self.canvas = canvas_module.from_attributes(shown.attrs, shown.text)
             theme = meta.find(SUBTITLDCC_THEME_TABLE)
             if theme is not None and theme.namespace == SUBTITLDCC_NAMESPACE and theme.attrs.get('id'):
                 try:
@@ -821,7 +829,7 @@ class USFWriter():
 
     def write(self, subtitles, speakers=None, language=None, metadata=None,
               embed_audio_clips=False, origin=None, names=None, source_language=None, mark_categories=None,
-              theme=None, quality=None, review_settings=None, video_url=None):
+              theme=None, quality=None, review_settings=None, video_url=None, canvas=None):
         """Serialize subtitles to USF XML.
 
         Parameters:
@@ -852,6 +860,8 @@ class USFWriter():
           review_settings: the project's review settings (modules.review).
           video_url: the web page or file link its video was downloaded
                      from.
+          canvas:    what its audio file is shown with (modules.canvas),
+                     for a project of a file with no picture.
         """
         speakers = speakers or {}
         metadata = metadata or {}
@@ -890,7 +900,7 @@ class USFWriter():
                        or subtitle.get('direction') or subtitle.get('bidi')
                        or subtitld_position.writing(subtitle)
                        for subtitle in subtitles) \
-                or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url):
+                or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url) or canvas:
             usf['xmlns:subtitldcc'] = SUBTITLDCC_NAMESPACE
         if origin and origin.get('share_id'):
             origin_tag = _own('origin')
@@ -902,6 +912,9 @@ class USFWriter():
             meta_tag.append(language_tag(source_language, SUBTITLDCC_SOURCE_LANGUAGE, own=True))
         if web_link(video_url):
             meta_tag.append(_own(SUBTITLDCC_VIDEO_LINK, {'href': web_link(video_url)}))
+        if canvas:
+            attributes, picture = canvas_module.to_attributes(canvas)
+            meta_tag.append(_own(SUBTITLDCC_CANVAS, attributes, text=picture or None))
         if theme and theme.get('id'):
             body = {key: theme[key] for key in ('values', 'speakers') if theme.get(key)}
             meta_tag.append(_own(SUBTITLDCC_THEME_TABLE, {'id': theme['id'], 'version': str(theme.get('version') or '')},

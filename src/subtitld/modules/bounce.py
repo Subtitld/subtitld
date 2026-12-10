@@ -387,10 +387,25 @@ def _write_captioned_video(video, output, container, options, segments, info, la
             (info.get('width'), info.get('height')) if info.get('width') else None
         prepared = export_options.prepare(segments, options, clamp=False, keep_timing=True)
         duration = float(info.get('duration') or 0) or None
-        burned_video.write_video(output, container, prepared, video=video, size=size,
-                                 fps=(options.get('fps') if alpha else None) or info.get('framerate'),
-                                 duration=duration, quality=options.get('quality'), style_id=options.get('style'),
-                                 codec=options.get('video_codec'))
+        # Sound alone: burned over its canvas (modules.canvas), the video made of it.
+        still = None
+        if not alpha and info.get('kind') == 'audio' and session.SUBTITLE.canvas:
+            from subtitld.interface import canvas_picture
+            handle, still = tempfile.mkstemp(prefix='subtitld_canvas_', suffix='.png')
+            os.close(handle)
+            canvas_picture.save_png(session.SUBTITLE.canvas, still, info)
+            size = (session.SUBTITLE.canvas['width'], session.SUBTITLE.canvas['height'])
+        try:
+            burned_video.write_video(output, container, prepared, video=video, size=size,
+                                     fps=(options.get('fps') if alpha else None) or info.get('framerate'),
+                                     duration=duration, quality=options.get('quality'), style_id=options.get('style'),
+                                     codec=options.get('video_codec'), still=still)
+        finally:
+            if still:
+                try:
+                    os.remove(still)
+                except OSError:
+                    pass
         return
     # A track of subtitles, or captions: the subtitles alone.
     segments = cue_kinds.subtitles(segments)

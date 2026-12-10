@@ -167,11 +167,13 @@ def _quoted(path):
 
 
 def write_video(output, container, segments, video=None, size=None, fps=None, duration=None, quality=None,
-                style_id=None, codec=None):
+                style_id=None, codec=None, still=None):
     """Write `output`: `video` with `segments` burned into its picture, or
     (an alpha container) the subtitles alone on a clear picture `size`
     (width, height) at `fps`, `duration` seconds long; the picture in
-    `codec` (CODECS), at `quality`, when the container takes it. Raises ValueError
+    `codec` (CODECS), at `quality`, when the container takes it. `still`, a
+    picture `size` (an audio file's canvas, modules.canvas), is the picture
+    `video`'s sound is burned over, for `duration` at `fps`. Raises ValueError
     for a burn-in without a video, RuntimeError when the subtitles cannot
     be drawn or FFmpeg cannot write."""
     from subtitld.interface import subtitle_pictures
@@ -191,6 +193,12 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
         overlay = ['-f', 'concat', '-safe', '0', '-i', listed]
         if holder['alpha']:
             command = overlay + ['-vf', f'fps={fps:.6f}', '-t', f'{float(duration):.3f}']
+        elif still:
+            # Sound alone: the canvas, held for the sound's length, is the picture.
+            command = ['-loop', '1', '-framerate', f'{fps:.6f}', '-t', f'{float(duration):.3f}', '-i', str(still),
+                       '-i', str(video)] + overlay + [
+                '-filter_complex', '[2:v]format=rgba[subtitles];[0:v:0][subtitles]overlay=eof_action=pass[out]',
+                '-map', '[out]', '-map', '1:a:0?', '-t', f'{float(duration):.3f}'] + holder['audio']
         else:
             command = ['-i', str(video)] + overlay + [
                 '-filter_complex', '[1:v]format=rgba[subtitles];[0:v:0][subtitles]overlay=eof_action=pass[out]',
