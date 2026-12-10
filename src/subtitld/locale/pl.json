@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "Brak reguł zmian ujęć",
     "quality_check.card.frames": "Klatki: {value}",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "Znajdź presety na subtitld.cc",
     "preset_store.title": "Presety jakości z subtitld.cc",
     "preset_store.guide": "Wytyczne",
     "preset_store.guide_any": "Dowolne",

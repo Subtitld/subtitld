@@ -3064,6 +3064,22 @@ QWidget[class="editor_selector"] QComboBox {
     background-color: #1a304251;
 }
 
+/* The same section standing alone in the Quality check panel (presets on
+   subtitld.cc): its own corners, the header's square at the foot when open. */
+#qc_store_section #speaker_option_section_header {
+    border-radius: 3px;
+}
+
+#qc_store_section[expanded="true"] #speaker_option_section_header {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+#qc_store_section #speaker_option_section_body {
+    border-bottom-left-radius: 3px;
+    border-bottom-right-radius: 3px;
+}
+
 /* Icon buttons on the card's colour strip: flat, no contact line under them. */
 #left_panel_speakers_panel_content_item QPushButton {
     background-color: transparent;

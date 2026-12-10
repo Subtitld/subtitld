@@ -1808,7 +1808,6 @@
     "quality_check.card.no_shot_rules": "No shot-change rules",
     "quality_check.card.frames": "{value} frames",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "Find presets on subtitld.cc",
     "preset_store.title": "Quality presets from subtitld.cc",
     "preset_store.guide": "Style guide",
     "preset_store.guide_any": "Any",
