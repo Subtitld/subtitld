@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "ショットチェンジのルールなし",
     "quality_check.card.frames": "{value}フレーム",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "subtitld.cc でプリセットを探す",
     "preset_store.title": "subtitld.cc の品質プリセット",
     "preset_store.guide": "スタイルガイド",
     "preset_store.guide_any": "すべて",

@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "Нет правил смены планов",
     "quality_check.card.frames": "Кадров: {value}",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "Найти пресеты на subtitld.cc",
     "preset_store.title": "Пресеты качества с subtitld.cc",
     "preset_store.guide": "Руководство по стилю",
     "preset_store.guide_any": "Любое",

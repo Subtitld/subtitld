@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "Nessuna regola sui cambi di inquadratura",
     "quality_check.card.frames": "{value} fotogrammi",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "Trova preset su subtitld.cc",
     "preset_store.title": "Preset di qualità da subtitld.cc",
     "preset_store.guide": "Guida di stile",
     "preset_store.guide_any": "Tutte",

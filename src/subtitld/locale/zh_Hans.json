@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "无镜头切换规则",
     "quality_check.card.frames": "{value} 帧",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "在 subtitld.cc 上查找预设",
     "preset_store.title": "来自 subtitld.cc 的质量预设",
     "preset_store.guide": "风格指南",
     "preset_store.guide_any": "全部",

@@ -1391,7 +1391,6 @@
     "quality_check.card.no_shot_rules": "장면 전환 규칙 없음",
     "quality_check.card.frames": "{value}프레임",
     "quality_check.card.seconds": "{value} s",
-    "preset_store.open": "subtitld.cc에서 프리셋 찾기",
     "preset_store.title": "subtitld.cc의 품질 프리셋",
     "preset_store.guide": "스타일 가이드",
     "preset_store.guide_any": "전체",

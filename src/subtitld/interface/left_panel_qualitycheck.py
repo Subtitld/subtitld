@@ -16,7 +16,7 @@ change, each change can be left out, and the rest is one undo step.
 
 import os
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
@@ -103,17 +103,37 @@ def load(self):
     self.qc_delete.clicked.connect(lambda: _delete(self))
     group.layout().addLayout(_button_grid(self.qc_save_as, self.qc_import, self.qc_export, self.qc_delete))
 
-    # -- presets on subtitld.cc, opened in the panel ------------------------ #
-    self.qc_browse = QPushButton()
-    self.qc_browse.setObjectName('qc_browse')
-    self.qc_browse.setCheckable(True)
-    self.qc_browse.toggled.connect(lambda on: _store_show(self, on))
-    group.layout().addWidget(self.qc_browse, 0, Qt.AlignLeft)
+    # -- presets on subtitld.cc: a section that opens in the panel, as a
+    # speaker card's Dubbing does ------------------------------------------ #
+    self.qc_store_section = _store_section()
+    self.qc_store_section.setObjectName('qc_store_section')
+    self.qc_store_section.expanded_changed.connect(lambda on: _store_show(self, on))
     self.qc_store = preset_browser.PresetBrowser(lambda: _current_track(self))
+    self.qc_store.heading.hide()        # the section's header names it
     self.qc_store.installed.connect(lambda: (refresh_preset(self), _refresh_views(self)))
     self.qc_store.used.connect(lambda: (refresh_preset(self), _refresh_views(self)))
-    self.qc_store.hide()
-    group.layout().addWidget(self.qc_store)
+    self.qc_store_section.set_content(self.qc_store)
+    # Its footer, as a dialog's: the gallery on the light tab at the right,
+    # as the dialog's main button.
+    footer = QWidget()
+    footer.setObjectName('dialog_bottom')
+    footer.setLayout(QHBoxLayout())
+    footer.layout().setContentsMargins(0, 0, 0, 0)
+    footer.layout().setSpacing(0)
+    footer.layout().addStretch()
+    tab = QWidget()
+    tab.setObjectName('dialog_bottom_right')
+    tab.setAttribute(Qt.WA_StyledBackground, True)
+    tab.setLayout(QHBoxLayout())
+    tab.layout().setContentsMargins(24, 0, 5, 0)     # the slant, and the rounded cap
+    gallery = self.qc_store.gallery
+    gallery.parentWidget().layout().removeWidget(gallery)
+    gallery.setProperty('class', 'accept_button')
+    tab.layout().addWidget(gallery)
+    footer.layout().addWidget(tab)
+    self.qc_store_section.set_content(footer)
+    # At the top, before the picker: after the track only, which it follows.
+    group.layout().insertWidget(1, self.qc_store_section)
     self.qc_store_show = lambda on: _store_show(self, on)
 
     # -- the rules ---------------------------------------------------------- #
@@ -503,12 +523,33 @@ def _save_switches(self):
     _refresh_views(self)
 
 
+def _store_section():
+    """The speaker card's collapsible section, saying when it opens or
+    closes, its corners rounded as it stands alone in the panel."""
+    # Imported here: left_panel_speakers imports left_panel, which imports
+    # this module.
+    from subtitld.interface.left_panel_speakers import CollapsibleSection
+
+    class StoreSection(CollapsibleSection):
+        expanded_changed = Signal(bool)
+
+        def set_expanded(self, expanded):
+            changed = bool(expanded) != self.is_expanded()
+            super().set_expanded(expanded)
+            # Its header's corners follow it (stylesheet: #qc_store_section).
+            self.header.style().unpolish(self.header)
+            self.header.style().polish(self.header)
+            if changed:
+                self.expanded_changed.emit(bool(expanded))
+
+    return StoreSection()
+
+
 def _store_show(self, on):
     """The presets on subtitld.cc, under the picker, or not."""
-    if self.qc_browse.isChecked() != on:
-        self.qc_browse.setChecked(on)       # comes back here
+    if self.qc_store_section.is_expanded() != on:
+        self.qc_store_section.set_expanded(on)       # comes back here
         return
-    self.qc_store.setVisible(on)
     if on and self.qc_store.share_id is None:
         self.qc_store.track_changed()
 
@@ -815,7 +856,7 @@ def translate(self):
     self.qc_import.setText(_('quality_check.import'))
     self.qc_export.setText(_('quality_check.export'))
     self.qc_delete.setText(_('quality_check.delete'))
-    self.qc_browse.setText(_('preset_store.open'))
+    self.qc_store_section.set_title(_('preset_store.title'))
     self.qc_store.translate()
     self.qc_rules_label.setText(_('quality_check.rules'))
     self.qc_problems_label.setText(_('quality_check.problems'))

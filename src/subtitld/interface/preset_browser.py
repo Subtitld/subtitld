@@ -117,6 +117,13 @@ class PresetBrowser(ThemeBrowser):
         for value in GUIDES:
             self.guide.combobox.addItem('', value)
         self.guide.combobox.setMinimumContentsLength(8)   # its label is longer than the look's
+        self.sort.combobox.setMinimumContentsLength(8)
+        # The search on a line of its own, above the guide and the order: the three side by side are
+        # wider than the Quality check panel.
+        self.bar.layout().removeWidget(self.search_field)
+        self.head.layout().insertWidget(self.head.layout().indexOf(self.bar), self.search_field)
+        self.bar.layout().setStretch(0, 1)
+        self.bar.layout().setStretch(1, 1)
         self.gallery.clicked.disconnect()
         self.gallery.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(service.site_url('/themes/presets'))))
         self.translate()
