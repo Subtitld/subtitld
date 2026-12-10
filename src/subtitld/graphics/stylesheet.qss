@@ -925,6 +925,20 @@ QCheckBox {
     spacing: 8px;
 }
 
+/* The text of a check box that wraps (left_panel_qualitycheck.py): a label
+   beside a bare box, read as the box's own. */
+QLabel[class='check_label'] {
+    font-family: 'Montserrat';
+    font-size: 11px;
+    font-weight: 400;
+    color: #b8cee0;
+    padding: 2px 0;
+}
+
+QLabel[class='check_label']:disabled {
+    color: #50b8cee0;
+}
+
 QPushButton[class="danger"] {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #c16161, stop:1 #a44141);
     color: #ffffff;

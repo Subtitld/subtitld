@@ -99,8 +99,8 @@ check('text with no ruby is written exactly as before',
 
 print('the quality check counts what is read')
 long_tags = '<font color="#ff0000"><i>' + 'x' * 30 + '</i></font>'
-check('tags are not characters per line', 'cpl' in quality_check.check_subtitle({'start': 0, 'end': 5, 'text': long_tags})[2], False)
-check('nor characters per second', 'cps' in quality_check.check_subtitle({'start': 0, 'end': 1.5, 'text': long_tags})[2], False)
+check('tags are not characters per line', 'cpl' in [i.code for i in quality_check.issues_for({'start': 0, 'end': 5, 'text': long_tags})], False)
+check('nor characters per second', 'cps' in [i.code for i in quality_check.issues_for({'start': 0, 'end': 1.5, 'text': long_tags})], False)
 
 print('Markdown')
 MD_CASES = {

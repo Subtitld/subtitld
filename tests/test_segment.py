@@ -236,7 +236,7 @@ print('timed text read as words')
 timed = Segment({'start': 0.0, 'end': 2.0, 'text': TIMED, 'speaker': 'A'})
 check('an export\'s copies', [s['text'] for s in export_options.prepare([timed])], ['Hello world'])
 check('the plain-text panel', 'Hello world' in plaintext.serialize([timed], plaintext.SRT), True)
-check('quality check', quality_check.check_subtitle(timed) is not None, True)
+check('quality check', quality_check.issues_for(timed) is not None, True)
 
 # The subtitles that reach these files and functions may be timed: they read
 # a subtitle's words with text_of() or Segment.text(), never its 'text' key.
@@ -248,7 +248,8 @@ SUBTITLE_READERS = {
     'interface/preview_panel.py': None, 'interface/left_panel_translation.py': None,
     'interface/find_replace_dialog.py': None, 'interface/left_panel_vtimeline.py': None,
     'interface/left_panel_dubbing.py': None, 'interface/timeline.py': None, 'modules/subtitles.py': None,
-    'modules/quality_check.py': None, 'modules/clone_ref.py': None, 'modules/audio_report.py': None,
+    'modules/quality_check/check.py': None, 'modules/quality_check/rules.py': None,
+    'modules/quality_check/fixes.py': None, 'modules/clone_ref.py': None, 'modules/audio_report.py': None,
     'modules/csv_export.py': None, 'modules/markers.py': None, 'modules/shotcut_project.py': None,
     'modules/openshot_project.py': None, 'modules/ardour_project.py': None, 'modules/video_subtitles.py': None,
     'modules/documents.py': None,
@@ -265,7 +266,8 @@ SUBTITLE_READERS = {
                                      'RecordController._fill._apply', 'RecordController._create_placeholder'},
 }
 # A 'text' key that is not a subtitle's: an export's choice, a theme's colour...
-NOT_SUBTITLES = {'names', 'theme', 'self.formats', 'options', 'settings', 'message', 'problem', 'remembered', 'piece'}
+NOT_SUBTITLES = {'names', 'theme', 'self.formats', 'options', 'settings', 'message', 'problem', 'remembered', 'piece',
+                 'changes'}
 source = Path(__file__).resolve().parents[1] / 'src' / 'subtitld'
 direct = []
 for rel, functions in SUBTITLE_READERS.items():

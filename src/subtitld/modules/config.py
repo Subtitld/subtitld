@@ -29,6 +29,9 @@ class Config(dict):
 
         # The preview's look used to be kept in videoplayer; it is Classic's now.
         subtitle_styles.migrate(self)
+        # The quality check's values before presets become a preset of the user's.
+        from subtitld.modules.quality_check import presets as quality_presets
+        quality_presets.migrate(self)
 
         # A zoom out of range draws the timeline too narrow to see (0 makes
         # it vanish), and it was saved: the keys used to go past the limits.
