@@ -151,6 +151,13 @@ class FakeClient:
     def discard_upload(self, upload_id):
         calls.append(('discard', upload_id))
 
+    def set_still(self, upload_id, image, filename='still.jpg'):
+        calls.append(('set_still', upload_id, image))
+        return {'id': upload_id, 'still': True}
+
+    def remove_still(self, upload_id):
+        calls.append(('remove_still', upload_id))
+
     def new_version(self, share_id, upload_id, *, parent, changelog, kind='fix', video=None, idempotency_key=None):
         calls.append(('new_version', share_id, parent, changelog))
         return {'asset': {**RESULT, 'version': 3}, 'version': 3}
@@ -265,6 +272,18 @@ check('version offered', (panel.publish_version_button.isVisibleTo(host), panel.
       (True, True))
 check('text says which version', 'version 3 of “Sintel (2010)”' in panel.publish_text.text(), True)
 
+print('the frame on screen goes with the video')
+from PySide6.QtGui import QColor, QImage
+frames = {'now': QImage(1920, 1080, QImage.Format_RGB32)}
+frames['now'].fill(QColor('#3a6ea5'))
+service.frame_provider = lambda: frames['now']
+jpeg = service.frame_for_publishing()
+picture = QImage.fromData(jpeg, 'JPEG')
+check('a JPEG at most 1280 px wide', (jpeg[:3], picture.width(), picture.height()), (b'\xff\xd8\xff', 1280, 720))
+service.frame_provider = lambda: None
+check('no frame, nothing to send', service.frame_for_publishing(), None)
+service.frame_provider = lambda: frames['now']
+
 print('publishing happens in the panel, and the editor stays usable while it uploads')
 calls.clear()
 panel.publish_version_button.click()
@@ -279,6 +298,13 @@ check('sent the subtitles as they were', b'Primeira</text>' in calls[0][3] and c
 flow.next_button.click()
 check('describe: what changed', (flow.describe_page.isVisibleTo(host), flow.changelog.isVisibleTo(host)),
       (True, True))
+check('the frame is shown, to be sent', (flow.still_box.isVisibleTo(host), flow.still_show.isChecked(),
+                                         flow.still_image.pixmap().width()), (True, True, 224))
+first = flow.still
+frames['now'] = QImage(1280, 720, QImage.Format_RGB32)
+frames['now'].fill(QColor('#a5563a'))
+flow.still_refresh.click()
+check('"Use the frame shown now" takes the new one', flow.still != first and flow.still is not None, True)
 flow.changelog.setText('Fixed a typo.')
 flow.next_button.click()
 check('asks, in place, about the edit made after the check', (flow.question.isVisibleTo(host),
@@ -288,6 +314,10 @@ flow.question_no.click()  # "Publish as checked"
 check('published', wait(lambda: flow.published is not None), True)
 check('as the next version of what was opened', [c[:3] for c in calls if c[0] == 'new_version'],
       [('new_version', 'Xk3pQ9aZ2bT', 2)])
+sent = [c for c in calls if c[0] in ('set_still', 'new_version')]
+check('the frame went up first, for that upload', [(c[0], c[1]) for c in sent],
+      [('set_still', 'u1'), ('new_version', 'Xk3pQ9aZ2bT')])
+check('the frame shown', sent[0][2] == flow.still, True)
 check('the link', (flow.done_page.isVisibleTo(host), flow.done_link.text()), (True, RESULT['url']))
 check('the editor holds the new version right away, before Done', service.origin(),
       {'share_id': 'Xk3pQ9aZ2bT', 'version': 3})

@@ -335,6 +335,14 @@ class Client:
     def discard_upload(self, upload_id: str) -> None:
         self.request("DELETE", f"/uploads/{upload_id}")
 
+    def set_still(self, upload_id: str, image: bytes, filename: str = "still.jpg") -> dict:
+        """A frame of the video (JPEG, PNG or WebP, at most 2 MB) for a checked upload, shown behind the
+        subtitle's title. Kept only if it is published with its ``video``. Sending another replaces it."""
+        return self.request("POST", f"/uploads/{upload_id}/still", files={"image": (filename, image)})
+
+    def remove_still(self, upload_id: str) -> None:
+        self.request("DELETE", f"/uploads/{upload_id}/still")
+
     def publish(self, upload_id: str, *, idempotency_key: str | None = None, **fields) -> dict:
         """Publish a checked upload as a new subtitle. ``fields``: visibility, language, kind, work_title,
         year, series_title, season, episode, owner, license, description, flags, release_names, video."""

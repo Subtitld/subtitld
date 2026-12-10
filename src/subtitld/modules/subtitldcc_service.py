@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QThread, Qt, Signal
 
 from subtitld import __version__
 from subtitld.modules import file_io, net, session, usf
@@ -387,6 +387,44 @@ def bcp47(code, known=()):
     if not known or value in known:
         return value
     return tag[0] if tag[0] in known else ''
+
+
+# Set by the preview: a function giving the video's frame on screen (a QImage), or None.
+frame_provider = None
+STILL_WIDTH = 1280
+
+
+def frame_for_publishing():
+    """Main thread only: the video's frame on screen as JPEG bytes, at most 1280 px wide, or None. Sent with a
+    subtitle published with its video, subtitld.cc shows it behind the subtitle's title."""
+    if frame_provider is None:
+        return None
+    try:
+        image = frame_provider()
+    except Exception:
+        return None
+    if image is None or image.isNull() or image.width() < 64 or image.height() < 36:
+        return None
+    if image.width() > STILL_WIDTH:
+        image = image.scaledToWidth(STILL_WIDTH, Qt.SmoothTransformation)
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    saved = image.convertToFormat(image.Format.Format_RGB32).save(buffer, 'JPEG', 85)
+    buffer.close()
+    return bytes(data) if saved and data.size() else None
+
+
+def send_still(upload_id, still, sent_before=False):
+    """Worker thread: send the frame for an upload; with ``still`` None, take back one sent before. A frame
+    that doesn't go up never stops the subtitle from being published (an older site has no such call)."""
+    try:
+        if still:
+            client().set_still(upload_id, still)
+        elif sent_before:
+            client().remove_still(upload_id)
+    except (ApiError, OSError):
+        pass
 
 
 def video_for_publishing(video, show_name=False):
