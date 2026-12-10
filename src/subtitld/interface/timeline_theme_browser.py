@@ -317,6 +317,14 @@ def _alive(widget):
     return True
 
 
+def _text(owner, key):
+    """`owner`'s own wording of a text (its TEXTS, such as 'preset_store'), else the themes'."""
+    prefix = getattr(owner, 'TEXTS', 'theme_store')
+    own = f'{prefix}.{key}'
+    text = _(own)
+    return text if text != own else _(f'theme_store.{key}')
+
+
 def _say(owner, text):
     owner.status.setText(text)
     owner.status.show()
@@ -352,14 +360,18 @@ def take_part(owner, card, action):
             service.forget_account()
         _say(owner, _('theme_store.like_failed').format(error=failure_text(error)))
 
-    function = service.client().unlike_theme if liked else service.client().like_theme
+    if hasattr(owner, 'like_calls'):            # the presets' section: their own calls
+        like, unlike = owner.like_calls()
+    else:
+        like, unlike = service.client().like_theme, service.client().unlike_theme
+    function = unlike if liked else like
     owner.calls.append(service.call(lambda: function(share_id), done, failed))
 
 
 def ask_to_sign_in(owner, then):
     """Say why signing in is needed and offer to; once signed in (in the browser), `then()`."""
     dialog = utils.SimpleDialog(owner.window(), title=_('theme_store.sign_in_title'))
-    text = QLabel(_('theme_store.sign_in_text'))
+    text = QLabel(_text(owner, 'sign_in_text'))
     text.setWordWrap(True)
     dialog.content.layout().addWidget(text)
     dialog.accept_button.setText(_('theme_store.sign_in'))
@@ -381,12 +393,12 @@ def ask_to_sign_in(owner, then):
     owner.calls.append(service.call(lambda: service.sign_in(None), signed_in, failed))
 
 
-def sent_from(info):
+def sent_from(info, owner=None):
     """What a report says it was sent from, shown before it is sent: "Subtitld 26.12 · Linux · version 3
     of the theme"."""
     parts = [f'Subtitld {__version__}', platform.system() or 'Unknown']
     if info.get('version'):
-        parts.append(_('theme_store.report_theme_version').format(version=info['version']))
+        parts.append(_text(owner, 'report_theme_version').format(version=info['version']))
     return ' · '.join(parts)
 
 
@@ -395,23 +407,23 @@ class ReportDialog(utils.SimpleDialog):
     before it goes, what it is sent from. Sent once it is accepted; `owner` says how it went."""
 
     def __init__(self, owner, info, parent=None):
-        super().__init__(parent, title=_('theme_store.report_title').format(name=info['title']))
+        super().__init__(parent, title=_text(owner, 'report_title').format(name=info['title']))
         self.owner, self.info = owner, info
         self.setObjectName('theme_report_dialog')
         layout = self.content.layout()
         layout.setContentsMargins(15, 14, 15, 14)
         layout.setSpacing(8)
-        intro = QLabel(_('theme_store.report_text'))
+        intro = QLabel(_text(owner, 'report_text'))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.reasons = QButtonGroup(self)
-        for reason in REPORT_REASONS:
-            radio = QRadioButton(_(f'theme_store.report_reason_{reason}'))
+        for reason in getattr(owner, 'REPORT_REASONS', REPORT_REASONS):
+            radio = QRadioButton(_text(owner, f'report_reason_{reason}'))
             radio.setObjectName(f'theme_report_{reason}')
             radio.setProperty('reason', reason)
             self.reasons.addButton(radio)
             layout.addWidget(radio)
-            hint = QLabel(_(f'theme_store.report_reason_{reason}_help'))
+            hint = QLabel(_text(owner, f'report_reason_{reason}_help'))
             hint.setProperty('class', 'addon_card_aside')
             hint.setWordWrap(True)
             hint.setContentsMargins(24, 0, 0, 4)
@@ -421,7 +433,7 @@ class ReportDialog(utils.SimpleDialog):
         self.details.setPlaceholderText(_('theme_store.report_details'))
         self.details.setFixedHeight(80)
         layout.addWidget(self.details)
-        self.client = sent_from(info)
+        self.client = sent_from(info, owner)
         sent = QLabel(_('theme_store.report_sent_with').format(details=self.client))
         sent.setObjectName('theme_report_sent_with')
         sent.setProperty('class', 'addon_card_aside')
@@ -451,9 +463,9 @@ class ReportDialog(utils.SimpleDialog):
                 service.forget_account()
             _say(owner, _('theme_store.report_failed').format(error=failure_text(error)))
 
+        send = owner.report_call() if hasattr(owner, 'report_call') else service.client().report_theme
         owner.calls.append(service.call(
-            lambda: service.client().report_theme(share_id, reason, details[:2000], version=version, client=client),
-            sent, failed))
+            lambda: send(share_id, reason, details[:2000], version=version, client=client), sent, failed))
         super().accept()
 
 
@@ -651,9 +663,12 @@ class ThemeBrowser(QWidget):
         self.status.show()
         if self.share_id:
             share_id = self.share_id
-            self._call(lambda: service.client().theme(share_id), self._one)
+            self._call(self._one_query(share_id), self._one)
         else:
             self._page(None)
+
+    def _one_query(self, share_id):
+        return lambda: service.client().theme(share_id)
 
     def _query(self, cursor):
         look = self.look.combobox.currentData() or ''

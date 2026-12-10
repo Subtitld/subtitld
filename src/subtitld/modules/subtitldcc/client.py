@@ -266,6 +266,60 @@ class Client:
         body = {"reason": reason, "details": details, "version": version, "client": client}
         return self.request("POST", f"/themes/{share_id}/reports", json_body=body)
 
+    # --- Quality presets (public; no sign-in needed, but for likes and reports) ---------------------------
+
+    def presets(
+        self,
+        *,
+        language: str = "",
+        guide: str = "",
+        official: bool | None = None,
+        sort: str = "popular",
+        q: str = "",
+        cursor: str | None = None,
+        limit: int = 24,
+    ) -> dict:
+        """One page of public quality presets: {results, next_cursor, total}. ``language`` (BCP 47) keeps
+        the presets for it, best fit first: written for it, for its base language, then for any language.
+        ``guide``: netflix, amazon, bbc, dcmp, other or own; ``official``: only the ones Subtitld comes
+        with (True) or only people's (False). Each result's ``preset_id`` is the id its file installs under
+        (cc.<share ID in hex>), ``builtin_id`` the id Subtitld has it under when it comes with it, and
+        ``summary`` its main figures."""
+        params = {
+            "language": language or None,
+            "guide": guide or None,
+            "official": None if official is None else ("true" if official else "false"),
+            "sort": sort,
+            "q": q or None,
+            "cursor": cursor,
+            "limit": limit,
+        }
+        return self.request("GET", "/presets", params=params)
+
+    def preset(self, share_id: str) -> dict:
+        """A preset's page: what the list says, and ``preset``, the whole preset (variants too), to draw."""
+        return self.request("GET", f"/presets/{share_id}")
+
+    def download_preset(self, share_id: str, version: int | None = None) -> bytes:
+        """The preset file (JSON), named cc.<share ID in hex>, ready for presets.install()."""
+        return self.request("GET", f"/presets/{share_id}/download", params={"version": version}, raw=True)
+
+    def like_preset(self, share_id: str) -> dict:
+        """Like a preset (signed in, "rate" scope; not your own: ApiError "cannot_like"). {likes, liked}."""
+        return self.request("PUT", f"/presets/{share_id}/like")
+
+    def unlike_preset(self, share_id: str) -> dict:
+        return self.request("DELETE", f"/presets/{share_id}/like")
+
+    def report_preset(
+        self, share_id: str, reason: str, details: str = "", *, version: int | None = None, client: str = ""
+    ) -> dict:
+        """Tell subtitld.cc's moderators of a problem with a preset (signed in, "rate" scope). ``reason``:
+        wrong (its values aren't the guide's), version, abuse, license or other. Once a day per preset:
+        another answers ApiError "already_reported"."""
+        body = {"reason": reason, "details": details, "version": version, "client": client}
+        return self.request("POST", f"/presets/{share_id}/reports", json_body=body)
+
     # --- Publishing --------------------------------------------------------------------------------------
 
     def check(self, filename: str, data: bytes, *, target: str | None = None, **options) -> dict:
