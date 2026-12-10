@@ -13,8 +13,8 @@ import os
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
-    QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+    QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from subtitld.interface import theme
@@ -138,12 +138,19 @@ class _HoverRow(QWidget):
         self.button.setVisible(False)
 
 
+# Why a change was refused for the role (docops.Refused's reasons), each with its words.
+REFUSAL_RULES = ('viewer', 'reviewer', 'state', 'settings', 'not_yours')
+# A member's roles, as the server names them (docops ROLES but the owner's), most rights first.
+MEMBER_ROLES = ('editor', 'reviewer', 'viewer')
+
+
 class _MemberBadge(QWidget):
-    """Someone it is shared with: their initial in a circle and their @handle, as wide as that. For whoever
-    manages it, the circle turns into a × removing them while the pointer is on the badge."""
+    """Someone it is shared with: their initial in a circle, their @handle and their role, as wide as that.
+    For whoever manages it, the circle turns into a × removing them while the pointer is on the badge, and a
+    click on the badge picks another role (`on_role(handle, role)`)."""
     AVATAR = 18
 
-    def __init__(self, member, manage):
+    def __init__(self, member, manage, on_role=None):
         super().__init__()
         self.setObjectName('live_member_badge')
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -168,7 +175,32 @@ class _MemberBadge(QWidget):
         handle = QLabel(f"@{member['handle']}")
         handle.setObjectName('live_member_handle')
         layout.addWidget(handle)
+        self.role = member.get('role') if member.get('role') in MEMBER_ROLES else None
+        if self.role:
+            role = QLabel(_(f'collab.role.{self.role}'))
+            role.setObjectName('live_member_role')
+            layout.addWidget(role)
         self._manage = manage
+        self._handle = member['handle']
+        self._on_role = on_role
+        if manage and on_role is not None and self.role:
+            self.setCursor(Qt.PointingHandCursor)
+            self.setToolTip('\n'.join(filter(None, (member.get('name'), _('collab.change_role')))))
+
+    def mousePressEvent(self, event):
+        if not (self._manage and self._on_role is not None and self.role) or event.button() != Qt.LeftButton:
+            return super().mousePressEvent(event)
+        self.role_menu().exec(self.mapToGlobal(self.rect().bottomLeft()))
+
+    def role_menu(self):
+        """The roles to pick from, theirs checked."""
+        menu = QMenu(self)
+        for role in MEMBER_ROLES:
+            action = menu.addAction(_(f'collab.role.{role}'))
+            action.setCheckable(True)
+            action.setChecked(role == self.role)
+            action.triggered.connect(lambda _checked=False, role=role: self._on_role(self._handle, role))
+        return menu
 
     def _avatar(self, initial):
         from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
@@ -380,9 +412,19 @@ class LiveCard(QWidget):
         self.add_button.setVisible(False)
         self.member_field.textChanged.connect(self._show_add)
         self.member_field.installEventFilter(self)
+        # the role someone added gets (docops ROLES): an editor unless picked
+        self.member_role = QComboBox()
+        self.member_role.setObjectName('live_member_role_pick')
+        self.member_role.setFixedHeight(26)
+        head_line.addWidget(self.member_role, 0, Qt.AlignTop)
         self.head_stretch = QWidget()                      # the field's room, for whoever cannot add people
         self.head_stretch.setProperty('class', 'transparent_panel')
         head_line.addWidget(self.head_stretch, 1)
+        self.my_role = QLabel()                            # for them, their own role
+        self.my_role.setObjectName('live_member_role')
+        self.my_role.setFixedHeight(26)
+        head_line.addWidget(self.my_role, 0, Qt.AlignTop)
+        head_line.addSpacing(8)
         self.members_card.layout().insertWidget(0, head)
         badges = QWidget()
         badges.setProperty('class', 'transparent_panel')
@@ -466,9 +508,12 @@ class LiveCard(QWidget):
         window = self.panel.window_
         if kind in ('peers', 'locks') and hasattr(window, 'timeline_widget'):
             window.timeline_widget.update()
-        if kind == 'locks' and hasattr(window, 'left_panel_subtitleslist_textedit'):
+        if kind in ('locks', 'role', 'shared') and hasattr(window, 'left_panel_subtitleslist_textedit'):
             from subtitld.interface import left_panel_subtitleslist
             left_panel_subtitleslist.refresh_lock(window)
+        if kind in ('role', 'shared', 'state') and hasattr(window, 'review_summary'):
+            from subtitld.interface import left_panel_review
+            left_panel_review.refresh(window)
         if kind in ('document', 'dubs') and not self._editor_refresh.isActive():
             self._editor_refresh.start()
         if kind == 'stems':
@@ -482,7 +527,7 @@ class LiveCard(QWidget):
             if here == self._shown_here:
                 return
             self._shown_here = here
-        if kind in ('state', 'peers', 'shared', 'failed', 'conflicts', 'media') and not self.isHidden():
+        if kind in ('state', 'peers', 'shared', 'failed', 'conflicts', 'media', 'role') and not self.isHidden():
             self.refresh(load=kind == 'shared')
 
     def _take_stems(self):
@@ -558,7 +603,8 @@ class LiveCard(QWidget):
         found = collab_service.conflicts()
         new, self._shown_conflicts = len(found) > self._shown_conflicts, len(found)
         self.conflicts.setVisible(bool(found))
-        self.conflicts.setText(_('collab.conflicts').format(count=len(found)))
+        forbidden = bool(found) and all(conflict.get('reason') == 'forbidden' for conflict in found)
+        self.conflicts.setText(_('collab.refused_role_count' if forbidden else 'collab.conflicts').format(count=len(found)))
         if new:
             self.reveal(self.conflicts)                 # new ones need an answer (shown first, so the drawer has it)
         _clear(self.conflicts_box)
@@ -573,7 +619,7 @@ class LiveCard(QWidget):
             self.owner_tab.setText(f'@{owner}')
             self.owner_tab.setToolTip(_('collab.owner').format(handle=owner))
             for member in project.get('members') or []:
-                badge = _MemberBadge(member, manage)
+                badge = _MemberBadge(member, manage, self.set_role)
                 badge.remove.clicked.connect(lambda _c=False, handle=member['handle']: self.remove_member(handle))
                 self.members_box.addWidget(badge)
         self.members_card.setVisible(bool(project))
@@ -585,8 +631,14 @@ class LiveCard(QWidget):
             title=subtitle.get('title') or '', version=subtitle.get('version') or 0) if subtitle else ''
         self.copy_link_button.setVisible(False)        # the live bar's link copies it
         self.member_field.setVisible(manage)
+        self.member_role.setVisible(manage)
         self._show_add()
         self.head_stretch.setVisible(not manage)
+        role = collab_state.role() or (project.get('permissions') or {}).get('role')
+        self.my_role.setVisible(bool(project) and not manage and role in MEMBER_ROLES)
+        if role in MEMBER_ROLES:
+            self.my_role.setText(_('collab.your_role').format(role=_(f'collab.role.{role}')))
+            self.my_role.setToolTip(_(f'collab.role_note.{role}'))
         self.stop_button.setText(_('collab.stop_sharing') if manage else _('collab.leave'))
         self.stop_button.setVisible(False)             # the live bar's status line has it, on hover
         self._render_media()
@@ -699,6 +751,13 @@ class LiveCard(QWidget):
             mine.clicked.connect(lambda: collab_service.resolve(conflict, 'mine'))
             theirs.clicked.connect(lambda: collab_service.resolve(conflict, 'theirs'))
             buttons = [mine, theirs]
+        elif conflict.get('reason') == 'forbidden' and conflict.get('detail') in REFUSAL_RULES:
+            # a change this person's role may not make (docops ROLES): which rule
+            text.setText(_(f"collab.refused_role.{conflict['detail']}"))
+            ok = _button()
+            ok.setText(_('collab.dismiss'))
+            ok.clicked.connect(lambda: collab_service.resolve(conflict, 'mine'))
+            buttons = [ok]
         else:
             text.setText(_('collab.refused_text'))
             ok = _button()
@@ -833,7 +892,11 @@ class LiveCard(QWidget):
             self.member_field.clear()
             self._project_loaded(project)
 
-        collab_service.add_member(handle, added, self._call_failed)
+        collab_service.add_member(handle, added, self._call_failed, role=self.member_role.currentData() or 'editor')
+
+    def set_role(self, handle, role):
+        """The owner gives a member another role."""
+        collab_service.set_role(handle, role, self._project_loaded, self._call_failed)
 
     def remove_member(self, handle):
         def removed(_result):
@@ -914,6 +977,12 @@ class LiveCard(QWidget):
         self.share_button.setToolTip(_('collab.share_tip'))
         self.projects_card.set_title(_('collab.shared_with_you'))
         self.members_title.setText(_('collab.members').upper())
+        picked = self.member_role.currentData() or 'editor'
+        self.member_role.clear()
+        for role in MEMBER_ROLES:
+            self.member_role.addItem(_(f'collab.role.{role}'), role)
+        self.member_role.setCurrentIndex(max(0, self.member_role.findData(picked)))
+        self.member_role.setToolTip(_('collab.add_as'))
         self.media_card.set_title(_('collab.media'))
         self.copy_link_button.setText(_('collab.copy_link'))
         self.copy_link_button.setToolTip(_('collab.copy_link_tip'))

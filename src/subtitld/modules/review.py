@@ -69,9 +69,17 @@ FEATURE = 'review'
 
 
 def can_write():
-    """Whether notes and states may be written in the open project: always,
-    unless it is shared through a server that does not take them."""
-    return collab_state.supports(FEATURE)
+    """Whether notes may be written in the open project: always, unless it
+    is shared through a server that does not take them, or this person
+    only watches it (a viewer: collab_state.role)."""
+    return collab_state.supports(FEATURE) and collab_state.may('note')
+
+
+def may_set(state):
+    """Whether this person may set review state `state` (NONE: clear one)
+    in the open project: an editor in a shared one only marks subtitles to
+    review (docops ROLES)."""
+    return can_write() and collab_state.may(f'state:{state}')
 
 
 # --------------------------------------------------------------------------- #

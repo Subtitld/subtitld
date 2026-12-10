@@ -136,14 +136,14 @@ def add_menu(menu, window, cue):
         action = sub.addAction(_(f'review.state.{state or "none"}'))
         action.setCheckable(True)
         action.setChecked(current == state)
-        action.setEnabled(can)
+        action.setEnabled(review.may_set(state))
         action.triggered.connect(lambda _checked=False, state=state: set_state(window, cue, state))
     return sub
 
 
 def set_state(window, cue, state):
     """Set `cue`'s state in the timeline's track, as one undo step."""
-    if not review.can_write() or not is_reviewed(cue):
+    if not review.may_set(state) or not is_reviewed(cue):
         return
     if state == review.APPROVED and not may_approve(window, cue, track()):
         return

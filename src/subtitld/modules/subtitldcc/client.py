@@ -414,9 +414,18 @@ class Client:
         """Stop sharing it (the owner): no one connects any more."""
         self.request("DELETE", f"/collab/projects/{doc_id}")
 
-    def add_member(self, doc_id: str, handle: str) -> dict:
-        """Share it with a person or a group, by handle (the owner). Returns the project."""
-        return self.request("POST", f"/collab/projects/{doc_id}/members", json_body={"handle": handle})
+    def add_member(self, doc_id: str, handle: str, role: str = "editor") -> dict:
+        """Share it with a person or a group, by handle, in a role: "editor", "reviewer" or "viewer" (the
+        owner). Returns the project."""
+        return self.request(
+            "POST", f"/collab/projects/{doc_id}/members", json_body={"handle": handle, "role": role}
+        )
+
+    def set_member_role(self, doc_id: str, handle: str, role: str) -> dict:
+        """Give a member another role (the owner). Returns the project."""
+        return self.request(
+            "PATCH", f"/collab/projects/{doc_id}/members/{handle.lstrip('@')}", json_body={"role": role}
+        )
 
     def project_published(self, doc_id: str, share_id: str, version: int) -> dict:
         """You published this version from the project: it publishes to that subtitle from now on, and the

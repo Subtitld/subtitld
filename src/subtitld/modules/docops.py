@@ -99,6 +99,44 @@ class Refused(ValueError):
         self.reason = reason
 
 
+def action_of(op, handle=""):
+    """What `op` does, as `may` names it: "note", "state:<state>" (a state
+    set in `handle`'s name; one in someone else's, moved or put back, and
+    clearing one are "state:"), "settings" or "edit"."""
+    if not isinstance(op, dict):
+        return "edit"
+    if op.get("op") in ("meta.set", "meta.unset") and op.get("field") == "review_settings":
+        return "settings"
+    field = op.get("field")
+    if op.get("op") not in ("cue.set", "cue.unset") or not isinstance(field, str):
+        return "edit"
+    head, dot, _key = field.partition(".")
+    if head == "notes":
+        return "note"
+    if head != "review":
+        return "edit"
+    value = op.get("value")
+    if op["op"] == "cue.set" and dot and isinstance(value, dict) and handle and value.get("by") == handle:
+        return f"state:{value.get('state')}"
+    return "state:"
+
+
+def refusal(role, ops, handle=""):
+    """Why `role` may not make `ops`, by what each does (`action_of`), or
+    None. What the app can tell before sending: whose notes and where a
+    state came from are the server's to check (`apply` with a role)."""
+    for op in ops:
+        action = action_of(op, handle)
+        if may(role, action):
+            continue
+        if role not in ROLES or role == VIEWER:
+            return VIEWER
+        if action == "settings":
+            return "settings"
+        return "state" if action.startswith("state:") else REVIEWER
+    return None
+
+
 def may(role, action):
     """Whether `role` may do `action` at all: "edit" (text, times, anything
     but notes and states), "note", "state:<state>" ("state:" alone clears

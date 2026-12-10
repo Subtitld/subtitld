@@ -11,7 +11,8 @@ not undoable here, not sent back (Live.apply).
 
 Batches are applied in number order: one that arrives early waits for the ones before it, and a gap that
 stays open means saying hello again. A batch the server refuses is dropped, and so are its changes on
-screen. Text that a collaborator changed while this app had its own change to it waiting is a conflict:
+screen; so is one this person's role may not make (docops ROLES, as the server last said it), before it is
+sent (`refuse_local`). Text that a collaborator changed while this app had its own change to it waiting is a conflict:
 this app's text wins (it reaches the server later), and the conflict is listed for the person to look at.
 
 No Qt here: modules.collab_client connects it to a websocket and to the open project.
@@ -122,13 +123,37 @@ class Engine:
         self._tell('locks')
 
     def local_changed(self):
-        """The journal queued a batch of this app's (collab_state): send it when connected."""
+        """The journal queued a batch of this app's (collab_state): send it when connected. One the role
+        may not make waits for `refuse_local` (called next, outside the journal's own call)."""
         if self.state == self.LIVE:
             self._send_pending()
+
+    def _refusal(self, batch):
+        role = self.store.get('role')
+        if role is None or batch['client_op_id'] in self.ever_sent:
+            return None
+        return docops.refusal(role, batch['ops'], self.store.get('handle') or '')
+
+    def refuse_local(self):
+        """Batches this person's role may not make, never sent, go: from the queue and from the screen,
+        listed as refused (as the server would)."""
+        refused = [(batch, reason) for batch in self.store['pending'] for reason in [self._refusal(batch)] if reason]
+        if not refused:
+            return
+        self.live.flush()
+        for batch, reason in refused:
+            if batch in self.store['pending']:
+                self.store['pending'].remove(batch)
+            self.conflicts.append({'client_op_id': batch['client_op_id'], 'reason': 'forbidden', 'detail': reason,
+                                   'ops': batch['ops']})
+        self._rebase()
+        self._tell('conflicts')
 
     def _send_pending(self):
         self._coalesce()
         for batch in self.store['pending']:
+            if self._refusal(batch):
+                continue
             if batch['client_op_id'] not in self.in_flight:
                 self.in_flight.add(batch['client_op_id'])
                 self.ever_sent.add(batch['client_op_id'])
@@ -225,6 +250,20 @@ class Engine:
         # says nothing takes none of them.
         features = message.get('features')
         self.store['features'] = [name for name in features if isinstance(name, str)] if isinstance(features, list) else []
+        # The person's role (docops ROLES); a server without roles says none, and everything goes.
+        self._set_role(message.get('role'))
+        self.store['handle'] = str((self.you or {}).get('handle') or '')
+
+    def _on_role(self, message):
+        """The owner gave this person another role while connected."""
+        self._set_role(message.get('role'))
+        self.refuse_local()
+
+    def _set_role(self, role):
+        role = role if role in docops.ROLES else None
+        if role != self.store.get('role'):
+            self.store['role'] = role
+            self._tell('role')
 
     def _on_snapshot(self, message):
         """The whole document as of `seq`: the base starts again from it."""
@@ -252,6 +291,7 @@ class Engine:
                 self.send({'type': 'lock', 'cue_id': cue_id})
             if self.have_hashes:
                 self.send({'type': 'have', 'hashes': self.have_hashes})
+        self.refuse_local()
         self._send_pending()
 
     def _on_batch(self, message):

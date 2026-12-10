@@ -880,15 +880,22 @@ def refresh_animation_notice(self):
 
 
 def refresh_lock(self):
-    """In a shared project, a subtitle someone else is typing in can't be typed in here until they stop."""
+    """In a shared project, a subtitle someone else is typing in can't be typed in here until they stop; and
+    a reviewer or a viewer doesn't change text at all (collab_state.role)."""
+    from subtitld.modules import collab_state
     selected = session.SUBTITLE.selected
     holder = collab_service.locked_by(selected.get('id')) if isinstance(selected, dict) else None
-    self.left_panel_subtitleslist_textedit.setReadOnly(bool(holder))
-    self.left_panel_subtitleslist_formatting_bar.setEnabled(not holder)
-    self.left_panel_subtitleslist_timed_text.setEnabled(not holder)
-    self.left_panel_subtitleslist_locked_notice.setVisible(bool(holder))
+    role = collab_state.role()
+    barred = not collab_state.may('edit')
+    self.left_panel_subtitleslist_textedit.setReadOnly(bool(holder) or barred)
+    self.left_panel_subtitleslist_translation_textedit.setReadOnly(barred)
+    self.left_panel_subtitleslist_formatting_bar.setEnabled(not holder and not barred)
+    self.left_panel_subtitleslist_timed_text.setEnabled(not holder and not barred)
+    self.left_panel_subtitleslist_locked_notice.setVisible(bool(holder) or barred)
     if holder:
         self.left_panel_subtitleslist_locked_notice.setText(_('collab.typing_here').format(handle=holder.get('handle', '')))
+    elif barred:
+        self.left_panel_subtitleslist_locked_notice.setText(_(f'collab.role_note.{role}'))
 
 
 def left_panel_subtitleslist_translation_textedit_changed(self):

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, 
 
 from subtitld.interface import left_panel, review_marks, spelling_highlighter
 from subtitld.interface.translation import _
-from subtitld.modules import history, review, session, utils
+from subtitld.modules import collab_state, history, review, session, utils
 from subtitld.modules.shortcuts import shortcut
 
 FILTERS = ('attention', 'not_approved', 'changes', 'notes', 'reviewed')
@@ -281,7 +281,14 @@ def refresh(self):
     the list."""
     refresh_tracks(self)
     can = review.can_write()
-    self.review_blocked.setVisible(not can)
+    # Why some of it can't be done here: a server without notes, or this person's role in the shared project.
+    role = collab_state.role()
+    supported = collab_state.supports(review.FEATURE)
+    if not supported:
+        self.review_blocked.setText(_('review.blocked'))
+    elif role in ('viewer', 'reviewer', 'editor'):
+        self.review_blocked.setText(_(f'collab.role_note.{role}'))
+    self.review_blocked.setVisible(not supported or role in ('viewer', 'reviewer', 'editor'))
     track = current_track(self)
     counts = review.progress(session.SUBTITLE.segments, track)
     self.review_progress.setRange(0, max(1, counts['total']))
@@ -295,7 +302,7 @@ def refresh(self):
         button.setEnabled(bool(counts['open_notes'] or counts[review.CHANGES]))
     self.review_next_unapproved.setEnabled(counts[review.APPROVED] < counts['total'])
     self.review_approve_check.setChecked(bool(review.settings().get('approve_needs_check')))
-    self.review_approve_check.setEnabled(can)
+    self.review_approve_check.setEnabled(can and collab_state.may('settings'))
 
 
 def refresh_tracks(self):
@@ -340,14 +347,14 @@ def refresh_selected(self):
     has = cue is not None
     for widget in (self.review_text, self.review_note):
         widget.setVisible(has)
-    for button in self.review_state_buttons.values():
+    for state, button in self.review_state_buttons.items():
         button.setVisible(has)
-        button.setEnabled(can)
+        button.setEnabled(review.may_set(state))
     self.review_add.setVisible(has)
     self.review_note.setReadOnly(not can)
     self.review_quote.setVisible(has)
     self.review_state_info.setVisible(has)
-    self.review_approve_next.setEnabled(has and can)
+    self.review_approve_next.setEnabled(has and review.may_set(review.APPROVED))
     _clear(self.review_threads)
     if not has:
         self.review_selected_title.setText(_('review.none_selected'))
@@ -521,7 +528,7 @@ def _refresh_views(self):
 
 def _set_state(self, state):
     cue = _selected()
-    if cue is not None:
+    if cue is not None and review.may_set(state):
         track = current_track(self)
         if state == review.APPROVED and not review_marks.may_approve(self, cue, track):
             refresh_selected(self)      # the button back as it was
@@ -610,7 +617,7 @@ def approve_and_next(self):
         return
     track = current_track(self)
     if review.state_of(cue, track) != review.APPROVED:
-        if not review_marks.may_approve(self, cue, track):
+        if not review.may_set(review.APPROVED) or not review_marks.may_approve(self, cue, track):
             return
         _edit(self, lambda: review.set_state(cue, review.APPROVED, track))
     following = review.next_cue(session.SUBTITLE.segments, cue['start'], track, test=review.not_approved)
@@ -622,7 +629,6 @@ def approve_and_next(self):
 # Words                                                                        #
 # --------------------------------------------------------------------------- #
 def translate(self):
-    self.review_blocked.setText(_('review.blocked'))
     self.review_track_label.setText(_('review.track'))
     self.review_selected_label.setText(_('review.selected'))
     for state, key in STATE_BUTTONS:

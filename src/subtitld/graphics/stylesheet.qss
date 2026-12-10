@@ -4818,6 +4818,23 @@ QLabel#live_member_handle {
     background: transparent;
 }
 
+/* A member's role, after their handle; their own, in the strip, for whoever cannot add people. */
+QLabel#live_member_role {
+    font-size: 10px;
+    color: #8fa6b8;
+    background: transparent;
+}
+
+/* The role someone added gets: beside the field, as flat as it is. */
+QComboBox#live_member_role_pick {
+    background: rgba(0, 0, 0, 0.30);
+    border: 0;
+    border-radius: 0;
+    padding: 0 6px;
+    font-size: 11px;
+    color: #c8d8e4;
+}
+
 /* In the circle's place, while the pointer is on the badge. */
 QPushButton#live_member_remove {
     background: #4a6376;
