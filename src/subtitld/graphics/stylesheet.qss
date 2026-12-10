@@ -3053,6 +3053,7 @@ QWidget[class="editor_selector"] QComboBox {
 
 #speaker_option_section_toggle {
     background-color: transparent;
+    border: 0;                          /* flat on its header: no contact line */
     icon: url(graphics:dubbing_container_collapse_icon.svg);
 }
 
@@ -3068,6 +3069,11 @@ QWidget[class="editor_selector"] QComboBox {
    subtitld.cc): its own corners, the header's square at the foot when open. */
 #qc_store_section #speaker_option_section_header {
     border-radius: 3px;
+    background-color: #b3304251;
+}
+
+#qc_store_section #speaker_option_section_header:hover {
+    background-color: #e6304251;
 }
 
 #qc_store_section[expanded="true"] #speaker_option_section_header {
@@ -3075,7 +3081,9 @@ QWidget[class="editor_selector"] QComboBox {
     border-bottom-right-radius: 0;
 }
 
+/* Set apart from the panel: a darker well, as the preset card's picture. */
 #qc_store_section #speaker_option_section_body {
+    background-color: #731c242c;
     border-bottom-left-radius: 3px;
     border-bottom-right-radius: 3px;
 }

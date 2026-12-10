@@ -113,7 +113,27 @@ def load(self):
     self.qc_store.installed.connect(lambda: (refresh_preset(self), _refresh_views(self)))
     self.qc_store.used.connect(lambda: (refresh_preset(self), _refresh_views(self)))
     self.qc_store_section.set_content(self.qc_store)
-    group.layout().addWidget(self.qc_store_section)
+    # Its footer, as a dialog's: the gallery on the light tab at the right,
+    # as the dialog's main button.
+    footer = QWidget()
+    footer.setObjectName('dialog_bottom')
+    footer.setLayout(QHBoxLayout())
+    footer.layout().setContentsMargins(0, 0, 0, 0)
+    footer.layout().setSpacing(0)
+    footer.layout().addStretch()
+    tab = QWidget()
+    tab.setObjectName('dialog_bottom_right')
+    tab.setAttribute(Qt.WA_StyledBackground, True)
+    tab.setLayout(QHBoxLayout())
+    tab.layout().setContentsMargins(24, 0, 5, 0)     # the slant, and the rounded cap
+    gallery = self.qc_store.gallery
+    gallery.parentWidget().layout().removeWidget(gallery)
+    gallery.setProperty('class', 'accept_button')
+    tab.layout().addWidget(gallery)
+    footer.layout().addWidget(tab)
+    self.qc_store_section.set_content(footer)
+    # At the top, before the picker: after the track only, which it follows.
+    group.layout().insertWidget(1, self.qc_store_section)
     self.qc_store_show = lambda on: _store_show(self, on)
 
     # -- the rules ---------------------------------------------------------- #
