@@ -178,9 +178,34 @@ def _video(path):
     return video
 
 
+def language_from_name(path):
+    """The language a file's name gives, as players read it ('film.pt-BR.srt'
+    is Brazilian Portuguese), in Subtitld's code, or '' when it gives none."""
+    from subtitld.modules import file_io
+    stem = os.path.splitext(os.path.basename(str(path)))[0]
+    if '.' not in stem:
+        return ''
+    return file_io._known_language(stem.rsplit('.', 1)[1])
+
+
+def _preset_language(preset):
+    """The language a preset is for, when it is for one: its first, or a
+    country's of it named next ('en', 'en-gb' is British English)."""
+    from subtitld.modules import file_io
+    languages = [str(language).lower() for language in preset.get('languages') or [] if language != '*']
+    if not languages:
+        return ''
+    first = languages[0]
+    if '-' not in first:
+        first = next((language for language in languages[1:] if language.split('-')[0] == first), first)
+    return file_io._known_language(first)
+
+
 def read(path, fps=None, video=None, language=None):
     """Open `path` as the app opens it: the project is it now. Its format."""
     from subtitld.modules import file_io, session
+    if language:
+        language = file_io._known_language(language) or str(language).strip().lower().replace('_', '-')
     session.document_closed()
     if video:
         session.VIDEO.update(video)
@@ -203,6 +228,8 @@ def read(path, fps=None, video=None, language=None):
     session.SUBTITLE.filepath = os.path.abspath(path)
     if language:
         session.SUBTITLE.language = language
+    elif not session.SUBTITLE.language:
+        session.SUBTITLE.language = language_from_name(path) or None
     for segment in session.SUBTITLE.segments:
         session.SPEAKERS.setdefault(segment.get('speaker', 'A') or 'A', {})
     return format_id
@@ -483,18 +510,28 @@ def _check_file(path, args, video, cuts):
     notes = []
     rules = {}
     used = {}
+    if not session.SUBTITLE.language and args.preset:
+        # A file that does not say its language (an SRT) is in the one of
+        # the preset asked for, when that preset is for one.
+        session.SUBTITLE.language = _preset_language(_preset_from(args.preset)) or None
     for track in checked:
         preset, variants, track_rules = _rules(track, args.preset if track is None else args.translation_preset,
                                                args.variant if track is None else None)
         if args.no_spelling:
             track_rules.pop('spelling', None)
+        elif track is None and not session.SUBTITLE.language and 'spelling' in track_rules:
+            # Not in English by default: a guess makes every word of
+            # another language a spelling error.
+            track_rules.pop('spelling')
+            notes.append('spelling not checked: the file does not say its language; give --language')
         if cuts is None and 'shot_changes' in track_rules:
             track_rules.pop('shot_changes')
             if track is None:
                 notes.append('shot changes not checked: give --video')
         rules[track or presets.ORIGINAL] = track_rules
         used[track or presets.ORIGINAL] = {'preset': preset['id'], 'name': preset.get('name', preset['id']),
-                                           'variants': variants}
+                                           'variants': variants,
+                                           'language': (session.SUBTITLE.language or None) if track is None else track}
 
     def context():
         ctx = check.Context(segments=session.SUBTITLE.segments, cuts=cuts or [], fps=fps)
@@ -669,7 +706,7 @@ def parser():
                              help="The video the subtitles are for: its frame rate, size and length; and for check, "
                                   "its shot changes")
         command.add_argument('--language', metavar='CODE',
-                             help="The language the subtitles are written in, when the file does not say (en, pt-br...)")
+                             help="The language the subtitles are written in, when neither the file nor its name says (en, pt-br...)")
 
     convert_parser = commands.add_parser('convert', help='Convert subtitle files to another format',
                                          description='Convert subtitle files from any format Subtitld reads to any it '
