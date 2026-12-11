@@ -90,8 +90,33 @@ exe = EXE(
     contents_directory=''
 )
 
+# The command line (subtitld convert, check...: modules/cli.py): the same
+# program as a console one, so a terminal shows what it says, waits for it
+# and gets its exit code, which a windowed program gives none of. The MSIX
+# package names it `subtitld` in the terminal (AppxManifest.xml).
+exe_cli = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name='subtitld-cli',
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=True,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon='snap/gui/icon.png',
+    contents_directory=''
+)
+
 coll = COLLECT(
     exe,
+    exe_cli,
     a.binaries,
     a.zipfiles,
     a.datas,

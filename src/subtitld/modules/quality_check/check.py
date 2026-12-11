@@ -184,13 +184,14 @@ def _check(cue, ctx, track):
     return found
 
 
-def issues_for(cue, ctx=None):
-    """What is wrong with subtitle `cue`, in every track checked."""
+def issues_for(cue, ctx=None, checked=None):
+    """What is wrong with subtitle `cue`, in every track checked (`checked`:
+    those tracks, None for the subtitles; the ones shown when not given)."""
     if not isinstance(cue, dict) or cue_kinds.kind_of(cue) != cue_kinds.SUBTITLE:
         return []
     ctx = ctx or context()
     found = []
-    for track in tracks():
+    for track in (tracks() if checked is None else checked):
         found.extend(_check(cue, ctx, track))
     return found
 
@@ -209,12 +210,12 @@ def stats_failed(cue):
     return {issue.stat for issue in issues_for(cue) if issue.stat and not issue.track}
 
 
-def report(ctx=None):
-    """Every issue of the project, in time order."""
+def report(ctx=None, checked=None):
+    """Every issue of the project, in time order (`checked`: as issues_for())."""
     ctx = ctx or Context()
     found = []
     for cue in list(ctx.subtitles):
-        found.extend(issues_for(cue, ctx))
+        found.extend(issues_for(cue, ctx, checked))
     return found
 
 

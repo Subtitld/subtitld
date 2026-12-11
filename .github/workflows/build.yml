@@ -299,6 +299,21 @@ jobs:
           & dist\Subtitld\ffmpeg.exe -hide_banner -version | Select-Object -First 1
           # The timeline's shot changes grid reads cuts with this filter (modules/shot_changes.py).
           if (-not (& dist\Subtitld\ffmpeg.exe -hide_banner -filters | Select-String -Quiet '\bscdet\b')) { throw 'the bundled ffmpeg has no scdet filter' }
+      - name: Command line
+        # subtitld-cli.exe, the console twin: it prints, and gives exit codes (modules/cli.py).
+        run: |
+          $srt = "$env:RUNNER_TEMP\cli.srt"
+          "1`r`n00:00:01,000 --> 00:00:03,000`r`nHello there.`r`n" | Set-Content -Encoding utf8 $srt
+          & dist\Subtitld\subtitld-cli.exe convert $srt -o "$env:RUNNER_TEMP\cli.vtt"
+          if ($LASTEXITCODE) { throw "convert exited $LASTEXITCODE" }
+          if (-not (Select-String -Quiet 'Hello there' "$env:RUNNER_TEMP\cli.vtt")) { throw 'convert wrote no text' }
+          & dist\Subtitld\subtitld-cli.exe convert $srt -o "$env:RUNNER_TEMP\cli.sup" --format pgs
+          if ($LASTEXITCODE) { throw "convert to PGS exited $LASTEXITCODE" }
+          & dist\Subtitld\subtitld-cli.exe check $srt --preset netflix.en --no-spelling
+          if ($LASTEXITCODE) { throw "check exited $LASTEXITCODE" }
+          & dist\Subtitld\subtitld-cli.exe convert $srt -o "$env:RUNNER_TEMP\cli.stl"
+          if ($LASTEXITCODE -ne 3) { throw "an ambiguous extension exited $LASTEXITCODE, not 3" }
+          $global:LASTEXITCODE = 0
       - name: Thumbnail provider (.usfx in Explorer)
         # Into the app's folder, so the portable build, the installer and the
         # MSIX package all carry it.
