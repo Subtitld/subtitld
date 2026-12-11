@@ -95,6 +95,49 @@ def cuts(scores):
     return found
 
 
+def detect(filepath, duration=0.0, progress=None, started=None, interrupted=None):
+    """The shot change times of `filepath`, read through scdet and cached;
+    None when FFmpeg fails or `interrupted()` says to stop. `progress(f)`,
+    0-1, at each whole percent of `duration`; `started(process)` with
+    FFmpeg's process, to kill it. The command line calls it as it is, the
+    timeline through ShotChangeThread."""
+    command = [str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-nostdin',
+               '-i', filepath, '-an', '-sn', '-dn',
+               '-vf', 'scale=160:-2,scdet=threshold=0:sc_pass=0,metadata=print:key=lavfi.scd.score:file=-',
+               '-f', 'null', '-']
+    try:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   text=True, startupinfo=session.STARTUPINFO)
+    except OSError:
+        return None
+    if started is not None:
+        started(process)
+    if interrupted is not None and interrupted():  # stopped before there was a process to kill
+        process.kill()
+    # Each scored frame prints `frame:N  pts:P  pts_time:T`, then its
+    # `lavfi.scd.score=S`.
+    scores = []
+    time = None
+    percent = 0
+    for line in process.stdout:
+        try:
+            if line.startswith('frame:'):
+                time = float(line.rsplit('pts_time:', 1)[1])
+                if progress is not None and duration > 0 and int(100 * time / duration) > percent:
+                    percent = min(100, int(100 * time / duration))
+                    progress(percent / 100)
+            elif line.startswith('lavfi.scd.score=') and time is not None:
+                scores.append((time, float(line.split('=', 1)[1])))
+        except (IndexError, ValueError):
+            pass
+    if process.wait() != 0 or (interrupted is not None and interrupted()):
+        return None
+    scores.sort()
+    times = cuts(scores)
+    _save(filepath, times)
+    return times
+
+
 class ShotChangeThread(QThread):
     """Reads `filepath` through scdet and emits [filepath, sorted times in
     seconds]. Emits nothing when stopped or when FFmpeg fails (an FFmpeg
@@ -118,36 +161,9 @@ class ShotChangeThread(QThread):
             process.kill()
 
     def run(self):
-        command = [str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-nostdin',
-                   '-i', self.filepath, '-an', '-sn', '-dn',
-                   '-vf', 'scale=160:-2,scdet=threshold=0:sc_pass=0,metadata=print:key=lavfi.scd.score:file=-',
-                   '-f', 'null', '-']
-        try:
-            process = self._process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                                       text=True, startupinfo=session.STARTUPINFO)
-        except OSError:
-            return
-        if self.isInterruptionRequested():  # stopped before there was a process to kill
-            process.kill()
-        # Each scored frame prints `frame:N  pts:P  pts_time:T`, then its
-        # `lavfi.scd.score=S`.
-        scores = []
-        time = None
-        percent = 0
-        for line in process.stdout:
-            try:
-                if line.startswith('frame:'):
-                    time = float(line.rsplit('pts_time:', 1)[1])
-                    if self.duration > 0 and int(100 * time / self.duration) > percent:
-                        percent = min(100, int(100 * time / self.duration))
-                        self.progress.emit(percent / 100)
-                elif line.startswith('lavfi.scd.score=') and time is not None:
-                    scores.append((time, float(line.split('=', 1)[1])))
-            except (IndexError, ValueError):
-                pass
-        if process.wait() != 0 or self.isInterruptionRequested():
-            return
-        scores.sort()
-        times = cuts(scores)
-        _save(self.filepath, times)
-        self.response.emit([self.filepath, times])
+        def started(process):
+            self._process = process
+        times = detect(self.filepath, self.duration, progress=self.progress.emit, started=started,
+                       interrupted=self.isInterruptionRequested)
+        if times is not None:
+            self.response.emit([self.filepath, times])

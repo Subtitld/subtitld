@@ -22,6 +22,12 @@ if sys.argv[1:2] == ['--check-theme']:
     from subtitld.modules import theme_check
     sys.exit(theme_check.main(sys.argv[2:]))
 
+# Converting and checking subtitle files without a window (modules.cli):
+# `subtitld convert`, `check`, `formats`, `presets`.
+from subtitld.modules import cli
+if cli.wants(sys.argv[1:]):
+    sys.exit(cli.main())
+
 from subtitld import __version__
 from subtitld.modules import subtitldcc_links
 
@@ -46,7 +52,9 @@ def _file_or_link(value):
 # Before the heavy imports below (Qt): --version and --help
 # answer at once, and exit without starting the app.
 parser = argparse.ArgumentParser(prog='subtitld',
-                                 description='Subtitld is a software to create, edit and transcribe subtitles')
+                                 description='Subtitld is a software to create, edit and transcribe subtitles',
+                                 epilog='Without a window: subtitld convert, subtitld check, subtitld formats and '
+                                        'subtitld presets (each with --help).')
 parser.add_argument('file', type=_file_or_link, nargs='*', default=False,
                     help='The path for video or subtitle file, or a subtitld:// link from subtitld.cc')
 parser.add_argument('--version', action='version', version=f'Subtitld {__version__}',

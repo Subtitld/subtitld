@@ -67,9 +67,10 @@ def _fields(cue, tracks):
     return values
 
 
-def plan_all(ctx=None):
+def plan_all(ctx=None, checked=None):
     """What fixing every issue that has a fix would change: [Change], in
-    time order. Nothing in the project changes."""
+    time order. Nothing in the project changes. `checked`: the tracks, as
+    check.issues_for() takes them."""
     live = check.Context() if ctx is None else ctx
     copies, originals = [], {}
     for cue in live.subtitles:
@@ -78,7 +79,7 @@ def plan_all(ctx=None):
         copies.append(twin)
     work = check.Context(segments=copies, cuts=live.cuts, fps=live.fps)
     work._rules = live._rules
-    tracks = check.tracks()
+    tracks = check.tracks() if checked is None else checked
     reasons = {}
     for _round in range(2):
         changed = False
@@ -110,13 +111,15 @@ def plan_all(ctx=None):
     return plan
 
 
-def apply_changes(plan):
+def apply_changes(plan, undo=True):
     """Make the changes of `plan` (from plan_all) to the project, as one
-    undo step. How many subtitles changed."""
+    undo step (not `undo`: the command line's, which has no undo). How many
+    subtitles changed."""
     plan = [change for change in plan if change.after]
     if not plan:
         return 0
-    history.history_append(session.SUBTITLE.segments)
+    if undo:
+        history.history_append(session.SUBTITLE.segments)
     for change in plan:
         cue = change.cue
         if 'start' in change.after:
@@ -129,5 +132,6 @@ def apply_changes(plan):
             elif key.startswith('translation:'):
                 cue['translations'] = dict(cue.get('translations') or {})
                 cue['translations'][key.split(':', 1)[1]] = value
-    session.set_unsaved()
+    if undo:
+        session.set_unsaved()
     return len(plan)

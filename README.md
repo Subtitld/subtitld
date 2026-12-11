@@ -130,6 +130,26 @@ Some models are for non-commercial use only; each add-on's page says which.
 | **Video** | MP4, MKV, MOV, WebM, MPEG, Ogg and M4V, through FFmpeg; written out with its captions inside it as QuickTime (a caption track) or MXF (ancillary data, as Premiere and Avid write it) |
 | **Dub** | WAV, FLAC, MP3 |
 
+## Command line
+
+Subtitld converts and checks files without opening a window:
+
+```bash
+subtitld convert in.srt -o out.vtt                     # the format by the extension
+subtitld convert in.srt -o out.stl --format stl        # .stl, .txt, .xml, .sub... are several formats' extensions
+subtitld convert episodes/ -o delivery/ --format ttml  # a folder (or a glob) to a folder
+subtitld check in.srt --preset netflix.pt-br --video film.mp4   # shot changes too, with the video
+subtitld check in.srt --fix -o fixed.srt               # or --fix --in-place, keeping in.srt.bak
+subtitld formats                                       # every format, read and written
+subtitld presets                                       # the quality check's style guides
+```
+
+The options of the export dialog are flags (`--fps`, `--encoding`, `--line-ends`, `--offset`, `--translation`, `--speakers`,
+`--titles`, `--notes`) or `--option key=value`; picture formats (PGS, VobSub, BDN...) are drawn as the app draws them.
+`check --json` says what it found for a pipeline. Exit codes: 0 done, 1 warnings (with `--strict`), 2 errors, 3 a file
+not read or written. Flatpak: `flatpak run org.subtitld.Subtitld convert ...`; Windows (Store): `subtitld` in a terminal,
+or `subtitld-cli.exe` in the program's folder; macOS: `Subtitld.app/Contents/MacOS/Subtitld convert ...`.
+
 ## Run from source
 
 You need Python 3.10 to 3.14, FFmpeg, and on Linux PortAudio.
