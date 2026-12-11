@@ -751,6 +751,13 @@ def main(argv=None):
         return EXIT_FAILED
     # What is said in order: a file's line before the next one's error.
     sys.stdout.reconfigure(line_buffering=True)
+    # Windows writes a pipe or a file in the ANSI code page, which has no
+    # room for most languages' text (and --json's): UTF-8 there, as on the
+    # other systems. A console takes Unicode as it is.
+    if sys.platform == 'win32':
+        for stream in (sys.stdout, sys.stderr):
+            if not stream.isatty():
+                stream.reconfigure(encoding='utf-8', errors='replace')
     import logging
     logging.basicConfig(level=logging.ERROR, format='subtitld: %(message)s')
     _setup()
