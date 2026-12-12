@@ -1,0 +1,4 @@
+1000||3520||Hello world.||
+4000||6240||Two lines here,\~second line.||
+10480||12000||<i>Italic text.</i>||
+3723040||3725520||Past an hour.||

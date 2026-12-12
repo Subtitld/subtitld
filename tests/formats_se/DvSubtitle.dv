@@ -1,0 +1,4 @@
+c 1 00000025 00000088 'Hello world.' '' 0
+c 1 00000100 00000156 'Two lines here,' 'second line.' 0
+c 1 00000262 00000300 '<i>Italic text.</i>' '' 0
+c 1 00093076 00093138 'Past an hour.' '' 0

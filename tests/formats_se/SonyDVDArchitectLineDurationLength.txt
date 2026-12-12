@@ -1,0 +1,23 @@
+Title: Oracle
+Translator: No Author
+Date: 12.12.2026
+Duration: 01:02:05:13
+Program start: 00:00:00:00
+Title count: 4
+
+#	In	Out	Duration	Length
+
+1	00:00:01:00	00:00:03:13	00:00:02:13	12
+Hello world.
+
+2	00:00:04:00	00:00:06:06	00:00:02:06	28
+Two lines here,
+second line.
+
+3	00:00:10:12	00:00:12:00	00:00:01:13	12
+Italic text.
+
+4	01:02:03:01	01:02:05:13	00:00:02:12	13
+Past an hour.
+
+

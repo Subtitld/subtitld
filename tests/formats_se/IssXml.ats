@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ISS>
+  <Project ScreenHeight="480" ScreenWidth="720" OffsetTc="0" TcMemo="" TcEnd="" TcStart="" TcUser="" TransMemo="" TransEnd="" TransStart="" TransUser="" CreateMemo="" CreateDate="2012-06-30" CreateUser="" MovieFile="C:\Documents and Settings\Imac\My Documents\밀레니엄3부_1.5.mpg" Title="프로젝트명" />
+  <StyleList CurStyle="">
+    <Style Name="해설자">
+      <FontAttr BoxGradientType="0" BoxGradient="0" BoxOpacity2="100" BoxColor2="0,0,0" BoxOpacity="100" BoxColor="0,255,0" BoxMargin="(0,0)" Box="0" ShadowDepth="(2,2)" ShadowOpacity="10" ShadowAntiAlias="1" ShadowColor="128,128,128" Shadow="0" OutlineHardness2="50" OutlineWidth2="3" OutlineAntiAlias2="1" OutlineColor2="0,0,0" Outline2="0" OutlineHardness="50" OutlineWidth="2" OutlineAntiAlias="1" OutlineColor="0,0,0" Outline="0" GradientType="0" Gradient="0" Opacity2="100" AntiAlias2="1" Color2="255,255,255" Opacity="100" AntiAlias="1" Color="255,0,255" StrikeOut="0" Underline="0" Italic="0" Bold="1" CharSet="129" Width="12" Height="14" FaceName="굴림" />
+      <ParaAttr ORDER="LEFT" ALIGN="MIDDLE" JUSTIFY="CENTER" />
+    </Style>
+    <Style Name="보통">
+      <FontAttr BoxGradientType="0" BoxGradient="0" BoxOpacity2="100" BoxColor2="0,0,0" BoxOpacity="100" BoxColor="0,255,0" BoxMargin="(0,0)" Box="0" ShadowDepth="(2,2)" ShadowOpacity="10" ShadowAntiAlias="1" ShadowColor="128,128,128" Shadow="0" OutlineHardness2="50" OutlineWidth2="3" OutlineAntiAlias2="1" OutlineColor2="0,0,0" Outline2="0" OutlineHardness="50" OutlineWidth="2" OutlineAntiAlias="1" OutlineColor="0,0,0" Outline="1" GradientType="0" Gradient="0" Opacity2="100" AntiAlias2="1" Color2="255,255,255" Opacity="100" AntiAlias="1" Color="255,255,255" StrikeOut="0" Underline="0" Italic="0" Bold="0" CharSet="129" Width="12" Height="12" FaceName="굴림체" />
+      <ParaAttr ORDER="CENTER" ALIGN="MIDDLE" JUSTIFY="CENTER" />
+    </Style>
+  </StyleList>
+  <Environment DefaultStyle="해설자" />
+  <VoiceCheckInOut VoiceOutCheckFrame="3" VoiceOutCheckPoint="4" VoiceInCheckFrame="3" VoiceInCheckPoint="8" />
+  <MoveUserTcFrame Value="3" />
+  <AutoSave DurationMin="10" Use="1" />
+  <AutoMoveByEnter Use="1" />
+  <AutoMoveByCharCount Use="0" />
+  <TrackList>
+    <Track Name="기본 트랙" DisplayChannel="0" Display="1" RowCount="280" Bottom="470" Right="710" Top="320" Left="10" StyleName="해설자">
+      <FcpProperty Use2997DropFrame="1" LineColor="0,0,0" UseLineColor="0" TextColor="255,255,255" UseTextColor="0" CenterY="0" CenterX="0" UseCenter="0" TextOpacity="100" LineWidth="50" UseLineWidth="0" Aspect="1.000000" FontSize="26" UseFontSize="0" Alignment="2" UseAlignment="0" Style="1" UseStyle="0" FontName="Stone Sans ITC TT" UseFontName="0" Tracking="0.800000" LineSoftness="15" Leading="-10.000000" />
+      <ChannelDefineList>
+        <ChannelDefine Name="기본 채널" Bottom="470" Right="710" Top="320" Left="10" StyleName="해설자" />
+        <ChannelDefine Name="영어" Bottom="470" Right="710" Top="320" Left="10" StyleName="해설자" />
+        <ChannelDefine Name="시간" Bottom="470" Right="710" Top="320" Left="10" StyleName="해설자" />
+      </ChannelDefineList>
+      <StItemList>
+        <StItem Memo="" TC="1000" Row="1">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0">Hello world.</StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:01:00</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="3520" Row="2">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0"></StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:03,520</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="4000" Row="3">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0">Two lines here,
+second line.</StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:04:00</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="6240" Row="4">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0"></StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:06,240</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="10480" Row="5">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0">&lt;i&gt;Italic text.&lt;/i&gt;</StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:10:12</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="12000" Row="6">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0"></StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">00:00:12,000</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="3723040" Row="7">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0">Past an hour.</StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">01:02:03:01</StText>
+</StTextList>
+        </StItem>
+        <StItem Memo="" TC="3725520" Row="8">
+          <StTextList>
+    <StText StyleName="해설자" Mark="0"></StText>
+    <StText StyleName="해설자" Mark="0" />
+    <StText StyleName="해설자" Mark="0">01:02:05,520</StText>
+</StTextList>
+        </StItem>
+      </StItemList>
+    </Track>
+  </TrackList>
+</ISS>

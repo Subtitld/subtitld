@@ -199,3 +199,6 @@ welcome. For questions, help, or just to talk subtitles, join us on
 ## License
 
 Subtitld is free software, released under the [GNU General Public License v3.0](LICENSE).
+
+Several of its format readers and writers follow [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit)'s,
+which is under the MIT License: see [its notice](src/subtitld/modules/layouts/SubtitleEdit-LICENSE.txt).

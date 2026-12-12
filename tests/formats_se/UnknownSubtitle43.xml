@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<parfums>
+  <subtitle end="0:03" start="0:01">Hello world.</subtitle>
+  <subtitle end="0:06" start="0:04">Two lines here,<br />second line.</subtitle>
+  <subtitle end="0:12" start="0:10">&lt;i&gt;Italic text.&lt;/i&gt;</subtitle>
+  <subtitle end="62:05" start="62:03">Past an hour.</subtitle>
+</parfums>

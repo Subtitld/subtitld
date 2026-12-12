@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40" xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:o="urn:schemas-microsoft-com:office:office">
+  <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">
+    <Author>Author</Author>
+    <LastAuthor>No Author</LastAuthor>
+    <Created>2020-08-05T17:33:25Z</Created>
+  </DocumentProperties>
+  <Styles>
+    <Style ss:ID="s0">
+      <Alignment ss:WrapText="1"></Alignment>
+    </Style>
+    <Style ss:ID="s00">
+      <Font ss:FontName="Calibri" ss:Size="12" ss:Bold="1"></Font>
+      <Interior ss:Color="#c0c0c0" ss:Pattern="Solid"></Interior>
+      <Alignment ss:Vertical="Center"></Alignment>
+      <Borders>
+        <Border ss:LineStyle="Continuous" ss:Color="#000000" ss:Weight="0.3" ss:Position="Bottom"></Border>
+        <Border ss:LineStyle="Continuous" ss:Color="#000000" ss:Weight="0.3" ss:Position="Right"></Border>
+      </Borders>
+    </Style>
+    <Style ss:ID="s2">
+      <Alignment ss:WrapText="1" ss:Horizontal="Center"></Alignment>
+      <Font ss:FontName="Calibri" ss:Size="12"></Font>
+    </Style>
+  </Styles>
+  <Worksheet ss:Name="Sheet1">
+    <Table>
+      <Column ss:Width="80"></Column>
+      <Column ss:Width="80"></Column>
+      <Column ss:Width="300"></Column>
+      <Column ss:Width="200"></Column>
+      <Column ss:Width="200"></Column>
+      <Column ss:Width="50"></Column>
+      <Column ss:Width="50"></Column>
+      <Column ss:Width="50"></Column>
+      <Column ss:Width="50"></Column>
+      <Column ss:Width="120"></Column>
+      <Row ss:Height="30">
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Start</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">End</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Text</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Description</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Comment</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Good</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Marked</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Position</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Line Shift</Data>
+        </Cell>
+        <Cell ss:StyleID="s00">
+          <Data ss:Type="String">Actors</Data>
+        </Cell>
+      </Row>
+      <Row ss:Height="30">
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:01:00</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:03:13</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">Hello world.</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">HCenter VBottom</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">None</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+      </Row>
+      <Row ss:Height="30">
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:04:00</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:06:06</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">Two lines here,
+second line.</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">HCenter VBottom</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">None</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+      </Row>
+      <Row ss:Height="30">
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:10:12</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">00:00:12:00</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">Italic text.</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">HCenter VBottom</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">None</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+      </Row>
+      <Row ss:Height="30">
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">01:02:03:01</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">01:02:05:13</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">Past an hour.</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">0</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">HCenter VBottom</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String">None</Data>
+        </Cell>
+        <Cell ss:StyleID="s0">
+          <Data ss:Type="String"></Data>
+        </Cell>
+      </Row>
+    </Table>
+  </Worksheet>
+</Workbook>

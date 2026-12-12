@@ -1,0 +1,12 @@
+1.00		3.52		
+Hello world.
+
+4.00		6.24		
+Two lines here,
+second line.
+
+10.48		12.00		
+<i>Italic text.</i>
+
+3723.04		3725.52		
+Past an hour.

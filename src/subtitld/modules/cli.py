@@ -4,7 +4,7 @@ style guide's preset (modules.quality_check), fixing what can be fixed.
 
     subtitld convert IN... -o OUT [--format ID] [options]
     subtitld check IN... [--preset ID|FILE] [--video VIDEO] [--fix ...]
-    subtitld formats [--json]
+    subtitld formats [--json] [--parity [--tsv FILE]]
     subtitld presets [--json]
     subtitld tm import FILE [--from CODE] [--to CODE]
     subtitld tm export FILE [--from CODE] [--to CODE]
@@ -631,7 +631,32 @@ def check_command(args):
 # --------------------------------------------------------------------------- #
 # formats, presets                                                             #
 # --------------------------------------------------------------------------- #
+def parity_command(args):
+    """The formats counted as Subtitle Edit counts its own (modules.layouts.parity)."""
+    from subtitld.modules.layouts import parity
+    numbers = parity.counts()
+    table = parity.rows()
+    if args.tsv:
+        with open(args.tsv, 'w', encoding='utf-8', newline='') as out:
+            out.write('subtitle_edit_class\tsubtitld\tread\twrite\n')
+            for row in table:
+                out.write(f"{row['se_class'] or ''}\t{row['subtitld']}\t{'yes' if row['read'] else ''}\t"
+                          f"{'yes' if row['write'] else ''}\n")
+    if args.json:
+        json.dump({'counts': numbers, 'formats': table}, sys.stdout, indent=2)
+        sys.stdout.write('\n')
+        return EXIT_OK
+    print(f"Subtitle Edit registers {numbers['se_classes']} format classes (at {numbers['se_commit'][:7]}).")
+    print(f"Subtitld reads or writes {numbers['se_covered']} of them ({numbers['se_read']} read, "
+          f"{numbers['se_written']} written), and has {numbers['subtitld_only']} formats Subtitle Edit has not.")
+    print(f"Counted Subtitle Edit's way: {numbers['total']} formats, {numbers['total_read']} read, "
+          f"{numbers['total_written']} written.")
+    return EXIT_OK
+
+
 def formats_command(args):
+    if getattr(args, 'parity', False):
+        return parity_command(args)
     table = format_table()
     if args.json:
         json.dump(table, sys.stdout, indent=2)
@@ -806,6 +831,9 @@ def parser():
 
     formats_parser = commands.add_parser('formats', help='List the formats Subtitld reads and writes')
     formats_parser.add_argument('--json', action='store_true')
+    formats_parser.add_argument('--parity', action='store_true',
+                                help="Count the formats as Subtitle Edit counts its own, one a layout, against its list")
+    formats_parser.add_argument('--tsv', help='With --parity: write the list, a format a row, to this file')
     formats_parser.set_defaults(run=formats_command)
     presets_parser = commands.add_parser('presets', help="List the quality check's presets")
     presets_parser.add_argument('--json', action='store_true')

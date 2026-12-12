@@ -1,0 +1,33 @@
+{\rtf1\ansi\ansicpg1252\deff0{\fonttbl\f0\fswiss Helvetica;}\f0\pard FILE_INFO_BEGIN\par
+VIDEOFILE:\par
+ORIG_TITLE: [TITLE]\par
+PGM_TITLE:\par
+EP_TITLE: 03\par
+PROD:\par
+TRANSL: SDI Media\par
+CLIENT: FIC-HD\par
+COMMENT:\par
+TAPE#: TN10179565\par
+CRE_DATE:\par
+REP_DATE:\par
+TR_DATE:\par
+PROG_LEN:\par
+SOM: 09:59:35:00\par
+TRA_FONT:\par
+LANG_CO: English\par
+LIST_FONT: Arial Unicode MS 450\par
+TV_SYS: 625/50\par
+TV_FPS: EBU 625/50\par
+LINE_LEN: 43.2\par
+SW_VER: 2.25\par
+FILE_INFO_END\par
+#00001	00:00:01.00	00:00:03.13	00:00:02.13	#F	CC00000D0	#C \par
+Hello world.\par
+#00002	00:00:04.00	00:00:06.06	00:00:02.06	#F	CC00000D0	#C \par
+Two lines here,\par
+second line.\par
+#00003	00:00:10.12	00:00:12.00	00:00:01.13	#F	CC00000D0	#C \par
+Italic text.\par
+#00004	01:02:03.01	01:02:05.13	00:00:02.12	#F	CC00000D0	#C \par
+Past an hour.\par
+}

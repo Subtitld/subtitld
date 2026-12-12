@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fcpxml version="1.5">
+  <resources>
+    <format height="1024" width="1980" frameDuration="1/25s" id="r1" />
+    <effect id="r2" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti" name="Basic Title" />
+  </resources>
+  <library location="">
+    <event name="Title">
+      <project name="SUBTITLES">
+        <sequence duration="3726s" format="r1" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <title name="Basic Title: Helloworld" lane="1" offset="2500000/2500000s" ref="r2" duration="6300000/2500000s" start="2500000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+    <text-style ref="ts1-1">Hello world.</text-style></text>
+<text-style-def id="ts1-1"><text-style font="Lucida Sans" fontSize="36" fontFace="Regular" fontColor="0.960784 0.960784 0.960784 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" /></text-style-def></title>
+            <title name="Basic Title: Twolinesheresecondline" lane="1" offset="10000000/2500000s" ref="r2" duration="5600000/2500000s" start="10000000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+    <text-style ref="ts2-1">Two lines here,
+second line.</text-style></text>
+<text-style-def id="ts2-1"><text-style font="Lucida Sans" fontSize="36" fontFace="Regular" fontColor="0.960784 0.960784 0.960784 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" /></text-style-def></title>
+            <title name="Basic Title: Italictext" lane="1" offset="26200000/2500000s" ref="r2" duration="3800000/2500000s" start="26200000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+    <text-style ref="ts3-1">Italic text.</text-style></text>
+<text-style-def id="ts3-1"><text-style font="Lucida Sans" fontSize="36" fontFace="Regular" fontColor="0.960784 0.960784 0.960784 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" italic="1" /></text-style-def></title>
+            <title name="Basic Title: Pastanhour" lane="1" offset="9307600000/2500000s" ref="r2" duration="6200000/2500000s" start="9307600000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+    <text-style ref="ts4-1">Past an hour.</text-style></text>
+<text-style-def id="ts4-1"><text-style font="Lucida Sans" fontSize="36" fontFace="Regular" fontColor="0.960784 0.960784 0.960784 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" /></text-style-def></title>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

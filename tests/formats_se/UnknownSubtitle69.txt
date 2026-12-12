@@ -1,0 +1,12 @@
+1) 00:00:01:00 00:00:03:13 Durée : 02:13 Lisibilité : 011 Intervalle : 06:14 Nbc : 012
+Hello world.
+
+2) 00:00:04:00 00:00:06:06 Durée : 02:06 Lisibilité : 011 Intervalle : 06:14 Nbc : 028
+Two lines here,
+second line.
+
+3) 00:00:10:12 00:00:12:00 Durée : 01:13 Lisibilité : 011 Intervalle : 06:14 Nbc : 012
+Italic text.
+
+4) 01:02:03:01 01:02:05:13 Durée : 02:12 Lisibilité : 011 Intervalle : 06:14 Nbc : 013
+Past an hour.

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:ebuttdt="urn:ebu:tt:datatypes" xmlns:ebutts="urn:ebu:tt:style" xmlns:ebuttm="urn:ebu:tt:metadata" ttp:timeBase="media" ttp:cellResolution="40 24" xml:lang="en">
+  <head>
+    <metadata>
+      <ebuttm:documentMetadata>
+        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>
+        <ebuttm:documentOriginatingSystem>Subtitle Edit</ebuttm:documentOriginatingSystem>
+      </ebuttm:documentMetadata>
+    </metadata>
+    <styling>
+      <style xml:id="defaultStyle" tts:fontFamily="monospaceSansSerif" tts:fontSize="1c 1c" tts:lineHeight="normal" tts:textAlign="center" tts:color="#ffffff" tts:backgroundColor="transparent" tts:fontStyle="normal" tts:fontWeight="normal" />
+      <style xml:id="italicStyle" tts:fontStyle="italic" />
+    </styling>
+    <layout>
+      <region xml:id="bottom" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after" tts:overflow="visible" />
+    </layout>
+  </head>
+  <body style="defaultStyle">
+    <div>
+      <p xml:id="sub1" begin="00:00:01.000" end="00:00:03.520" region="bottom">
+        <span>Hello world.</span>
+      </p>
+      <p xml:id="sub2" begin="00:00:04.000" end="00:00:06.240" region="bottom">
+        <span>Two lines here,</span>
+        <br />
+        <span>second line.</span>
+      </p>
+      <p xml:id="sub3" begin="00:00:10.480" end="00:00:12.000" region="bottom">
+        <span style="italicStyle">Italic text.</span>
+      </p>
+      <p xml:id="sub4" begin="01:02:03.040" end="01:02:05.520" region="bottom">
+        <span>Past an hour.</span>
+      </p>
+    </div>
+  </body>
+</tt>

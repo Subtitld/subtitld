@@ -1,0 +1,38 @@
+{HEAD
+DISCID=
+DVDTITLE=
+CODEPAGE=1250
+FORMAT=ASCII
+LANG=
+TITLE=1
+ORIGINAL=ORIGINAL
+AUTHOR=
+WEB=
+INFO=
+LICENSE=
+}
+{T 00:00:01:00
+Hello world.
+}
+{T 00:00:03:52
+
+}
+{T 00:00:04:00
+Two lines here,
+second line.
+}
+{T 00:00:06:24
+
+}
+{T 00:00:10:48
+<i>Italic text.</i>
+}
+{T 00:00:12:00
+
+}
+{T 01:02:03:04
+Past an hour.
+}
+{T 01:02:05:52
+
+}

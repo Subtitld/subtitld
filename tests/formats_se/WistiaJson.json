@@ -1,0 +1,41 @@
+{
+  "captions": [
+    {
+      "bcp47LanguageTag": "en",
+      "hasCaptions": true,
+      "hash": {
+        "lines": [
+          {
+            "start": 1,
+            "end": 3.52,
+            "text": [
+              "Hello world."
+            ]
+          },
+          {
+            "start": 4,
+            "end": 6.24,
+            "text": [
+              "Two lines here,",
+              "second line."
+            ]
+          },
+          {
+            "start": 10.48,
+            "end": 12,
+            "text": [
+              "<i>Italic text.</i>"
+            ]
+          },
+          {
+            "start": 3723.04,
+            "end": 3725.52,
+            "text": [
+              "Past an hour."
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

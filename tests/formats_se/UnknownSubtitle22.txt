@@ -1,0 +1,15 @@
+#	Appearance	Caption	
+
+1	00:00:01:00	02:13	00:00:03:13
+Hello world.
+
+2	00:00:04:00	02:06	00:00:06:06
+Two lines here,
+second line.
+
+3	00:00:10:12	01:13	00:00:12:00
+Italic text.
+
+4	01:02:03:01	02:12	01:02:05:13
+Past an hour.
+

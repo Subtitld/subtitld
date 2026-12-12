@@ -1,0 +1,1 @@
+[{"st":1000,"et":3520,"tt":"Hello world."},{"st":4000,"et":6240,"tt":"Two lines here,<br />second line."},{"st":10480,"et":12000,"tt":"<i>Italic text.</i>"},{"st":3723040,"et":3725520,"tt":"Past an hour."}]

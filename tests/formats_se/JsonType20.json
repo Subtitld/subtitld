@@ -1,0 +1,34 @@
+{
+    "results": [
+        {
+            "alternatives": [
+                {
+                    "confidence": 1.0,
+                    "transcript": "...", 
+                    "words": [
+                        {
+                            "startTime": 1,
+                            "endTime": 3.52,
+                            "word": "Hello world."
+                        },
+                        {
+                            "startTime": 4,
+                            "endTime": 6.24,
+                            "word": "Two lines here,\nsecond line."
+                        },
+                        {
+                            "startTime": 10.48,
+                            "endTime": 12,
+                            "word": "<i>Italic text.</i>"
+                        },
+                        {
+                            "startTime": 3723.04,
+                            "endTime": 3725.52,
+                            "word": "Past an hour."
+                        }
+                    ]
+                } 
+            ]
+        }
+    ]
+}

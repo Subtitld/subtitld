@@ -350,6 +350,13 @@ LIST_OF_READ_ONLY_SUBTITLE_EXTENSIONS = {
     'TABLE': {'description': 'Timed text table (CSV, TSV)', 'extensions': ['csv', 'tsv']},
 }
 
+# The layouts (modules.layouts): the long tail of one-layout formats, after
+# every format above, so a shared extension stays with its older owner.
+from subtitld.modules import layouts as _layouts  # noqa: E402
+_LAYOUTS_WRITTEN, _LAYOUTS_READ_ONLY = _layouts.tables()
+LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS.update(_LAYOUTS_WRITTEN)
+LIST_OF_READ_ONLY_SUBTITLE_EXTENSIONS.update(_LAYOUTS_READ_ONLY)
+
 # Formats Subtitld writes but does not open as subtitles: a Blu-ray's
 # TextST, in a transport stream of its own (modules.textst), which opens
 # as a video and is read as its track, as a disc's is.

@@ -1,0 +1,408 @@
+se_class	se_name	se_ext	se_list	status	subtitld	read	write	batch	note
+SubRip	NameOfFormat	.srt	t	covered	SRT	Y	Y		srt.py reader/writer
+AbcIViewer	ABC iView	.xml	t	missing	-	N	N	D Custom XML	no <root><reel> reader
+AdobeAfterEffectsFTME	Adobe After Effects ft-MarkerExporter	.xml	t	missing	-	N	N	D Custom XML	[kind:markers] no ft-MarkerExporter XML reader
+AdobeEncore	Adobe Encore	.txt	t	covered	ENCORE/plain	Y	Y		dvd_scripts LAYOUTS encore 'plain'
+AdobeEncoreLineTabNewLine	Adobe Encore (line#/tabs/n)	.txt	t	covered	ENCORE/linetabnewline	Y	Y		dvd_scripts LAYOUTS encore 'linetabnewline'
+AdobeEncoreLineTabs	Adobe Encore (line/tabs)	.txt	t	covered	ENCORE/linetabs	Y	Y		dvd_scripts LAYOUTS encore 'linetabs'
+AdobeEncoreTabs	Adobe Encore (tabs)	.txt	t	covered	ENCORE/tabs	Y	Y		dvd_scripts LAYOUTS encore 'tabs'
+AdobeEncoreWithLineNumbers	Adobe Encore w. line#	.txt	t	covered	ENCORE/numbered	Y	Y		dvd_scripts LAYOUTS encore 'numbered'
+AdobeEncoreWithLineNumbersNtsc	Adobe Encore NTSC	.txt	t	covered	ENCORE/numbered + timecode=drop	Y	Y		encore numbered, semicolon drop-frame via timecode option (DROP_FRAME)
+AdobePremiereMarkersCsv	Adobe Premiere Markers	.csv	t	covered	PREMIERE (MARKERS_PREMIERE)	Y	Y		[kind:markers] markers.py cites AdobePremiereMarkersCsv.cs
+AdvancedSubStationAlpha	NameOfFormat	.ass	t	covered	ASS	Y	Y		ass.py
+AQTitle	AQTitle	.aqt	t	covered	AQTITLE	Y	Y		legacy.py aqtitle
+AudacityLabels	Audacity labels	.txt	t	covered	AUDACITY (MARKERS_AUDACITY)	Y	Y		[kind:labels] audacity.py cites AudacityLabels.cs
+AvidCaption	Avid Caption	.txt	t	covered	AVID	Y	Y		avid_subcap.py (Avid DS/Avid Caption)
+AvidCaptionDropFrame	Avid Caption Drop Frame	.txt	t	covered	AVID + timecode=drop	Y	Y		avid_subcap ';' drop-frame read; timecode option drop at 29.97
+AvidDvd	Avid DVD	.txt	t	covered	AVIDDVD	Y	Y		dvd_scripts aviddvd 'tabs'
+AvidLocationMarkers	Avid Loc Markers	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	[kind:markers] generic shape misreads: 'A1 black' kept in text, 'start' lines as cues
+AwsTranscribeJson	AWS Transcribe	.json	t	covered	JSON (json_subtitles 'aws')	Y	N		[kind:transcript] words regrouped into subtitles; no AWS writer
+BelleNuitSubtitler	Belle Nuit Subtitler	.stp	t	missing	-	N	N	B Text: header + numbered timecode blocks	.stp refused by extension
+Bilibili	Bilibili json	.bcc	t	covered	BCC	Y	Y		json_subtitles bilibili / BCC writer
+Cappella	Cappella	.detx	t	covered	DETX	Y	Y		[kind:dubbing script] detx.py (Cappella DetX)
+CaptionAssistant	Caption Assistant	.cac	t	missing	-	N	N	B Text: header + numbered timecode blocks	.cac not read
+Captionate	NameOfFormat	.xml	t	covered	CAPTIONATE	Y	N	E write variant	legacy reads any <timeformat>; writer only writes ms (CaptionateMs layout)
+CaptionateMs	Captionate MS	.xml	t	covered	CAPTIONATE	Y	Y		legacy._write_captionate writes <timeformat>ms
+CaraokeXml	Caraoke Xml	.crk	t	missing	-	N	N	D Custom XML	.crk not read
+CheetahCaptionAsc	Cheetah Caption ASC	.asc	t	covered	CHEETAHASC	Y	Y		cheetahcap.py cites CheetahCaptionAsc.cs
+Csv	Csv	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; CSV document export is a different layout
+Csv2	Csv2	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape (Csv2 quirks handled); no writer
+Csv3	Csv3	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape (two-column lines); no writer
+Csv4	Csv4	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; no writer
+Csv5	Csv5	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape (frames after dot); no writer
+CsvDaVinci	Csv DaVinci	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	tested: read as TABLE; no writer
+CsvExcel	Csv Excel	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; no writer
+CsvNuendo	Csv Nuendo	.csv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; no writer
+DCinemaInterop	D-Cinema interop	.xml	t	covered	DCP dcp_standard=interop	Y	Y		dcp.py <DCSubtitle>
+DCinemaSmpte2007	D-Cinema SMPTE 2007	.xml	t	covered	DCP dcp_standard=smpte	Y	N	E write variant	reads any 428-7 namespace; writes 2010 namespace only
+DCinemaSmpte2010	D-Cinema SMPTE 2010	.xml	t	covered	DCP dcp_standard=smpte	Y	Y		dcp.SMPTE_NAMESPACE .../428-7/2010/DCST
+DCinemaSmpte2014	D-Cinema SMPTE 2014	.xml	t	covered	DCP dcp_standard=smpte	Y	N	E write variant	reads any 428-7 namespace; writes 2010 namespace only
+DfxpBasic	NameOfFormat	.dfxp	t	covered	DFXP (profile ttml1)	Y	Y		ttml.py reads/writes .dfxp
+DigiBeta	DigiBeta	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: space-separated timecodes read as plain text
+Drtic	Drtic	.dtc	t	missing	-	N	N	C Text: one cue a line	.dtc refused by extension (MicroDVD + [JRT2:] header)
+DvdStudioPro	DVD Studio Pro	.STL	t	covered	DVDSTUDIOPRO/tab	Y	Y		dvd_scripts LAYOUTS 'tab'
+DvdStudioProSpaceOne	DVD Studio Pro with one space	.STL	t	covered	DVDSTUDIOPRO/one	Y	Y		"dvd_scripts LAYOUTS 'one' ("","" then "", "")"
+DvdStudioProSpaceOneSemicolon	DVD Studio Pro with one space/semicolon	.STL	t	covered	DVDSTUDIOPRO/one + timecode=drop	Y	Y		'one' layout, ';' drop-frame via timecode option
+DvdStudioProSpace	DVD Studio Pro with space	.STL	t	covered	DVDSTUDIOPRO/space	Y	Y		dvd_scripts LAYOUTS 'space'
+DvdSubtitle	DVDSubtitle	.sub	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: {T hh:mm:ss:cc} .sub misdetected as MPSUB, 0 cues
+DvdSubtitleSystem	DVD Subtitle System	.txt	t	covered	DVDSS	Y	Y		legacy dvdss
+DvSubtitle	DV Subtitle	.dv	t	missing	-	N	N	B Text: header + numbered timecode blocks	.dv refused by extension
+DvbTeletext	NameOfFormat	.dvbttx	t	covered	DVBTTX	Y	N		teletext dump read only (session table)
+Ebu	NameOfFormat	.stl	t	covered	STL	Y	Y		ebustl.py
+Edius4Frames	Edius 4 Frames	.xml	t	covered	EDIUS (v4 .xml, frames)	Y	Y		[kind:markers] markers.py cites Edius4Frames.cs
+Edius4Ms	Edius 4 Ms	.xml	t	covered	EDIUS (v4 .xml, marker_units=ms)	Y	Y		[kind:markers] markers.py cites Edius4Ms.cs
+EdiusMarkerList2Frames	Edius Marker List 2 Frames	.csv	t	covered	EDIUS marker_version=2	Y	Y		[kind:markers] markers.py
+EdiusMarkerList2Ms	Edius Marker List 2 Ms	.csv	t	covered	EDIUS marker_version=2, marker_units=ms	Y	Y		"[kind:markers] markers.py ""Ms twins"""
+EdiusMarkerList3Frames	Edius Marker List 3 Frames	.csv	t	covered	EDIUS marker_version=3	Y	Y		[kind:markers] markers.py default write
+EdiusMarkerList3Ms	Edius Marker List 3 Ms	.csv	t	covered	EDIUS marker_version=3, marker_units=ms	Y	Y		"[kind:markers] markers.py ""Ms twins"""
+DaVinciResolveMarkerEdl	NameOfFormat	.edl	t	covered	EDL edl_style=markers	Y	Y		[kind:markers] edl.py cites DaVinciResolveMarkerEdl.cs
+Edl	EDL	.edl	t	covered	EDL edl_style=events	Y	Y		edl.py cites Edl.cs
+Eeg708	EEG 708	.xml	t	missing	-	N	N	D Custom XML	no EEG 708 XML reader
+ElrPrint	ELR Studio print	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: read as plain text
+ESubXf	ESUB-XF	.xml	t	missing	-	N	N	D Custom XML	no ESUB-XF reader
+F4Text	F4 Text	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] tested: one plain-text cue
+EZTSubtitlesProject	EZT XML	.eztxml	t	covered	EZTXML	Y	Y		eztitles.py cites EZTSubtitlesProject.cs
+F4Rtf	F4 Rich Text Format	.rtf	t	missing	-	N	N	C RTF-wrapped text	[kind:transcript] .rtf refused
+F4Xml	F4 Xml	.xml	t	missing	-	N	N	D Custom XML	[kind:transcript] no <transcript> reader
+FabSubtitler	FAB Subtitler	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	tested: generic block shape reads times+text
+FilmEditXml	Film Edit xml	.xml	t	missing	-	N	N	D Custom XML	no <filmeditxml> reader
+FinalCutProXml	Final Cut Pro Xml	.xml	t	missing	-	N	N	E FCP XML family	xmeml generatoritem text not read; FCPIMAGE writes xmeml PNGs only
+FinalCutProXXml	Final Cut Pro X Xml	.fcpxml	t	covered	FCPXML	Y	N	E write variant	fcpxml reads <title>s; writer writes 1.10 captions, not titles
+FinalCutProXmlGap	Final Cut Xml Gap	.fcpxml	t	covered	FCPXML	Y	N	E write variant	reads titles over gap; writes captions not titles
+FinalCutProXmlName	Final Cut Pro Xml Name	.fcpxml	t	covered	FCPXML	Y	N	E write variant	reads titles; writes captions not titles
+FinalCutProXCM	Final Cut Pro X Chapter Marker	.fcpxml	t	missing	-	N	N	E FCP XML family	[kind:chapters] <chapter-marker> not read or written
+FinalCutProXml13	Final Cut Pro Xml 1.3	.fcpxml	t	missing	-	N	N	E FCP XML family	<video> clips with param Text not read by fcpxml.py
+FinalCutProXml14	Final Cut Pro Xml 1.4	.fcpxml	t	missing	-	N	N	E FCP XML family	<video> clips with param Text not read by fcpxml.py
+FinalCutProXml14Text	Final Cut Pro Xml 1.4 Text	.fcpxml	t	covered	FCPXML	Y	N	E write variant	reads titles; writes captions not titles
+FinalCutProXmlCaptions	Final Cut Pro Xml Captions	.fcpxml	t	covered	FCPXML	Y	Y		ITT captions; Subtitld writes FCPXML 1.10 (SE 1.8), same elements
+FinalCutProXml15	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	tested: titles read; writer writes 1.10 captions
+FinalCutProXml16	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml17	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml18	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml19	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml110	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes 1.10 captions, not titles
+FinalCutProXml111	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml112	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml113	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProXml114	"Final Cut Pro Xml "" + FcpXmlVersion"	.fcpxml	t	covered	FCPXML	Y	N	E write variant	titles read; writer writes captions
+FinalCutProTestXml	Final Cut Pro Test Xml	.xml	t	missing	-	N	N	E FCP XML family	xmeml v5 generatoritem (FinalCutProTextXml.cs) not read
+FinalCutProTest2Xml	Final Cut Pro Test2 Xml	.xml	t	missing	-	N	N	E FCP XML family	xmeml v5 generatoritem not read
+FfmpegMetadataChapters	FFmpeg metadata chapters	.ffmeta	t	covered	FFMETADATA	N	Y	C Text: one cue a line	[kind:chapters] chapters.py writes marks; .ffmeta not read
+FlashXml	Flash Xml	.xml	t	covered	XMLDIALECT/flash	Y	Y		xml_dialects 'flash'
+FLVCoreCuePoints	FLVCoreCuePoints	.xml	t	missing	-	N	N	D Custom XML	no reader
+Footage	Footage	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: read as plain text
+GooglePlayJson	Google Play json	.json	t	covered	JSONDIALECT/google-play	Y	Y		read as YouTube json3 (json_subtitles); written by json_dialects
+GpacTtxt	GPAC TTXT	.ttxt	t	covered	TTXT	Y	Y		ttxt.py
+CcExtractorTimedTranscript	CCExtractor Timed Transcript	.ttxt	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] ttxt.py refuses it with a message
+Grid608	Grid 608	.g608	t	missing	-	N	N	B Text: header + numbered timecode blocks	.g608 refused by extension
+Gremots	Gremots json	.gst	t	covered	JSONDIALECT/gremots	Y	Y		json_dialects 'gremots' (.gst)
+HollyStarJson	HoliStar Json	.json	t	covered	JSONDIALECT/holistar	Y	Y		json_dialects 'holistar'
+ImageLogicAutocaption	Image Logic Autocaption	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf refused
+InqScribe	InqScribe 1.1	.inqscr	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] .inqscr not read
+IssXml	ATS ISS	.ats	t	missing	-	N	N	D Custom XML	.ats not read
+EbuTt	EBU-TT	.xml	t	covered	TTML profile=ebu-tt	Y	Y		ttml.PROFILES 'ebu-tt'
+EbuTtD	EBU-TT-D	.xml	t	covered	TTML profile=ebu-tt-d	Y	Y		ttml.PROFILES 'ebu-tt-d'
+ItunesTimedText	NameOfFormat	.itt	t	covered	DFXP (.itt)	Y	Y		DFXP extensions include itt
+JacoSub	JACOsub	.jss	t	covered	JACOSUB	Y	Y		legacy jacosub
+JsonAeneas	JSON Aeneas	.json	t	covered	AENEAS	Y	Y		aeneas.py cites JsonAeneas.cs
+JsonTed	JSON TED	.json	t	covered	JSONDIALECT/ted	Y	Y		json_dialects 'ted'
+Json	JSON	.json	t	covered	JSON	Y	N	E write variant	"bare start/end/text array read as Subtitld's own; writes Whisper {""segments""} object"
+JsonType2	JSON Type 2	.json	t	covered	JSONDIALECT/type2	Y	Y		json_dialects 'type2'
+JsonType3	JSON Type 3	.json	t	covered	JSONDIALECT/ted-list	Y	Y		json_dialects 'ted-list' (JSON Type 3)
+JsonType4	JSON Type 4	.json	t	covered	JSONDIALECT/type4	Y	Y		json_dialects 'type4'
+JsonType5	JSON Type 5	.json	t	covered	JSONDIALECT/type5	Y	Y		json_dialects 'type5'
+JsonType6	JSON Type 6	.json	t	covered	JSONDIALECT/type6	Y	Y		json_dialects 'type6'
+JsonType7	JSON Type 7	.json	t	covered	JSONDIALECT/type7	Y	N		read only: SE writer emits invalid JSON
+JsonType8	JSON Type 8	.json	t	covered	JSONDIALECT/type8	Y	Y		json_dialects 'type8'
+JsonType8b	JSON Type 8b	.json	t	covered	JSONDIALECT/type8b	Y	Y		written only as type8b; read by type8 reader
+JsonType9	JSON Type 9	.json	t	covered	JSONDIALECT/type9	Y	Y		json_dialects 'type9'
+JsonType10	JSON Type 10	.json	t	covered	JSONDIALECT/type10	Y	Y		json_dialects 'type10'
+JsonType11	JSON Type 11	.json	t	covered	JSONDIALECT/type11	Y	Y		json_dialects 'type11'
+JsonType12	JSON Type 12	.json	t	covered	JSONDIALECT/type12	Y	Y		json_dialects 'type12'
+JsonType13	JSON Type 13	.json	t	covered	JSONDIALECT/type13	Y	N		read only: SE writer emits invalid JSON
+JsonType14	JSON Type 14	.json	t	covered	JSONDIALECT/type14	Y	Y		json_dialects 'type14'
+JsonType15	JSON Type 15	.json	t	covered	JSONDIALECT/type15	Y	Y		json_dialects 'type15'
+JsonType16	JSON Type 16	.json	t	covered	JSONDIALECT/type16	Y	Y		json_dialects 'type16' (frames, fps option)
+JsonType17	JSON Type 17	.json	t	covered	JSONDIALECT/type17	Y	Y		json_dialects 'type17'
+JsonType18	JSON Type 18	.json	t	covered	JSONDIALECT/type18	Y	Y		json_dialects 'type18'
+JsonType19	JSON Type 19	.json	t	covered	JSONDIALECT/type19	Y	Y		json_dialects 'type19'
+JsonType20	JSON Type 20	.json	t	covered	JSON (json_subtitles 'google')	Y	N		[kind:transcript] Google STT words regrouped; tested; no writer
+JsonType21	JSON Type 21	.json	t	covered	JSONDIALECT/type21	Y	Y		json_dialects 'type21'
+JsonType22	JSON Type 22	.json	t	covered	JSON (json_subtitles 'google')	Y	N		[kind:transcript] Google STT offsets regrouped; tested; no writer
+JsonType23	JSON Type 23	.json	t	covered	JSONDIALECT/type23	Y	Y		json_dialects 'type23' (titulky)
+WistiaJson	Wistia json	.json	t	covered	JSONDIALECT/wistia	Y	Y		json_dialects cites WistiaJson.cs
+JsonType24	JSON Type 24	.json	t	covered	JSONDIALECT/type24	Y	Y		json_dialects cites JsonType24.cs
+KanopyHtml	Kanopy Html	.html	t	missing	-	N	N	D HTML	.html refused
+LambdaCap	Lambda Cap	.cap	t	covered	LAMBDACAP	Y	Y		lambdacap.py cites LambdaCap.cs
+Lrc	LRC Lyrics	.lrc	t	covered	LRC lrc_times=hundredths	Y	Y		lrc.DIALECTS
+Lrc3DigitsMs	LRC Lyrics ms	.lrc	t	covered	LRC lrc_times=milliseconds	Y	Y		lrc.DIALECTS
+LrcNoEndTime	LRC Lyrics, no end time	.lrc	t	covered	LRC lrc_times=no_end	Y	Y		lrc.DIALECTS
+MacCaption10	MacCaption 1.0	.mcc	t	covered	MCC	Y	Y		mcc.HEADER 'MacCaption_MCC V1.0'
+MacSub	MacSub	.txt	t	covered	MACSUB	Y	Y		legacy macsub '/frames' lines (written as .scr)
+MagicVideoTitler	Magic Video Titler	.mvt	t	missing	-	N	N	B Text: header + numbered timecode blocks	.mvt refused
+MatroskaChaptersXml	Matroska chapters	.xml	t	covered	MKVCHAPTERS	N	Y	D Custom XML	[kind:chapters] chapters.py writes marks; <Chapters> not read
+MediaTransData	MediaTransData	.imtpro	t	missing	-	N	N	D Custom XML	[kind:project] .imtpro not read
+MicroDvd	MicroDVD	.sub	t	covered	SUB	Y	Y		microdvd.py
+MidwayInscriberCGX	Midway Inscriber CG-X	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: end-of-line <tc> <tc> read as plain text
+MPlayer2	MPlayer2	Configuration.Settings.SubtitleSettings.MPlayer2Extension	t	covered	MPL2	Y	Y		legacy mpl2
+MsOfficeWorkbook	NameOfFormat	.xml	t	missing	-	N	N	D Custom XML	[kind:spreadsheet] SpreadsheetML not read
+NciTimedRollUpCaptions	NCI Timed Roll Up Captions	.flc	t	missing	-	N	N	B Text: header + numbered timecode blocks	.flc refused
+NetflixImsc11Japanese	Netflix IMSC 1.1 Japanese	.xml	t	covered	TTML profile=imsc1.1	Y	Y		ttml.py shear italics for Japanese, netflix delivery check
+NetflixTimedText	NameOfFormat	.dfxp	t	covered	DFXP (profile ttml1)	Y	Y		ttml.py DFXP; Netflix checks in DELIVERIES
+NinsightXml	Ninsight Xml	.xml	t	covered	XMLDIALECT/ninsight	Y	N		xml_dialects READ_ONLY (SE writer broken)
+NVivoTranscript	nVivo transcript	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	[kind:transcript] tested: generic shape, speaker code left in text
+OgmChapters	OGM Chapters	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:chapters] tested: read as plain text
+OpenDvt	OpenDVT	.xml	t	missing	-	N	N	D Custom XML	[kind:transcript] deposition XML not read
+Oresme	Oresme	.txt	t	covered	ORESME	Y	Y		legacy oresme
+OresmeDocXDocument	Oresme Docx document	.xml	t	missing	-	N	N	D Custom XML	Word XML not read
+OtterAi	Otter AI transcription	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] tested: read as plain text
+Pe2	PE2	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	tested: generic shape; 10:00 hour kept, '//' breaks not converted
+PhoenixSubtitle	Phoenix Subtitle	.pjs	t	covered	PJS	Y	Y		legacy pjs
+PinnacleImpression	Pinnacle Impression	.txt	t	generic	DVDSS	G	N	A Promote generic read to own reader+writer	tested: lines read by DVDSS reader; Pinnacle header not written
+PListCaption	PList Caption xml	.caption	t	missing	-	N	N	D Custom XML	.caption plist not read
+PodcastIndexer	PodcastIndexer	.json	t	covered	JSONDIALECT/podcastindex	Y	Y		json_dialects cites PodcastIndexer.cs
+ProjectionSubtitleList	Projection Subtitle List	.psl	t	missing	-	N	N	B Text: header + numbered timecode blocks	.psl not read
+QubeMasterImport	QubeMasterPro Import	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: read as plain text
+QuickTimeText	QuickTime text	.txt	t	covered	QTTEXT	Y	Y		legacy qttext
+RealTime	RealTime	.rt	t	covered	REALTEXT	Y	Y		legacy realtext (.rt)
+RhozetHarmonic	Rhozet Harmonic	.xml	t	covered	XMLDIALECT/rhozet	Y	Y		xml_dialects 'rhozet'
+Rtf1	RTF 1	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf refused
+Rtf2	RTF 2	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf refused
+RxMarker	RX marker	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:markers] tested: read as plain text
+Sami	SAMI	.smi	t	covered	SAMI	Y	Y		sami.py SAMI 1.0
+SamiAvDicPlayer	SAMI AVDicPlayer	.smi	t	covered	SAMI	Y	N	E write variant	forgiving reader; writer only Microsoft SAMI 1.0 layout
+SamiModern	SAMI modern	.smi	t	covered	SAMI	Y	N	E write variant	forgiving reader; writer only SAMI 1.0 layout
+SamiYouTube	SAMI YouTube	.smi	t	covered	SAMI	Y	N	E write variant	forgiving reader; writer only SAMI 1.0 layout
+Scenarist	NameOfFormat	.txt	t	covered	SCENARIST	Y	Y		dvd_scripts scenarist 'tabs'
+ScenaristClosedCaptions	Scenarist Closed Captions	.scc	t	covered	SCC timecode=non-drop	Y	Y		scc.py
+ScenaristClosedCaptionsDropFrame	Scenarist Closed Captions Drop Frame	.scc	t	covered	SCC timecode=drop	Y	Y		export_options timecode drop
+SmartTitler	Smart Titler	.tek	t	missing	-	N	N	B Text: header + numbered timecode blocks	.tek refused
+SmilTimesheetData	SMIL Timesheet	.html	t	missing	-	N	N	D HTML	.html refused
+SmpteTt2052	NameOfFormat	.xml	t	covered	TTML/DFXP profile=smpte-tt	Y	Y		ttml PROFILES 'smpte-tt', tunnel_608 option
+SoftNiSub	SoftNi sub	.sub	t	covered	SOFTNI	Y	Y		softni.py cites SoftNiSub.cs
+SoftNicolonSub	SoftNi colon sub	.sub	t	covered	SOFTNICOLON	Y	Y		softni.py cites SoftNiColonSub.cs
+SonyDVDArchitect	Sony DVDArchitect	.sub	t	covered	DVDARCHITECT/dash	Y	Y		dvd_scripts LAYOUTS 'dash'
+SonyDVDArchitectExplicitDuration	Sony DVDArchitect Explicit duration	.sub	t	covered	DVDARCHITECT/explicit	Y	Y		dvd_scripts LAYOUTS 'explicit'
+SonyDVDArchitectLineAndDuration	Sony DVDArchitect line/duration	.txt	t	covered	DVDARCHITECT/duration	Y	Y		dvd_scripts LAYOUTS 'duration'
+SonyDVDArchitectLineDurationLength	Sony DVDArchitect line/dur/length	.txt	t	covered	DVDARCHITECT/length	Y	Y		dvd_scripts LAYOUTS 'length'
+SonyDVDArchitectTabs	Sony DVDArchitect Tabs	.sub	t	covered	DVDARCHITECT/tabs	Y	Y		dvd_scripts LAYOUTS 'tabs'
+SonyDVDArchitectWithLineNumbers	Sony DVDArchitect w. line#	.sub	t	covered	DVDARCHITECT/numbered	Y	Y		dvd_scripts LAYOUTS 'numbered'
+SonicDvdProducer	Sonic DVD Producer	.txt	t	covered	DVDPRODUCER	Y	Y		dvd_scripts dvdproducer 'columns'
+Spc	DVD Junior SPC	.spc	t	missing	-	N	N	B Text: header + numbered timecode blocks	.spc refused
+Speechmatics	Speechmatics	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] <time=> .txt read as plain text; only Speechmatics JSON read
+Spruce	Spruce Subtitle File	.stl	t	covered	SPRUCE	Y	Y		legacy spruce (also DVDSTUDIOPRO 'spruce')
+SpruceWithSpace	Spruce Subtitle With Space	.stl	t	covered	DVDSTUDIOPRO/spruce-space	Y	Y		dvd_scripts LAYOUTS 'spruce-space'
+StructuredTitles	Structured titles	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: read as plain text (legacy 'structured' is Gabest SSF)
+SubStationAlpha	NameOfFormat	.ssa	t	covered	ASS (.ssa)	Y	Y		ass.py writes SSA v4 for .ssa
+SubtitleEditorProject	Subtitle Editor Project	.xml	t	missing	-	N	N	D Custom XML	[kind:project] not read
+SubUrbia	SubUrbia	.json	t	covered	JSONDIALECT/suburbia	Y	Y		json_dialects cites SubUrbia.cs
+SubViewer10	SubViewer 1.0	.sub	t	covered	SUBVIEWER1	Y	Y		legacy subviewer1
+SubViewer20	SubViewer 2.0	.sub	t	covered	SUBVIEWER2	Y	Y		sbv.py / SUBVIEWER2 entry
+SwiftInterchange2	Swift Interchange File V2	.sif	t	covered	SIF	Y	Y		swift.py cites SwiftInterchange2.cs
+SwiftText	Swift text	.txt	t	covered	SWIFTTEXT	Y	Y		swift.py cites SwiftText.cs
+SwiftTextLineNumber	Swift text line#	.txt	t	covered	SWIFTNUMBERS	Y	Y		swift.py cites SwiftTextLineNumber.cs
+SwiftTextLineNOAndDur	Swift text line# +dur	.txt	t	covered	SWIFTNUMBERSDURATION	Y	Y		swift.py cites SwiftTextLineNoAndDur.cs
+TimeXml	Xml	.xml	t	covered	XMLDIALECT/timexml	Y	Y		xml_dialects 'timexml'
+TimeXml2	Xml 2	.xml	t	covered	XMLDIALECT/timexml2	Y	Y		xml_dialects 'timexml2'
+TimedText10	NameOfFormat	Configuration.Settings.SubtitleSettings.TimedText10FileExtension	t	covered	TTML / DFXP profile=ttml1	Y	Y		ttml.py
+TimedText200604	Timed Text draft 2006-04	.xml	t	covered	XMLDIALECT/ttaf2006	Y	Y		xml_dialects 'ttaf2006'
+TimedText200604CData	Timed Text draft 2006-04 CDATA	.xml	t	covered	XMLDIALECT/ttaf2006	Y	N	E write variant	CDATA read; writer writes plain variant only
+TimedText200604Ooyala	Timed Text draft 2006-04 Ooyala	.dfxp	t	covered	XMLDIALECT/ttaf2006	Y	N	E write variant	Ooyala attribute mended on read; plain variant written
+TimedText	Timed Text draft 2006-10	.xml	t	covered	TTML	Y	N	E write variant	tested: 2006/10 namespace read; writer uses TTML namespace
+TimedTextImsc11	Timed Text IMSC 1.1	Configuration.Settings.SubtitleSettings.TimedTextImsc11FileExtension	t	covered	TTML profile=imsc1.1	Y	Y		ttml PROFILES 'imsc1.1'
+TimedTextNoNs	NameOfFormat	Configuration.Settings.SubtitleSettings.TimedText10FileExtension	t	covered	TTML	Y	N	E write variant	tested: no-namespace <tt> read; writer always namespaced
+TimedTextImscRosetta	Timed Text IMSC Rosetta	.imscr	t	missing	-	N	N	D Custom XML	.imscr refused by extension (TTML content would read as .ttml)
+TitleExchangePro	TitleExchange Pro	.txt	t	generic	SPRUCE	G	N	A Promote generic read to own reader+writer	tested: read by Spruce reader; '@Italic@' and tab layout not written
+Titra	Titra	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	tested: read as plain text
+TmpegEncText	Tmpeg Encoder Text	.subtitle	t	missing	-	N	N	B Text: header + numbered timecode blocks	.subtitle not read
+TmpegEncAW5	TMPGEnc AW5	.xsubtitle	t	missing	-	N	N	D Custom XML	.xsubtitle refused
+TmpegEncXml	TMPGEnc VME	.xsubtitle	t	missing	-	N	N	D Custom XML	tested: .xsubtitle refused
+TMPlayer	TMPlayer	.txt	t	covered	VPLAYER (tmplayer)	Y	Y		legacy tmplayer writer, seconds
+TranscriberXml	Transcriber Xml	.trs	t	covered	TRS	Y	Y		[kind:transcript] transcripts TRS
+Tmx14	Translation Memory xml	.tmx	t	covered	TMX	Y	Y		[kind:translation memory] tmx.py cites Tmx14.cs
+Tsv1	Tsv1	.tsv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; no writer
+Tsv2	Tsv2	.tsv	t	generic	TABLE	G	N	A Promote generic read to own reader+writer	generic_text table shape; no writer
+TurboTitler	TurboTitler	.tts	t	covered	TURBOTITLE	Y	Y		legacy turbotitle (.tts)
+TwentyThreeJson	TwentyThree json	.json	t	covered	JSONDIALECT/twentythree	Y	Y		json_dialects 'twentythree'
+TwentyThreeJsonEmbed	TwentyThree json embed	.json	t	covered	JSONDIALECT/twentythree-embed	Y	Y		json_dialects 'twentythree-embed'
+TwentyThreeJsonEmbedWebSrt	TwentyThree json embed srt	.json	t	covered	JSONDIALECT/twentythree-websrt	Y	Y		json_dialects 'twentythree-websrt'
+UniversalSubtitleFormat	Universal Subtitle Format	.usf	t	covered	USF	Y	Y		usf.py
+UTSubtitleXml	UT Subtitle xml	.xml	t	missing	-	N	N	D Custom XML	tested: <uts> refused as not TTML
+Utx	UTX	.utx	t	missing	-	N	N	B Text: header + numbered timecode blocks	.utx refused
+UtxFrames	UTX (frames)	.utx	t	missing	-	N	N	B Text: header + numbered timecode blocks	.utx refused
+UleadSubtitleFormat	Ulead subtitle format	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	tested: generic shape reads; ';' timecode layout not written
+VideoIndexerJson	Video Indexer Transcript	.json	t	covered	JSONDIALECT/videoindexer	Y	Y		[kind:transcript] json_dialects cites VideoIndexerJson.cs
+VocapiaSplit	Vocapia Split	.xml	t	missing	-	N	N	D Custom XML	[kind:transcript] <AudioDoc> not read
+WebVTT	NameOfFormat	.vtt	t	covered	VTT	Y	Y		webvtt.py
+WebVTTFileWithLineNumber	NameOfFormat	.vtt	t	covered	VTT	Y	N	E write variant	cue identifiers skipped on read; writer writes no cue numbers
+WhisperRaw	Whisper Raw	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	[kind:transcript] tested: generic inline shape
+WhisperRaw2	Whisper Raw 2	.txt	t	missing	-	N	N	C Text: one cue a line	[kind:transcript] tested: '[1.00s -> 3.00s]' read as plain text
+Xif	XIF	.xif	t	covered	XIF	Y	Y		swift.py cites Xif.cs
+Xmp	XMP	.xmp	t	missing	-	N	N	D Custom XML	tested: .xmp refused; as .xml rdf1 dialect finds 0 (child-element layout)
+YouTubeAnnotations	NameOfFormat	.xml	t	missing	-	N	N	D Custom XML	annotations XML not read
+YouTubeChapters	YouTube chapters	.txt	t	covered	YOUTUBECHAPTERS	G	Y		[kind:chapters] tested: generic inline read; chapters.py writes marks
+YouTubeSbv	YouTube sbv	.sbv	t	covered	SBV	Y	Y		sbv.py
+YouTubeTranscript	YouTube Transcript	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	[kind:transcript] tested: generic block shape, ends at next start
+YouTubeTranscriptOneLine	YouTube Transcript one line	.txt	t	generic	-	G	N	A Promote generic read to own reader+writer	[kind:transcript] tested: generic inline shape
+ZeroG	Zero G	.zeg	t	covered	ZEROG	Y	Y		legacy zerog
+UnknownSubtitle1	Unknown 1	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested: times+text right; whole seconds
+UnknownSubtitle2	Unknown 2	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	"read as plain text; ""hh:mm:ss,mmm:frames"" labelled fields, ""|"" breaks"
+UnknownSubtitle3	Unknown 3	.txt	t	missing	-	N	N	C Text: one cue a line	"read as plain text; ms integers, ""\~"" line break"
+UnknownSubtitle4	Unknown 4	.sub	t	covered	SUBVIEWER2 (.sub); generic block (.txt)	Y	N		SubViewer2 reader takes it; its writer omits the space, adds header, [br]
+UnknownSubtitle5	Unknown 5	.xml	t	covered	XML (youtube_timedtext srv1)	Y	N		srv1 read; Subtitld writes srv3 only
+UnknownSubtitle6	Unknown 6	.titl	t	missing	-	N	N	B Text: header + numbered timecode blocks	.titl not read; as .txt plain text
+UnknownSubtitle7	Unknown 7	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested: times (frames) and two-line text right
+UnknownSubtitle8	Unknown 8	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; end = next start, as SE
+UnknownSubtitle9	Unknown 9	.html	t	missing	-	N	N	D HTML	.html not read
+UnknownSubtitle10	Unknown 10	.txt	t	generic	generic_text json	G	N	A Promote generic read to own reader+writer	"tested; "" <br> "" left in text; no json_dialects entry"
+UnknownSubtitle11	Unknown 11	.sub	t	covered	POWERDIVX (as .txt/.psb)	Y	Y		".sub extension refused (""no subtitles""); .txt reads as PowerDivX"
+UnknownSubtitle12	Unknown 12	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested (test_generic_text cites it)
+UnknownSubtitle13	Unknown 13	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle14	Unknown 14	.xml	t	missing	-	N	N	D Custom XML	"Not a TTML document; ""\n"" literal breaks"
+UnknownSubtitle15	Unknown 15	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle16	Unknown 16	.cip	t	missing	-	N	N	C RTF-wrapped text	.cip/.rtf not read; RTF unwrapping missing
+UnknownSubtitle17	Unknown 17	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; [I]..[/I] italics left literal in text
+UnknownSubtitle18	Unknown 18	.txt	t	covered	ENCORE (dvd_scripts)	Y	N		Encore numbered writer puts text on the time line, no blank
+UnknownSubtitle19	Unknown 19	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle20	Unknown 20	.C	t	missing	-	N	N	B Text: header + numbered timecode blocks	.C not read; as .txt generic splits rows into 6 junk cues
+UnknownSubtitle21	Unknown 21	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle22	Unknown 22	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; duration column skipped
+UnknownSubtitle23	Unknown 23	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read; inner .ff are frames (generic would read hundredths)
+UnknownSubtitle24	Unknown 24	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle25	Unknown 25	.sub	t	covered	MPSUB (legacy)	Y	Y		same layout as MPlayer MPsub
+UnknownSubtitle26	Unknown 26	.txt	t	missing	generic_text block (wrong)	N	N	B Text: header + numbered timecode blocks	partial: header times become 3 junk cues; .ff frames read as hundredths
+UnknownSubtitle27	Unknown 27	.txt	t	covered	VPLAYER (legacy)	Y	N		"VPlayer reader fits; its writer gives ""hh:mm:ss:text"", no two spaces"
+UnknownSubtitle28	Unknown 28	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle29	Unknown 29	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle30	Unknown 30	.asc	t	generic	generic_text block (as .txt)	G	N	A Promote generic read to own reader+writer	.asc is refused (Cheetah check); renamed .txt reads right
+UnknownSubtitle31	Unknown 31	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	generic refuses; Subtitld's test cites 31 with hh:mm:ss:ff, wrong layout
+UnknownSubtitle32	Unknown 32	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	header makes generic refuse; without it .ff read as hundredths
+UnknownSubtitle33	Unknown 33	.txt	t	missing	generic_text inline (wrong)	N	N	B Text: header + numbered timecode blocks	partial: line counters kept in text
+UnknownSubtitle34	Unknown 34	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested; start only
+UnknownSubtitle35	Unknown 35	.txt	t	missing	generic_text block (wrong)	N	N	B Text: header + numbered timecode blocks	partial: frames after dot read as hundredths
+UnknownSubtitle36	Unknown 36	.txt	t	covered	SPRUCE (dvd_scripts DSP)	Y	N		DSP writer separators: tab/space/one/spruce, not 11 spaces
+UnknownSubtitle37	Unknown 37	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle38	Unknown 38	.txt	t	covered	ENCORE (dvd_scripts)	Y	N		Encore numbered writer keeps text on time line
+UnknownSubtitle39	Unknown 39	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle40	Unknown 40	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle41	Unknown 41	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle42	Unknown 42	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle43	Unknown 43	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle44	Unknown 44	.txt	t	missing	generic_text block (wrong)	N	N	B Text: header + numbered timecode blocks	partial: first cue lost (page number), ends wrong, text padded
+UnknownSubtitle45	Unknown 45	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle46	Unknown 46	.pst	t	missing	-	N	N	B Text: header + numbered timecode blocks	.pst not read; as .txt plain text
+UnknownSubtitle47	Unknown 47	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle48	Unknown 48	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle49	Unknown 49	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle50	Unknown 50	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; ||italic|| marks would stay literal
+UnknownSubtitle51	Unknown 51	.txt	t	covered	SPRUCE (dvd_scripts DSP)	Y	N		no DSP writer layout with two spaces each side
+UnknownSubtitle52	Unknown 52	.txt	t	missing	generic_text inline (wrong)	N	N	B Text: header + numbered timecode blocks	"partial: ""#F CC00000D0 #C"" in text, .ff read as hundredths"
+UnknownSubtitle53	Unknown 53	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	"tested; ""\M"" not turned into ♪"
+UnknownSubtitle54	Unknown 54	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle55	Unknown 55	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle56	Unknown 56	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle57	Unknown 57	.txt	t	covered	DOTFRAMESLINE	Y	Y	C done in P0	".ff frames read as hundredths; ""//"" break left literal"
+UnknownSubtitle58	Unknown 58	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle59	Unknown 59	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle60	Unknown 60	.txt	t	missing	generic_text block (wrong)	N	N	B Text: header + numbered timecode blocks	partial: actor line kept as text line, not speaker
+UnknownSubtitle61	Unknown 61	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested (true hundredths)
+UnknownSubtitle62	Unknown 62	.txt	t	missing	generic_text inline (wrong)	N	N	B Text: header + numbered timecode blocks	"partial: ""[11]"" in text, .ff read as hundredths"
+UnknownSubtitle63	Unknown 63	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle64	Unknown 64	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle65	Unknown 65	.txt	t	missing	VPLAYER (wrong)	N	N	C Text: one cue a line	"misdetected as VPlayer: text becomes ""00:04"""
+UnknownSubtitle66	Unknown 66	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle67	Unknown 67	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle68	Unknown 68	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; frames at 25 unless file says 30 (header ignored)
+UnknownSubtitle69	Unknown 69	.txt	t	missing	generic_text inline (wrong)	N	N	B Text: header + numbered timecode blocks	partial: header fields become the text, real text lost
+UnknownSubtitle70	Unknown 70	.txt	t	missing	MPL2 (wrong)	N	N	C Text: one cue a line	misdetected as MPL2: frames read as deciseconds
+UnknownSubtitle71	Unknown 71	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle72	Unknown 72	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle73	Unknown 73	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle74	Unknown 74	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle75	Unknown 75	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle76	Unknown 76	.xml	t	missing	-	N	N	D Custom XML	"routed to srv3 reader, expects <p>: ""no subtitles"""
+UnknownSubtitle77	Unknown 77	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle78	Unknown 78	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle79	Unknown 79	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle80	Unknown 80	.txt	t	missing	generic_text inline (wrong)	N	N	C Text: one cue a line	".ff frames read as hundredths; ""//"" left literal"
+UnknownSubtitle81	Unknown 81	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	header makes generic refuse
+YouTubeTimedText	YouTube timed text srv3	.ytt	t	covered	XML (youtube_timedtext)	Y	Y		srv3 read and written
+UnknownSubtitle83	Unknown 83	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle84	Unknown 84	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+UnknownSubtitle85	Unknown 85	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	"tested; ""\N"" left literal, start only"
+UnknownSubtitle86	Unknown 86	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle87	Unknown 87	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text (4-digit fraction)
+UnknownSubtitle88	Unknown 88	.txt	t	generic	generic_text block	G	N	A Promote generic read to own reader+writer	tested; speaker line dropped, not kept as speaker
+UnknownSubtitle89	Unknown 89	.txt	t	missing	generic_text inline (wrong)	N	N	C Text: one cue a line	partial: speaker name becomes first text line
+UnknownSubtitle90	Unknown 90	.ctm	t	missing	CTM (wrong)	N	N	C Text: one cue a line	CTM reader refuses multi-word records; groups words
+UnknownSubtitle91	Unknown 91	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle92	Unknown 92	.xml	t	missing	-	N	N	D Custom XML	Not a TTML document
+UnknownSubtitle93	Unknown 93	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle94	Unknown 94	.txt	t	generic	generic_text table	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle95	Unknown 95	.txt	t	missing	generic_text inline (wrong)	N	N	B Text: header + numbered timecode blocks	"partial: ""#F CC00000D0 #C"" in text, .ff read as hundredths"
+UnknownSubtitle96	Unknown 96	.txt	t	missing	-	N	N	C Text: one cue a line	read as plain text
+UnknownSubtitle97	Unknown 97	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle98	Unknown 98	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle99	Unknown 99	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle100	Unknown 100	.vid	t	missing	-	N	N	B Text: header + numbered timecode blocks	.vid not read
+UnknownSubtitle101	Unknown 101	.rtf	t	missing	-	N	N	C RTF-wrapped text	.rtf not read
+UnknownSubtitle102	Unknown 102	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text (time at line end)
+UnknownSubtitle103	Unknown 103	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text (time at line end)
+UnknownSubtitle104	Unknown 104	.txt	t	missing	DKS (wrong)	N	N	C Text: one cue a line	misdetected as DKS: one cue holding everything
+UnknownSubtitle105	Unknown 105	.html	t	missing	-	N	N	D HTML	.html not read
+UnknownSubtitle106	Unknown 106	.txt	t	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	tested
+UnknownSubtitle107	Unknown 107	.txt	t	covered	AVID (avid_subcap)	Y	Y		Avid SubCap reader/writer; same layout, header line differs
+UnknownSubtitle108	Unknown 108	.txt	t	missing	-	N	N	B Text: header + numbered timecode blocks	read as plain text
+PacUnicode	PAC Unicode (UniPac)	.fpc	b	covered	FPC (pac.py)	Y	Y		UniPac .fpc read/written by pac.py
+Spt	NameOfFormat	.spt	b	covered	SPOT (spot.py)	Y	N		SE Save is a stub (WriteParagraph writes nothing); spot.py read only
+CheetahCaption	NameOfFormat	.cap	b	covered	CAP (cheetahcap.py)	Y	Y		EA 22 versions read and written
+CheetahCaptionOld	NameOfFormat	.cap	b	covered	CAP (cheetahcap.py, _parse_old)	Y	N		old EA 10 layout read only; Subtitld writes the EA 22 one
+TSB4	TSB4	.sub	b	covered	TSB4 (tsb4.py)	Y	N		read only, as SE
+Chk	NameOfFormat	.chk	b	missing	-	N	N	F Binary	"no reader; SE ToText ""Not implemented!"""
+EZTitlesBinary	EZTitles binary	.ezt	b	covered	EZT (eztitles.py)	Y	N		binary .ezt read; EZTXML is the written sibling
+Ayato	Ayato	.aya	b	covered	AYATO (ayato.py)	Y	Y		read and written per SE layout
+CapMakerPlus	NameOfFormat	.cap	b	covered	CAPMAKER (caption_vendors.py)	Y	Y		read and written
+Ultech130	NameOfFormat	.ult	b	covered	ULTECH (caption_vendors.py)	Y	N		SE writes .ult; Subtitld read only
+NciCaption	NameOfFormat	.cap	b	covered	NCI (caption_vendors.py)	Y	N		SE Save(fileName) is an empty stub
+AvidStl	NameOfFormat	.stl	b	missing	-	N	N	F Binary	binary Avid .stl (850 header) not read; .stl goes to EBU/Spruce/DVDSP only
+WinCaps32	Wincaps W32	.w32	b	missing	-	N	N	F Binary	Wincaps .w32 binary not supported
+IsmtDfxp	HBO GO	.ismt	b	covered	ISMT (isobmff_text.py)	Y	Y		Smooth Streaming .ismt read and written (write_ismt)
+Sptx	NameOfFormat	.sptx	b	covered	SPOT (spot.py)	Y	N		UTF-16 Spot read only
+IaiSub	IAI subtitle	.sub	b	missing	-	N	N	F Binary	IAI .sub not supported
+ELRStudioClosedCaption	ELRStudio Closed Caption	.elr	b	missing	-	N	N	F Binary	SE Save is a stub; no Subtitld reader
+CaptionsInc	Caption Inc	.cin	b	covered	CAPTIONSINC (caption_vendors.py)	Y	N		SE writer emits colon times its own reader rejects; Subtitld read only
+TimeLineMvt	Timeline mvt	.mvt	b	missing	-	N	N	F Binary	file TimelineMvt.cs; ToText returns empty; no Subtitld reader
+Cmaft	NameOfFormat	.cmft	b	covered	CMFT (isobmff_text.py)	Y	Y		CMAF text track read and written
+Pns	NameOfFormat	.pns	b	missing	-	N	N	F Binary	.pns binary not supported
+PlayCaptionsFreeEditor	Play Captions FreeEditor	.tmm	b	missing	-	N	N	F Binary	.tmm not supported
+VideoCdDat	Video CD DAT	.dat	b	missing	-	N	N	F Binary	Video CD .dat not supported
+CanvassSstg1	NameOfFormat	.sdb	b	missing	-	N	N	F Binary	.sdb Canvass not supported (sdb hits are unrelated)
+Pac	NameOfFormat	.pac	b	covered	PAC (pac.py)	Y	Y		read and written
+Cavena890	NameOfFormat	.890	b	covered	CAVENA890 (cavena890.py)	Y	Y		read and written
+NkhCuePoints	NkhCuePoints	.xml	o	missing	-	N	N	D Custom XML	FLVCoreCuePoints XML; SE ToText writes it; nothing in Subtitld
+DlDd	dl dd span	.htm	o	missing	-	N	N	D HTML	HTML dl/dd data-time not supported
+Ted20	NameOfFormat	.ted	o	missing	-	N	N	F Binary	SE Save is an empty stub; .ted not supported
+TimeLineAscii	Timeline ascii	.asc	o	missing	-	N	N	B Text: header + numbered timecode blocks	file TimelineAscii.cs, ToText empty; .asc taken as Cheetah ASCII
+TimeLineFootageAscii	Timeline footage ascii	.asc	o	missing	-	N	N	B Text: header + numbered timecode blocks	file TimelineFootageAscii.cs, ToText empty; not supported
+TimedTextImage	Timed Text Image	.xml	o	covered	TTML image profile (ttml.py + picture_ocr)	Y	Y		[kind:pictures] smpte:backgroundImage read via OCR/altText; write_images; SE's 2006-ns img variant unverified
+FinalCutProImage	Final Cut Pro Image	.xml	o	covered	FCPIMAGE (picture_indexes.py)	Y	Y		[kind:pictures] read via OCR add-on; SE writes via ExportHandlerFcp
+SpuImage	SPU Image	.xml	o	covered	SPUMUX (picture_indexes.py)	Y	Y		[kind:pictures] spumux XML; read via OCR add-on
+Dost	DOST	.dost	o	covered	DOST (picture_indexes.py)	Y	Y		[kind:pictures] SE writes via ExportHandlerDost; read via OCR
+SeImageHtmlIndex	SE image HTML index	.html	o	missing	-	N	N	F Picture index	[kind:pictures] SE's own image HTML index not read
+BdnXml	BDN Xml	.xml	o	covered	BDN (bdn.py)	Y	Y		[kind:pictures] SE ToText writes TimeXml-like text only; real BDN via export; OCR read
+TimedImagesXml	Timed Images XML	.xml	o	covered	TIMEDIMAGES (picture_indexes.py)	Y	Y		[kind:pictures] read via OCR, also written
+Wsb	WSB	.WSB	o	missing	-	N	N	F Binary	SE throws on save; no reader
+JsonTypeOnlyLoad1	JSON Type Only load 1	.json	o	covered	JSONDIALECT words-time-duration	Y	N		words time/duration/name, read only
+JsonTypeOnlyLoad2	JSON Type Only load 2	.json	o	covered	JSONDIALECT capcut	Y	N		CapCut draft (canvas_config), read only
+JsonTypeOnlyLoad3	JSON Type Only load 3	.json	o	covered	JSONDIALECT seriencamp	Y	N		captiondata fromms/toms, read only
+JsonTypeOnlyLoad4	JSON Type Only load 4	.json	o	covered	JSONDIALECT gts	Y	N		GTS Pro tc_in/tc_out, read only
+JsonTypeOnlyLoad5	JSON Type Only load 5	.json	o	covered	JSONDIALECT ooona	Y	N		OOONA Paragraphs/Lines, read only
+JsonTypeOnlyLoad6	JSON Type Only load 6	.json	o	missing	-	N	N	E JSON	YouTube live-chat replay (JSON lines) deliberately left out
+TranscriptiveJson	Transcriptive Json	.json	o	missing	JSON (json_subtitles 'google')	N	N	E JSON	tested: detected as Google, yields 0 cues; Watson timestamps arrays unread
+KaraokeCdgCreatorText	Karaoke CDG Creator text	.txt	o	generic	generic_text inline	G	N	A Promote generic read to own reader+writer	"tested: inline 0.9, but bare-seconds ""59.874"" first cue dropped (2 of 3)"
+VidIcelandic	Vid Icelandic	.vid	o	missing	-	N	N	B Text: header + numbered timecode blocks	#S/#T 14-digit .vid not supported
+JsonArchtime	JSON Archtime project	.atpj	o	covered	JSONDIALECT archtime	Y	N		Arctime .atpj read only
+Rdf1	Rdf1	.xml	o	covered	XMLDIALECT rdf1	Y	N		XMP markers read only
+CombinedXml	NameOfFormat	.xml	o	covered	XMLDIALECT combined	Y	N		concatenated TTML docs read only
+Fte	FTE	.fte	o	missing	-	N	N	F Binary	.fte not supported
+ClqttJson	CLQTT JSON	.clqtt	o	covered	JSONDIALECT clqtt	Y	N		CLQTT read only

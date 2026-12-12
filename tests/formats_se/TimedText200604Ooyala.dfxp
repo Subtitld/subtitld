@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/2006/04/ttaf1" xmlns:tts="http://www.w3.org/2006/04/ttaf1#styling" xmlns:ttm="https://www.w3.org/2006/04/ttaf1#metadata">
+  <head>
+    <styling>
+      <style xml:id="basic" tts:textAlign="center">Oracle</style>
+      <style xml:id="italic" tts:fontStyle="italic" />
+    </styling>
+  </head>
+  <ttm:metadata>
+    <ttm:title>Oracle</ttm:title>
+  </ttm:metadata>
+  <body id="thebody" style="basic">
+    <div xml:lang="en">
+      <p begin="00:00:01.000" id="p0" end="00:00:03.520">Hello world.</p>
+      <p begin="00:00:04.000" id="p1" end="00:00:06.240">Two lines here,<br />second line.</p>
+      <p begin="00:00:10.480" id="p2" end="00:00:12.000">Italic text.</p>
+      <p begin="01:02:03.040" id="p3" end="01:02:05.520">Past an hour.</p>
+    </div>
+  </body>
+</tt>

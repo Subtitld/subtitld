@@ -1,0 +1,3 @@
+{
+  "data": "{  \"subtitles\": [  {   \"text\": [   \"Hello world.\"   ],   \"timestamp_begin\": 1,    \"timestamp_end\": 3.52  }  ,  {   \"text\": [   \"Two lines here,\",   \"second line.\"   ],   \"timestamp_begin\": 4,    \"timestamp_end\": 6.24  }  ,  {   \"text\": [   \"<i>Italic text.</i>\"   ],   \"timestamp_begin\": 10.48,    \"timestamp_end\": 12  }  ,  {   \"text\": [   \"Past an hour.\"   ],   \"timestamp_begin\": 3723.04,    \"timestamp_end\": 3725.52  }  ] }"
+}

@@ -35,6 +35,7 @@ from subtitld.modules import hls
 from subtitld.modules import isobmff_text
 from subtitld.modules import markup
 from subtitld.modules import json_dialects
+from subtitld.modules import layouts
 from subtitld.modules import legacy
 from subtitld.modules import lrc
 from subtitld.modules import mcc
@@ -59,7 +60,12 @@ SUBTITLE_FORMATS = ['SRT', 'VTT', 'HLS', 'CMFT', 'DASH', 'ISMT', 'ASS', 'DFXP', 
 # list: few look for them, and nobody looking for SRT should read past them.
 KARAOKE_FORMATS = ('ULTRASTAR', 'KAR', 'MIDI', 'KBP')
 PLAYER_ERA_FORMATS = tuple(legacy.SESSION_FORMATS)
-FORMAT_GROUPS = (tuple(SUBTITLE_FORMATS), KARAOKE_FORMATS, PLAYER_ERA_FORMATS)
+# The layouts (modules.layouts), last: the long tail of one-layout formats.
+# The text ones take an encoding and line ends, those in frames a rate.
+LAYOUT_FORMATS = tuple(fmt for fmt, layout in layouts.load().items() if layout.write)
+LAYOUT_TEXT = tuple(fmt for fmt in LAYOUT_FORMATS if not layouts.LAYOUTS[fmt].binary)
+LAYOUT_FRAMES = tuple(fmt for fmt in LAYOUT_FORMATS if layouts.LAYOUTS[fmt].frames)
+FORMAT_GROUPS = (tuple(SUBTITLE_FORMATS), KARAOKE_FORMATS, PLAYER_ERA_FORMATS, LAYOUT_FORMATS)
 SUBTITLE_FORMATS = [fmt for group in FORMAT_GROUPS for fmt in group]
 # The player-era formats counted in frames, at the rate chosen.
 PLAYER_ERA_FRAMES = ('AQTITLE', 'SPRUCE', 'ORESME', 'SSTS', 'DVDSS')
@@ -632,7 +638,7 @@ class _SubtitlesPanel(QWidget):
         fmt = self.format_combo.currentText()
         self._speaker_choices(fmt)
         self.text_options.setVisible(fmt in export_options.TEXT_FORMATS)
-        self.srt_options.setVisible(fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS)
+        self.srt_options.setVisible(fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS + LAYOUT_TEXT)
         # SAMI and FCPXML write the original and the translation as two languages.
         names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
         combo = self.text_combo.combobox
@@ -642,7 +648,7 @@ class _SubtitlesPanel(QWidget):
                 combo.setItemText(index, _('export_dialog.text_both_sami' if fmt in ('SAMI', 'FCPXML') else 'export_dialog.text_both')
                                   .format(language=names.get(language, language)))
         self.sub_options.setVisible(fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS
-                                    + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES)
+                                    + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES + LAYOUT_FRAMES)
         self._show_dialects(fmt)
         # SCC is always 29.97; the editors' formats count at the rate chosen.
         rate = float(self.fps_combo.combobox.currentData() or 0)
@@ -832,9 +838,9 @@ class _SubtitlesPanel(QWidget):
         if fmt in export_options.TEXT_FORMATS:
             options.update({key: choices[key] for key in ('text', 'language', 'speakers', 'formatting', 'timed')})
             options['offset'] = self.offset_spin.value()
-        if fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS:
+        if fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS + LAYOUT_TEXT:
             options.update(encoding=choices['encoding'], line_ends=choices['line_ends'])
-        if fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES:
+        if fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES + LAYOUT_FRAMES:
             options['fps'] = choices['fps']
         if fmt in DIALECTS:
             options[DIALECTS[fmt][1]] = self.dialect_combo.combobox.currentData()

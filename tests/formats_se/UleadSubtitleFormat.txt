@@ -1,0 +1,20 @@
+#Ulead subtitle format
+
+#Subtitle stream attribute begin
+#FR:25.00
+#Subtitle stream attribute end
+
+#Subtitle text begin
+#0 00;00;01;00 00;00;03;13
+Hello world.
+#1 00;00;04;00 00;00;06;06
+Two lines here,
+second line.
+#2 00;00;10;12 00;00;12;00
+Italic text.
+#3 01;02;03;01 01;02;05;13
+Past an hour.
+#Subtitle text end
+#Subtitle text attribute begin
+#/R:1,4 /FP:8  /FS:24
+#Subtitle text attribute end

@@ -1,0 +1,1 @@
+{ "captionGroups": [{ "t":"Hello world.", "s":1, "e":3.52 }, { "t":"Two lines here,\\nsecond line.", "s":4, "e":6.24 }, { "t":"<i>Italic text.</i>", "s":10.48, "e":12 }, { "t":"Past an hour.", "s":3723.04, "e":3725.52 }]}

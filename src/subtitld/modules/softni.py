@@ -2,7 +2,7 @@
 read and written, in both of their punctuations of the time code.
 
 SoftNi documents neither in public. What is here follows Subtitle Edit
-(libse, SoftNiSub.cs and SoftNiColonSub.cs, GPL-3 as Subtitld is, and
+(libse, SoftNiSub.cs and SoftNiColonSub.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt, and
 SoftNiSubTest.cs), whose two readers differ in the time code alone:
 
     *PART 1*

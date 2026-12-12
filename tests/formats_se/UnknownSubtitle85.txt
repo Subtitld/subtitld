@@ -1,0 +1,15 @@
+ISUBTITLES MASTER
+
+1
+00:00:01 Hello world.
+
+2
+00:00:04 Two lines here,\Nsecond line.
+
+3
+00:00:10 Italic text.
+
+4
+01:02:03 Past an hour.
+
+[END]

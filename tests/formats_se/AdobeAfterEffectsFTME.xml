@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xml>
+  <general>
+    <version>1</version>
+  </general>
+  <layers>
+    <layer name="myLayer" index="1">
+      <marker>
+        <comment value="Hello world." />
+        <time value="1" />
+        <duration value="2.52" />
+      </marker>
+      <marker>
+        <comment value="Two lines here,||second line." />
+        <time value="4" />
+        <duration value="2.24" />
+      </marker>
+      <marker>
+        <comment value="Italic text." />
+        <time value="10.48" />
+        <duration value="1.52" />
+      </marker>
+      <marker>
+        <comment value="Past an hour." />
+        <time value="3723.04" />
+        <duration value="2.48" />
+      </marker>
+    </layer>
+  </layers>
+</xml>

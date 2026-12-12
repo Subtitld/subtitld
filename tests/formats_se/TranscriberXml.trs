@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE Trans SYSTEM "trans-14.dtd">
+<Trans version="1" version_date="981211">
+  <Episode>
+    <Section type="filler" endTime="3.520" startTime="1.000">
+      <Turn endTime="3.520" startTime="1.000">Hello world.</Turn>
+    </Section>
+    <Section type="filler" endTime="6.240" startTime="4.000">
+      <Turn endTime="6.240" startTime="4.000">Two lines here,
+second line.</Turn>
+    </Section>
+    <Section type="filler" endTime="12.000" startTime="10.480">
+      <Turn endTime="12.000" startTime="10.480">&lt;i&gt;Italic text.&lt;/i&gt;</Turn>
+    </Section>
+    <Section type="filler" endTime="3725.520" startTime="3723.040">
+      <Turn endTime="3725.520" startTime="3723.040">Past an hour.</Turn>
+    </Section>
+  </Episode>
+</Trans>

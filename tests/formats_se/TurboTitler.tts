@@ -1,0 +1,4 @@
+0:00:01.00,0:00:03.52,NTP Hello world.
+0:00:04.00,0:00:06.24,NTP Two lines here,|second line.
+0:00:10.48,0:00:12.00,NTP <i>Italic text.</i>
+1:02:03.04,1:02:05.52,NTP Past an hour.

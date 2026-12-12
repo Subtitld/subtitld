@@ -60,6 +60,7 @@ from subtitld.modules import karaoke
 from subtitld.modules import kbp
 from subtitld.modules import kate
 from subtitld.modules import lambdacap
+from subtitld.modules import layouts
 from subtitld.modules import aeneas
 from subtitld.modules import annotation
 from subtitld.modules import audacity
@@ -845,6 +846,22 @@ def _plain_text_segments(text):
             for index, line in enumerate(line for line in lines if line)]
 
 
+def _open_layout(path, layout):
+    """The subtitles in the file at `path`, read as the layout `layout`
+    (modules.layouts); frames at the video's rate, else 25, kept as the
+    export's rate to save it again so."""
+    fps = session.VIDEO.get('framerate')
+    try:
+        segments_list = layouts.read_file(path, layout, fps)
+    except (ValueError, IndexError, KeyError) as error:
+        raise CorruptedProjectFileError(f'{layout.name}: {error}') from error
+    if layout.frames:
+        session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, fps=float(fps or 25.0))
+    for segment in segments_list:
+        segment.setdefault('speaker', 'A')
+    return segments_list, layout.id
+
+
 def _open_txt(path):
     """The subtitles in a .txt and the format they were in, asked in order:
 
@@ -908,6 +925,11 @@ def _open_txt(path):
     if found:
         # VPlayer, TMPlayer and their kin wrote .txt.
         return legacy.parse(text, found, fps), legacy.SESSION_IDS[found]
+    found = layouts.sniff_text(text, 'txt', 'last')
+    if found:
+        # A layout told only by its shape (modules.layouts), before the
+        # shapes of nobody's format.
+        return _open_layout(path, found)
     detected = generic_text.detect(text, fps)
     if detected:
         # Nobody's format, in a shape it can be read in. Read only, so it
@@ -1016,8 +1038,14 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # Final Cut Pro's bundle is a folder with the document in it.
     if subtitle_file and os.path.isdir(subtitle_file) and subtitle_file.lower().rstrip('/\\').endswith('.fcpxmld'):
         subtitle_file = subtitle_file.rstrip('/\\')
+    first_layout = layouts.detect(subtitle_file, 'first') if subtitle_file and os.path.isfile(subtitle_file) else None
     if subtitle_file and (os.path.isfile(subtitle_file) or (os.path.isdir(subtitle_file) and subtitle_file.lower().endswith('.fcpxmld'))):
-        if subtitle_file.lower().endswith(('.srt')):
+        if first_layout:
+            # A layout sure of its own (modules.layouts): its marks are
+            # its alone, so it is asked before the readers below.
+            segments_list, subtitle_format = _open_layout(subtitle_file, first_layout)
+
+        elif subtitle_file.lower().endswith(('.srt')):
             segments_list = srt.read(subtitle_file)
             if not segments_list:
                 # MicroDVD saved as .srt, as players and FFmpeg read it by
@@ -2123,6 +2151,10 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             if code:
                 session.SUBTITLE.language = code
 
+        elif layouts.detect(subtitle_file, 'last'):
+            # A layout told by its shape alone, in a file no reader above took.
+            segments_list, subtitle_format = _open_layout(subtitle_file, layouts.detect(subtitle_file, 'last'))
+
         else:
             # A file of a kind no reader here takes: said so, rather than
             # opened as an empty SRT.
@@ -2379,7 +2411,15 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             segments = export_options.prepare(SUBTITLE.segments, options,
                                               karaoke_codes=export_options.karaoke_codes_for(subtitle_format, options))
 
-        if subtitle_format == 'SRT':
+        if subtitle_format in layouts.LAYOUTS:
+            # One of the layouts (modules.layouts): frames at the export's
+            # rate, the video's, else 25.
+            layouts.save(final_file, segments, subtitle_format,
+                         fps=float(options.get('fps') or VIDEO.get('framerate') or 25.0),
+                         encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS else None,
+                         line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'))
+
+        elif subtitle_format == 'SRT':
             srt.save(final_file, segments,
                      encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS else 'utf-8',
                      line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'))

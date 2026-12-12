@@ -168,6 +168,9 @@ TEXT_FORMATS = ('SRT', 'VTT', 'HLS', 'CMFT', 'DASH', 'ASS', 'DFXP', 'TTML', 'SAM
                 'JACOSUB', 'SASAMI', 'XOMBIE', 'MACSUB', 'SST', 'SSTS', 'DKS', 'POWERDIVX', 'DVDSS', 'QTTEXT', 'CAPTIONATE', 'CMML', 'SMILTEXT', 'SSF', 'TEXML',
                 'VOBSUB', 'PGS', 'DVDSUP', 'CDG', 'TEXTST',
                 'SCENARISTBMP', 'SON', 'DOST', 'SPUMUX', 'TIMEDIMAGES', 'FCPIMAGE', 'RHOZET')
+# The layouts (modules.layouts) are text formats too.
+from subtitld.modules import layouts as _layouts  # noqa: E402
+TEXT_FORMATS = TEXT_FORMATS + tuple(_layouts.load())
 _KARAOKE_CODE = re.compile(r'\{[^{}]*\\(?:kf|ko|k|K)\d')
 
 # The formats that read a subtitle's timing word by word as karaoke codes in

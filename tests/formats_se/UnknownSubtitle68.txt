@@ -1,0 +1,45 @@
+;» Video file: C:\Documents and Settings\video.mpg
+;» Last edited: 24 sept. 09 11:26
+;» Timing model: NTSC (30 fps)
+;» Drop frame timing: ON
+;» Number of captions: 1348
+;» Caption time codes: 10:00:02F00 - 11:32:07F00
+;» Video start time: 09:59:15F12 (Forced)
+;» Insertion disk created: NO
+;» Reading speed: 300
+;» Minimum display time: 30
+;» Maximum display time (sec.): 5
+;» Minimum erase time: 0
+;» Tab stop value: 4
+;» Sticky mode: OFF
+;» Right justification ragged left: OFF
+;» Parallelogram filter: OFF
+;» Coding standard: EIA-608
+;» "Bottom" row: 15
+;» Lines per caption: 15
+;» Characters per line: 32
+;» Default horizontal position: Center
+;» Default vertical position: Bottom
+;» Default mode: PopOn
+;» Captioning channel: 1
+
+;» DO NOT MODIFY THE FOLLOWING 3 LINES
+;»»10<210>10000001000000040?000?000100030000100?:?8;;:400685701001000100210<1509274
+;»»2000000000200500005>??????091000000014279616<6000000000000000000000000000000000000000000000000000000005000105=4641;?
+;»»0020??000000900<0<0<008000000000000<0<0<0080000000??00<0??000=200>1000;5=83<:;
+;»
+;» ************************************************************************
+
+Hello world.
+  00:00:01F00   00:00:03F13
+
+Two lines here,
+second line.
+  00:00:04F00   00:00:06F06
+
+,b
+Italic text.
+  00:00:10F12   00:00:12F00
+
+Past an hour.
+  01:02:03F01   01:02:05F13

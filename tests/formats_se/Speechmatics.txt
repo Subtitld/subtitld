@@ -1,0 +1,2 @@
+<time=1>Hello world.<time=3.52> <time=4>Two lines here,
+second line.<time=6.24> <time=10.48><i>Italic text.</i><time=12> <time=3723.04>Past an hour.<time=3725.52> 
