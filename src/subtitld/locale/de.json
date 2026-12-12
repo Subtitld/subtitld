@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Import entfernen",
     "memory.remove_import_question": "Die {count} aus „{name}“ importierten Paare aus dem Speicher entfernen?",
     "memory.open_offer": "„{name}“ ist ein Translation Memory, keine Untertitel. In Ihres importieren?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Videoebene {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Videoebene {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Videoebene an der aktuellen Position hinzufügen",
+    "playercontrols.timeline_show_video_layers": "Videoebenen anzeigen",
+    "video_layer.layer": "Ebene",
+    "video_layer.effect": "Effekt",
+    "video_layer.no_effect": "Kein Effekt",
+    "video_layer.missing_effect": "{name} (nicht installiert)",
+    "video_layer.no_effects_installed": "Noch bietet kein installiertes Add-on Videoeffekte an",
+    "video_layer.whole_picture": "Ganzes Bild: der Effekt darf jeden Teil davon ändern"
 }

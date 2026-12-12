@@ -2001,5 +2001,13 @@
     "memory.remove_import": "Remover uma importação",
     "memory.remove_import_question": "Tirar da memória os {count} pares importados de “{name}”?",
     "memory.open_offer": "“{name}” é uma memória de tradução, não legendas. Importá-la para a sua?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Camada de vídeo {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Camada de vídeo {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Adicionar uma camada de vídeo na posição atual",
+    "playercontrols.timeline_show_video_layers": "Mostrar camadas de vídeo",
+    "video_layer.layer": "Camada",
+    "video_layer.effect": "Efeito",
+    "video_layer.no_effect": "Sem efeito",
+    "video_layer.missing_effect": "{name} (não instalado)",
+    "video_layer.no_effects_installed": "Nenhum complemento instalado oferece efeitos de vídeo ainda",
+    "video_layer.whole_picture": "Imagem inteira: o efeito pode mudar qualquer parte dela"
 }

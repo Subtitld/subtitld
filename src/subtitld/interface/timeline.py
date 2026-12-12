@@ -1483,7 +1483,8 @@ class Timeline(QWidget):
             if widget._present_kinds() != getattr(widget, '_kinds_present', None):
                 widget._apply_geometry()
             # The kinds of cue hidden from the timeline (its buttons).
-            hidden_kinds = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if not cue_kinds.shown(kind)}
+            hidden_kinds = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO)
+                            if not cue_kinds.shown(kind)}
             # Each theme's timing looked up once a paint.
             timings = {}
 
@@ -1521,6 +1522,8 @@ class Timeline(QWidget):
             # with each mark).
             if cue_kinds.MARK not in hidden_kinds and look.box(timeline_style.MARK)['start_line'] == 'across':
                 widget._paint_mark_lines(painter, ordered_segments, visible_start_sec, visible_end_sec)
+            if cue_kinds.VIDEO not in hidden_kinds:
+                widget._paint_video_lanes(painter, scroll_position, visible_right)
             speakers_keys = list(session.SPEAKERS.keys()) if widget.show_speaker_tracks and session.SPEAKERS else []
             speakers_index = {name: i for i, name in enumerate(speakers_keys)}
             speakers_count = len(speakers_keys)
@@ -1595,12 +1598,17 @@ class Timeline(QWidget):
                 subtitle_track = [0, 1]
                 if speakers_count and speaker_name:
                     subtitle_track = [speakers_index.get(speaker_name, 0), speakers_count]
+                cue_lane_y, cue_lane_height = lane_y, lane_height
+                if kind == timeline_style.VIDEO:
+                    # A video layer in its layer's lane.
+                    cue_lane_y, cue_lane_height = widget.video_lanes.get(cue_kinds.layer_of(subtitle),
+                                                                         (lane_y, lane_height))
 
                 subtitle_rect = QRectF(
                     subtitle['start'] * widget.width_proportion,
-                    lane_y + ((lane_height / subtitle_track[1]) * subtitle_track[0]),
+                    cue_lane_y + ((cue_lane_height / subtitle_track[1]) * subtitle_track[0]),
                     (subtitle['end'] - subtitle['start']) * widget.width_proportion,
-                    lane_height / subtitle_track[1]
+                    cue_lane_height / subtitle_track[1]
                 )
                 if kind == timeline_style.MARK and not cue_kinds.has_end(subtitle):
                     # A mark with no end is its label alone.
@@ -3497,10 +3505,28 @@ class Timeline(QWidget):
         top, lane_height = widget.lanes[timeline_style.SUBTITLE]
         bottom = top + lane_height
         for kind, (band_top, band_height) in widget.lanes.items():
-            if kind not in present or not cue_kinds.shown(kind) or band_height >= height:
+            if kind == timeline_style.VIDEO or kind not in present or not cue_kinds.shown(kind) \
+                    or band_height >= height:
                 continue
             if band_top < (top + bottom) / 2 and band_top + band_height + 2 > top:
                 top = band_top + band_height + 2
+        # The video layers' lanes (VIDEO_LAYERS_PLAN.md), one a layer, layer 1
+        # lowest, stacked up from the subtitles' bottom edge, which they push up.
+        widget.video_lanes = {}
+        numbers = sorted(item[1] for item in present if isinstance(item, tuple)) \
+            if cue_kinds.shown(cue_kinds.VIDEO) else []
+        if numbers:
+            box = look.box(timeline_style.VIDEO)
+            lane_height = max(6, box['height'] or 14)
+            lane_bottom = bottom - box['bottom']
+            # Never more of the band than half of it: lanes shrink first.
+            room = max(10, (bottom - top) / 2)
+            lane_height = min(lane_height, max(4, room / len(numbers) - 2))
+            for number in numbers:
+                widget.video_lanes[number] = (lane_bottom - lane_height, lane_height)
+                lane_bottom -= lane_height + 2
+            widget.lanes[timeline_style.VIDEO] = (lane_bottom + 2, bottom - lane_bottom - 2)
+            bottom = lane_bottom
         widget.lanes[timeline_style.SUBTITLE] = (top, max(10, bottom - top))
         widget.subtitle_y, widget.subtitle_height = widget.lanes[timeline_style.SUBTITLE]
         widget.waveform_y = look['waveform_top']
@@ -3508,9 +3534,14 @@ class Timeline(QWidget):
 
     @staticmethod
     def _present_kinds():
-        """The kinds of cue other than subtitles the project has."""
-        return frozenset(kind for kind in (cue_kinds.MARK, cue_kinds.TITLE)
-                         if any(cue_kinds.kind_of(cue) == kind for cue in session.SUBTITLE.segments))
+        """The kinds of cue other than subtitles the project has, and
+        ('video', n) for each layer its video layers are on."""
+        kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
+        present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
+        if cue_kinds.VIDEO in kinds:
+            present.add(cue_kinds.VIDEO)
+            present.update((cue_kinds.VIDEO, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments))
+        return frozenset(present)
 
     def lane(widget, kind):
         """The top and height of the band a kind of cue's boxes are in."""
@@ -3521,6 +3552,9 @@ class Timeline(QWidget):
         the look's gap off its sides."""
         kind = timeline_style.kind_of(subtitle)
         lane_y, lane_height = widget.lane(kind)
+        if kind == timeline_style.VIDEO:
+            lane_y, lane_height = getattr(widget, 'video_lanes', {}).get(cue_kinds.layer_of(subtitle),
+                                                                         (lane_y, lane_height))
         row, rows = 0, 1
         if widget.show_speaker_tracks and session.SPEAKERS and kind == timeline_style.SUBTITLE:
             speakers = list(session.SPEAKERS.keys())
@@ -3947,6 +3981,27 @@ class Timeline(QWidget):
         text = markup.plain(text_of(mark)).replace('\n', ' ').strip()
         return max(12.0, QFontMetrics(box.font).horizontalAdvance(text) + 2 * box['padding_x'] + 2)
 
+    def _paint_video_lanes(widget, painter, left, right):
+        """Each video layer's lane a faint band, its number at the left of
+        what is in view, behind the layer's boxes."""
+        lanes = getattr(widget, 'video_lanes', {})
+        if not lanes:
+            return
+        painter.save()
+        color = QColor(timeline_style.current().box(timeline_style.VIDEO)['fill_color'])
+        band = QColor(color)
+        band.setAlpha(28)
+        label = QColor(color)
+        label.setAlpha(150)
+        font = QFont('Montserrat', 6)
+        font.setBold(True)
+        painter.setFont(font)
+        for number, (top, height) in lanes.items():
+            painter.fillRect(QRectF(left, top, right - left, height), band)
+            painter.setPen(label)
+            painter.drawText(QRectF(left + 3, top, 24, height), Qt.AlignLeft | Qt.AlignVCenter, str(number))
+        painter.restore()
+
     def cue_row(widget, cue):
         """(top, height) of the row a cue's box is in: its kind's lane, and
         for a subtitle its speaker's track when speakers have tracks."""
@@ -3968,6 +4023,17 @@ class Timeline(QWidget):
             if found:
                 # The latest to start: an open-ended one under it is longer.
                 return max(found, key=lambda item: item['start'])
+        if cue_kinds.shown(cue_kinds.VIDEO):
+            for number, (band_top, band_height) in getattr(widget, 'video_lanes', {}).items():
+                if not band_top <= pos.y() < band_top + band_height:
+                    continue
+                found = [item for item in session.SUBTITLE.segments
+                         if cue_kinds.kind_of(item) == cue_kinds.VIDEO and cue_kinds.layer_of(item) == number
+                         and item['start'] <= position < item['end']]
+                if found:
+                    return max(found, key=lambda item: item['start'])
+                # An empty stretch of a layer's lane takes no subtitle.
+                return False
         lane = widget.subtitle_lane()
         if lane is not None and widget.subtitle_y <= pos.y() < widget.subtitle_y + widget.subtitle_height:
             track = int((pos.y() - widget.subtitle_y) / (widget.subtitle_height / len(session.SPEAKERS)))

@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Hapus impor",
     "memory.remove_import_question": "Keluarkan {count} pasangan yang diimpor dari “{name}” dari memori?",
     "memory.open_offer": "“{name}” adalah memori terjemahan, bukan subtitle. Impor ke memori Anda?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Lapisan video {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Lapisan video {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Tambahkan lapisan video di posisi saat ini",
+    "playercontrols.timeline_show_video_layers": "Tampilkan lapisan video",
+    "video_layer.layer": "Lapisan",
+    "video_layer.effect": "Efek",
+    "video_layer.no_effect": "Tanpa efek",
+    "video_layer.missing_effect": "{name} (tidak terpasang)",
+    "video_layer.no_effects_installed": "Belum ada add-on terpasang yang menawarkan efek video",
+    "video_layer.whole_picture": "Seluruh gambar: efek boleh mengubah bagian mana pun"
 }

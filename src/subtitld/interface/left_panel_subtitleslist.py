@@ -15,6 +15,7 @@ from subtitld.interface import editor_selector
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.overflow_bar import OverflowBar
 from subtitld.interface.title_panel import TitlePanel
+from subtitld.interface.video_layer_panel import VideoLayerPanel
 from subtitld.interface.title_slots_panel import TitleSlotsPanel
 from subtitld.interface import word_alignment
 from subtitld.interface.translation import _
@@ -595,6 +596,13 @@ def load(self):
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel, 0, Qt.AlignRight | Qt.AlignBottom)
 
+    # A video layer's layer, effect and region (interface.video_layer_panel).
+    self.left_panel_subtitleslist_video_layer_panel = VideoLayerPanel(lambda: session.SUBTITLE.selected)
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(False)
+    self.left_panel_subtitleslist_video_layer_panel.changed.connect(lambda: video_layer_changed(self))
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel, 0,
+                                                                 Qt.AlignRight | Qt.AlignBottom)
+
     # A subtitle's theme, right before its speaker: one strip with it. The
     # project's, or one of its own (modules.subtitle_styles).
     self.left_panel_subtitleslist_subtitle_theme = EditorSelector()
@@ -799,6 +807,23 @@ def title_changed(self, slots=True):
     self.preview_panel_player.update()
 
 
+def video_layer_changed(self, panel=False):
+    """The selected video layer's layer, effect or region changed."""
+    session.set_unsaved(True)
+    if panel:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    self.subtitles_panel_qlistwidget.update_content()
+    self.timeline_widget._apply_geometry()
+    self.timeline_widget.update()
+    _update_preview(self)
+
+
+def _update_preview(self):
+    item = getattr(getattr(self, 'preview_panel_player', None), '_graphics_video_item', None)
+    if item is not None:
+        item.update()
+
+
 def show_kind_controls(self):
     """What the editor offers for the kind of cue selected: a subtitle its
     formatting, speaker and dub; a mark (plain text) its category; a
@@ -842,6 +867,11 @@ def show_kind_controls(self):
         combo.setCurrentIndex(combo.findData(current))
         combo.blockSignals(False)
         self.left_panel_subtitleslist_mark_category_selector.fit()
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(kind == cue_kinds.VIDEO)
+    if kind == cue_kinds.VIDEO:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    # The region of a video layer selected (or no longer) on the picture.
+    _update_preview(self)
     if not is_subtitle:
         self.left_panel_subtitleslist_regenerate_dub_button.setVisible(False)
         self.properties_information.setVisible(False)

@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Retirer une importation",
     "memory.remove_import_question": "Retirer de la mémoire les {count} paires importées de « {name} » ?",
     "memory.open_offer": "« {name} » est une mémoire de traduction, pas des sous-titres. L’importer dans la vôtre ?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Calque vidéo {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Calque vidéo {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Ajouter un calque vidéo à la position actuelle",
+    "playercontrols.timeline_show_video_layers": "Afficher les calques vidéo",
+    "video_layer.layer": "Calque",
+    "video_layer.effect": "Effet",
+    "video_layer.no_effect": "Aucun effet",
+    "video_layer.missing_effect": "{name} (non installé)",
+    "video_layer.no_effects_installed": "Aucune extension installée ne propose encore d’effets vidéo",
+    "video_layer.whole_picture": "Image entière : l’effet peut en modifier n’importe quelle partie"
 }

@@ -920,15 +920,19 @@ def load(self):
 
     self.playercontrols_widget_right_top_line.layout().addWidget(self.gap_hbox, 0, Qt.AlignTop)
 
-    # Add a mark · add a title at the playhead (modules.cue_kinds), as the M and T keys on the timeline do.
+    # Add a mark · a title · a video layer at the playhead (modules.cue_kinds), as the M, T and V keys on
+    # the timeline do.
     self.add_mark_title_frame = player_widgets.ActionStrip('add_mark_title_frame', [
         ('add_mark_button', 'add_mark_icon.svg', None),
         ('add_title_button', 'add_title_icon.svg', None),
+        ('add_video_layer_button', 'add_video_layer_icon.svg', None),
     ])
     self.add_mark_button = self.add_mark_title_frame.key('add_mark_button')
     self.add_mark_button.clicked.connect(lambda: add_mark(self, session.SUBTITLE.position or 0))
     self.add_title_button = self.add_mark_title_frame.key('add_title_button')
     self.add_title_button.clicked.connect(lambda: add_title(self, session.SUBTITLE.position or 0))
+    self.add_video_layer_button = self.add_mark_title_frame.key('add_video_layer_button')
+    self.add_video_layer_button.clicked.connect(lambda: add_video_layer(self, session.SUBTITLE.position or 0))
     self.playercontrols_widget_right_top_line.layout().addWidget(self.add_mark_title_frame, 0, Qt.AlignTop)
 
     self.add_remove_subtitle_frame = QWidget()
@@ -1034,13 +1038,13 @@ def load(self):
 
     self.playercontrols_widget_left_bottom_line.layout().addWidget(self.timeline_speaker_container)
 
-    # Whether the timeline shows the marks and the titles (modules.cue_kinds).
+    # Whether the timeline shows the marks, the titles and the video layers (modules.cue_kinds).
     self.timeline_kinds_container = QWidget()
     self.timeline_kinds_container.setObjectName('timeline_kinds_container')
     self.timeline_kinds_container.setLayout(QHBoxLayout())
     self.timeline_kinds_container.layout().setContentsMargins(0, 0, 0, 0)
     self.timeline_kinds_container.layout().setSpacing(0)
-    for kind in (cue_kinds.MARK, cue_kinds.TITLE):
+    for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO):
         button = QPushButton()
         button.setObjectName(f'timeline_show_{kind}s_button')
         button.setCheckable(True)
@@ -1887,6 +1891,7 @@ def update(self):
     update_waveform_style_button(self)
     self.timeline_show_marks_button.setChecked(cue_kinds.shown(cue_kinds.MARK))
     self.timeline_show_titles_button.setChecked(cue_kinds.shown(cue_kinds.TITLE))
+    self.timeline_show_videos_button.setChecked(cue_kinds.shown(cue_kinds.VIDEO))
     timelinescrolling_type_update(self)
     update_snap_buttons(self)
     update_grid_buttons(self)
@@ -2314,6 +2319,13 @@ def add_title_command(self):
     add_title(self, session.SUBTITLE.position or 0)
 
 
+@shortcut('add_video_layer_to_current_position', 'shortcuts.add_video_layer_to_current_position', ['V'])
+def add_video_layer_command(self):
+    if self.focusWidget() is not self.timeline_widget:
+        return
+    add_video_layer(self, session.SUBTITLE.position or 0)
+
+
 def add_mark(self, position, category=None):
     """A mark at `position`, selected, its text to be typed (modules.cue_kinds)."""
     if not cue_kinds.shown(cue_kinds.MARK):
@@ -2332,6 +2344,18 @@ def add_title(self, position):
         self.timeline_widget._apply_geometry()
     session.SUBTITLE.selected = subtitles.add_title(position=position,
                                                     duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
+    _added_cue(self)
+
+
+def add_video_layer(self, position):
+    """A video layer from `position` on layer 1, selected, its label to be
+    typed; its region is drawn on the picture (VIDEO_LAYERS_PLAN.md)."""
+    if not cue_kinds.shown(cue_kinds.VIDEO):
+        cue_kinds.set_shown(cue_kinds.VIDEO, True)
+        self.timeline_show_videos_button.setChecked(True)
+    session.SUBTITLE.selected = subtitles.add_video_layer(
+        position=position, duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
+    self.timeline_widget._apply_geometry()
     _added_cue(self)
 
 
@@ -3214,6 +3238,7 @@ def translate(self):
     self.repeat_playback.setToolTip(_('playercontrols.repeat_playback'))
     self.add_mark_button.setToolTip(_('shortcuts.add_mark_to_current_position'))
     self.add_title_button.setToolTip(_('shortcuts.add_title_to_current_position'))
+    self.add_video_layer_button.setToolTip(_('shortcuts.add_video_layer_to_current_position'))
     self.gap_add_subtitle_button.setToolTip(_('playercontrols.gap_add_subtitle'))
     self.gap_remove_subtitle_button.setToolTip(_('playercontrols.gap_remove_subtitle'))
     self.add_subtitle_button.setToolTip(_('playercontrols.add_subtitle'))
@@ -3252,6 +3277,7 @@ def translate(self):
     self.timeline_show_speaker_tracks_button.setToolTip(_('playercontrols.timeline_show_speaker_tracks'))
     self.timeline_show_marks_button.setToolTip(_('playercontrols.timeline_show_marks'))
     self.timeline_show_titles_button.setToolTip(_('playercontrols.timeline_show_titles'))
+    self.timeline_show_videos_button.setToolTip(_('playercontrols.timeline_show_video_layers'))
     self.playercontrols_record_button.setToolTip(_('record_button.tooltip'))
     # The transcript switch's tooltip depends on whether an engine is installed.
     _update_record_mode_buttons(self)

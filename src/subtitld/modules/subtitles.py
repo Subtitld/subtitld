@@ -652,6 +652,16 @@ def add_mark(position=0.0, category=None, text=''):
     return _insert(cue)
 
 
+def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
+    """A video layer from `position` on `layer` (VIDEO_LAYERS_PLAN.md), with
+    no effect and no region yet, among that layer's as a subtitle is among
+    subtitles."""
+    fields = cue_kinds.new_video_layer(position, position + duration, layer=layer)
+    return add_subtitle(position=position, duration=duration, text=text,
+                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effect', 'effect_settings',
+                                                                  'region')})
+
+
 def add_title(position=0.0, duration=3.0, text=''):
     """A title from `position`, drawn by the current title theme
     (modules.title_themes), among the titles as a subtitle is among

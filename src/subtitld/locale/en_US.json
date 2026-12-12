@@ -2050,5 +2050,13 @@
     "memory.remove_import": "Remove an import",
     "memory.remove_import_question": "Take the {count} pairs imported from “{name}” out of the memory?",
     "memory.open_offer": "“{name}” is a translation memory, not subtitles. Import it into yours?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Video layer {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video layer {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Add a video layer at the current position",
+    "playercontrols.timeline_show_video_layers": "Show video layers",
+    "video_layer.layer": "Layer",
+    "video_layer.effect": "Effect",
+    "video_layer.no_effect": "No effect",
+    "video_layer.missing_effect": "{name} (not installed)",
+    "video_layer.no_effects_installed": "No installed add-on offers video effects yet",
+    "video_layer.whole_picture": "Whole picture: let the effect change any part of it"
 }

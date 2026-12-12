@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Gỡ một lần nhập",
     "memory.remove_import_question": "Gỡ {count} cặp đã nhập từ “{name}” khỏi bộ nhớ?",
     "memory.open_offer": "“{name}” là bộ nhớ dịch, không phải phụ đề. Nhập vào bộ nhớ của bạn?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Lớp video {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Lớp video {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Thêm lớp video tại vị trí hiện tại",
+    "playercontrols.timeline_show_video_layers": "Hiện các lớp video",
+    "video_layer.layer": "Lớp",
+    "video_layer.effect": "Hiệu ứng",
+    "video_layer.no_effect": "Không có hiệu ứng",
+    "video_layer.missing_effect": "{name} (chưa cài đặt)",
+    "video_layer.no_effects_installed": "Chưa có tiện ích bổ sung nào đã cài đặt cung cấp hiệu ứng video",
+    "video_layer.whole_picture": "Toàn bộ hình: cho phép hiệu ứng thay đổi bất kỳ phần nào"
 }

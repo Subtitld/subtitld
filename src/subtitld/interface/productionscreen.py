@@ -36,6 +36,10 @@ def load(self):
     from subtitld.interface import left_panel_videoproperties
     self.preview_panel_player.picture_unavailable_signal.connect(
         lambda: QTimer.singleShot(0, lambda: left_panel_videoproperties.offer_proxy(self)))
+    # A video layer's region drawn on the picture: its panel, list and lane follow.
+    from subtitld.interface import left_panel_subtitleslist
+    self.preview_panel_player.video_layer_region_changed.connect(
+        lambda: left_panel_subtitleslist.video_layer_changed(self, panel=True))
     
     self.main_horizontal_splitter.setSizes(session.CONFIG['interface_splitters'].get('main_horizontal', [25, 75]))
 

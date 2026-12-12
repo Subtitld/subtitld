@@ -1632,5 +1632,13 @@
     "memory.remove_import": "インポートを削除",
     "memory.remove_import_question": "「{name}」からインポートした {count} 組をメモリから削除しますか？",
     "memory.open_offer": "「{name}」は字幕ではなく翻訳メモリです。あなたのメモリにインポートしますか？",
-    "subtitles_panel_widget_qlistwidget.video_layer": "映像レイヤー {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "映像レイヤー {layer}",
+    "shortcuts.add_video_layer_to_current_position": "現在の位置に映像レイヤーを追加",
+    "playercontrols.timeline_show_video_layers": "映像レイヤーを表示",
+    "video_layer.layer": "レイヤー",
+    "video_layer.effect": "エフェクト",
+    "video_layer.no_effect": "エフェクトなし",
+    "video_layer.missing_effect": "{name}（未インストール）",
+    "video_layer.no_effects_installed": "映像エフェクトを提供するアドオンはまだインストールされていません",
+    "video_layer.whole_picture": "画面全体：エフェクトがどの部分でも変更できるようにする"
 }

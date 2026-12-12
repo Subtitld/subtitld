@@ -1632,5 +1632,13 @@
     "memory.remove_import": "移除导入",
     "memory.remove_import_question": "从记忆库移除从“{name}”导入的 {count} 对？",
     "memory.open_offer": "“{name}”是翻译记忆库，不是字幕。导入到您的记忆库？",
-    "subtitles_panel_widget_qlistwidget.video_layer": "视频图层 {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "视频图层 {layer}",
+    "shortcuts.add_video_layer_to_current_position": "在当前位置添加视频图层",
+    "playercontrols.timeline_show_video_layers": "显示视频图层",
+    "video_layer.layer": "图层",
+    "video_layer.effect": "效果",
+    "video_layer.no_effect": "无效果",
+    "video_layer.missing_effect": "{name}（未安装）",
+    "video_layer.no_effects_installed": "尚无已安装的插件提供视频效果",
+    "video_layer.whole_picture": "整个画面：允许效果更改其中任何部分"
 }

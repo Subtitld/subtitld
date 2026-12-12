@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Убрать импорт",
     "memory.remove_import_question": "Убрать из памяти пары, импортированные из «{name}» ({count})?",
     "memory.open_offer": "«{name}» — это память переводов, а не субтитры. Импортировать её в вашу?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Видеослой {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Видеослой {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Добавить видеослой в текущей позиции",
+    "playercontrols.timeline_show_video_layers": "Показывать видеослои",
+    "video_layer.layer": "Слой",
+    "video_layer.effect": "Эффект",
+    "video_layer.no_effect": "Без эффекта",
+    "video_layer.missing_effect": "{name} (не установлено)",
+    "video_layer.no_effects_installed": "Ни одно установленное дополнение пока не предлагает видеоэффекты",
+    "video_layer.whole_picture": "Весь кадр: эффект может менять любую его часть"
 }

@@ -1632,5 +1632,13 @@
     "memory.remove_import": "가져온 항목 제거",
     "memory.remove_import_question": "“{name}”에서 가져온 쌍 {count}개를 메모리에서 뺄까요?",
     "memory.open_offer": "“{name}”은(는) 자막이 아니라 번역 메모리입니다. 내 메모리로 가져올까요?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "비디오 레이어 {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "비디오 레이어 {layer}",
+    "shortcuts.add_video_layer_to_current_position": "현재 위치에 비디오 레이어 추가",
+    "playercontrols.timeline_show_video_layers": "비디오 레이어 표시",
+    "video_layer.layer": "레이어",
+    "video_layer.effect": "효과",
+    "video_layer.no_effect": "효과 없음",
+    "video_layer.missing_effect": "{name} (설치되지 않음)",
+    "video_layer.no_effects_installed": "아직 비디오 효과를 제공하는 설치된 애드온이 없습니다",
+    "video_layer.whole_picture": "전체 화면: 효과가 어느 부분이든 바꿀 수 있게 합니다"
 }

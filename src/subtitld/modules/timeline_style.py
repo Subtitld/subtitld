@@ -262,6 +262,7 @@ BOX_DEFAULTS = {f['key']: f['default'] for f in BOX_FIELDS}
 KINDS = {SUBTITLE: {}}
 MARK = 'mark'
 TITLE = 'title'
+VIDEO = 'video'
 
 
 def register_kind(kind, defaults=None):
@@ -529,3 +530,11 @@ register_kind(MARK, {**_OWN_PLACE, 'top': 41, 'height': 12, 'corner_radius': 2, 
 register_kind(TITLE, {**_OWN_PLACE, 'top': 55, 'height': 16, 'corner_radius': 3, 'font_size': 8, 'font_bold': True,
                       'padding_x': 8, 'fill_color': '#e6d9c8f0', 'selected_fill_color': '#ff5b4a8c',
                       'text_color': '#ff2a1f4d', 'selected_text_color': '#ffeee8ff'})
+# Video layers (VIDEO_LAYERS_PLAN.md): one lane a layer, stacked at the bottom of
+# the subtitles' band, layer 1 lowest, pushing the subtitles up while there
+# are any; `height` is a lane's, `bottom` the stack's gap above the
+# subtitles' bottom edge ('top' is not used: the stack goes by the layers).
+register_kind(VIDEO, {**_OWN_PLACE, 'height': 14, 'corner_radius': 2, 'font_size': 7, 'padding_x': 6,
+                      'fill_color': '#e6bfe6e2', 'selected_fill_color': '#ff1f6f6a',
+                      'text_color': '#ff0d3533', 'selected_text_color': '#ffe0fffc',
+                      'edge_start_color': '#ff0d3533', 'edge_end_color': '#ff0d3533'})

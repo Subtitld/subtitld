@@ -85,7 +85,7 @@ timeline_style.reset()
 check('reset: the defaults', timeline_style.changes(), {'timeline': {}, 'boxes': {}})
 
 print('kinds of cue')
-check('subtitles, marks and titles', list(timeline_style.KINDS), ['subtitle', 'mark', 'title'])
+check('subtitles, marks, titles and video layers', list(timeline_style.KINDS), ['subtitle', 'mark', 'title', 'video'])
 check('a cue of a kind not registered is a subtitle', timeline_style.kind_of({'kind': 'credits', 'start': 0}), 'subtitle')
 check('a mark is a mark', timeline_style.kind_of({'kind': 'mark', 'start': 0}), 'mark')
 timeline_style.set_values({'boxes': {'subtitle': {'corner_radius': 9, 'fill_color': '#ff112233'},

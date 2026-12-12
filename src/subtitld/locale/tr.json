@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Bir içe aktarmayı çıkar",
     "memory.remove_import_question": "“{name}” dosyasından içe aktarılan {count} çift bellekten çıkarılsın mı?",
     "memory.open_offer": "“{name}” altyazı değil, bir çeviri belleği. Sizinkine içe aktarılsın mı?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Video katmanı {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video katmanı {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Geçerli konuma video katmanı ekle",
+    "playercontrols.timeline_show_video_layers": "Video katmanlarını göster",
+    "video_layer.layer": "Katman",
+    "video_layer.effect": "Efekt",
+    "video_layer.no_effect": "Efekt yok",
+    "video_layer.missing_effect": "{name} (yüklü değil)",
+    "video_layer.no_effects_installed": "Henüz yüklü hiçbir eklenti video efekti sunmuyor",
+    "video_layer.whole_picture": "Tüm görüntü: efekt herhangi bir bölümünü değiştirebilir"
 }

@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Een import verwijderen",
     "memory.remove_import_question": "De {count} paren geïmporteerd uit ‘{name}’ uit het geheugen halen?",
     "memory.open_offer": "‘{name}’ is een vertaalgeheugen, geen ondertitels. In het uwe importeren?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Videolaag {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Videolaag {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Videolaag toevoegen op de huidige positie",
+    "playercontrols.timeline_show_video_layers": "Videolagen tonen",
+    "video_layer.layer": "Laag",
+    "video_layer.effect": "Effect",
+    "video_layer.no_effect": "Geen effect",
+    "video_layer.missing_effect": "{name} (niet geïnstalleerd)",
+    "video_layer.no_effects_installed": "Nog geen geïnstalleerde add-on biedt video-effecten",
+    "video_layer.whole_picture": "Heel beeld: het effect mag elk deel ervan veranderen"
 }

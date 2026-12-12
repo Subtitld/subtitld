@@ -1632,5 +1632,13 @@
     "memory.remove_import": "Odebrat import",
     "memory.remove_import_question": "Odebrat z paměti páry importované z „{name}“ ({count})?",
     "memory.open_offer": "„{name}“ je překladová paměť, ne titulky. Importovat ji do vaší?",
-    "subtitles_panel_widget_qlistwidget.video_layer": "Video vrstva {layer}"
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video vrstva {layer}",
+    "shortcuts.add_video_layer_to_current_position": "Přidat video vrstvu na aktuální pozici",
+    "playercontrols.timeline_show_video_layers": "Zobrazit video vrstvy",
+    "video_layer.layer": "Vrstva",
+    "video_layer.effect": "Efekt",
+    "video_layer.no_effect": "Bez efektu",
+    "video_layer.missing_effect": "{name} (není nainstalováno)",
+    "video_layer.no_effects_installed": "Žádný nainstalovaný doplněk zatím nenabízí video efekty",
+    "video_layer.whole_picture": "Celý obraz: efekt může změnit kteroukoli jeho část"
 }

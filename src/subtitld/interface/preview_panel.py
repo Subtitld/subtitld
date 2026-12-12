@@ -10,6 +10,7 @@ from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 from subtitld.interface import canvas_picture
 from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
+from subtitld.interface import video_layer_region
 from subtitld.interface.translation import _
 
 from subtitld.modules import canvas
@@ -27,6 +28,8 @@ from subtitld.modules.segment import text_of
 
 class PlayerWidget(QWidget):
     position_changed_signal = Signal()
+    # The selected video layer's region was drawn, moved or resized on the picture.
+    video_layer_region_changed = Signal()
     # The player reached the end of a video without showing a single frame:
     # it cannot decode the picture here (AV1 with no GPU to decode it, say).
     # Once per video loaded.
@@ -235,12 +238,16 @@ class PlayerWidget(QWidget):
                     painter.setPen(QPen(QColor(session.CONFIG.get('videoplayer', {}).get('safe_margin_title_color', '#ddff0000')), 1, Qt.SolidLine))
                     painter.drawRect(title_safe_margin_qrect)
 
+                # The selected video layer's region, on top of everything.
+                outer._region_editor.paint(painter, video_rect)
+
         widget._graphics_video_item = graphicsvideoitem()
         # The subtitle on screen, where it was drawn (for the pointer to take
         # it), and one being dragged to a place of its own or just dropped.
         widget._subtitle_hit = None
         widget._subtitle_drag = None
         widget._subtitle_moved = None
+        widget._region_editor = video_layer_region.RegionEditor(widget)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
@@ -707,7 +714,8 @@ class PlayerWidget(QWidget):
         if obj is not widget._graphics_view.viewport():
             return super().eventFilter(obj, event)
         if not getattr(widget, '_face_selection_speaker', None):
-            return widget._subtitle_drag_event(obj, event) or super().eventFilter(obj, event)
+            return widget._region_editor.event(obj, event) or widget._subtitle_drag_event(obj, event) \
+                or super().eventFilter(obj, event)
 
         etype = event.type()
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
