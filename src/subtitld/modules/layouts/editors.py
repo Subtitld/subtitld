@@ -35,7 +35,6 @@ FCPXML chapter markers
 import uuid
 import xml.etree.ElementTree as ET
 from fractions import Fraction
-from xml.sax.saxutils import escape
 
 from subtitld.modules import markup
 from subtitld.modules.layouts import Layout, common, register
@@ -122,7 +121,9 @@ def _generator_text(item):
 
 
 def _generators(root):
-    return [item for track in root.iter('track') for item in track.findall('generatoritem')]
+    """The text generators of a document, those switched off left out."""
+    return [item for track in root.iter('track') for item in track.findall('generatoritem')
+            if (item.findtext('enabled') or 'TRUE').strip().upper() != 'FALSE']
 
 
 def _xmeml_root(text):
@@ -145,8 +146,6 @@ def _read_xmeml(text, fps):
     rate = _rate(sequence.find('rate') if sequence is not None else None, fps)
     segments = []
     for item in _generators(root):
-        if (item.findtext('enabled') or 'TRUE').strip().upper() == 'FALSE':
-            continue
         words, style_name = _generator_text(item)
         lines = [line.strip() for line in words.split('\n') if line.strip()]
         if not lines:
@@ -155,7 +154,7 @@ def _read_xmeml(text, fps):
         start = float(item.findtext('start') or 0) / item_rate
         end = float(item.findtext('end') or 0) / item_rate
         segments.append({'start': common.rounded(start), 'end': common.rounded(end),
-                         'text': _styled(escape('\n'.join(lines)), style_name)})
+                         'text': _styled('\n'.join(lines), style_name)})
     if not segments:
         raise ValueError('no subtitles')
     return segments
@@ -456,7 +455,7 @@ def _read_clips(text, _fps):
         end = start + (_time(video.get('duration')) or Fraction(0))
         lines = [line.strip() for line in words.replace('\r\n', '\n').split('\n') if line.strip()]
         segments.append({'start': common.rounded(float(start)), 'end': common.rounded(float(end)),
-                         'text': escape('\n'.join(lines))})
+                         'text': '\n'.join(lines)})
     return segments
 
 

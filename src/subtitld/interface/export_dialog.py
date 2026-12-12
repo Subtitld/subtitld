@@ -29,6 +29,7 @@ from subtitld.modules import dcp
 from subtitld.modules import documents
 from subtitld.modules import dvd_scripts
 from subtitld.modules import edl
+from subtitld.modules import fcpxml
 from subtitld.modules import export_options
 from subtitld.modules import file_io
 from subtitld.modules import hls
@@ -41,11 +42,13 @@ from subtitld.modules import lrc
 from subtitld.modules import mcc
 from subtitld.modules import pac
 from subtitld.modules import project_export
+from subtitld.modules import sami
 from subtitld.modules import session
 from subtitld.modules import soft_subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import ttml
 from subtitld.modules import vobsub
+from subtitld.modules import webvtt
 from subtitld.modules import xml_dialects
 from subtitld.modules.segment import text_of, timed_pieces
 
@@ -71,6 +74,16 @@ SUBTITLE_FORMATS = [fmt for group in FORMAT_GROUPS for fmt in group]
 PLAYER_ERA_FRAMES = ('AQTITLE', 'SPRUCE', 'ORESME', 'SSTS', 'DVDSS')
 # The dialects of these two, one written at a time: which, an option.
 DIALECTS = {'XMLDIALECT': (xml_dialects, 'xml_dialect'), 'JSONDIALECT': (json_dialects, 'json_dialect')}
+# The layouts these write besides their own, one at a time: {format:
+# ({value: name}, option)}, the shapes of them other programs write
+# (modules.layouts.parity.WRITE_VARIANTS).
+VARIANTS = {'FCPXML': (fcpxml.LAYOUTS, 'fcpxml_layout'), 'SAMI': (sami.LAYOUTS, 'sami_layout'),
+            'VTT': (webvtt.LAYOUTS, 'vtt_layout'), 'TTML': (ttml.NAMESPACES, 'ttml_namespace'),
+            'DFXP': (ttml.NAMESPACES, 'ttml_namespace'), 'DCP': (dcp.SMPTE_EDITIONS, 'dcp_smpte'),
+            'CAPTIONATE': (legacy.CAPTIONATE_TIMES, 'captionate_times')}
+# Both, as the one combo shows them.
+CHOICES = {**{fmt: ({name: module.DIALECTS[name] for name in module.WRITABLE}, key)
+              for fmt, (module, key) in DIALECTS.items()}, **VARIANTS}
 # The formats an editor's timeline reads, frames counted at a rate.
 EDITOR_LISTS = ('EDL', 'EDIUS', 'PREMIERE', 'DETX')
 # The DVD authoring tools' scripts: frames, an encoding and line ends each;
@@ -339,6 +352,9 @@ class _SubtitlesPanel(QWidget):
         self.dcp_standard_combo.combobox.currentIndexChanged.connect(
             lambda _index: self.dcp_rate_combo.setVisible(self.dcp_standard_combo.combobox.currentData() == dcp.SMPTE))
         self.dcp_standard_combo.combobox.currentIndexChanged.connect(self._run_check)
+        # The edition a reel names is SMPTE's alone.
+        self.dcp_standard_combo.combobox.currentIndexChanged.connect(
+            lambda _index: self._show_dialects(self.format_combo.currentText()))
         self.dcp_content_combo.combobox.currentIndexChanged.connect(self._run_check)
         self.layout().addWidget(self.dcp_options)
 
@@ -582,7 +598,7 @@ class _SubtitlesPanel(QWidget):
         _select(self.mpegts_combo, remembered.get('mpegts', hls.MPEGTS))
         _select(self.carriage_combo, remembered.get('mp4_text', 'wvtt'))
         _select(self.delivery_combo, remembered.get('delivery', ''))
-        self._dialects_wanted = {key: remembered.get(key) for _module, key in DIALECTS.values()}
+        self._dialects_wanted = {key: remembered.get(key) for _names, key in CHOICES.values()}
         # The video's frame when there is a video; else the last used, else
         # the DVD frame of the video's rate.
         if not _select(self.vobsub_size_combo, 'video') and not _select(self.vobsub_size_combo, remembered.get('vobsub_size')):
@@ -710,17 +726,20 @@ class _SubtitlesPanel(QWidget):
         self._run_check()
 
     def _show_dialects(self, fmt):
-        """The dialects `fmt` writes: the one the file opened was in, else
-        the last chosen, else the first."""
-        self.dialect_options.setVisible(fmt in DIALECTS)
-        if fmt not in DIALECTS:
+        """The dialects (or layouts) `fmt` writes: the one the file opened
+        was in, else the last chosen, else the first."""
+        shown = fmt in CHOICES and not (fmt == 'DCP' and hasattr(self, 'dcp_standard_combo')
+                                        and self.dcp_standard_combo.combobox.currentData() != dcp.SMPTE)
+        self.dialect_options.setVisible(shown)
+        if fmt not in CHOICES:
             return
-        module, key = DIALECTS[fmt]
+        names, key = CHOICES[fmt]
+        self.dialect_combo.setLabel(_('export_dialog.dialect' if fmt in DIALECTS else 'export_dialog.layout'))
         combo = self.dialect_combo.combobox
-        if [combo.itemData(index) for index in range(combo.count())] != list(module.WRITABLE):
+        if [combo.itemData(index) for index in range(combo.count())] != list(names):
             combo.clear()
-            for name in module.WRITABLE:
-                combo.addItem(module.DIALECTS[name], name)
+            for name, label in names.items():
+                combo.addItem(label, name)
         opened = (session.FORMAT.get('options') or {}).get(key) if isinstance(session.FORMAT, dict) else None
         for wanted in (opened, getattr(self, '_dialects_wanted', {}).get(key)):
             if _select(self.dialect_combo, wanted):
@@ -779,8 +798,8 @@ class _SubtitlesPanel(QWidget):
         fmt, choices, options = self.export_choices()
         # The speaker choice as last made: voice tags stay wanted for WebVTT
         # even when another format wrote names before the text.
-        if fmt in DIALECTS:
-            self._dialects_wanted[DIALECTS[fmt][1]] = self.dialect_combo.combobox.currentData()
+        if fmt in CHOICES:
+            self._dialects_wanted[CHOICES[fmt][1]] = self.dialect_combo.combobox.currentData()
         session.CONFIG['export_subtitles'] = dict(choices, format=fmt, speakers=self._speakers_wanted,
                                                   **{key: value for key, value in self._dialects_wanted.items() if value})
         return {'category': 'subtitles', 'format': fmt, 'options': options}
@@ -842,8 +861,8 @@ class _SubtitlesPanel(QWidget):
             options.update(encoding=choices['encoding'], line_ends=choices['line_ends'])
         if fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES + LAYOUT_FRAMES:
             options['fps'] = choices['fps']
-        if fmt in DIALECTS:
-            options[DIALECTS[fmt][1]] = self.dialect_combo.combobox.currentData()
+        if fmt in CHOICES:
+            options[CHOICES[fmt][1]] = self.dialect_combo.combobox.currentData()
         if fmt == 'ISMT':
             options['segment_duration'] = choices['segment_duration']
         if fmt == 'EDL':
