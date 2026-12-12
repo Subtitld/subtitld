@@ -618,7 +618,11 @@ def _parse_realtext(text, fps=DEFAULT_FPS):
         if _RT_CLEAR.match(piece):
             # <clear/> ends the text on screen but carries no time of its
             # own: the subtitle runs to the next <time>, as a player shows it.
-            pending = None
+            # Straight after a <time> it only empties the window for the
+            # text that follows ("<time begin=1/><clear/>Text", as Subtitle
+            # Edit writes it), which is that time's subtitle.
+            if pending is not None and pending['text']:
+                pending = None
             continue
         time_tag = _RT_TIME.search(piece) if piece.lstrip().lower().startswith('<time') else None
         if time_tag:
@@ -628,9 +632,32 @@ def _parse_realtext(text, fps=DEFAULT_FPS):
             segments.append(pending)
             continue
         if pending is not None and not pending['text']:
-            pending['text'] = _rt_text(piece)
+            body = _rt_text(piece)
+            # A <b> or <center> opened around the whole window is no text.
+            pending['text'] = body if markup.plain(body).strip() else ''
     segments = [segment for segment in segments if segment['text']]
+    for segment in segments:
+        segment['text'] = _rt_balanced(segment['text'])
     return _ends_at_next(_ordered(segments))
+
+
+def _rt_balanced(text):
+    """The text without the b, i and u it closes and never opened (the
+    window's own <b>, closed after the last subtitle), and with the ones it
+    opens and never closes closed."""
+    out, opened = [], []
+    for part in re.split(r'(</?[biu]>)', text):
+        tag = re.fullmatch(r'<(/?)([biu])>', part)
+        if not tag:
+            out.append(part)
+        elif not tag.group(1):
+            opened.append(tag.group(2))
+            out.append(part)
+        elif tag.group(2) in opened:
+            opened.remove(tag.group(2))
+            out.append(part)
+    out.extend(f'</{name}>' for name in reversed(opened))
+    return '\n'.join(line.strip() for line in ''.join(out).split('\n') if line.strip())
 
 
 def _write_realtext(segments, fps=DEFAULT_FPS):

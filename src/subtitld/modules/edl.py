@@ -72,6 +72,9 @@ _TC = r'(\d{1,2})[:;.](\d{2})[:;.](\d{2})([:;.,])(\d{2})'
 _EVENT = re.compile(r'^\s*(\d{1,6})\s+(\S+)\s+(\S+)\s+(C|D|W\d{1,3}|KB?|KO|K\s+B)\s+(?:(\d{1,4})\s+)?'
                     + _TC + r'\s+' + _TC + r'\s+' + _TC + r'\s+' + _TC + r'\s*$')
 _LOCATOR = re.compile(r'^\*\s*LOC:?\s*' + _TC + r'(?:\s+(\w*))?(?:\s+(.*))?$', re.IGNORECASE)
+# The statements an EDL has besides events and comments: motion memory
+# (M2), a split edit, a note on the audio, a FINAL/TITLE/FCM line.
+_STATEMENT = re.compile(r'^(?:M2\s|SPLIT\s*:|AUD\b|AUDIO\b|>>>|FINAL\b|TITLE\s*:|FCM\s*:)', re.IGNORECASE)
 _COMMENT = re.compile(r'^\*\s*(FROM CLIP NAME|COMMENT)\s*:\s*(.*)$', re.IGNORECASE)
 
 
@@ -99,6 +102,7 @@ def parse(text, fps=None):
     title = ''
     drop = False
     events = []
+    continuing = False                          # the last line was a clip name, or more of one
     for line in lines:
         stripped = line.strip()
         upper = stripped.upper()
@@ -114,10 +118,19 @@ def parse(text, fps=None):
             drop = drop or any(groups[index] == ';' for index in (8, 13, 18, 23))
             events.append({'reel': groups[1], 'times': [groups[5 + 5 * n:10 + 5 * n] for n in range(4)],
                            'name': None, 'comments': [], 'locators': [], 'marker': None})
+            continuing = False
             continue
         if not events or not stripped:
             continue
         event = events[-1]
+        # Subtitle Edit writes a subtitle's other lines bare under its clip
+        # name, with no "*": they are more of the name, as its reader
+        # takes them (up to five lines), not statements of the list.
+        if continuing and not stripped.startswith('*') and not _STATEMENT.match(stripped):
+            if len(event['name'].split('\n')) < 5:
+                event['name'] = f"{event['name']}\n{stripped}"
+            continue
+        continuing = False
         locator = _LOCATOR.match(stripped)
         if locator:
             groups = locator.groups()
@@ -139,6 +152,7 @@ def parse(text, fps=None):
         if comment:
             if comment.group(1).upper() == 'FROM CLIP NAME' and event['name'] is None:
                 event['name'] = comment.group(2).strip()
+                continuing = True
             elif comment.group(1).upper() == 'COMMENT':
                 event['comments'].append(comment.group(2).strip())
 

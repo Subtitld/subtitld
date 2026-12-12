@@ -43,8 +43,6 @@ SAMPLE = [{'start': start, 'end': end, 'text': text} for (start, end), text in z
 KNOWN_FAILURES = {
     'Captionate': 'cue 2 end 6.8 where Subtitle Edit reads 6.24',
     'CaptionsInc': "Subtitle Edit's writer puts colons in the times; Subtitld reads the real files",
-    'DvbTeletext': 'cue 1 end 3.56 where Subtitle Edit reads 3.52',
-    'Edl': 'second line of a subtitle lost',
     'FinalCutProXXml': 'cue 1 start 0.0 where Subtitle Edit reads 1',
     'FinalCutProXml14Text': 'cue 1 start -3599.0 where Subtitle Edit reads 1',
     'FinalCutProXmlName': '0 cues, Subtitle Edit reads 4',
@@ -59,7 +57,6 @@ KNOWN_FAILURES = {
     'MacSub': 'cue 1 start 2.5 where Subtitle Edit reads 1',
     'PhoenixSubtitle': 'cue 1 start 2.5 where Subtitle Edit reads 1',
     'QuickTimeText': 'cue 1 end 3.433 where Subtitle Edit reads 3.52',
-    'RealTime': '1 cues, Subtitle Edit reads 4',
     'SamiAvDicPlayer': '0 cues, Subtitle Edit reads 4',
     'ScenaristClosedCaptions': 'cue 4 start 3726.756 where Subtitle Edit reads 3723.033',
     'Spt': "Subtitle Edit's Spot writer writes no subtitles",
