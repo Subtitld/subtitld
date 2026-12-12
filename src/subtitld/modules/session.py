@@ -160,7 +160,7 @@ LIST_OF_SUPPORTED_AUDIO_EXTENSIONS = {
 LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS = {
     'SRT': {'description': 'SubRip Subtitle format', 'extensions': ['srt']},
     'DFXP': {'description': 'DFXP ITT Subtitle format', 'extensions': ['dfxp', 'itt']},
-    'TTML': {'description': 'TTML Subtitle format', 'extensions': ['ttml']},
+    'TTML': {'description': 'TTML Subtitle format', 'extensions': ['ttml', 'imscr']},
     'SAMI': {'description': 'SAMI Subtitle format', 'extensions': ['smi', 'sami']},
     'SCC': {'description': 'SCC Subtitle format', 'extensions': ['scc']},
     'STL': {'description': 'EBU STL Subtitle format', 'extensions': ['stl']},

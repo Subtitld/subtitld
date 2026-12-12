@@ -1326,8 +1326,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 session.SUBTITLE.metadata = xml_metadata
             session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, xml_dialect=dialect)
 
-        elif subtitle_file.lower().endswith(('.ttml', '.dfxp', '.xml', '.itt')):
+        elif subtitle_file.lower().endswith(('.ttml', '.dfxp', '.xml', '.itt', '.imscr')):
             # TTML in any of its profiles; a .dfxp is saved as DFXP again.
+            # IMSC Rosetta's .imscr is IMSC 1.1 text profile TTML too.
             subtitle_format = 'DFXP' if subtitle_file.lower().endswith('.dfxp') else 'TTML'
             try:
                 segments_list, ttml_language, ttml_metadata = ttml.read(subtitle_file)
@@ -2129,6 +2130,12 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                     segment.update(cue.meta)
                     segment.setdefault('speaker', 'A')
                     segments_list.append(segment)
+                if isinstance(data, list):
+                    # A bare array is Subtitle Edit's JSON too, whose line
+                    # breaks are "<br />" in the string.
+                    for segment in segments_list:
+                        if isinstance(segment.get('text'), str):
+                            segment['text'] = re.sub(r'<br\s*/?>', '\n', segment['text'], flags=re.I)
                 language = data.get('language') if isinstance(data, dict) else None
             else:
                 limits = _word_limits()

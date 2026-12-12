@@ -91,7 +91,7 @@ EXISTING = {
     'JacoSub': ('JACOSUB', 'rw'),
     'JsonAeneas': ('AENEAS', 'rw'),
     'JsonTed': ('JSONDIALECT/ted', 'rw'),
-    'Json': ('JSON', 'r'),
+    'Json': ('JSON; JSONDIALECT/subtitle-edit', 'rw'),
     'JsonType2': ('JSONDIALECT/type2', 'rw'),
     'JsonType3': ('JSONDIALECT/ted-list', 'rw'),
     'JsonType4': ('JSONDIALECT/type4', 'rw'),
@@ -171,6 +171,7 @@ EXISTING = {
     'TimedText': ('TTML', 'r'),
     'TimedTextImsc11': ('TTML profile=imsc1.1', 'rw'),
     'TimedTextNoNs': ('TTML', 'r'),
+    'TimedTextImscRosetta': ('TTML (.imscr)', 'r'),
     'TMPlayer': ('VPLAYER (tmplayer)', 'rw'),
     'TranscriberXml': ('TRS', 'rw'),
     'Tmx14': ('TMX', 'rw'),
@@ -228,6 +229,8 @@ EXISTING = {
     'Rdf1': ('XMLDIALECT rdf1', 'r'),
     'CombinedXml': ('XMLDIALECT combined', 'r'),
     'ClqttJson': ('JSONDIALECT clqtt', 'r'),
+    'TranscriptiveJson': ('JSON (json_subtitles "watson")', 'r'),
+    'JsonTypeOnlyLoad6': ('JSON (json_subtitles "youtube-live-chat")', 'r'),
 }
 
 # Subtitld's formats Subtitle Edit has no class for (checked against its
