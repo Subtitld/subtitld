@@ -406,9 +406,11 @@ def load(self):
     self.left_panel_subtitleslist_textedit.textChanged.connect(lambda: left_panel_subtitleslist_textedit_changed(self))
     self.left_panel_subtitleslist_textedit.installEventFilter(_TextEditHistoryFilter(self, self.left_panel_subtitleslist_textedit))
     self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_textedit)
-    # Misspelled words underlined, in the subtitles' language.
+    # Misspelled words underlined, in the subtitles' language, and the
+    # glossary's terms (modules.glossary), their translations a click away.
     self.left_panel_subtitleslist_textedit_spelling = spelling_highlighter.attach(
-        self.left_panel_subtitleslist_textedit, spelling.subtitle_language)
+        self.left_panel_subtitleslist_textedit, spelling.subtitle_language, glossary_terms=True,
+        insert_translation=_translation_inserter(self))
 
     # A title's other parts, under its text: one field for each slot of its
     # theme (a role, a logo, a list of names).
@@ -896,6 +898,28 @@ def refresh_lock(self):
         self.left_panel_subtitleslist_locked_notice.setText(_('collab.typing_here').format(handle=holder.get('handle', '')))
     elif barred:
         self.left_panel_subtitleslist_locked_notice.setText(_(f'collab.role_note.{role}'))
+
+
+def _translation_inserter(self):
+    """What puts a glossary term's translation where the translation's
+    cursor is, as one undo step; `.can()` whether it can now."""
+    def insert(text):
+        if not insert.can():
+            return
+        box = self.left_panel_subtitleslist_translation_textedit
+        history.history_append()
+        cursor = box.textCursor()
+        cursor.beginEditBlock()
+        cursor.insertText(text)
+        cursor.endEditBlock()
+        box.setFocus()
+
+    def can():
+        box = self.left_panel_subtitleslist_translation_textedit
+        return bool(session.SUBTITLE.selected) and box.isVisible() and not box.isReadOnly()
+
+    insert.can = can
+    return insert
 
 
 def left_panel_subtitleslist_translation_textedit_changed(self):
