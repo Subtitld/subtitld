@@ -49,6 +49,11 @@ named where it is followed:
   "filepath\\" off an image's name; its PNGs are written as big as the
   frame here, nothing saying where a smaller one goes.
 
+- **Subtitle Edit's image HTML index** (.html, 'SEIMAGEHTML'; Subtitle
+  Edit's SeImageHtmlIndex, which reads it only): what its OCR window saves
+  beside the PNGs, a line a picture, "#1:00:00:01,000->00:00:03,520" then
+  a <div> with <img src='0001.png'>. Read only, as Subtitle Edit has it.
+
 Times as HH:MM:SS:FF count frames at the nominal rate (24, 30 or 60 for
 23.976, 29.97 and 59.94), as a timecode does and Subtitle Edit's writers
 count them (bdn's timecodes); a ";" before the frames is drop-frame.
@@ -92,6 +97,8 @@ from subtitld.modules.picture_subtitles import Picture
 # The session's keys, and the extension each is written with.
 FORMATS = {'SCENARISTBMP': 'sst', 'SON': 'son', 'DOST': 'dost', 'SPUMUX': 'xml', 'TIMEDIMAGES': 'xml',
            'FCPIMAGE': 'xml', 'RHOZET': 'xml'}
+# The ones read only: their keys, and the extensions they come with.
+READ_ONLY = {'SEIMAGEHTML': ('html', 'htm')}
 # Those placed on a DVD's frame.
 DVD_FORMATS = ('SCENARISTBMP', 'SON', 'DOST', 'SPUMUX')
 DEFAULT_DURATION = 5.0          # a spumux subtitle that never says when it ends
@@ -105,6 +112,7 @@ KEYS = {'BG': (255, 255, 255), 'PA': (0, 0, 0), 'E1': (255, 0, 0), 'E2': (0, 0, 
 _TC = r'(\d{1,2}[:;.]\d\d[:;.]\d\d[:;.,]\d\d)'
 _SCRIPT_LINE = re.compile(r'^\s*(\d{1,5})\s+' + _TC + r'\s+' + _TC + r'\s+(.+?\.(?:tif|tiff|png|bmp))\s*$', re.I)
 _DOST_LINE = re.compile(r'^(\d{1,5})\t' + _TC + r'\t' + _TC + r'\t(-?\d+)\t(-?\d+)\t([^\t]+)')
+_SE_HTML_LINE = re.compile(r'^#\d+:\d+')
 _SETTING = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s+(.*?)\s*$')
 _NUMBERS = re.compile(r'-?\d+')
 
@@ -147,6 +155,10 @@ def looks_like(head, extension=''):
             return 'FCPIMAGE'
         if extension == 'xml':
             return ''
+    if extension in ('', 'html', 'htm') and _se_html_entries(text):
+        return 'SEIMAGEHTML'
+    if extension in ('html', 'htm'):
+        return ''
     if extension in ('', 'dost') and '$FORMAT' in text and re.search(r'(^|\n)NO\tINTIME', text) and \
             any(_DOST_LINE.match(line) for line in text.splitlines()):
         return 'DOST'
@@ -169,7 +181,7 @@ def kind(path):
     """Which of these the file at `path` is, by its extension and its
     bytes: a key of FORMATS, or ''."""
     extension = os.path.splitext(str(path))[1].lower().lstrip('.')
-    if extension not in ('sst', 'son', 'dost', 'xml'):
+    if extension not in ('sst', 'son', 'dost', 'xml', 'html', 'htm'):
         return ''
     try:
         with open(path, 'rb') as handle:
@@ -453,6 +465,37 @@ def _parse_rhozet(data, fps):
     return found, {'size': None, 'fps': rate}
 
 
+def _se_html_time(text):
+    """Milliseconds of one of Subtitle Edit's times: the last number the
+    milliseconds, then seconds, minutes and hours before it."""
+    parts = [int(part) for part in re.split(r'[:\->,.]+', text.strip()) if part]
+    millis, secs = parts[-1], parts[-2]
+    minutes = parts[-3] if len(parts) > 2 else 0
+    hours = parts[-4] if len(parts) > 3 else 0
+    return ((hours * 60 + minutes) * 60 + secs) * 1000 + millis
+
+
+def _se_html_entries(text):
+    """The pictures of Subtitle Edit's image HTML index: "#n:" and the
+    times before the line's <div>, the PNG its <img src> names."""
+    found = []
+    for line in text.replace('\r', '\n').split('\n'):
+        if '.png' not in line or not _SE_HTML_LINE.match(line):
+            continue
+        head = line[:line.find('<div')] if line.find('<div') > 0 else ''
+        image = re.search(r'<img src=["\']?([^"\'>]*?\.png)', line)
+        times = [part for part in re.split(r'->|&gt;|-|>', head.replace('&gt;', '>').partition(':')[2]) if part]
+        if not head or not image or len(times) < 2:
+            continue
+        try:
+            start, end = _se_html_time(times[0]) / 1000, _se_html_time(times[1]) / 1000
+        except (ValueError, IndexError):
+            continue
+        found.append({'start': round(start, 3), 'end': round(max(start, end), 3), 'href': image.group(1).strip(),
+                      'x': None, 'y': None, 'forced': False})
+    return found
+
+
 def parse(data, which, fps=None):
     """(entries, settings) of an index of `which` kind (a key of FORMATS)
     given as bytes: each entry {'start', 'end', 'href', 'x', 'y',
@@ -471,6 +514,8 @@ def parse(data, which, fps=None):
         return _parse_fcp(data)
     if which == 'RHOZET':
         return _parse_rhozet(data, fps)
+    if which == 'SEIMAGEHTML':
+        return _se_html_entries(_text(data)), {'size': None}
     raise PictureIndexError(f'Not an index of pictures: {which}')
 
 
