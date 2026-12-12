@@ -684,7 +684,7 @@ _COLON_TIMES = re.compile(rf'^\d+:  {_DOTFF}  {_DOTFF}\**$')
 _COUNTED_TIMES = re.compile(rf'^\d+:\s+{_DOTFF}\s+{_DOTFF}\s+\[\d+\]$')
 _SCRIPT_TIMES = re.compile(rf'^\d+:\s+{_DOTFF}  {_DOTFF}$')
 _SCRIPT81_TIMES = re.compile(rf'^\d+a?:\s+\**{_DOTFF}\s+{_DOTFF}\**\s+\d\d\.\d\d\s+\d+$')
-_TITLE_HEADER = ['1ab', '10/01/2012', '10/01/2012', '01:00:22.09', '01:00:30.09', '**:**:**.**', '**:**:**.**',
+_TITLE_HEADER = ['1ab', '', '10/01/2012', '10/01/2012', '01:00:22.09', '01:00:30.09', '**:**:**.**', '**:**:**.**',
                  '01:00:51.09', '01:00:55.22', '01:01:10.09', '**:**:**.**', '**:**:**.**', '01:13:23.09']
 
 
@@ -1662,8 +1662,9 @@ def _read_tab_columns(text, fps):
         end = _TAB_END.match(line)
         if end and current is not None:
             current['lines'].append(end.group(2).strip())
-            segments.append({'start': current['start'], 'end': _parse_hmsf(end.group(1), fps),
-                             'text': _from_html([part for part in current['lines'] if part])})
+            body = _from_html([part for part in current['lines'] if part])
+            if body:
+                segments.append({'start': current['start'], 'end': _parse_hmsf(end.group(1), fps), 'text': body})
             current = None
     return _needs(segments)
 
@@ -1765,17 +1766,15 @@ _DV_ENCODE = [('Đ', '\\'), ('đ', '|'), ('Dž', 'Y'), ('DŽ', 'Y'), ('dž', 'y'
 
 
 def _upper_digraphs(text):
-    """A digraph read back among capitals in capitals ("NJEGOŠ", not
-    "NjEGOŠ"), as the titlers' readers do."""
-    def fix(match):
-        before, letters, after = match.group(1), match.group(2), match.group(3)
-        if (after and after.isupper()) or (len(before) == 2 and before.isupper()):
-            letters = letters.upper()
-        return before + letters + after
-    text = re.sub(r'(\w{0,2}?)(ž)(\w?)', lambda m: m.group(1) + ('Ž' if (m.group(3) and m.group(3).isupper()) or
-                                                                  (len(m.group(1)) == 2 and m.group(1).isupper())
-                                                                  else 'ž') + m.group(3), text)
-    return re.sub(r'(\w{0,2}?)(Lj|Nj)(\w?)', fix, text)
+    """The letters read back among capitals in capitals ("NJEGOŽ", not
+    "NjEGOž"): before a capital or after two, as the titlers' readers do."""
+    def among_capitals(match):
+        before = text[max(0, match.start() - 2):match.start()]
+        after = text[match.end():match.end() + 1]
+        if after.isalpha() and after.isupper() or len(before) == 2 and before.isalpha() and before.isupper():
+            return match.group(0).upper()
+        return match.group(0)
+    return re.sub('ž|Lj|Nj', among_capitals, text)
 
 
 # ------------------------------------------------------------ DV Subtitle
@@ -2030,7 +2029,7 @@ register(Layout(
 _TITRA = re.compile(r'^\* \d+ :\t(\d\d:\d\d:\d\d:\d\d)\t(\d\d:\d\d:\d\d:\d\d)\t\d+c')
 _TITRA_HEADER = ("TVS - TITRA FILM\n\nTitre VO :   L'heure d'été\nTitre VST :\nCréation :   23/10/2009 - 16:31\n"
                  "Révision :   26/10/2009 - 17:48\nLangue VO :  Français\nLangue VST : Espagnol\nBobine :     e01\n\n"
-                 "BEWARE : No more than 40 characters ON A LINE\nATTENTION : Pas plus de 40 caractères PAR LIGNE\n\n")
+                 "BEWARE : No more than 40 characters ON A LINE\nATTENTION : Pas plus de 40 caractères PAR LIGNE\n\n\n")
 
 
 def _sniff_titra(text, _extension):

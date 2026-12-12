@@ -96,7 +96,10 @@ check('Unknown 17: "[n]" numbers, section marks left out, frames',
       ('block', [(1.0, 3.48, 'Hello'), (4.0, 6.0, 'World')]))
 check('Unknown 64: a count line, then the times, "h:mm:ss:ff"',
       cues('1\n0:00:01:00\n0:00:03:00\nHello\n2\n0:00:04:00\n0:00:06:00\nWorld\n'), ('block', TWO))
-check('Unknown 31: "n." numbers', cues('1.\n00:00:01:00\n00:00:03:00\nHello\n2.\n00:00:04:00\n00:00:06:00\nWorld\n'),
+# Subtitle Edit's Unknown 31 writes feet and frames under its "n." numbers
+# ("1.09"): modules.layouts reads that (FEETFRAMES); clocks under them are
+# a shape of nobody's.
+check('"n." numbers over clocks', cues('1.\n00:00:01:00\n00:00:03:00\nHello\n2.\n00:00:04:00\n00:00:06:00\nWorld\n'),
       ('block', TWO))
 check('Unknown 18: number, times, a blank line, the text',
       cues('0001 00:00:01:00 00:00:03:00 \n\nHello\n0002 00:00:04:00 00:00:06:00 \n\nWorld\n'), ('block', TWO))
@@ -303,7 +306,7 @@ TAKEN = {
     'Unknown 17 (was SBT)': ('[HEADER]\n[BODY]\n[1]\n00:00:01:00\n00:00:03:12\nHello\n[2]\n00:00:04:00\n00:00:06:00\nWorld\n[/BODY]\n',
                              [(1.0, 3.48, 'Hello'), (4.0, 6.0, 'World')]),
     'Unknown 64 (was SBT)': ('1\n0:00:01:00\n0:00:03:00\nHello\n2\n0:00:04:00\n0:00:06:00\nWorld\n', TWO),
-    'Unknown 31 (was SBT)': ('1.\n00:00:01:00\n00:00:03:00\nHello\n2.\n00:00:04:00\n00:00:06:00\nWorld\n', TWO),
+    '"n." numbers over clocks (was SBT)': ('1.\n00:00:01:00\n00:00:03:00\nHello\n2.\n00:00:04:00\n00:00:06:00\nWorld\n', TWO),
     'two bracketed times (was DKS)': ('[00:00:01] [00:00:03] Hello\n[00:00:04] [00:00:06] World\n', TWO),
     'Unknown 66 (was DVD Producer)': ('1  00:00:01:00  00:00:03:00  00:02\nHello\n2  00:00:04:00  00:00:06:00  00:02\nWorld\n', TWO),
     'Csv3 (was Spruce)': ('Start time (hh:mm:ss:ff),End time (hh:mm:ss:ff),Line 1,Line 2\n'
