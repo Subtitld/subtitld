@@ -119,7 +119,7 @@ check('Combined XML: each document read, the same text touching joined', cues(CO
 
 print('telling them apart')
 check('each by its root', [xd.looks_like(text) for text in (FLASH, OOYALA, CDATA, RHOZET, NINSIGHT, TIMEXML, TIMEXML2, RDF, COMBINED)],
-      ['flash', 'ttaf2006', 'ttaf2006', 'rhozet', 'ninsight', 'timexml', 'timexml2', 'rdf1', 'combined'])
+      ['flash', 'ttaf2006-ooyala', 'ttaf2006-cdata', 'rhozet', 'ninsight', 'timexml', 'timexml2', 'rdf1', 'combined'])
 OTHERS = {
     'TTML': ttml_doc('00:00:01.000', '00:00:02.000', 'x'),
     "DFXP's 2006/10 namespace": '<tt xmlns="http://www.w3.org/2006/10/ttaf1"><body><div><p begin="1s" end="2s">x</p></div></body></tt>',
@@ -139,7 +139,7 @@ plain = [(1.0, 2.5, 'Hello & you\nsecond line'), (3.04, 4.0, '"Quoted" <it\'s>')
 for dialect in xd.WRITABLE:
     written = xd.write(trip, dialect, fps=25)
     want = plain
-    if dialect == 'ttaf2006':
+    if dialect in xd.TTAF_DIALECTS:
         want = [(1.0, 2.5, 'Hello & <i>you</i>\nsecond line'), plain[1]]
     if dialect == 'rhozet':
         want = [(1.0, 2.48, plain[0][2]), (3.04, 4.0, plain[1][2])]
@@ -162,7 +162,7 @@ except ValueError:
 print('through file_io')
 folder = Path(tempfile.mkdtemp())
 session.VIDEO = {}
-for name, text, want in (('flash.xml', FLASH, ('XMLDIALECT', 3, 'flash')), ('ooyala.dfxp', OOYALA, ('XMLDIALECT', 2, 'ttaf2006')),
+for name, text, want in (('flash.xml', FLASH, ('XMLDIALECT', 3, 'flash')), ('ooyala.dfxp', OOYALA, ('XMLDIALECT', 2, 'ttaf2006-ooyala')),
                          ('ninsight.xml', NINSIGHT, ('XMLDIALECT', 2, 'ninsight'))):
     (folder / name).write_text(text, encoding='utf-8')
     session.FORMAT = {}

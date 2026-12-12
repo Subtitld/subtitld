@@ -12,10 +12,14 @@ no other description of most of them.
     flash      <tt> with no namespace, <div>, and a <p begin end> a subtitle
                whose text is a CDATA section of "<sub>line<br />line</sub>"
     ttaf2006   TTML in the draft namespace http://www.w3.org/2006/04/ttaf1
-               (Adobe's Flash captioning and Ooyala wrote it); Ooyala's
-               files leave out the space before xml:lang after the tts
-               namespace, and Subtitle Edit's CDATA variant puts a
-               subtitle's text, tags and all, in a CDATA section
+               (Adobe's Flash captioning and Ooyala wrote it)
+    ttaf2006-ooyala
+               the same as Ooyala writes it: its metadata namespace, the
+               language on the <div>, and in older files no space before
+               xml:lang after the tts namespace
+    ttaf2006-cdata
+               the same with a subtitle's text, tags and line breaks and
+               all, in a CDATA section (Subtitle Edit's variant)
     rhozet     <TitlerData> of <Data StartTimecode EndTimecode Title>, the
                times HH:MM:SS:FF (or with a ';') in frames
     ninsight   <FILE xmlns="http://www.ninsight.com/Subtitle">: TEXT_CLIPs
@@ -32,24 +36,27 @@ no other description of most of them.
     combined   several TTML documents one after the other in one file,
                each with its own XML declaration
 
-The ones that are TTML (flash, ttaf2006, combined) are read by
+The ones that are TTML (flash, the ttaf2006 three, combined) are read by
 modules.ttml, which matches elements by their local names whatever their
 namespace: what is done here is only to turn their CDATA into the markup it
-stands for (<sub> dropped, <br /> a line break, <i> <b> <u> as spans) and
-mend Ooyala's attribute. A subtitle a CDATA section cannot hold is left as
-the text it is.
+stands for (<sub> dropped, <br /> and a line break a line break, <i> <b>
+<u> as spans) and mend Ooyala's attribute. A subtitle a CDATA section
+cannot hold is left as the text it is. Flash's times are Subtitle Edit's
+(its writer and reader are the only ones there are): the digits after the
+dot are milliseconds however many there are, "00:00:03.40" 3.04 seconds.
 
-Writing follows Subtitle Edit's writers, for the five it writes: flash,
+Writing follows Subtitle Edit's writers, for the seven it writes: flash,
 ttaf2006 (the plain variant: lines and <br/>, italics as a span with
-tts:fontStyle, which Subtitle Edit's reader takes), rhozet (the style
+tts:fontStyle, which Subtitle Edit's reader takes), its Ooyala and CDATA
+variants (the CDATA's text with <i>, <b>, <u> and its line breaks as they
+are), rhozet (the style
 <Data> first, as Subtitle Edit writes it, frames at the rate given),
 timexml and timexml2. Ninsight's, Rdf1 and Combined XML are read only:
 Subtitle Edit writes none of Rdf1 or Combined XML, and its Ninsight writer
 puts every subtitle's text in the first clip (an XPath from the document's
 root), so there is no working layout to follow. Flash's times are written
-with three digits of milliseconds; Subtitle Edit writes two when there are
-fewer than 100 ("00:00:01.50" for 50 ms), which a TTML reader takes as
-half a second, so that quirk is not copied.
+with three digits of milliseconds, which Subtitle Edit reads as it reads
+its own fewer ("00:00:01.050" where it writes "00:00:01.50").
 
 What a round trip loses: everything but the times and the text in the
 non-TTML dialects (and all formatting in timexml, timexml2, rhozet and
@@ -66,6 +73,8 @@ DEFAULT_FPS = 25.0
 DIALECTS = {
     'flash': 'Flash XML',
     'ttaf2006': 'Timed Text draft 2006-04',
+    'ttaf2006-ooyala': "Timed Text draft 2006-04, Ooyala's",
+    'ttaf2006-cdata': 'Timed Text draft 2006-04, text in CDATA',
     'rhozet': 'Rhozet Harmonic',
     'timexml': 'Subtitle Edit Xml',
     'timexml2': 'Subtitle Edit Xml 2',
@@ -73,7 +82,8 @@ DIALECTS = {
     'rdf1': 'XMP markers (Rdf1)',
     'combined': 'Combined XML',
 }
-WRITABLE = ('flash', 'ttaf2006', 'rhozet', 'timexml', 'timexml2')
+WRITABLE = ('flash', 'ttaf2006', 'ttaf2006-ooyala', 'ttaf2006-cdata', 'rhozet', 'timexml', 'timexml2')
+TTAF_DIALECTS = ('ttaf2006', 'ttaf2006-ooyala', 'ttaf2006-cdata')
 READ_ONLY = tuple(name for name in DIALECTS if name not in WRITABLE)
 
 TTAF_2006 = 'http://www.w3.org/2006/04/ttaf1'
@@ -85,6 +95,7 @@ _DECLARATION = re.compile(r'<\?xml[^>]*\?>')
 _ROOT = re.compile(r'^(?:\s|<\?[^>]*\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*<([\w:.-]+)([^>]*)>', re.DOTALL)
 _CDATA = re.compile(r'<!\[CDATA\[(.*?)\]\]>', re.DOTALL)
 _OOYALA = re.compile(r'(#styling")(?=xml:lang)')
+_FLASH_TIME = re.compile(r'((?:begin|end|dur)\s*=\s*")(\d+:\d\d:\d\d)\.(\d+)(")')
 _TAGS = {'i': 'fontStyle="italic"', 'b': 'fontWeight="bold"', 'u': 'textDecoration="underline"'}
 
 
@@ -106,6 +117,10 @@ def looks_like(text):
         return 'combined'
     if local == 'tt':
         if TTAF_2006 in attributes:
+            if '<![CDATA[' in text:
+                return 'ttaf2006-cdata'
+            if _OOYALA.search(attributes + '>') or '#metadata' in attributes or re.search(r'<div[^>]*xml:lang', text):
+                return 'ttaf2006-ooyala'
             return 'ttaf2006'
         if 'xmlns' not in attributes and '<sub>' in text and '<div' in text:
             return 'flash'
@@ -129,6 +144,8 @@ def _cdata_markup(content):
     """A CDATA section's text as TTML: <sub> dropped, <br/> kept, <i> <b>
     <u> as spans, the rest escaped."""
     content = re.sub(r'</?sub>', '', content, flags=re.IGNORECASE)
+    # A line break kept in a CDATA section is one.
+    content = re.sub(r'\s*\r?\n\s*', '<br/>', content.strip())
     out = []
     for piece in re.split(r'(<[^>]*>)', content):
         tag = re.fullmatch(r'<\s*(/?)\s*(br|i|b|u)\s*/?\s*>', piece, flags=re.IGNORECASE)
@@ -147,9 +164,11 @@ def _cdata_markup(content):
     return joined
 
 
-def _as_ttml(text):
+def _as_ttml(text, dialect=''):
     """TTML text that modules.ttml reads, of a TTML-like dialect."""
     text = _OOYALA.sub(r'\1 ', text)
+    if dialect == 'flash':
+        text = _FLASH_TIME.sub(lambda m: f'{m.group(1)}{m.group(2)}.{int(m.group(3)):03d}{m.group(4)}', text)
     return _CDATA.sub(lambda match: _cdata_markup(match.group(1)), text)
 
 
@@ -311,8 +330,8 @@ def read_text(text, dialect=None, fps=None):
     else 25. ValueError (or ET.ParseError) when it cannot be read."""
     dialect = dialect or looks_like(text)
     fps = float(fps or DEFAULT_FPS)
-    if dialect in ('flash', 'ttaf2006'):
-        segments, language, metadata = ttml.read_text(_as_ttml(text))
+    if dialect == 'flash' or dialect in TTAF_DIALECTS:
+        segments, language, metadata = ttml.read_text(_as_ttml(text, dialect))
     elif dialect == 'combined':
         segments, language, metadata = _read_combined(text)
     elif dialect in DIALECTS:
@@ -389,7 +408,21 @@ def _ttaf_content(segment):
     return ''.join(out).strip()
 
 
-def write(segments, dialect, fps=None, title=''):
+def _ttaf_cdata(segment):
+    """A subtitle as the CDATA variant has it: its lines, and <i> <b> <u>."""
+    runs = markup.without_readings(markup.spans(markup.split_lead(str(segment.get('text') or ''))[1]))
+    out = []
+    for run, style in runs:
+        chunk = run
+        for flag, tag in (('underline', 'u'), ('bold', 'b'), ('italic', 'i')):
+            if getattr(style, flag) and chunk.strip():
+                chunk = f'<{tag}>{chunk}</{tag}>'
+        out.append(chunk)
+    text = '\n'.join(line.strip() for line in ''.join(out).split('\n') if line.strip())
+    return f'<![CDATA[{text}]]>' if ']]>' not in text else escape(markup.plain(text)).replace('\n', '<br/>')
+
+
+def write(segments, dialect, fps=None, title='', language='en'):
     """The XML text of `segments` in `dialect` (one of WRITABLE)."""
     if dialect not in WRITABLE:
         raise ValueError(f'Subtitld does not write {DIALECTS.get(dialect, dialect)}')
@@ -403,7 +436,19 @@ def write(segments, dialect, fps=None, title=''):
             content = f'<![CDATA[<sub>{text}</sub>]]>' if ']]>' not in text else escape(text)
             lines.append(f'    <p begin="{_clock_text(segment["start"])}" end="{_clock_text(segment["end"])}">{content}</p>')
         lines += ['  </div>', '</tt>']
-    elif dialect == 'ttaf2006':
+    elif dialect == 'ttaf2006-ooyala':
+        lines += ['<?xml version="1.0" encoding="utf-8"?>',
+                  f'<tt xmlns="{TTAF_2006}" xmlns:tts="{TTAF_2006}#styling" xmlns:ttm="{TTAF_2006}#metadata">',
+                  '  <head>', '    <metadata>', f'      <ttm:title>{escape(title or "")}</ttm:title>', '    </metadata>',
+                  '    <styling>', '      <style xml:id="basic" tts:textAlign="center" />',
+                  '      <style xml:id="italic" tts:fontStyle="italic" />', '    </styling>', '  </head>',
+                  '  <body id="thebody" style="basic">', f'    <div xml:lang={_attribute(language or "en")}>']
+        for number, segment in enumerate(shown):
+            lines.append(f'      <p begin="{_clock_text(segment["start"])}" id="p{number}" '
+                         f'end="{_clock_text(segment["end"])}">{_ttaf_content(segment)}</p>')
+        lines += ['    </div>', '  </body>', '</tt>']
+    elif dialect in ('ttaf2006', 'ttaf2006-cdata'):
+        content = _ttaf_cdata if dialect == 'ttaf2006-cdata' else _ttaf_content
         lines += ['<?xml version="1.0" encoding="utf-8"?>',
                   f'<tt xmlns="{TTAF_2006}" xmlns:tts="{TTAF_2006}#styling">',
                   '  <head>', '    <styling>',
@@ -413,7 +458,7 @@ def write(segments, dialect, fps=None, title=''):
                   '    </styling>', '  </head>', '  <body id="thebody" style="defaultSpeaker">', '    <div>']
         for number, segment in enumerate(shown):
             lines.append(f'      <p begin="{_clock_text(segment["start"])}" id="p{number}" '
-                         f'end="{_clock_text(segment["end"])}">{_ttaf_content(segment)}</p>')
+                         f'end="{_clock_text(segment["end"])}">{content(segment)}</p>')
         lines += ['    </div>', '  </body>', '</tt>']
     elif dialect == 'rhozet':
         lines += ['<?xml version="1.0"?>', '<TitlerData>',
@@ -446,6 +491,6 @@ def write(segments, dialect, fps=None, title=''):
     return '\n'.join(lines) + '\n'
 
 
-def save(path, segments, dialect, fps=None):
+def save(path, segments, dialect, fps=None, language='en'):
     with open(path, 'w', encoding='utf-8', newline='\n') as xml_file:
-        xml_file.write(write(segments, dialect, fps=fps))
+        xml_file.write(write(segments, dialect, fps=fps, language=language))

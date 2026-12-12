@@ -59,7 +59,9 @@ Reading:
 - an <Image> is not text: `read_images` gives the pictures, with where they
   sit, for an OCR add-on to read (modules.picture_ocr).
 
-Writing gives either generation (`STANDARDS`). One <Font> around every
+Writing gives either generation (`STANDARDS`); a SMPTE reel names the 2010
+edition of ST 428-7 in its namespace, or the 2007 or 2014 one where asked
+(SMPTE_GENERATIONS: the elements are the same). One <Font> around every
 subtitle says the baseline: white letters with a black border at 42
 points, the size Subtitle Edit and DCP-o-matic start from. A subtitle's own
 look goes on a <Font> of its own inside it, and the formatting of a few
@@ -97,6 +99,11 @@ STANDARDS = (INTEROP, SMPTE)
 # What the subtitles are written as: their text, or pictures of it.
 CONTENTS = ('text', 'pictures')
 SMPTE_NAMESPACE = 'http://www.smpte-ra.org/schemas/428-7/2010/DCST'
+# The editions of ST 428-7 a SMPTE reel can name in its namespace (the
+# export's dcp_smpte): 2010 unless asked, 2007 for the systems of before
+# it, 2014 as some mastering tools write it. The elements are the same.
+SMPTE_GENERATIONS = {year: f'http://www.smpte-ra.org/schemas/428-7/{year}/DCST' for year in ('2010', '2007', '2014')}
+SMPTE_EDITIONS = {year: f'SMPTE ST 428-7:{year}' for year in SMPTE_GENERATIONS}
 # The frame rates a DCP plays at, which a SMPTE reel counts its times in.
 RATES = (24, 25, 30, 48, 50, 60)
 DEFAULT_RATE = 24
@@ -449,9 +456,10 @@ def _document(root, images=None):
     annotation = _child_text(root, 'AnnotationText')
     if annotation and annotation != title:
         metadata['description'] = annotation
+    year = re.search(r'428-7/(\d{4})/', root.tag)
     settings = {'standard': standard, 'language': _child_text(root, 'Language'), 'metadata': metadata,
                 'fps': clock.rate if standard == SMPTE else None,
-                'size': None}
+                'size': None, 'generation': year.group(1) if year and year.group(1) in SMPTE_GENERATIONS else '2010'}
     resolution = re.fullmatch(r'\s*(\d+)\s*x\s*(\d+)\s*', _attr(root, 'IntrinsicPictureResolution') or '')
     if resolution:
         settings['size'] = (int(resolution.group(1)), int(resolution.group(2)))
@@ -705,11 +713,12 @@ def _subtitle_xml(segment, number, rate, standard):
 
 
 def write(segments, standard=SMPTE, fps=DEFAULT_RATE, language='en', title='', reel=1, identifier=None,
-          issued=None):
+          issued=None, generation='2010'):
     """DCP subtitle XML for `segments`: Interop or SMPTE (STANDARDS), a
     SMPTE reel's times in frames at `fps` (one of RATES), in `language`,
-    for the film called `title`. `identifier` (a UUID) and `issued` (a
-    datetime) are new ones where not given."""
+    for the film called `title`, in the namespace of the edition
+    `generation` names (SMPTE_GENERATIONS). `identifier` (a UUID) and
+    `issued` (a datetime) are new ones where not given."""
     standard = standard if standard in STANDARDS else SMPTE
     rate = _rate(standard, fps)
     subtitles = []
@@ -717,7 +726,7 @@ def write(segments, standard=SMPTE, fps=DEFAULT_RATE, language='en', title='', r
         written = _subtitle_xml(segment, len(subtitles) + 1, rate, standard)
         if written:
             subtitles.append(written)
-    return _reel(subtitles, standard, rate, language, title, reel, identifier, issued)
+    return _reel(subtitles, standard, rate, language, title, reel, identifier, issued, generation=generation)
 
 
 def _rate(standard, fps):
@@ -726,7 +735,7 @@ def _rate(standard, fps):
     return TICKS if standard == INTEROP else (int(fps) if int(_number(fps, 0) or 0) in RATES else rate_for(fps))
 
 
-def _reel(subtitles, standard, rate, language, title, reel, identifier, issued, baseline=True):
+def _reel(subtitles, standard, rate, language, title, reel, identifier, issued, baseline=True, generation='2010'):
     """The whole file around its <Subtitle>s (written four spaces in): the
     reel's head, and where `baseline` asks, the one <Font> around them
     that says the baseline."""
@@ -744,7 +753,7 @@ def _reel(subtitles, standard, rate, language, title, reel, identifier, issued, 
             return '\n'.join(head + subtitles + ['</DCSubtitle>', ''])
         return '\n'.join(head + [f'  <Font {font}>'] + subtitles + ['  </Font>', '</DCSubtitle>', ''])
     issued = (issued or datetime.datetime.now(datetime.timezone.utc)).replace(microsecond=0)
-    head = ['<?xml version="1.0" encoding="UTF-8"?>', f'<SubtitleReel xmlns={quoteattr(SMPTE_NAMESPACE)}>',
+    head = ['<?xml version="1.0" encoding="UTF-8"?>', f'<SubtitleReel xmlns={quoteattr(SMPTE_GENERATIONS.get(str(generation), SMPTE_NAMESPACE))}>',
             f'  <Id>urn:uuid:{identifier}</Id>', f'  <ContentTitleText>{escape(title or "")}</ContentTitleText>',
             f'  <IssueDate>{issued.isoformat()}</IssueDate>', f'  <ReelNumber>{int(reel)}</ReelNumber>',
             f'  <Language>{escape(tag)}</Language>', f'  <EditRate>{rate} 1</EditRate>',
@@ -777,7 +786,7 @@ def image_place(x, y, width, height, screen):
 
 
 def write_images(pictures, size, standard=SMPTE, fps=DEFAULT_RATE, language='en', title='', reel=1,
-                 identifier=None, issued=None):
+                 identifier=None, issued=None, generation='2010'):
     """DCP subtitle XML for subtitles that are pictures: [{'start', 'end',
     'href', 'x', 'y', 'width', 'height'}], each a PNG at x, y on a picture
     `size` (width, height) pixels, as big as it is. `href` is what its
@@ -803,7 +812,8 @@ def write_images(pictures, size, standard=SMPTE, fps=DEFAULT_RATE, language='en'
             f'TimeOut="{_time(end, rate, standard)}" FadeUpTime="{fade}" FadeDownTime="{fade}">',
             f'      <Image {attributes}>{escape(str(picture["href"]))}</Image>',
             '    </Subtitle>']))
-    return _reel(subtitles, standard, rate, language, title, reel, identifier, issued, baseline=False)
+    return _reel(subtitles, standard, rate, language, title, reel, identifier, issued, baseline=False,
+                 generation=generation)
 
 
 def save(path, segments, **options):
