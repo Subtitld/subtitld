@@ -1428,10 +1428,10 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 # SubViewer 2 (SBV is YouTube's take on it), saved as
                 # itself under the header it came with.
                 subtitle_format = 'SUBVIEWER2'
-                segments_list = sbv.parse(srt.decode(data))
+                segments_list = sbv.parse(srt.decode(data), bars=sbv.bars_for_lines(srt.decode(data)))
                 session.FORMAT['options'] = dict(session.FORMAT.get('options') or {},
                                                  subviewer_header=sbv.subviewer2_header(srt.decode(data)))
-            elif legacy.kind(data) in ('mpsub', 'subviewer1', 'subsonic'):
+            elif legacy.kind(data) in ('mpsub', 'subviewer1', 'subsonic', 'powerdivx'):
                 # MPSub and SubViewer 1 are .sub as well, and neither is
                 # MicroDVD: counted in frames, the text would come out at
                 # the wrong times and the right ones would look plausible.

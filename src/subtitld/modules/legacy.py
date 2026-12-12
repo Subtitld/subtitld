@@ -63,6 +63,7 @@ import xml.etree.ElementTree as ElementTree
 
 from subtitld.modules import dvd_scripts
 from subtitld.modules import markup
+from subtitld.modules import microdvd
 from subtitld.modules.srt import decode
 
 # A subtitle with no end time, and no subtitle after it, lasts this long.
@@ -1283,14 +1284,16 @@ def _write_dks(segments, fps=DEFAULT_FPS):
 
 def _parse_powerdivx(text, fps=DEFAULT_FPS):
     """"{00:00:01}{00:00:03}text", whole seconds, "|" between lines. The
-    hour is written with one digit as often as two, so neither is required."""
+    hour is written with one digit as often as two, so neither is required.
+    Its styles are MicroDVD's codes, "{y:i}" for a line in italics and
+    "{Y:i}" for the whole subtitle, as Subtitle Edit writes them."""
     segments = []
     for line in text.split('\n'):
         match = _PSB.match(line)
         if not match:
             continue
-        body = _lines_of(match.group(7))
-        if not body:
+        body = microdvd._text('|'.join(_lines_of(match.group(7)).split('\n')))
+        if not markup.plain(body).strip():
             continue
         start = _clock_seconds(*match.groups()[0:3])
         end = _clock_seconds(*match.groups()[3:6])
@@ -1307,7 +1310,7 @@ def _write_powerdivx(segments, fps=DEFAULT_FPS):
 
     lines = []
     for segment in _ordered(segments):
-        body = _packed(segment)
+        body = microdvd._encode(str(segment.get('text') or '').replace('\r\n', '\n').replace('\r', '\n'))
         if not body:
             continue
         lines.append(f'{mark(segment.get("start", 0))}{mark(segment.get("end", 0))}{body}')

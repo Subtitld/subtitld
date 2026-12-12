@@ -60,8 +60,6 @@ KNOWN_FAILURES = {
     'SamiAvDicPlayer': '0 cues, Subtitle Edit reads 4',
     'ScenaristClosedCaptions': 'cue 4 start 3726.756 where Subtitle Edit reads 3723.033',
     'Spt': "Subtitle Edit's Spot writer writes no subtitles",
-    'UnknownSubtitle11': '0 cues, Subtitle Edit reads 4',
-    'UnknownSubtitle4': "'|' kept in the text",
 }
 
 failures = []
