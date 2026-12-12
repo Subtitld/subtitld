@@ -3680,12 +3680,55 @@ def write_images(pictures, size, language='en', profile='imsc1.1-image', metadat
                       '  <body>', *divs, '  </body>', '</tt>', ''])
 
 
+# The namespace a file is written in (the export's ttml_namespace): the
+# W3C's, the 2006-10 draft's that DFXP's first players read, or none, the
+# bare <tt> that some players' and converters' TTML is.
+NAMESPACES = {'ttml': 'TTML', 'ttaf2006-10': 'Timed Text draft 2006-10', 'none': 'TTML with no namespace'}
+_DRAFT_2006_10 = 'http://www.w3.org/2006/10/ttaf1'
+
+
+def in_namespace(text, namespace):
+    """TTML text that write() gave, in the 2006-10 draft's namespaces
+    ('ttaf2006-10'; their elements and attributes are the same, the styling
+    namespace's fragment "#style"), or as it was ('ttml'). A profile, which
+    the draft did not have, is left out."""
+    if namespace != 'ttaf2006-10':
+        return text
+    for fragment, draft in (('#styling', '#style'), ('#parameter', '#parameter'), ('#metadata', '#metadata')):
+        text = text.replace(f'"http://www.w3.org/ns/ttml{fragment}"', f'"{_DRAFT_2006_10}{draft}"')
+    text = text.replace('xmlns="http://www.w3.org/ns/ttml"', f'xmlns="{_DRAFT_2006_10}"')
+    return re.sub(r'\s+ttp:(?:profile|contentProfiles)="[^"]*"', '', text, count=1)
+
+
+def write_no_namespace(segments, language='en'):
+    """TTML with no namespace: <tt>, <body>, <div> and a <p begin end> a
+    subtitle, its lines and <br />, times in seconds. Nothing styles it,
+    as no styling attribute can be written without a namespace."""
+    lines = ['<?xml version="1.0" encoding="utf-8"?>', f'<tt xml:lang={quoteattr(export_options.language_tag(language))}>',
+             '  <body>', '    <div>']
+    for segment in sorted(segments, key=lambda s: (float(s.get('start', 0)), float(s.get('end', 0)))):
+        _lead, rest = markup.split_lead(str(segment.get('text') or ''))
+        shown = [line.strip() for line in markup.plain(rest).split('\n') if line.strip()]
+        if not shown:
+            continue
+        start = float(segment.get('start', 0))
+        end = max(start, float(segment.get('end', start)))
+        lines.append(f'      <p begin="{start:.3f}s" end="{end:.3f}s">'
+                     + '<br />'.join(escape(line) for line in shown) + '</p>')
+    return '\n'.join(lines + ['    </div>', '  </body>', '</tt>', ''])
+
+
 def save(path, segments, language='en', agents=False, look='clean', preview=None, profile='ttml1',
-         metadata=None, **options):
-    """Write `segments` to `path` as TTML, in UTF-8; `options` as write()
-    takes them. A DAPT script's recordings are linked from where it is."""
+         metadata=None, namespace='ttml', **options):
+    """Write `segments` to `path` as TTML, in UTF-8, in `namespace`
+    (NAMESPACES); `options` as write() takes them. A DAPT script's
+    recordings are linked from where it is."""
     import os
     if profile == 'dapt':
         options.setdefault('audio_base', os.path.dirname(os.path.abspath(path)))
+    if namespace == 'none':
+        text = write_no_namespace(segments, language)
+    else:
+        text = in_namespace(write(segments, language, agents, look, preview, profile, metadata, **options), namespace)
     with open(path, 'w', encoding='utf-8', newline='\n') as ttml_file:
-        ttml_file.write(write(segments, language, agents, look, preview, profile, metadata, **options))
+        ttml_file.write(text)

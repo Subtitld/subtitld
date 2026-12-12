@@ -131,9 +131,34 @@ And for a format of its own:
                  which draw each subtitle as a PNG beside the file
     tunnel_608   TTML and DFXP in SMPTE-TT: whether the file carries the
                  subtitles as CEA-608 captions too (RP 2052-10)
+    ttml_namespace
+                 TTML and DFXP: the namespace written, a key of
+                 modules.ttml.NAMESPACES: 'ttml' (the W3C's), 'ttaf2006-10'
+                 (the 2006-10 draft's) or 'none' (a bare <tt>, unstyled); a
+                 file opened in the draft's or none keeps it
     xml_dialect  XMLDIALECT: which of modules.xml_dialects.WRITABLE to write
-                 ('flash', 'ttaf2006', 'rhozet', 'timexml', 'timexml2'); a
-                 file opened in one keeps it
+                 ('flash', 'ttaf2006', 'ttaf2006-ooyala', 'ttaf2006-cdata',
+                 'rhozet', 'timexml', 'timexml2'); a file opened in one
+                 keeps it
+    fcpxml_layout
+                 FCPXML: 'captions' (FCPXML 1.10's captions), or the
+                 subtitles as titles in one of modules.fcpxml.LAYOUTS'
+                 others ('titles-1.5' ... 'titles-1.14', 'text-1.4',
+                 'name', 'gap', 'titles-1.1'); a file of titles opened
+                 keeps its own
+    sami_layout  SAMI: a key of modules.sami.LAYOUTS: 'sami' (SAMI 1.0),
+                 'modern' (quoted and closed), 'youtube' or 'avdicplayer';
+                 a file opened keeps its own
+    vtt_layout   VTT: 'plain', or 'numbered' (each cue's number its
+                 identifier); a file opened with numbered cues keeps them
+    dcp_smpte    DCP in SMPTE: the edition of ST 428-7 its namespace names,
+                 '2010', '2007' or '2014' (modules.dcp.SMPTE_GENERATIONS);
+                 a file opened keeps its own
+    captionate_times
+                 CAPTIONATE: 'ms' (milliseconds), or 'clock'
+                 (hh:mm:ss:ff/30 with hundredths, as Subtitle Edit writes
+                 it; modules.legacy.CAPTIONATE_TIMES); a file opened keeps
+                 its own
     json_dialect JSONDIALECT: which of modules.json_dialects.WRITABLE to
                  write ('wistia', 'ted', 'podcastindex', ...); a file opened
                  in one keeps it

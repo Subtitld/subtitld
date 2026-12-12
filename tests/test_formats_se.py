@@ -8,7 +8,9 @@ made by Subtitle Edit's library with tests/se_oracle):
    there that now holds fails the suite until it is taken out;
 2. no layout takes a file of a class it does not claim: Subtitle Edit's
    files for the others, and the real-file corpus when it is fetched;
-3. every layout written is read back as itself, with the cues it keeps.
+3. every layout written is read back as itself, with the cues it keeps;
+4. every class written as an option of one of Subtitld's formats
+   (parity.WRITE_VARIANTS) is written so and read back, the option kept.
 
 Where Subtitle Edit cannot read its own file back (its writer and reader
 disagree, or another class's reader takes it first), the file is held to
@@ -41,12 +43,7 @@ SAMPLE = [{'start': start, 'end': end, 'text': text} for (start, end), text in z
 # Claims that do not hold yet: the class, and why. Each is work to do (see
 # FORMAT_PARITY_PLAN.md); take one out when it is fixed.
 KNOWN_FAILURES = {
-    'Captionate': 'cue 2 end 6.8 where Subtitle Edit reads 6.24',
     'CaptionsInc': "Subtitle Edit's writer puts colons in the times; Subtitld reads the real files",
-    'FinalCutProXXml': 'cue 1 start 0.0 where Subtitle Edit reads 1',
-    'FinalCutProXml14Text': 'cue 1 start -3599.0 where Subtitle Edit reads 1',
-    'FinalCutProXmlName': '0 cues, Subtitle Edit reads 4',
-    'FlashXml': 'cue 4 start 3723.4 where Subtitle Edit reads 3723.04',
     'JacoSub': "Subtitle Edit writes the fraction in frames of the video and no #TIMERES; JACOsub's own "
                'default (and FFmpeg\'s) is thirtieths, which Subtitld keeps for real files',
     'JsonType13': "Subtitle Edit's writer makes invalid JSON (a trailing comma in its fixed header); "
@@ -62,7 +59,6 @@ KNOWN_FAILURES = {
                        "(FATE's sample, the same lines as Subtitle Edit's own comment), which Subtitld keeps",
     'QuickTimeText': "Subtitle Edit writes {timeScale:30} but its fractions in frames of the video (25); "
                      'Subtitld counts them in the time scale the file declares, as QuickTime does',
-    'SamiAvDicPlayer': '0 cues, Subtitle Edit reads 4',
     'ScenaristClosedCaptions': 'Subtitle Edit (and FFmpeg) read a non-drop timecode as a clock; Subtitld counts its '
                                'frames at 29.97 (SMPTE 12M, pycaption), 3.6 s an hour later',
     'Spt': "Subtitle Edit's Spot writer writes no subtitles",
@@ -177,6 +173,30 @@ for layout in layouts.load().values():
     if why:
         fail(f'{layout.id} written and read back: {why}')
 print(f'  {written} layouts written')
+
+# 4. Write variants of Subtitld's formats, read back -----------------------------
+print("Subtitle Edit's layouts written as options of Subtitld's formats, and read back")
+from subtitld.modules.segment import Subtitle
+for se_class, (variant_format, options) in sorted(parity.WRITE_VARIANTS.items()):
+    extension = Path(se_parity.EXPECTED[se_class]['file']).suffix if se_class in se_parity.EXPECTED else '.txt'
+    path = SCRATCH / f'variant-{se_class}{extension}'
+    try:
+        session.SUBTITLE = Subtitle({'segments': [dict(cue) for cue in SAMPLE], 'language': 'en'})
+        session.VIDEO = {'framerate': 25.0}
+        session.FORMAT = {'options': dict(options, fps=25.0)}
+        file_io.save_file(str(path), variant_format)
+        got, fmt = open_with_subtitld(path)
+        want, tolerance = reference(se_class)
+        why = None if fmt == variant_format else f'read back as {fmt}'
+        why = why or se_parity.compare(got, want, tolerance)
+        kept = {key: value for key, value in (session.FORMAT.get('options') or {}).items() if key in options}
+        if not why and kept != options:
+            why = f'opened again with {kept}, written with {options}'
+    except Exception as error:      # noqa: BLE001
+        why = f'{type(error).__name__}: {error}'
+    if why:
+        fail(f'{se_class} ({variant_format} {options}) written and read back: {why}')
+print(f'  {len(parity.WRITE_VARIANTS)} variants written')
 
 if REPORT:
     for se_class, fmt, why in report:

@@ -744,6 +744,7 @@
     "export_dialog.ttml_delivery": "Delivery check",
     "export_dialog.ttml_delivery_none": "None",
     "export_dialog.dialect": "Dialect",
+    "export_dialog.layout": "Layout",
     "export_dialog.timecode": "Timecode",
     "export_dialog.timecode_drop": "Drop-frame (00:00:01;00), as broadcast uses",
     "export_dialog.timecode_non_drop": "Non-drop-frame (00:00:01:00)",
