@@ -11,6 +11,7 @@ from subtitld.interface import spelling_highlighter
 from subtitld.interface.translation import _
 from subtitld.interface.scope_selector import ScopeFooter, SlantProgressBar
 from subtitld.modules import session
+from subtitld.modules import translation_memory
 from subtitld.modules import markup
 from subtitld.modules import history
 from subtitld.modules import utils as modules_utils
@@ -135,6 +136,8 @@ class AddonTranslatorPanel(QWidget):
             for s in session.SUBTITLE.segments:
                 if text_of(s) == original:
                     s.setdefault('translations', {})[widget._target_language] = text.strip()
+                    # Not the translator's: kept out of the translation memory until changed.
+                    translation_memory.mark_machine(s, widget._target_language, text.strip())
             try:
                 widget.window().timeline_widget.update()
             except Exception:

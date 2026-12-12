@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt, QAbstractListModel, QRect, QMargins, QSize, Signa
 from PySide6.QtGui import QColor, QFontMetrics, QFont, QPainter, QPainterPath, QPixmap
 
 from subtitld.interface import theme
+from subtitld.interface import memory_ui
 from subtitld.interface import utils
 from subtitld.interface import left_panel
 from subtitld.interface import preview_panel
@@ -442,6 +443,10 @@ def load(self):
     # And in the translation's.
     self.left_panel_subtitleslist_translation_textedit_spelling = spelling_highlighter.attach(
         self.left_panel_subtitleslist_translation_textedit, spelling.translation_language)
+    # Under it, what the translation memory suggests (Ctrl+1, 2, 3 take one).
+    self.left_panel_subtitleslist_memory_strip = memory_ui.MemoryStrip(self.left_panel_subtitleslist_translation_textedit)
+    self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_memory_strip)
+    memory_ui.listen(lambda: self.left_panel_subtitleslist_memory_strip.refresh())
     # The quality check's spelling answers arrive after the list and the
     # timeline are drawn: they are drawn again then.
     spelling_highlighter.answers().arrived.connect(lambda _language: _spelling_answered(self))
@@ -744,6 +749,7 @@ def left_panel_subtitleslist_textedit_changed(self):
         set_text(session.SUBTITLE.selected, text)
         self.left_panel_subtitleslist_timed_text.refresh()
         show_text_or_pieces(self)
+        self.left_panel_subtitleslist_memory_strip.refresh()
         # In a shared project, the others leave this text be while it is typed in.
         collab_service.typing(session.SUBTITLE.selected.get('id'))
         session.set_unsaved(True)
@@ -985,6 +991,7 @@ def update(self):
         self.left_panel_subtitleslist_translation_textedit.blockSignals(True)
         self.left_panel_subtitleslist_translation_textedit.setPlainText(session.SUBTITLE.selected.get('translations', {}).get(session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us'), ''))
         self.left_panel_subtitleslist_translation_textedit.blockSignals(False)
+        self.left_panel_subtitleslist_memory_strip.refresh()
 
         # setAlignment edits the document, so it emits textChanged as well:
         # unblocked, it would write the text back, add an empty translation
