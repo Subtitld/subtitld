@@ -8,7 +8,7 @@ out of it.
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QFrame, QSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QFrame, QMenu, QScrollArea, QSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -46,7 +46,14 @@ def load(self):
     page.setLayout(QVBoxLayout())
     page.layout().setContentsMargins(0, 0, 0, 0)
     page.layout().setSpacing(8)
-    panel.layout().addWidget(page)
+    # Glossaries, terms and the memory are taller than a short window.
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    scroll.setProperty('class', 'transparent_panel')
+    scroll.setWidget(page)
+    panel.layout().addWidget(scroll)
 
     self.glossary_list_label = _widget_label()
     page.layout().addWidget(self.glossary_list_label)
@@ -140,7 +147,13 @@ def load(self):
     self.memory_add = _button(lambda: _memory_add(self))
     self.memory_remove_project = _button(lambda: _memory_remove_project(self))
     self.memory_clear = _button(lambda: _memory_clear(self))
-    for buttons in ((self.memory_fill, self.memory_add), (self.memory_remove_project, self.memory_clear)):
+    self.memory_import = _button(lambda: _memory_import(self))
+    self.memory_export = _button(lambda: _memory_export(self))
+    self.memory_remove_import = QPushButton()
+    self.memory_remove_import.setMenu(QMenu(self.memory_remove_import))
+    self.memory_remove_import.menu().aboutToShow.connect(lambda: _imports_menu(self))
+    for buttons in ((self.memory_fill, self.memory_add), (self.memory_import, self.memory_export),
+                    (self.memory_remove_project, self.memory_remove_import), (self.memory_clear,)):
         row = QHBoxLayout()
         row.setSpacing(5)
         for button in buttons:
@@ -321,12 +334,15 @@ def _delete(self):
 
 
 def _import(self):
-    path = QFileDialog.getOpenFileName(parent=self, caption=_('glossary.import_title'),
-                                       filter=_('glossary.file_filter') + ' (*.json)')[0]
+    path = QFileDialog.getOpenFileName(parent=self, caption=_('glossary.import_title'), filter=';;'.join((
+        _('glossary.any_glossary_filter') + ' (*.json *.csv *.tsv *.tbx)', _('glossary.file_filter') + ' (*.json)',
+        _('glossary.csv_filter') + ' (*.csv *.tsv)', _('glossary.tbx_filter') + ' (*.tbx)')))[0]
     if not path:
         return
+    project = session.SUBTITLE.language if session.SUBTITLE else None
+    target = memory_ui.target_language() if memory_ui.translations_shown() else None
     try:
-        glossary_id = glossary.import_file(path)
+        glossary_id = glossary.import_file(path, project, target)
     except (OSError, ValueError) as error:
         dialog = utils.SimpleDialog(self, title=_('glossary.import_title'))
         dialog.content.layout().addWidget(QLabel(_('glossary.import_failed').format(error=str(error))))
@@ -334,18 +350,32 @@ def _import(self):
         return
     _changed(self)
     _select(self, glossary_id)
+    imported = glossary.get(glossary_id)
+    if imported and '*' in (imported['source_language'], imported['target_language']):
+        # A CSV without a header naming them: its languages and name, said now.
+        _edit(self)
 
 
 def _export(self):
     item, _mine = selected(self)
     if not item:
         return
-    path = QFileDialog.getSaveFileName(parent=self, caption=_('glossary.export_title'),
-                                       dir=f'{item["id"]}.json', filter=_('glossary.file_filter') + ' (*.json)')[0]
+    filters = {_('glossary.file_filter') + ' (*.json)': '.json', _('glossary.csv_filter') + ' (*.csv)': '.csv',
+               _('glossary.tsv_filter') + ' (*.tsv)': '.tsv', _('glossary.tbx_filter') + ' (*.tbx)': '.tbx'}
+    path, picked = QFileDialog.getSaveFileName(parent=self, caption=_('glossary.export_title'),
+                                               dir=f'{item["id"]}.json', filter=';;'.join(filters))
     if path:
-        if not path.lower().endswith('.json'):
-            path += '.json'
-        glossary.export(item, path)
+        extension = filters.get(picked, '.json')
+        if not path.lower().endswith(tuple(filters.values())):
+            path += extension
+        elif extension != '.json' and path.lower().endswith('.json'):
+            path = path[:-5] + extension
+        try:
+            glossary.export(item, path)
+        except OSError as error:
+            dialog = utils.SimpleDialog(self, title=_('glossary.export_title'))
+            dialog.content.layout().addWidget(QLabel(str(error.strerror or error)))
+            dialog.exec()
 
 
 def _add_term(self):
@@ -409,6 +439,8 @@ def refresh_memory(self):
     self.memory_remove_project.setEnabled(bool(here))
     self.memory_remove_project.setToolTip(_('memory.remove_project_hint').format(count=here))
     self.memory_clear.setEnabled(bool(stats['units']))
+    self.memory_export.setEnabled(bool(stats['units']))
+    self.memory_remove_import.setEnabled(bool(stats['imports']))
     self.memory_fill.setEnabled(bool(stats['units']) and memory_ui.translations_shown())
     self.memory_fill.setToolTip(_('memory.fill_hint') if memory_ui.translations_shown()
                                 else _('memory.show_translations_first'))
@@ -460,6 +492,36 @@ def _memory_clear(self):
         refresh_memory(self)
 
 
+def _memory_import(self):
+    new = memory_ui.import_tmx(self)
+    if new is not None:
+        self.memory_said.setText(_('memory.added').format(count=new))
+        refresh_memory(self)
+        _refresh_strip(self)
+
+
+def _memory_export(self):
+    count = memory_ui.export_tmx(self)
+    if count is not None:
+        self.memory_said.setText(_('memory.exported').format(count=count))
+
+
+def _imports_menu(self):
+    menu = self.memory_remove_import.menu()
+    menu.clear()
+    for name, count in tm.stats()['imports']:
+        menu.addAction(f'{name} ({count})').triggered.connect(
+            lambda _checked=False, name=name, count=count: _memory_remove_import(self, name, count))
+
+
+def _memory_remove_import(self, name, count):
+    if _ask(self, _('memory.remove_import'), _('memory.remove_import_question').format(count=count, name=name)):
+        removed = tm.remove_batch(name)
+        self.memory_said.setText(_('memory.removed').format(count=removed))
+        refresh_memory(self)
+        _refresh_strip(self)
+
+
 def translate(self):
     self.glossary_list_label.setText(_('glossary.glossaries'))
     self.glossary_new.setText(_('glossary.new'))
@@ -485,4 +547,7 @@ def translate(self):
     self.memory_add.setToolTip(_('memory.add_project_hint'))
     self.memory_remove_project.setText(_('memory.remove_project'))
     self.memory_clear.setText(_('memory.clear'))
+    self.memory_import.setText(_('memory.import'))
+    self.memory_export.setText(_('memory.export'))
+    self.memory_remove_import.setText(_('memory.remove_import'))
     refresh(self)

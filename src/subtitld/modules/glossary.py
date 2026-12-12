@@ -270,8 +270,19 @@ def delete(glossary_id):
     changed()
 
 
-def load_file(path):
-    """The glossary in file `path` (GlossaryError, OSError)."""
+def load_file(path, source_language=None, target_language=None):
+    """The glossary in file `path` (GlossaryError, OSError): a Subtitld
+    .json, or CSV/TSV or TBX (modules/glossary_formats.py), whose languages
+    are `source_language` and `target_language` when the file does not say."""
+    from subtitld.modules import glossary_formats
+    if glossary_formats.kind(path) != 'json':
+        data = glossary_formats.read_file(path, source_language, target_language)
+        if not data['terms']:
+            raise GlossaryError('No terms in it')
+        data['id'] = _slug(data['name'])
+        while get(data['id']) is not None:
+            data['id'] = f"{_slug(data['name'])[:31]}-{new_id(6).lower()}"
+        return validate(data)
     with open(path, encoding='utf-8-sig') as glossary_file:
         try:
             data = json.load(glossary_file)
@@ -280,12 +291,17 @@ def load_file(path):
     return validate(data)
 
 
-def import_file(path):
+def import_file(path, source_language=None, target_language=None):
     """Add the glossary in file `path` to the library. Its id."""
-    return install(load_file(path))
+    return install(load_file(path, source_language, target_language))
 
 
 def export(glossary, path):
+    """Write `glossary` to `path`: .csv, .tsv or .tbx as those, else Subtitld's .json."""
+    if os.path.splitext(str(path))[1].lower() in ('.csv', '.tsv', '.tab', '.tbx'):
+        from subtitld.modules import glossary_formats
+        glossary_formats.write_file(validate(glossary), path)
+        return
     with open(path, 'w', encoding='utf-8') as glossary_file:
         json.dump(validate(glossary), glossary_file, ensure_ascii=False, indent=1)
 

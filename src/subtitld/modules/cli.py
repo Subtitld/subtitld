@@ -6,6 +6,9 @@ style guide's preset (modules.quality_check), fixing what can be fixed.
     subtitld check IN... [--preset ID|FILE] [--video VIDEO] [--fix ...]
     subtitld formats [--json]
     subtitld presets [--json]
+    subtitld tm import FILE [--from CODE] [--to CODE]
+    subtitld tm export FILE [--from CODE] [--to CODE]
+    subtitld tm info [--json]
 
 `--convert` and `--check` are the same as `convert` and `check`. Folders and
 globs are read as the files in them; several files go to a folder.
@@ -33,7 +36,7 @@ import sys
 
 EXIT_OK, EXIT_WARNINGS, EXIT_ERRORS, EXIT_FAILED = 0, 1, 2, 3
 
-COMMANDS = ('convert', 'check', 'formats', 'presets')
+COMMANDS = ('convert', 'check', 'formats', 'presets', 'tm')
 ALIASES = {'--convert': 'convert', '--check': 'check'}
 
 
@@ -663,6 +666,64 @@ def presets_command(args):
 
 
 # --------------------------------------------------------------------------- #
+# The translation memory                                                       #
+# --------------------------------------------------------------------------- #
+def tm_command(args):
+    """The user's translation memory (modules/translation_memory.py): a
+    TMX file imported into it, it exported to one, or what it holds."""
+    from subtitld import __version__
+    from subtitld.modules import tmx_memory
+    from subtitld.modules import translation_memory as tm
+    import sqlite3
+    try:
+        if args.action == 'import':
+            try:
+                found = tmx_memory.file_info(args.file)
+            except OSError as error:
+                raise Failed(f'{args.file}: {error.strerror or error}')
+            except ValueError as error:
+                raise Failed(f'{args.file}: {error}')
+            if found['timed']:
+                raise Failed(f'{args.file}: this TMX has times: it is subtitles; open it, or convert it')
+            new, read = tmx_memory.import_file(args.file, args.source, args.target)
+            if not read:
+                raise Failed(f'{args.file}: no pairs of {args.source or "its original language"} and '
+                             f'{args.target or "another language"} in it (it has {", ".join(found["languages"]) or "none"})')
+            if not args.quiet:
+                print(f'{args.file}: {read} pairs read, {new} new in the memory')
+        elif args.action == 'export':
+            if os.path.exists(args.file) and not args.overwrite:
+                raise Failed(f'{args.file}: there is a file there (--overwrite writes over it)')
+            try:
+                count = tmx_memory.export_file(args.file, args.source, args.target, __version__)
+            except OSError as error:
+                raise Failed(f'{args.file}: {error.strerror or error}')
+            if not args.quiet:
+                print(f'{args.file}: {count} pairs written')
+        else:
+            stats = tm.stats()
+            if args.json:
+                print(json.dumps({'file': str(tm.path()), 'units': stats['units'], 'projects': stats['projects'],
+                                  'pairs': [{'source': a, 'target': b, 'units': n} for a, b, n in stats['pairs']],
+                                  'imports': [{'file': a, 'units': n} for a, n in stats['imports']]},
+                                 ensure_ascii=False, indent=1))
+            else:
+                print(f'{tm.path()}')
+                print(f'{stats["units"]} pairs from {stats["projects"]} projects')
+                for source, target, count in stats['pairs']:
+                    print(f'  {source} -> {target}: {count}')
+                for name, count in stats['imports']:
+                    print(f'  imported from {name}: {count}')
+    except Failed as error:
+        print(f'subtitld: {error}', file=sys.stderr)
+        return EXIT_FAILED
+    except sqlite3.Error as error:
+        print(f'subtitld: the translation memory cannot be opened: {error}', file=sys.stderr)
+        return EXIT_FAILED
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------- #
 # The command line                                                             #
 # --------------------------------------------------------------------------- #
 def parser():
@@ -733,8 +794,8 @@ def parser():
                               help="The translation's preset (default: the one for its language)")
     check_parser.add_argument('--no-spelling', action='store_true', help='Do not check spelling')
     check_parser.add_argument('--glossary', action='append', metavar='FILE',
-                              help="Check the translation's terms by this glossary (a Subtitld .json glossary); "
-                                   "repeat for more")
+                              help="Check the translation's terms by this glossary (Subtitld's .json, CSV/TSV or "
+                                   "TBX); repeat for more")
     check_parser.add_argument('--json', action='store_true', help='Say what was found as JSON, in English')
     check_parser.add_argument('--strict', action='store_true', help='Exit 1 for warnings too')
     check_parser.add_argument('--fix', action='store_true',
@@ -749,6 +810,28 @@ def parser():
     presets_parser = commands.add_parser('presets', help="List the quality check's presets")
     presets_parser.add_argument('--json', action='store_true')
     presets_parser.set_defaults(run=presets_command)
+
+    tm_parser = commands.add_parser('tm', help='Import a TMX file into your translation memory, or export it',
+                                    description="Your translation memory, the one the app suggests translations "
+                                                "from: import another tool's TMX into it, export it as TMX, or "
+                                                "say what it holds.")
+    actions = tm_parser.add_subparsers(dest='action', metavar='ACTION', parser_class=_Parser, required=True)
+    for action, help_text in (('import', 'Put the pairs of a TMX file in the memory (removable together in the app)'),
+                              ('export', 'Write the memory, or the pairs asked for, to a TMX file')):
+        command = actions.add_parser(action, help=help_text, description=help_text + '.')
+        command.add_argument('file', metavar='FILE', help='The TMX file')
+        command.add_argument('--from', dest='source', metavar='CODE',
+                             help="The originals' language (default: the file's srclang; export: every one); "
+                                  "en takes en-us, en-gb...")
+        command.add_argument('--to', dest='target', metavar='CODE',
+                             help="The translations' language (default: every other one)")
+        command.add_argument('-q', '--quiet', action='store_true', help='Say only errors')
+        if action == 'export':
+            command.add_argument('--overwrite', action='store_true', help='Write over a file that is there')
+        command.set_defaults(run=tm_command)
+    info_parser = actions.add_parser('info', help='Say what the memory holds')
+    info_parser.add_argument('--json', action='store_true')
+    info_parser.set_defaults(run=tm_command)
     return main
 
 

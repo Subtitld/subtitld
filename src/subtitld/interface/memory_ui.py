@@ -200,6 +200,11 @@ def listen(callback):
     _listeners.append(callback)
 
 
+def _notify():
+    for callback in list(_listeners):
+        QTimer.singleShot(0, callback)
+
+
 def _saved():
     """The project was saved: its translations go into the memory, off the
     GUI thread."""
@@ -219,8 +224,7 @@ def _saved():
             tm.add(units)
         except Exception:
             return
-        for callback in list(_listeners):
-            QTimer.singleShot(0, callback)
+        _notify()
 
     threading.Thread(target=work, name='translation-memory-save', daemon=True).start()
 
@@ -251,3 +255,118 @@ def memory_use_2(self):
 @shortcut('memory_use_3', 'shortcuts.memory_use_3', [KEYS[2]])
 def memory_use_3(self):
     _use(self, 2)
+
+
+# --------------------------------------------------------------------------- #
+# TMX in and out (modules/tmx_memory.py)                                      #
+# --------------------------------------------------------------------------- #
+def _say(parent, title, text):
+    from subtitld.interface import utils
+    dialog = utils.SimpleDialog(parent, title=title)
+    label = QLabel(text)
+    label.setWordWrap(True)
+    dialog.content.layout().addWidget(label)
+    dialog.exec()
+
+
+class ImportDialog(QWidget):
+    """The languages to import a TMX's pairs in: from one of the file's
+    languages to another, or to every other one."""
+
+    def __init__(self, parent, found):
+        from PySide6.QtWidgets import QComboBox, QGridLayout
+        from subtitld.interface import glossary_ui, utils
+        self.dialog = utils.SimpleDialog(parent, title=_('memory.import_title'))
+        super().__init__()
+        self.setLayout(QGridLayout())
+        self.layout().setContentsMargins(0, 0, 0, 0)
+        intro = QLabel(_('memory.import_found').format(units=found['units'], languages=', '.join(
+            glossary_ui.language_name(code) for code in found['languages'])))
+        intro.setWordWrap(True)
+        self.layout().addWidget(intro, 0, 0, 1, 2)
+        self.source, self.target = QComboBox(), QComboBox()
+        for code in found['languages']:
+            self.source.addItem(f'{glossary_ui.language_name(code)} ({code})', code)
+        self.target.addItem(_('memory.every_language'), '')
+        for code in found['languages']:
+            self.target.addItem(f'{glossary_ui.language_name(code)} ({code})', code)
+        source = found['source'] or (session.SUBTITLE.language if session.SUBTITLE else '') or ''
+        index = next((i for i, code in enumerate(found['languages'])
+                      if code == tm.language(source)), None)
+        if index is None:
+            index = next((i for i, code in enumerate(found['languages'])
+                          if tm.main_language(code) == tm.main_language(source)), 0)
+        self.source.setCurrentIndex(index)
+        wanted = target_language() if translations_shown() else ''
+        for i, code in enumerate(found['languages']):
+            if wanted and tm.main_language(code) == tm.main_language(wanted):
+                self.target.setCurrentIndex(i + 1)
+                break
+        self.layout().addWidget(QLabel(_('memory.import_from')), 1, 0)
+        self.layout().addWidget(self.source, 1, 1)
+        self.layout().addWidget(QLabel(_('memory.import_to')), 2, 0)
+        self.layout().addWidget(self.target, 2, 1)
+        self.dialog.content.layout().addWidget(self)
+
+    def exec(self):
+        return self.dialog.exec()
+
+    def value(self):
+        return self.source.currentData(), self.target.currentData()
+
+
+def import_tmx(parent, path=None):
+    """Import a TMX file (asked for when `path` is None) into the memory,
+    its languages asked. How many pairs were new, or None when nothing was
+    imported."""
+    from PySide6.QtWidgets import QApplication, QFileDialog
+    from subtitld.modules import tmx_memory
+    if not path:
+        path = QFileDialog.getOpenFileName(parent=parent, caption=_('memory.import_title'),
+                                           filter=_('memory.tmx_filter') + ' (*.tmx)')[0]
+        if not path:
+            return None
+    try:
+        found = tmx_memory.file_info(path)
+    except (OSError, ValueError) as error:
+        _say(parent, _('memory.import_title'), _('memory.import_failed').format(error=str(error)))
+        return None
+    if found['timed'] or len(found['languages']) < 2:
+        _say(parent, _('memory.import_title'), _('memory.import_timed') if found['timed']
+             else _('memory.import_nothing'))
+        return None
+    dialog = ImportDialog(parent, found)
+    if not dialog.exec():
+        return None
+    source, target = dialog.value()
+    QApplication.setOverrideCursor(Qt.WaitCursor)
+    try:
+        new, read = tmx_memory.import_file(path, source, target)
+    except Exception as error:
+        QApplication.restoreOverrideCursor()
+        _say(parent, _('memory.import_title'), _('memory.import_failed').format(error=str(error)))
+        return None
+    QApplication.restoreOverrideCursor()
+    _notify()
+    _say(parent, _('memory.import_title'), _('memory.imported_count').format(read=read, new=new))
+    return new
+
+
+def export_tmx(parent):
+    """Write the whole memory to a TMX file the user picks. How many pairs,
+    or None."""
+    from PySide6.QtWidgets import QFileDialog
+    from subtitld import __version__
+    from subtitld.modules import tmx_memory
+    path = QFileDialog.getSaveFileName(parent=parent, caption=_('memory.export_title'),
+                                       dir='translation-memory.tmx',
+                                       filter=_('memory.tmx_filter') + ' (*.tmx)')[0]
+    if not path:
+        return None
+    if not path.lower().endswith('.tmx'):
+        path += '.tmx'
+    try:
+        return tmx_memory.export_file(path, version=__version__)
+    except OSError as error:
+        _say(parent, _('memory.export_title'), _('memory.export_failed').format(error=error.strerror or error))
+        return None
