@@ -47,18 +47,24 @@ KNOWN_FAILURES = {
     'FinalCutProXml14Text': 'cue 1 start -3599.0 where Subtitle Edit reads 1',
     'FinalCutProXmlName': '0 cues, Subtitle Edit reads 4',
     'FlashXml': 'cue 4 start 3723.4 where Subtitle Edit reads 3723.04',
-    'JacoSub': 'cue 1 end 3.433 where Subtitle Edit reads 3.52',
-    'JsonType13': "Subtitle Edit's writer makes invalid JSON (a trailing comma)",
-    'JsonType20': '3 cues, Subtitle Edit reads 4',
-    'JsonType22': '3 cues, Subtitle Edit reads 4',
-    'JsonType6': '4 cues, Subtitle Edit reads 3',
-    'JsonType7': "Subtitle Edit's writer makes invalid JSON",
-    'JsonType9': "Subtitle Edit's writer makes invalid JSON",
-    'MacSub': 'cue 1 start 2.5 where Subtitle Edit reads 1',
-    'PhoenixSubtitle': 'cue 1 start 2.5 where Subtitle Edit reads 1',
-    'QuickTimeText': 'cue 1 end 3.433 where Subtitle Edit reads 3.52',
+    'JacoSub': "Subtitle Edit writes the fraction in frames of the video and no #TIMERES; JACOsub's own "
+               'default (and FFmpeg\'s) is thirtieths, which Subtitld keeps for real files',
+    'JsonType13': "Subtitle Edit's writer makes invalid JSON (a trailing comma in its fixed header); "
+                  'the valid file reads',
+    'JsonType6': "Subtitle Edit's reader runs subtitles across gaps and drops words ('here,'); Subtitld "
+                 'groups the words into the four subtitles written',
+    'JsonType7': "Subtitle Edit's writer makes invalid JSON (a second '{' before \"end\"); the valid file reads",
+    'JsonType9': "Subtitle Edit's writer makes invalid JSON (no comma between a subtitle's lines); "
+                 'the valid file reads',
+    'MacSub': "Subtitle Edit counts '/25' in frames of the video; MacSubtitler counts tenths of a second "
+              "(Sconv's reader, the only specification there is), which Subtitld keeps",
+    'PhoenixSubtitle': "Subtitle Edit counts PJS times in frames of the video; FFmpeg reads tenths of a second "
+                       "(FATE's sample, the same lines as Subtitle Edit's own comment), which Subtitld keeps",
+    'QuickTimeText': "Subtitle Edit writes {timeScale:30} but its fractions in frames of the video (25); "
+                     'Subtitld counts them in the time scale the file declares, as QuickTime does',
     'SamiAvDicPlayer': '0 cues, Subtitle Edit reads 4',
-    'ScenaristClosedCaptions': 'cue 4 start 3726.756 where Subtitle Edit reads 3723.033',
+    'ScenaristClosedCaptions': 'Subtitle Edit (and FFmpeg) read a non-drop timecode as a clock; Subtitld counts its '
+                               'frames at 29.97 (SMPTE 12M, pycaption), 3.6 s an hour later',
     'Spt': "Subtitle Edit's Spot writer writes no subtitles",
 }
 

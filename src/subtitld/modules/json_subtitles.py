@@ -403,6 +403,13 @@ def _google(data, limits, speakers):
                 word.get('speaker_tag') or None))})
     if words:
         words.sort(key=lambda word: word['start'])
+        # Google's words are words; a "word" with spaces or lines in it is
+        # a whole subtitle someone put there (Subtitle Edit's JsonType20
+        # and 22 do), kept as it is, as Subtitle Edit reads it back.
+        if any(len(word['text'].split()) > 1 for word in words):
+            return [dict({'start': round(word['start'], 3), 'end': round(max(word['start'], word['end']), 3),
+                          'text': '\n'.join(line.strip() for line in word['text'].strip().split('\n'))},
+                         **({'speaker': word['speaker']} if word.get('speaker') else {})) for word in words], language
         return from_words(words, limits), language
     out, previous = [], 0.0
     for result in results:
