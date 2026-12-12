@@ -6,14 +6,19 @@ the document's formats, so what the editor turns back into tags
 (subtitle_text_editor) is the same with it or without it. The answers come
 from the spelling worker; when it has new ones, the editors checking that
 language are highlighted again.
+
+An editor of the original also gets the project's glossary terms
+(modules.glossary) underlined in dots, their translations in a tooltip, and
+in the menu the term's translations to put in the translation and "Add to
+glossary": a document has one highlighter, so this one draws both.
 """
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QSyntaxHighlighter, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QMenu, QToolTip
 
 from subtitld.interface.translation import _
-from subtitld.modules import history, session, spelling
+from subtitld.modules import glossary, history, session, spelling
 
 
 class _Answers(QObject):
@@ -46,28 +51,77 @@ class SpellingHighlighter(QSyntaxHighlighter):
     """Underlines the words of `textedit` that `language()`'s dictionary
     does not know, and gives it the spelling menu on right-click."""
 
-    def __init__(self, textedit, language):
+    def __init__(self, textedit, language, glossary_terms=False, insert_translation=None):
         super().__init__(textedit.document())
         self.textedit = textedit
         self.language = language
+        # The original's editor: the glossary's terms too, and `insert_translation(text)`
+        # puts one of their translations in the translation.
+        self.glossary_terms = glossary_terms
+        self.insert_translation = insert_translation
         self._shown = None
         self._format = QTextCharFormat()
         self._format.setUnderlineStyle(QTextCharFormat.SpellCheckUnderline)
         self._format.setUnderlineColor(QColor('#e0524a'))
+        self._term_format = QTextCharFormat()
+        self._term_format.setUnderlineStyle(QTextCharFormat.DotLine)
+        self._term_format.setUnderlineColor(QColor('#5b9bd5'))
         answers().arrived.connect(self._arrived)
         textedit.setContextMenuPolicy(Qt.CustomContextMenu)
         textedit.customContextMenuRequested.connect(self._menu)
+        if glossary_terms:
+            textedit.viewport().installEventFilter(self)
+
+    def _entries(self):
+        if not self.glossary_terms:
+            return []
+        from subtitld.interface import glossary_ui
+        return glossary_ui.project_entries()
 
     def highlightBlock(self, text):
-        if not spelling.enabled() or not text:
+        if not text:
             return
-        for start, end, _word in spelling.misspelled(self.language(), text):
-            self.setFormat(start, end - start, self._format)
+        if spelling.enabled():
+            for start, end, _word in spelling.misspelled(self.language(), text):
+                self.setFormat(start, end - start, self._format)
+        entries = self._entries()
+        if entries:
+            # A term is often a name the dictionary doesn't know: the term's underline wins.
+            for start, end, _term, _glossary in glossary.find_terms(text, entries):
+                self.setFormat(start, end - start, self._term_format)
+
+    def _terms_at(self, position):
+        """The project's terms under the point `position` of the editor's viewport."""
+        if not self.glossary_terms:
+            return []
+        from subtitld.interface import glossary_ui
+        cursor = self.textedit.cursorForPosition(position)
+        rect = self.textedit.cursorRect(cursor)
+        if abs(rect.center().y() - position.y()) > rect.height():
+            return []
+        return glossary_ui.terms_at(cursor.block().text(), cursor.positionInBlock())
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.ToolTip and self.glossary_terms:
+            found = self._terms_at(event.pos())
+            if found:
+                from subtitld.interface import glossary_ui
+                QToolTip.showText(event.globalPos(), glossary_ui.tooltip(found), self.textedit)
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return False
+
+    def _state(self):
+        return (spelling.enabled(), self.language(),
+                (glossary.revision(), spelling.subtitle_language(), spelling.translation_language())
+                if self.glossary_terms else None)
 
     def redo(self):
         """Highlights the text again. A highlighter's redrawing tells the
         editor its text changed, though it did not: the editor is not told."""
-        self._shown = (spelling.enabled(), self.language())
+        self._shown = self._state()
         blocked = self.textedit.blockSignals(True)
         try:
             self.rehighlight()
@@ -76,7 +130,7 @@ class SpellingHighlighter(QSyntaxHighlighter):
 
     def refresh(self):
         """Highlights again when the language or the setting changed."""
-        if self._shown != (spelling.enabled(), self.language()):
+        if self._shown != self._state():
             self.redo()
 
     def _arrived(self, language):
@@ -101,6 +155,8 @@ class SpellingHighlighter(QSyntaxHighlighter):
         first = menu.actions()[0] if menu.actions() else None
         cursor, word = self._word_at(position)
         editable = not self.textedit.isReadOnly()
+        if self.glossary_terms:
+            self._glossary_actions(menu, first, position, word)
         if spelling.enabled() and word and editable:
             if spelling.known(language, word) is False:
                 self._suggestions(menu, first, language, cursor, word)
@@ -113,6 +169,28 @@ class SpellingHighlighter(QSyntaxHighlighter):
         self._dictionary_actions(menu, language)
         menu.exec(self.textedit.viewport().mapToGlobal(position))
         menu.deleteLater()
+
+    def _glossary_actions(self, menu, before, position, word):
+        """The translations of the term clicked, to put in the translation,
+        and "Add to glossary" for the words selected (or the one clicked)."""
+        from subtitld.interface import glossary_ui
+        added = False
+        for term, _item in self._terms_at(position):
+            for target in term['targets']:
+                action = QAction(_('glossary.insert').format(text=target), menu)
+                can = getattr(self.insert_translation, 'can', None)
+                action.setEnabled(self.insert_translation is not None and (can is None or bool(can())))
+                action.triggered.connect(lambda _checked=False, text=target: self.insert_translation(text))
+                menu.insertAction(before, action)
+                added = True
+        selected = self.textedit.textCursor().selectedText().replace('\u2029', ' ').strip() or word
+        if session.SUBTITLE.segments is not None and selected:
+            action = QAction(_('glossary.add_to_glossary'), menu)
+            action.triggered.connect(lambda: glossary_ui.add_term(self.textedit.window(), selected))
+            menu.insertAction(before, action)
+            added = True
+        if added:
+            menu.insertSeparator(before)
 
     def _suggestions(self, menu, before, language, cursor, word):
         """The suggestions for `word` at the top of `menu`, filled in when
@@ -190,9 +268,10 @@ class SpellingHighlighter(QSyntaxHighlighter):
 _highlighters = []
 
 
-def attach(textedit, language):
-    """Spell checks `textedit` in `language()`."""
-    highlighter = SpellingHighlighter(textedit, language)
+def attach(textedit, language, glossary_terms=False, insert_translation=None):
+    """Spell checks `textedit` in `language()`; with `glossary_terms`, shows
+    the glossary's terms in it too (an editor of the original)."""
+    highlighter = SpellingHighlighter(textedit, language, glossary_terms, insert_translation)
     _highlighters.append(highlighter)
     return highlighter
 

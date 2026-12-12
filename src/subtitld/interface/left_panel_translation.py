@@ -2,7 +2,7 @@ import os
 import subprocess
 
 from PySide6.QtWidgets import QVBoxLayout, QWidget, QLabel, QCheckBox, QStackedWidget, QHBoxLayout, QPushButton, QApplication
-from PySide6.QtCore import Qt, QSize, Signal
+from PySide6.QtCore import Qt, QSize, QTimer, Signal
 
 from subtitld.interface import theme
 from subtitld.interface import left_panel
@@ -11,6 +11,7 @@ from subtitld.interface import spelling_highlighter
 from subtitld.interface.translation import _
 from subtitld.interface.scope_selector import ScopeFooter, SlantProgressBar
 from subtitld.modules import session
+from subtitld.modules import translation_memory
 from subtitld.modules import markup
 from subtitld.modules import history
 from subtitld.modules import utils as modules_utils
@@ -54,6 +55,11 @@ class AddonTranslatorPanel(QWidget):
         widget.info_label = QLabel(provider.display_name)
         widget.info_label.setWordWrap(True)
         widget.layout().addWidget(widget.info_label)
+        # What it is told besides the line (TranslationProvider's hints).
+        widget.features_label = QLabel()
+        widget.features_label.setWordWrap(True)
+        widget.features_label.setProperty('class', 'units_label')
+        widget.layout().addWidget(widget.features_label)
 
         # Render the provider's config schema inline (model options, etc.).
         try:
@@ -72,6 +78,7 @@ class AddonTranslatorPanel(QWidget):
         widget._run_id = 0
         widget._stopped = False
         widget._target_language = 'en-us'
+        widget.from_memory = 0
 
         provider.translation_ready.connect(widget._on_ready)
         provider.error.connect(widget._on_error)
@@ -89,6 +96,10 @@ class AddonTranslatorPanel(QWidget):
 
     def translate(widget):
         widget.info_label.setText(widget.provider.display_name)
+        features = getattr(widget.provider, 'features', [])
+        said = [_(f'translation_panel.uses_{name}') for name in ('glossary', 'context') if name in features]
+        widget.features_label.setText(' '.join(said))
+        widget.features_label.setVisible(bool(said))
 
     def translate_process(widget, segments_list=None):
         segments = segments_list if segments_list is not None else session.SUBTITLE.segments
@@ -97,6 +108,7 @@ class AddonTranslatorPanel(QWidget):
         widget._reqmap = {}
         widget._run_id += 1
         widget._stopped = False
+        widget.from_memory = 0
         widget._target_language = session.CONFIG['translation'].get(
             'engine_options', {}).get('target_language', 'en-us')
         widget.translation_started.emit()
@@ -116,10 +128,20 @@ class AddonTranslatorPanel(QWidget):
         widget.translation_progress.emit(int((widget._index / total) * 100) if total else 100)
         seg = widget._queue[widget._index]
         request_id = 'run{}_{}'.format(widget._run_id, widget._index)
-        widget._reqmap[request_id] = seg
         source = session.SUBTITLE.language or 'en-us'
+        text = markup.plain(text_of(seg))
+        # The user's own translation of this line, when the memory has it, before any engine's.
+        exact = _memory_exact(text, source, widget._target_language, seg)
+        if exact:
+            widget._set(seg, exact, machine=False)
+            widget.from_memory += 1
+            widget._index += 1
+            QTimer.singleShot(0, widget._translate_next)
+            return
+        widget._reqmap[request_id] = seg
         try:
-            widget.provider.translate(request_id, markup.plain(text_of(seg)), source, widget._target_language)
+            widget.provider.translate(request_id, text, source, widget._target_language,
+                                      hints=_hints(text, source, widget._target_language, seg))
         except Exception as exc:
             widget._reqmap.pop(request_id, None)
             widget._stopped = True
@@ -130,18 +152,26 @@ class AddonTranslatorPanel(QWidget):
         seg = widget._reqmap.pop(request_id, None)
         if seg is None:
             return  # stale result / from a different run
-        original = text_of(seg)
         if isinstance(text, str) and text.strip():
-            for s in session.SUBTITLE.segments:
-                if text_of(s) == original:
-                    s.setdefault('translations', {})[widget._target_language] = text.strip()
-            try:
-                widget.window().timeline_widget.update()
-            except Exception:
-                pass
-            session.set_unsaved()
+            widget._set(seg, text.strip(), machine=True)
         widget._index += 1
         widget._translate_next()
+
+    def _set(widget, seg, text, machine):
+        """`text` as the translation of `seg` and of every subtitle with its
+        original."""
+        original = text_of(seg)
+        for s in session.SUBTITLE.segments:
+            if text_of(s) == original:
+                s.setdefault('translations', {})[widget._target_language] = text
+                if machine:
+                    # Not the translator's: kept out of the translation memory until changed.
+                    translation_memory.mark_machine(s, widget._target_language, text)
+        try:
+            widget.window().timeline_widget.update()
+        except Exception:
+            pass
+        session.set_unsaved()
 
     def _on_error(widget, request_id, message):
         if request_id not in widget._reqmap:
@@ -160,6 +190,36 @@ class AddonTranslatorPanel(QWidget):
             error_dialog.exec()
         except Exception:
             pass
+
+
+def _memory_exact(text, source, target, seg):
+    """The memory's translation of `text` when it is exact (100 or 101), if
+    the memory is on; else ''."""
+    try:
+        if not translation_memory.settings()['enabled']:
+            return ''
+        found = translation_memory.best_exact(
+            text, source, target, translation_memory.previous_original(session.SUBTITLE.segments, seg),
+            translation_memory.project_name())
+    except Exception:
+        return ''
+    return found['target'] if found else ''
+
+
+def _hints(text, source, target, seg):
+    """translate.text's hints for `text`: the project's glossary terms in it
+    and the subtitles around it (TranslationProvider)."""
+    from subtitld.modules import glossary
+    hints = {}
+    try:
+        hints['glossary'] = glossary.hints(text, glossary.entries_for(source, target))
+    except Exception:
+        pass
+    try:
+        hints['context'] = translation_memory.neighbours(session.SUBTITLE.segments, seg)
+    except Exception:
+        pass
+    return hints
 
 
 def load(self):
@@ -213,6 +273,12 @@ def load(self):
     addons.get_manager().providers_changed.connect(lambda: _populate_translation_addons(self))
 
     content_layout.addWidget(self.global_panel_translation_tabwidget, 1)
+
+    # After a run: how many lines were the user's own, from the translation memory.
+    self.global_panel_translation_memory_label = QLabel()
+    self.global_panel_translation_memory_label.setWordWrap(True)
+    self.global_panel_translation_memory_label.setVisible(False)
+    content_layout.addWidget(self.global_panel_translation_memory_label)
 
     # The same footer the transcription panel ends with: the SCOPE chip +
     # bar, a hairline, and the action row under it. See
@@ -277,6 +343,7 @@ def update(self):
 
 
 def global_panel_translation_start_translation_progress_start(self):
+    self.global_panel_translation_memory_label.setVisible(False)
     # The footer swaps its buttons for the bar, which fills the row edge to
     # edge (see ScopeFooter.show_progress).
     self.global_panel_translation_start_translation_progress.setValue(0)
@@ -288,8 +355,11 @@ def global_panel_translation_start_translation_progress_update(self, value):
     self.global_panel_translation_start_translation_progress.setValue(value)
 
 
-def global_panel_translation_start_translation_progress_finish(self):
+def global_panel_translation_start_translation_progress_finish(self, panel=None):
     self.translation_footer.show_progress(False)
+    count = getattr(panel, 'from_memory', 0)
+    self.global_panel_translation_memory_label.setText(_('translation_panel.from_memory').format(count=count))
+    self.global_panel_translation_memory_label.setVisible(bool(count))
     update(self)
 
 
@@ -331,7 +401,8 @@ def _populate_translation_addons(self):
         panel = AddonTranslatorPanel(provider)
         panel.translation_started.connect(lambda: global_panel_translation_start_translation_progress_start(self))
         panel.translation_progress.connect(lambda value: global_panel_translation_start_translation_progress_update(self, value))
-        panel.translation_finished.connect(lambda: global_panel_translation_start_translation_progress_finish(self))
+        panel.translation_finished.connect(
+            lambda panel=panel: global_panel_translation_start_translation_progress_finish(self, panel))
         panel.translate_callback()
         stack.addWidget(panel)
         combobox.addItem(engine_id)
