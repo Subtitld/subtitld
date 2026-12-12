@@ -120,7 +120,7 @@ class PictureSubtitlesError(CorruptedProjectFileError):
     `path` is the file,
     `kind` 'vobsub', 'pgs', 'dvdsup', 'bdn', 'imsc', 'dcp', 'cdg', 'kate', or a key
     of picture_indexes.FORMATS in lower case ('scenaristbmp', 'son', 'dost',
-    'spumux', 'timedimages', 'fcpimage', 'rhozet')."""
+    'spumux', 'timedimages', 'fcpimage', 'rhozet', and the read-only 'seimagehtml')."""
 
     def __init__(self, path, kind='vobsub'):
         super().__init__(path)
@@ -1475,6 +1475,11 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             else:
                 subtitle_format = 'SPRUCE'
                 segments_list = legacy.parse(_text_of(subtitle_file), 'spruce', session.VIDEO.get('framerate'))
+
+        elif subtitle_file.lower().endswith(('.html', '.htm')) and picture_indexes.kind(subtitle_file):
+            # Subtitle Edit's HTML index of the PNGs its OCR window saved:
+            # pictures, for an OCR add-on.
+            raise PictureSubtitlesError(subtitle_file, picture_indexes.kind(subtitle_file).lower())
 
         elif subtitle_file.lower().endswith(('.sst', '.son', '.dost')) and picture_indexes.kind(subtitle_file):
             # Scenarist's and SON's scripts of BMPs or TIFFs, DOST's of PNGs:

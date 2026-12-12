@@ -219,6 +219,7 @@ EXISTING = {
     'Dost': ('DOST (picture_indexes.py)', 'rw'),
     'BdnXml': ('BDN (bdn.py)', 'rw'),
     'TimedImagesXml': ('TIMEDIMAGES (picture_indexes.py)', 'rw'),
+    'SeImageHtmlIndex': ('SEIMAGEHTML (picture_indexes.py)', 'r'),
     'JsonTypeOnlyLoad1': ('JSONDIALECT words-time-duration', 'r'),
     'JsonTypeOnlyLoad2': ('JSONDIALECT capcut', 'r'),
     'JsonTypeOnlyLoad3': ('JSONDIALECT seriencamp', 'r'),

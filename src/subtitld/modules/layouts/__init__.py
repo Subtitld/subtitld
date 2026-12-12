@@ -19,6 +19,10 @@ Rules for a family module:
   [{'start', 'end', 'text'}], seconds and Subtitld's markup (<i>, <b>,
   <u>, "\\n" between lines); a file it cannot read raises ValueError;
 - `write(segments, fps)` returns the text (or bytes) to save;
+- `read_path(path, fps)`, for a layout whose subtitles are spread over
+  more than one file (times in one, words in another beside it), reads
+  them from the file's path instead of `read`; `read` then reads what the
+  file alone holds;
 - `sniff(data, extension)` is True only for a file of this layout. Make it
   as strict as the layout allows: a layout that sniffs at `stage='first'`
   is asked before every other reader in Subtitld, so it must never take a
@@ -46,6 +50,7 @@ class Layout:
     sniff: object           # (data, extension) -> bool
     read: object            # (data, fps) -> [segments]
     write: object = None    # (segments, fps) -> str or bytes; None: read only
+    read_path: object = None  # (path, fps) -> [segments], for a layout read with the files beside it
     se_class: tuple = ()    # Subtitle Edit's classes for this layout
     family: str = ''
     stage: str = 'first'    # 'first' or 'last' (see above)
@@ -128,11 +133,16 @@ def detect(path, stage):
 
 def read_file(path, layout, fps=None):
     """The subtitles in the file at `path`, read as `layout`."""
+    if layout.read_path is not None:
+        return _normalised(layout.read_path(path, float(fps or 25.0)))
     return read_data(_data(path, layout), layout, fps)
 
 
 def read_data(data, layout, fps=None):
-    segments = layout.read(data, float(fps or 25.0))
+    return _normalised(layout.read(data, float(fps or 25.0)))
+
+
+def _normalised(segments):
     out = []
     for segment in segments:
         segment = dict(segment)
