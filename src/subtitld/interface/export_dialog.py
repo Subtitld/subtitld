@@ -2791,7 +2791,7 @@ class ExportDialog(utils.SimpleDialog):
         before it; with none, the cursor itself (the video alone)."""
         position = float(session.SUBTITLE.position or 0)
         drawn = sorted((segment for segment in session.SUBTITLE.segments
-                        if cue_kinds.kind_of(segment) != cue_kinds.MARK and markup.plain(text_of(segment)).strip()),
+                        if cue_kinds.draws_text(segment) and markup.plain(text_of(segment)).strip()),
                        key=lambda segment: float(segment.get('start', 0)))
         under = [segment for segment in drawn if float(segment['start']) <= position < float(segment['end'])]
         after = [segment for segment in drawn if float(segment['start']) > position]

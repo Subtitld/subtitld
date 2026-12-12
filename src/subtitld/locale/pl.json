@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Nie można zapisać pliku: {error}",
     "memory.remove_import": "Usuń import",
     "memory.remove_import_question": "Usunąć z pamięci pary zaimportowane z „{name}” ({count})?",
-    "memory.open_offer": "„{name}” to pamięć tłumaczeniowa, nie napisy. Zaimportować ją do Twojej?"
+    "memory.open_offer": "„{name}” to pamięć tłumaczeniowa, nie napisy. Zaimportować ją do Twojej?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Warstwa wideo {layer}"
 }

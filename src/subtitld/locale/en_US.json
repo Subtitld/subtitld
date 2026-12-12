@@ -2049,5 +2049,6 @@
     "memory.export_failed": "The file can’t be written: {error}",
     "memory.remove_import": "Remove an import",
     "memory.remove_import_question": "Take the {count} pairs imported from “{name}” out of the memory?",
-    "memory.open_offer": "“{name}” is a translation memory, not subtitles. Import it into yours?"
+    "memory.open_offer": "“{name}” is a translation memory, not subtitles. Import it into yours?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video layer {layer}"
 }

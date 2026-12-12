@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Dosya yazılamıyor: {error}",
     "memory.remove_import": "Bir içe aktarmayı çıkar",
     "memory.remove_import_question": "“{name}” dosyasından içe aktarılan {count} çift bellekten çıkarılsın mı?",
-    "memory.open_offer": "“{name}” altyazı değil, bir çeviri belleği. Sizinkine içe aktarılsın mı?"
+    "memory.open_offer": "“{name}” altyazı değil, bir çeviri belleği. Sizinkine içe aktarılsın mı?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video katmanı {layer}"
 }

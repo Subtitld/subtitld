@@ -108,6 +108,15 @@ SUBTITLDCC_TITLE_TRANSFORM = 'subtitldcc:title-transform'
 SUBTITLDCC_TITLE_SLOTS = 'subtitldcc:title-slots'
 SUBTITLDCC_TITLE_SLOT_TRANSLATIONS = 'subtitldcc:title-slot-translations'
 SUBTITLDCC_MARK_CATEGORIES = 'mark-categories'
+# Video layers (modules.cue_kinds) change the picture and have no text, so
+# they are not <subtitle>s, which an older Subtitld would show as empty
+# subtitles: they are in <metadata>, where it looks for nothing of theirs:
+# <subtitldcc:video-layers><subtitldcc:video-layer id="…" start="00:00:12.000"
+# stop="00:00:15.400" layer="1" effect="…">{"label": "Logo", "settings": {…},
+# "region": {"x": …, "y": …, "w": …, "h": …}}</subtitldcc:video-layer>
+# </subtitldcc:video-layers>.
+SUBTITLDCC_VIDEO_LAYERS = 'video-layers'
+SUBTITLDCC_VIDEO_LAYER = 'video-layer'
 # The subtitle theme the project is drawn with, and what was set of it
 # (modules.subtitle_styles.project_table): <subtitldcc:theme id="…"
 # version="…">{"values": …, "speakers": …}</subtitldcc:theme> in
@@ -435,6 +444,7 @@ class USFReader():
         self.quality = None
         self.review_settings = None
         self.glossaries = None
+        self.video_layers = []
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}
@@ -507,6 +517,12 @@ class USFReader():
                     self.glossaries = glossary.clean_project(json.loads(glossaries.text or '[]'))
                 except ValueError:
                     self.glossaries = None
+            layers = meta.find(SUBTITLDCC_VIDEO_LAYERS)
+            if layers is not None and layers.namespace == SUBTITLDCC_NAMESPACE:
+                for entry in layers.find_all(SUBTITLDCC_VIDEO_LAYER):
+                    layer = _read_video_layer(entry)
+                    if layer is not None:
+                        self.video_layers.append(layer)
             table = meta.find(SUBTITLDCC_MARK_CATEGORIES)
             if table is not None and table.namespace == SUBTITLDCC_NAMESPACE:
                 for entry in table.find_all('category'):
@@ -573,7 +589,7 @@ class USFReader():
 
         blocks = soup.find_all('subtitles')
         if not blocks:
-            return []
+            return sorted(self.video_layers, key=lambda sub: sub['start'])
 
         primary_block = blocks[0]
         primary_lang = self._block_language(primary_block)
@@ -621,6 +637,8 @@ class USFReader():
                     translations[lang] = (translations[lang] + '\n' + text_of(translated)) if translations.get(lang) \
                         else text_of(translated)
 
+        if self.video_layers:
+            subtitles_list = sorted(subtitles_list + self.video_layers, key=lambda sub: sub['start'])
         return subtitles_list
 
     def _block_language(self, block):
@@ -828,6 +846,50 @@ def _review_elements(subtitle):
     return out
 
 
+def _video_layer_element(layer):
+    """A video layer as its <subtitldcc:video-layer>."""
+    attributes = {}
+    if layer.get('id'):
+        attributes['id'] = str(layer['id'])
+    attributes.update({'start': format_time(float(layer['start'])), 'stop': format_time(float(layer['end'])),
+                       'layer': str(cue_kinds.layer_of(layer))})
+    if layer.get('effect'):
+        attributes['effect'] = str(layer['effect'])
+    body = {}
+    if str(layer.get('text') or '').strip():
+        body['label'] = str(layer['text']).strip()
+    if layer.get('effect_settings'):
+        body['settings'] = layer['effect_settings']
+    region = cue_kinds.clean_region(layer.get('region'))
+    if region:
+        body['region'] = region
+    return _own(SUBTITLDCC_VIDEO_LAYER, attributes,
+                text=json.dumps(body, ensure_ascii=False, separators=(',', ':'), sort_keys=True) if body else None)
+
+
+def _read_video_layer(element):
+    """The video layer a <subtitldcc:video-layer> is, or None for one with no
+    times."""
+    try:
+        start, end = parse_time(element.attrs['start']), parse_time(element.attrs['stop'])
+    except (KeyError, ValueError):
+        return None
+    try:
+        body = json.loads(element.text or '{}')
+    except ValueError:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    settings = body.get('settings')
+    layer = cue_kinds.new_video_layer(start, max(start, end), layer=element.attrs.get('layer'),
+                                      effect=element.attrs.get('effect') or '',
+                                      settings=settings if isinstance(settings, dict) else None,
+                                      region=body.get('region'),
+                                      text=body.get('label') if isinstance(body.get('label'), str) else '')
+    if element.attrs.get('id'):
+        layer['id'] = element.attrs['id']
+    return layer
+
+
 def _own(name, attrs=None, text=None):
     """An element in Subtitld's namespace, written with its "subtitldcc" prefix."""
     return xmltree.Element(name, attrs, prefix='subtitldcc', namespace=SUBTITLDCC_NAMESPACE, text=text)
@@ -941,6 +1003,13 @@ class USFWriter():
         if glossaries:
             meta_tag.append(_own(SUBTITLDCC_GLOSSARIES, text=json.dumps(glossaries, ensure_ascii=False,
                                                                         separators=(',', ':'))))
+        layers = [subtitle for subtitle in subtitles if cue_kinds.kind_of(subtitle) == cue_kinds.VIDEO]
+        if layers:
+            subtitles = [subtitle for subtitle in subtitles if cue_kinds.kind_of(subtitle) != cue_kinds.VIDEO]
+            table = _own(SUBTITLDCC_VIDEO_LAYERS)
+            for layer in layers:
+                table.append(_video_layer_element(layer))
+            meta_tag.append(table)
         if mark_categories:
             table = _own(SUBTITLDCC_MARK_CATEGORIES)
             for category_id, values in mark_categories.items():

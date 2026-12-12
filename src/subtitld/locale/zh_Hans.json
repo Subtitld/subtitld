@@ -1631,5 +1631,6 @@
     "memory.export_failed": "无法写入文件：{error}",
     "memory.remove_import": "移除导入",
     "memory.remove_import_question": "从记忆库移除从“{name}”导入的 {count} 对？",
-    "memory.open_offer": "“{name}”是翻译记忆库，不是字幕。导入到您的记忆库？"
+    "memory.open_offer": "“{name}”是翻译记忆库，不是字幕。导入到您的记忆库？",
+    "subtitles_panel_widget_qlistwidget.video_layer": "视频图层 {layer}"
 }

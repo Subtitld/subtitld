@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Die Datei kann nicht geschrieben werden: {error}",
     "memory.remove_import": "Import entfernen",
     "memory.remove_import_question": "Die {count} aus „{name}“ importierten Paare aus dem Speicher entfernen?",
-    "memory.open_offer": "„{name}“ ist ein Translation Memory, keine Untertitel. In Ihres importieren?"
+    "memory.open_offer": "„{name}“ ist ein Translation Memory, keine Untertitel. In Ihres importieren?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Videoebene {layer}"
 }

@@ -735,7 +735,7 @@ class SubtitleRenderer(QObject):
                 return None
             segment = self.backlog[self.backlog_at]
             self.backlog_at += 1
-            if cue_kinds.kind_of(segment) == cue_kinds.MARK or self._animated(segment, style):
+            if not cue_kinds.draws_text(segment) or self._animated(segment, style):
                 continue
             end = float(segment['end'])
             self.backlog_jobs = [self._job(segment, moment, style, variables, attributes)

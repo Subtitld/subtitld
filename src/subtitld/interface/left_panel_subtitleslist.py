@@ -66,12 +66,17 @@ class _TextEditHistoryFilter(QObject):
 KIND_LABEL_HEIGHT = 14
 # The titles' colour in the list, as the timeline's default title boxes.
 TITLE_COLOR = '#ff8f7ad6'
+# The video layers' colour in the list.
+VIDEO_COLOR = '#ff3fa6a0'
 
 
 def kind_color(segment, for_text=False):
-    """The colour a mark (its category's) or a title is flagged in."""
+    """The colour a mark (its category's), a title or a video layer is
+    flagged in."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         color = QColor(cue_kinds.category(segment.get('category'))['color'])
+    elif cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        color = QColor(VIDEO_COLOR)
     else:
         color = QColor(TITLE_COLOR)
     if not for_text:
@@ -80,15 +85,18 @@ def kind_color(segment, for_text=False):
 
 
 def kind_label(segment):
-    """What a mark or a title is called in the list: its category, "Title"."""
+    """What a mark, a title or a video layer is called in the list: its
+    category, "Title", "Video layer 2"."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         return cue_kinds.display_name(segment.get('category'), _)
+    if cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        return _('subtitles_panel_widget_qlistwidget.video_layer').format(layer=cue_kinds.layer_of(segment))
     return _('subtitles_panel_widget_qlistwidget.title')
 
 
 def paint_kind_glyph(painter, rect, kind):
-    """A flag for a mark, a T for a title, in the middle of the number's
-    column at the row's top."""
+    """A flag for a mark, a T for a title, a strip of film for a video
+    layer, in the middle of the number's column at the row's top."""
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setPen(Qt.NoPen)
@@ -103,6 +111,15 @@ def paint_kind_glyph(painter, rect, kind):
         path.lineTo(x + 10, y + 6)
         path.lineTo(x + 1.5, y + 6)
         path.closeSubpath()
+    elif kind == cue_kinds.VIDEO:
+        # A frame of film: its outline, with a hole on each side.
+        path.addRect(x - 1, y, 12, 11)
+        inner = QPainterPath()
+        inner.addRect(x + 2, y + 2, 6, 7)
+        for hole_y in (y + 2, y + 6):
+            inner.addRect(x, hole_y, 1, 2)
+            inner.addRect(x + 9, hole_y, 1, 2)
+        path = path.subtracted(inner)
     else:
         path.addRect(x, y, 10, 2)
         path.addRect(x + 4, y, 2, 11)

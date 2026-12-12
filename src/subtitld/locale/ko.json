@@ -1631,5 +1631,6 @@
     "memory.export_failed": "파일을 쓸 수 없습니다: {error}",
     "memory.remove_import": "가져온 항목 제거",
     "memory.remove_import_question": "“{name}”에서 가져온 쌍 {count}개를 메모리에서 뺄까요?",
-    "memory.open_offer": "“{name}”은(는) 자막이 아니라 번역 메모리입니다. 내 메모리로 가져올까요?"
+    "memory.open_offer": "“{name}”은(는) 자막이 아니라 번역 메모리입니다. 내 메모리로 가져올까요?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "비디오 레이어 {layer}"
 }

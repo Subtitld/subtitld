@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Не вдається записати файл: {error}",
     "memory.remove_import": "Вилучити імпорт",
     "memory.remove_import_question": "Вилучити з пам’яті пари, імпортовані з «{name}» ({count})?",
-    "memory.open_offer": "«{name}» — це пам’ять перекладів, а не субтитри. Імпортувати її до вашої?"
+    "memory.open_offer": "«{name}» — це пам’ять перекладів, а не субтитри. Імпортувати її до вашої?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Відеошар {layer}"
 }

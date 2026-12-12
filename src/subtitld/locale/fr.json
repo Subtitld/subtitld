@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Impossible d’écrire le fichier : {error}",
     "memory.remove_import": "Retirer une importation",
     "memory.remove_import_question": "Retirer de la mémoire les {count} paires importées de « {name} » ?",
-    "memory.open_offer": "« {name} » est une mémoire de traduction, pas des sous-titres. L’importer dans la vôtre ?"
+    "memory.open_offer": "« {name} » est une mémoire de traduction, pas des sous-titres. L’importer dans la vôtre ?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Calque vidéo {layer}"
 }

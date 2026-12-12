@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Het bestand kan niet worden geschreven: {error}",
     "memory.remove_import": "Een import verwijderen",
     "memory.remove_import_question": "De {count} paren geïmporteerd uit ‘{name}’ uit het geheugen halen?",
-    "memory.open_offer": "‘{name}’ is een vertaalgeheugen, geen ondertitels. In het uwe importeren?"
+    "memory.open_offer": "‘{name}’ is een vertaalgeheugen, geen ondertitels. In het uwe importeren?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Videolaag {layer}"
 }

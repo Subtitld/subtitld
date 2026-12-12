@@ -1631,5 +1631,6 @@
     "memory.export_failed": "ファイルを書き込めません: {error}",
     "memory.remove_import": "インポートを削除",
     "memory.remove_import_question": "「{name}」からインポートした {count} 組をメモリから削除しますか？",
-    "memory.open_offer": "「{name}」は字幕ではなく翻訳メモリです。あなたのメモリにインポートしますか？"
+    "memory.open_offer": "「{name}」は字幕ではなく翻訳メモリです。あなたのメモリにインポートしますか？",
+    "subtitles_panel_widget_qlistwidget.video_layer": "映像レイヤー {layer}"
 }

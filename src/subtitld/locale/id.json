@@ -1631,5 +1631,6 @@
     "memory.export_failed": "File tidak dapat ditulis: {error}",
     "memory.remove_import": "Hapus impor",
     "memory.remove_import_question": "Keluarkan {count} pasangan yang diimpor dari “{name}” dari memori?",
-    "memory.open_offer": "“{name}” adalah memori terjemahan, bukan subtitle. Impor ke memori Anda?"
+    "memory.open_offer": "“{name}” adalah memori terjemahan, bukan subtitle. Impor ke memori Anda?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Lapisan video {layer}"
 }

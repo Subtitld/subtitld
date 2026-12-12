@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Soubor nelze zapsat: {error}",
     "memory.remove_import": "Odebrat import",
     "memory.remove_import_question": "Odebrat z paměti páry importované z „{name}“ ({count})?",
-    "memory.open_offer": "„{name}“ je překladová paměť, ne titulky. Importovat ji do vaší?"
+    "memory.open_offer": "„{name}“ je překladová paměť, ne titulky. Importovat ji do vaší?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Video vrstva {layer}"
 }

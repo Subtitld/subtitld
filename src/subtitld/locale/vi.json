@@ -1631,5 +1631,6 @@
     "memory.export_failed": "Không ghi được tệp: {error}",
     "memory.remove_import": "Gỡ một lần nhập",
     "memory.remove_import_question": "Gỡ {count} cặp đã nhập từ “{name}” khỏi bộ nhớ?",
-    "memory.open_offer": "“{name}” là bộ nhớ dịch, không phải phụ đề. Nhập vào bộ nhớ của bạn?"
+    "memory.open_offer": "“{name}” là bộ nhớ dịch, không phải phụ đề. Nhập vào bộ nhớ của bạn?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Lớp video {layer}"
 }

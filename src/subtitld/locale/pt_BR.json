@@ -2000,5 +2000,6 @@
     "memory.export_failed": "Não foi possível gravar o arquivo: {error}",
     "memory.remove_import": "Remover uma importação",
     "memory.remove_import_question": "Tirar da memória os {count} pares importados de “{name}”?",
-    "memory.open_offer": "“{name}” é uma memória de tradução, não legendas. Importá-la para a sua?"
+    "memory.open_offer": "“{name}” é uma memória de tradução, não legendas. Importá-la para a sua?",
+    "subtitles_panel_widget_qlistwidget.video_layer": "Camada de vídeo {layer}"
 }

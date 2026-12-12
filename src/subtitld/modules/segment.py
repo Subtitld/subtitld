@@ -73,16 +73,10 @@ class Segment(dict):
     __slots__ = ()
 
     def kind(self):
-        """Which kind of cue it is: a subtitle, a mark or a title
+        """Which kind of cue it is: 'subtitle', 'mark', 'title' or 'video'
         (modules.cue_kinds)."""
         kind = self.get('kind')
-        return kind if kind in ('mark', 'title') else 'subtitle'
-
-    def kind(self):
-        """Which kind of cue it is: 'subtitle', 'mark' or 'title'
-        (modules.cue_kinds)."""
-        kind = self.get('kind')
-        return kind if kind in ('mark', 'title') else 'subtitle'
+        return kind if kind in ('mark', 'title', 'video') else 'subtitle'
 
     def text(self):
         """Its words, a string whether its text is timed or not."""

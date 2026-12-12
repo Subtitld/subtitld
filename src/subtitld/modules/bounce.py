@@ -377,9 +377,9 @@ def _write_captioned_video(video, output, container, options, segments, info, la
     from subtitld.modules import burned_video, cue_kinds, embedded_captions, export_options, soft_subtitles
     options = dict(options or {})
     if burned_video.is_burned(container):
-        # Titles are burned in with the subtitles; marks show nothing
+        # Titles are burned in with the subtitles; marks and video layers draw no text
         # (modules.cue_kinds).
-        segments = [segment for segment in segments or [] if cue_kinds.kind_of(segment) != cue_kinds.MARK]
+        segments = [segment for segment in segments or [] if cue_kinds.draws_text(segment)]
         # The subtitles in the picture, drawn in a style: over the video, or
         # alone on a clear picture the video's size (or the size asked for).
         alpha = burned_video.is_alpha(container)

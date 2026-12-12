@@ -392,9 +392,9 @@ class PlayerWidget(QWidget):
     def update_subtitle_layer(widget):
         session.SUBTITLE.current = subtitles.subtitle_under_current_position()
         if widget._subtitle_renderer is not None:
-            # The subtitles and the titles ahead; not the marks, which show nothing.
+            # The subtitles and the titles ahead; not the marks or video layers, which draw no text.
             widget._subtitle_renderer.prefetch([item for item in session.SUBTITLE.segments
-                                                if cue_kinds.kind_of(item) != cue_kinds.MARK],
+                                                if cue_kinds.draws_text(item)],
                                                (session.SUBTITLE.position or 0.0))
         widget.update()
 

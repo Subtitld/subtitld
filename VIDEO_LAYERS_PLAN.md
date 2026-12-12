@@ -1,0 +1,211 @@
+# Video layers
+
+Decided with the user (2026-12-12): the foundation first. The milestones
+below are approved (the draft's 1–5 and 8, plus sharing renders); no effect
+is built yet (not the built-in blur, not text removal, not lip sync): those
+come once the foundation is in. The answers to the design questions are
+under "Decisions".
+
+Subtitld edits text over a picture it never changes. A **video layer** is a
+new kind of cue, next to subtitles, marks and titles: a stretch of time
+(and usually an area of the picture) where an effect changes the video.
+The first uses the user named are removing on-screen text (OST) burned into
+the picture, and lip sync that replaces the speaker's mouth. Several layers
+can be stacked.
+
+What it builds on:
+
+- `modules/cue_kinds.py`: subtitles, marks and titles in one
+  `SUBTITLE.segments`, each kind with its own lane; `subtitles()` keeps the
+  quality check, speech recognition and dubbing to subtitles.
+- The preview draws its overlays inside the video item's `paint()`, at the
+  media time of the frame actually on screen (`_picture_time()` in
+  `interface/preview_panel.py`), not the playhead's: a patch lands on the
+  frame it was made for.
+- `interface/subtitle_disk_cache.py`: rect + image layers in SQLite (WAL),
+  read on threads, back to the GUI by queued signal. It keeps up with
+  animated themes at about 35 fps.
+- `modules/burned_video.py`: overlays a picture track on the video with
+  FFmpeg for export.
+- Add-on tasks over the subprocess protocol (`modules/addons/`), with
+  `video.lipsync` today returning a whole new video file.
+
+## The rule that keeps it light: patches, not frames
+
+A layer stores, for each frame it changes, only the changed rectangle and
+an alpha mask. A 1080p frame is about 8 MB raw; a mouth patch of 256×256 is
+about 256 KB, a bottom strip of burned-in text a few times that, and both
+compress well with the lossy colour and soft mask a patch needs. Full-frame
+changes (colour, stabilising, reframing to vertical) do not fit this model
+and are not in this plan; they belong with proxies and our own playback
+(see "Later").
+
+## Data model
+
+A video layer is a cue in `SUBTITLE.segments`:
+
+    {'kind': 'video', 'start': 12.0, 'end': 15.4, 'layer': 1,
+     'effect': 'addon-inpaint/remove_text', 'effect_settings': {...},
+     'region': {'x': 0.1, 'y': 0.82, 'w': 0.8, 'h': 0.12}}
+
+- `layer`: 1 is the lowest; layers are drawn and applied bottom to top,
+  under titles and subtitles.
+- `effect`: an effect id, `<add-on id>/<effect>` or `subtitld/<effect>` for
+  built-in ones. Effects declare their settings in their manifest, the way
+  subtitle themes do.
+- `region`: the area the effect may change, 0..1 of the picture; `None` when
+  the effect finds its own area (lip sync finds the face).
+- What was rendered is not in the file. The render key is a hash of the
+  effect, its settings, the region, the frame range, the media fingerprint
+  and the render keys of the overlapping layers below it (see Stacking).
+
+Saved in USF/USFX (the `subtitldcc:` namespace, like titles); other
+formats leave them out, as they do titles. Synced to co-editors as cues.
+
+Times are kept in the source media's frames. When cutting and joining comes,
+layers stay with their source frames and follow the edit as everything else
+does; patches are stored by source frame number, so a cut does not
+invalidate them.
+
+## Patch store (modules/video_layer_store.py, Qt-free)
+
+One SQLite file per media file in the user cache folder, separate from the
+subtitle cache and **never evicted automatically**: a render can take
+minutes of GPU time. The Video layers panel shows its size, with Clear.
+
+    renders (key, effect, state, fps, made_at)
+    frames  (render_key, frame, x, y, w, h, image_hash)
+    images  (hash, codec, w, h, data)
+
+Images are WebP with alpha (lossy colour, quality ~90); PNG where Qt has no
+WebP plugin. Identical patches are stored once, as in the subtitle cache.
+
+## Preview
+
+- The video item's `paint()` draws the layers' patches for the frame at
+  `_picture_time()` before the titles and subtitles; reader threads
+  prefetch the next second's patches.
+- A layer not made yet draws nothing and shows as "not made" on its lane;
+  one out of date keeps showing its last render with a warning.
+- Qt and FFmpeg may convert YUV to RGB slightly differently and leave an
+  edge around a patch; the soft mask hides most of it. Checked on real
+  footage in M3, before effects are built on it.
+
+## Timeline and panel
+
+- One lane per layer number, under the titles' lane, shown when the
+  project has video layers. A layer's cue shows its state: not made, a
+  progress bar while making, made, out of date.
+- A **Video layers** left panel (like the title panel): add a layer, pick
+  the effect from the built-in ones and installed add-ons, its settings, its
+  layer number, Make / Make again / Cancel.
+- The region is drawn and moved on the preview with the title transform's
+  handles.
+
+## Add-on task: `video.patch`
+
+    request:  {video_path, frames_path, start_frame, end_frame, fps,
+               region, audio_path, output_dir, effect, options}
+    progress: {value, message}
+    result:   {manifest: <output_dir>/patches.json}
+
+`patches.json` lists `{frame, x, y, w, h, file}`, the files being PNG or WebP
+with alpha in `output_dir`; Subtitld imports them into the store.
+`frames_path` is what to read the picture from: the original video, or the
+range with the layers below already applied (see Stacking).
+`audio_path` is for effects that need sound (lip sync: the dub line or the
+voice).
+
+An add-on manifest lists its effects with name, settings, whether it needs a
+region and whether it needs audio, and its hardware labels (compute).
+
+## Stacking
+
+A layer reads the picture with the layers below it applied, where they
+overlap in time and place: remove the text first, then lip sync on the
+clean picture. Subtitld writes that range (cropped to the region plus a
+margin, lossless FFV1) as `frames_path`. Because the render key includes the
+keys of the layers below, changing a lower layer marks the ones above it out
+of date; making them again is the user's click, not automatic.
+
+## Export
+
+- Burned-in video: patches go into the same FFmpeg overlay step, at full
+  resolution, under the subtitle track.
+- "Video only" export: the picture with its layers and no subtitles (a
+  clean master).
+- Editor projects (Kdenlive, Shotcut, Resolve…): each layer as a clip with
+  alpha (ProRes 4444 or QuickTime PNG) on a track above the video. Later
+  milestone.
+
+## Later: proxies and our own playback
+
+Not in these milestones, but the design leaves room:
+
+- A paused or scrubbed frame decoded by FFmpeg and composited by us, so a
+  still is pixel-exact with no seam.
+- A proxy baked from the layers in the background, played instead of the
+  original while it is current.
+- Our own FFmpeg-based player (a C wrapper over libav via ctypes, like the
+  add-ons' engines) when cutting and joining clips comes: edit lists played
+  gaplessly, one clock for video, sound, dubs and stems, layers composited
+  before display. The preview's overlay drawing goes through one function
+  (frame time → what to draw) so that player can call the same.
+
+## Sharing renders
+
+A render is made once and shared, not made again on every co-editor's
+computer. A render is addressed by its render key, which every computer
+works out the same way from the project and the media fingerprint, so "do
+I have it" needs no coordination.
+
+- A finished render can be packed as one **render bundle** (one file: the
+  render's frames table and its images, `<key>.svlr`), hashed like media.
+- **Co-editing:** a co-editor who has a render announces it in `have`
+  alongside media (modules/collab_sync.py), and the others fetch it by hash
+  over the same direct links and chunked transfer as media files
+  (modules/collab_transfer.py), under the same "share media" switch. A
+  layer whose render is on its way shows "receiving" on its lane.
+- **Without co-editing:** Export renders… / Import renders… in the Video
+  layers panel writes and reads bundles, so a render can go along with a
+  project by hand. Renders are never inside the .usfx (size).
+- An imported bundle whose key matches no layer is kept until Clear; one
+  whose key matches is used at once.
+
+## Milestones
+
+1. **Cue kind.** `kind: 'video'` with `layer`, `effect`, `effect_settings`,
+   `region`; USF/USFX read and write; `subtitles()` and the other
+   subtitle-only paths leave it out; the subtitles list flag; collab sync;
+   tests.
+2. **Lanes and panel.** One lane per layer with states; the Video layers
+   panel; drawing the region on the preview. No effects yet. 17 locales.
+3. **Patch store and preview drawing.** No effect is built: the store and
+   drawing are proved with patches written by the tests and, on a real
+   Wayland session, by a test add-on kept in the tests (coloured boxes, not
+   a feature). Seam check on real footage.
+4. **`video.patch` protocol**, effects in add-on manifests, making with
+   progress and cancel, stacking with `frames_path`, out-of-date marking;
+   checked with the test add-on.
+5. **Export**: burned-in with layers, video-only export.
+6. **Sharing renders**: render bundles, Export/Import renders, and renders
+   over co-editing links (see "Sharing renders").
+7. **Editor-project export** of layers as alpha clips.
+
+Not now (dropped for the foundation, 2026-12-12): built-in blur / pixelate
+/ colour box, the on-screen text removal add-on, lip sync as a layer.
+
+## Decisions
+
+1. **Stacking:** chained; a layer reads the picture with the layers below
+   applied; changing a lower one marks those above out of date, made again
+   on a click.
+2. **Name:** "Video layer" in the interface, `video` in files.
+3. **First effect:** none for now; the foundation first.
+4. **Region:** a fixed rectangle per cue; effects that follow something
+   track it themselves inside it. Keyframed regions later.
+5. **Renders and co-editors:** each computer can make a render, and renders
+   are shared (see "Sharing renders") so nobody makes one again.
+6. **Current whole-video lip sync:** untouched; lip sync as a layer is not
+   in this plan.
+7. **Text removal:** not in this plan.
