@@ -166,11 +166,13 @@ cue at translation time (`mt_hash` in memory only) and left out.
 
 ## Machine translation
 
-`translate.text` params gain `glossary: [{"source", "targets"}]` (only the
-terms found in that line) and `context: {"previous", "next"}`; protocol
-docs and the manifest's optional `"features": ["glossary", "context"]`.
-Before asking the engine, an exact memory match is used. Offline Translate
-gets the params documented as ignored, no release needed.
+`translate.text` params gain `glossary: [{"source", "found", "targets",
+"forbidden"?}]` (only the terms found in that line, "any ending" stars left
+out) and `context: {"previous", "next"}`, each sent only to an engine whose
+manifest lists it in `"features": ["glossary", "context"]` (documented on
+TranslationProvider). Before asking the engine, an exact memory match is
+used, and the panel says how many lines came from the memory. Offline
+Translate lists no features (README note, no release needed).
 
 ## Milestones
 

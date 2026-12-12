@@ -449,6 +449,21 @@ def add_project(subtitle=None, approved_only=None):
     return add(project_units(subtitle.segments, source_lang, project_name(subtitle), client, approved_only))
 
 
+def neighbours(segments, cue):
+    """The originals of the subtitles before and after `cue` in time, as a
+    translation engine is told them (translate.text's `context` param):
+    {'previous': '', 'next': ''}."""
+    from subtitld.modules import cue_kinds, markup
+    from subtitld.modules.segment import text_of
+    ordered = sorted((other for other in cue_kinds.subtitles(segments) if other is not cue),
+                     key=lambda other: (other['start'], other['end']))
+    key = (cue['start'], cue['end'])
+    before = [other for other in ordered if (other['start'], other['end']) < key]
+    after = [other for other in ordered if (other['start'], other['end']) >= key]
+    return {'previous': markup.plain(text_of(before[-1])) if before else '',
+            'next': markup.plain(text_of(after[0])) if after else ''}
+
+
 def previous_original(segments, cue):
     """The original of the subtitle before `cue` in time, or ''."""
     from subtitld.modules import cue_kinds

@@ -485,6 +485,27 @@ def find_terms(text, entries):
     return kept
 
 
+def hints(text, entries, limit=50):
+    """The glossary's terms in `text`, as a translation engine is told them
+    (translate.text's `glossary` param): [{'source': the term, 'found': the
+    words as the text has them, 'targets': [...], and 'forbidden': [...]
+    when it has some}], each term once, in the order they are found."""
+    found, seen = [], set()
+    for start, end, term, _glossary in find_terms(text, entries):
+        if term['id'] in seen or not (term.get('targets') or term.get('forbidden')):
+            continue
+        seen.add(term['id'])
+        # A trailing "*" (any ending) is this glossary's own: an engine is told the word.
+        hint = {'source': term['source'].rstrip('*'), 'found': text[start:end],
+                'targets': [word.rstrip('*') for word in term.get('targets') or ()]}
+        if term.get('forbidden'):
+            hint['forbidden'] = [word.rstrip('*') for word in term['forbidden']]
+        found.append(hint)
+        if len(found) >= limit:
+            break
+    return found
+
+
 def contains(text, words, case=False, whole_word=True):
     return bool(_spans(text, words, case, whole_word))
 

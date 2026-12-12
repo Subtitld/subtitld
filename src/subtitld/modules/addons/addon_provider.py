@@ -908,8 +908,13 @@ class AddonTranslationProvider(_AddonProviderMixin, TranslationProvider):
         TranslationProvider.__init__(self, parent)
         _AddonProviderMixin.__init__(self, addon_id, manifest, exe_path)
 
+    @property
+    def features(self) -> list[str]:
+        features = self._manifest.get('features')
+        return [str(name) for name in features] if isinstance(features, list) else []
+
     def translate(self, request_id: str, text: str, source: str, target: str,
-                  options: dict | None = None) -> None:
+                  options: dict | None = None, hints: dict | None = None) -> None:
         try:
             proc = self._ensure_process()
         except Exception as exc:
@@ -922,6 +927,10 @@ class AddonTranslationProvider(_AddonProviderMixin, TranslationProvider):
             'target': target,
             'options': self._saved_options(options),
         }
+        # Only what the manifest says the engine uses (TranslationProvider).
+        for name in ('glossary', 'context'):
+            if name in self.features and (hints or {}).get(name):
+                params[name] = hints[name]
         req = proc.request(TASK_TRANSLATE, params)
 
         def on_result(data: dict) -> None:

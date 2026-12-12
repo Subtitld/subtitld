@@ -390,9 +390,19 @@ class OCRProvider(Provider):
 
 
 class TranslationProvider(Provider):
-    """Translation provider stub for v1. Declared now so v0 add-on manifests
-    can already advertise `translate.text` capability without breaking the
-    discovery code."""
+    """Translates one subtitle at a time (`translate.text`).
+
+    `hints` may carry what helps a translation, each sent only to an engine
+    whose manifest lists it in "features":
+
+    - "glossary": the project's glossary terms in this line,
+      [{"source", "found", "targets", "forbidden"?}] (modules/glossary.hints):
+      the term, the words as the line has them, the translations to use and
+      the words never to use.
+    - "context": the subtitles around it, {"previous": "...", "next": "..."}.
+
+    An engine that does not use them leaves them out of its manifest; one
+    that does still translates without them (a project with no glossary)."""
 
     translation_ready = Signal(str, str)  # (request_id, translated_text)
     error = Signal(str, str)              # (request_id, message)
@@ -402,8 +412,13 @@ class TranslationProvider(Provider):
         return [TASK_TRANSLATE]
 
     def translate(self, request_id: str, text: str, source: str, target: str,
-                  options: dict | None = None) -> None:
+                  options: dict | None = None, hints: dict | None = None) -> None:
         raise NotImplementedError
+
+    @property
+    def features(self) -> list[str]:
+        """Which of `translate`'s hints this engine uses ("glossary", "context")."""
+        return []
 
 
 class VideoLipsyncProvider(Provider):
