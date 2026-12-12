@@ -470,7 +470,7 @@ def _message(issue, english):
     return quality_check.message(issue)
 
 
-def _check_file(path, args, video, cuts):
+def _check_file(path, args, video, cuts, glossaries=None):
     """Check (and fix) one file: its report, as a dict."""
     from subtitld.modules import session
     from subtitld.modules.quality_check import check, fixes, presets
@@ -483,11 +483,20 @@ def _check_file(path, args, video, cuts):
     notes = []
     rules = {}
     used = {}
+    given = list(glossaries or [])
+    if given:
+        session.SUBTITLE.glossaries = [item for item in (session.SUBTITLE.glossaries or [])
+                                       if item['id'] not in {other['id'] for other in given}] + given
+    if session.SUBTITLE.glossaries and not args.translation:
+        notes.append('glossaries not checked: they check a translation, give --translation')
     for track in checked:
         preset, variants, track_rules = _rules(track, args.preset if track is None else args.translation_preset,
                                                args.variant if track is None else None)
         if args.no_spelling:
             track_rules.pop('spelling', None)
+        if track and given:
+            # Asked for: checked whatever the preset says.
+            track_rules.setdefault('glossary', {})
         if cuts is None and 'shot_changes' in track_rules:
             track_rules.pop('shot_changes')
             if track is None:
@@ -555,6 +564,17 @@ def _print_report(report):
         print(f'  note: {note}')
 
 
+def _glossary(path):
+    """The glossary in file `path`."""
+    from subtitld.modules import glossary
+    try:
+        return glossary.load_file(path)
+    except OSError as error:
+        raise Failed(f'{path}: {error.strerror or error}')
+    except ValueError as error:
+        raise Failed(f'{path}: not a glossary ({error})')
+
+
 def check_command(args):
     from subtitld.modules import shot_changes
     if args.fix and args.output is None and not args.in_place:
@@ -568,6 +588,7 @@ def check_command(args):
         if args.output and len(files) != 1:
             raise Failed('-o takes one file to check; --in-place fixes several')
         video = _video(args.video) if args.video else None
+        glossaries = [_glossary(path) for path in (args.glossary or [])]
     except Failed as error:
         print(f'subtitld: {error}', file=sys.stderr)
         return EXIT_FAILED
@@ -585,7 +606,7 @@ def check_command(args):
     worst = EXIT_OK
     for path, _relative in files:
         try:
-            report = _check_file(path, args, video, cuts)
+            report = _check_file(path, args, video, cuts, glossaries)
         except Failed as error:
             print(f'subtitld: {error}', file=sys.stderr)
             worst = max(worst, EXIT_FAILED)
@@ -711,6 +732,9 @@ def parser():
     check_parser.add_argument('--translation-preset', metavar='ID|FILE',
                               help="The translation's preset (default: the one for its language)")
     check_parser.add_argument('--no-spelling', action='store_true', help='Do not check spelling')
+    check_parser.add_argument('--glossary', action='append', metavar='FILE',
+                              help="Check the translation's terms by this glossary (a Subtitld .json glossary); "
+                                   "repeat for more")
     check_parser.add_argument('--json', action='store_true', help='Say what was found as JSON, in English')
     check_parser.add_argument('--strict', action='store_true', help='Exit 1 for warnings too')
     check_parser.add_argument('--fix', action='store_true',

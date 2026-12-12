@@ -551,6 +551,7 @@ def migrate(config):
         rules['line_balance'] = {'ratio': values['balance_ratio']}
     if values['spelling']:
         rules['spelling'] = {}
+    rules['glossary'] = {}
     preset = {'format': builtin.FORMAT, 'format_version': builtin.FORMAT_VERSION, 'id': 'user.my-settings',
               'name': 'My settings', 'version': '', 'author': '', 'licence': 'CC-BY-4.0', 'languages': ['*'],
               'source': '', 'description': '', 'rules': rules, 'variants': {}}

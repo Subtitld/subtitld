@@ -32,6 +32,7 @@ import re
 
 from subtitld.modules import canvas as canvas_module
 from subtitld.modules import cue_kinds
+from subtitld.modules import glossary
 from subtitld.modules import karaoke
 from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
@@ -128,6 +129,9 @@ SUBTITLDCC_QUALITY = 'quality'
 SUBTITLDCC_REVIEW = 'subtitldcc:review'
 SUBTITLDCC_NOTE = 'note'
 SUBTITLDCC_REVIEW_SETTINGS = 'review-settings'
+# The glossaries the project uses (modules.glossary), each a full copy, as
+# a JSON list in <metadata>: <subtitldcc:glossaries>[…]</subtitldcc:glossaries>.
+SUBTITLDCC_GLOSSARIES = 'glossaries'
 # A note's keys as attributes ('text' is the element's own text).
 _NOTE_ATTRIBUTES = (('author', 'author'), ('author_name', 'author-name'), ('at', 'at'), ('track', 'track'),
                     ('reply_to', 'reply-to'), ('quote', 'quote'), ('quote_start', 'quote-start'),
@@ -430,6 +434,7 @@ class USFReader():
         self.theme = None
         self.quality = None
         self.review_settings = None
+        self.glossaries = None
         self.has_embedded_images = False
         self.has_embedded_audio_clips = False
         self._styles = {}
@@ -496,6 +501,12 @@ class USFReader():
                     self.review_settings = review.clean_settings(json.loads(review_settings.text or '{}'))
                 except ValueError:
                     self.review_settings = None
+            glossaries = meta.find(SUBTITLDCC_GLOSSARIES)
+            if glossaries is not None and glossaries.namespace == SUBTITLDCC_NAMESPACE:
+                try:
+                    self.glossaries = glossary.clean_project(json.loads(glossaries.text or '[]'))
+                except ValueError:
+                    self.glossaries = None
             table = meta.find(SUBTITLDCC_MARK_CATEGORIES)
             if table is not None and table.namespace == SUBTITLDCC_NAMESPACE:
                 for entry in table.find_all('category'):
@@ -829,7 +840,7 @@ class USFWriter():
 
     def write(self, subtitles, speakers=None, language=None, metadata=None,
               embed_audio_clips=False, origin=None, names=None, source_language=None, mark_categories=None,
-              theme=None, quality=None, review_settings=None, video_url=None, canvas=None):
+              theme=None, quality=None, review_settings=None, video_url=None, canvas=None, glossaries=None):
         """Serialize subtitles to USF XML.
 
         Parameters:
@@ -858,6 +869,8 @@ class USFWriter():
           quality:   what the quality check checks it by, per track
                      (modules.quality_check.presets).
           review_settings: the project's review settings (modules.review).
+          glossaries: copies of the glossaries the project uses
+                      (modules.glossary).
           video_url: the web page or file link its video was downloaded
                      from.
           canvas:    what its audio file is shown with (modules.canvas),
@@ -893,7 +906,7 @@ class USFWriter():
             meta_tag.append(xmltree.Element('comment', text=str(metadata['description']).strip()))
         if str(metadata.get('copyright') or '').strip():
             meta_tag.append(_own(SUBTITLDCC_COPYRIGHT, text=str(metadata['copyright']).strip()))
-        if (origin and origin.get('share_id')) or mark_categories or theme or quality or review_settings \
+        if (origin and origin.get('share_id')) or mark_categories or theme or quality or review_settings or glossaries \
                 or any(subtitle.get('id') or subtitle.get('forced') or subtitle.get('kind')
                        or subtitle.get('notes') or subtitle.get('review')
                        or subtitle.get('hidden') or subtitle.get('look')
@@ -925,6 +938,9 @@ class USFWriter():
         if review_settings:
             meta_tag.append(_own(SUBTITLDCC_REVIEW_SETTINGS, text=json.dumps(review_settings, separators=(',', ':'),
                                                                              sort_keys=True)))
+        if glossaries:
+            meta_tag.append(_own(SUBTITLDCC_GLOSSARIES, text=json.dumps(glossaries, ensure_ascii=False,
+                                                                        separators=(',', ':'))))
         if mark_categories:
             table = _own(SUBTITLDCC_MARK_CATEGORIES)
             for category_id, values in mark_categories.items():
