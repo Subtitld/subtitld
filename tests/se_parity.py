@@ -40,8 +40,10 @@ def compare(got, want, tolerance=TOLERANCE):
         return f'{len(got)} cues, Subtitle Edit reads {len(want)}'
     for index, (mine, theirs) in enumerate(zip(got, want), 1):
         for key in ('start', 'end'):
+            # A time the reference leaves out (None: a layout of starts
+            # only, whose ends each program makes up) is not compared.
             if theirs.get(key) is None:
-                continue        # a time the layout does not carry (STARTS_ONLY)
+                continue
             if mine.get(key) is None:
                 return f'cue {index} has no {key}'
             # A time the layout does not carry (an end in a format of
