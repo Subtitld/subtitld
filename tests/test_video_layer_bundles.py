@@ -228,8 +228,12 @@ store.discard(key)
 collab_service._renders.clear()
 calls.clear()
 HOLDERS.add(bundle_hash)
+# One that just joined: nothing here has shown a layer or made a render, so the video's fingerprint is not
+# known yet. The transfer ticks work it out.
+video_layers._fingerprints.clear()
 collab_service.sync_renders()
-check('asked for', wait(lambda: ('download', bundle_hash) in calls), True)
+check('fingerprint unknown: nothing asked for yet', calls, [])
+check('asked for', wait(lambda: (collab_service.sync_renders(), ('download', bundle_hash) in calls)[1]), True)
 collab_service.sync_renders()
 video_layer_render.forget_states()
 check('its layer: receiving', video_layer_render.state(layer), video_layer_render.RECEIVING)
