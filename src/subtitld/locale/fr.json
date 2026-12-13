@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Arrêter la génération",
     "video_layer.below_not_made": "Générez d'abord les calques en dessous",
     "video_layer.no_video": "Ouvrez d'abord une vidéo",
-    "video_layer.effect_not_here": "Son effet n'est pas installé"
+    "video_layer.effect_not_here": "Son effet n'est pas installé",
+    "export_dialog.video_layers": "Calques vidéo",
+    "export_dialog.burn_subtitles": "Sous-titres et titres",
+    "export_dialog.video_layers_left_out": "Les calques vidéo non générés ou pas à jour sont laissés de côté : {count}"
 }

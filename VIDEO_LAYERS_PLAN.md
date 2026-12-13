@@ -161,6 +161,26 @@ of date; making them again is the user's click, not automatic.
 
 ## Export
 
+Done in M5 (2026-12-12), modules/video_layer_export.py:
+
+- The layers made go into the burned-in export as a clear picture track
+  (an FFmpeg concat list of PNGs: a frame for each video frame a layer
+  changes, lowest layer first, each held half a frame either side of its
+  time), laid over the video under the subtitles and titles. Layers not
+  made or out of date are left out, as in the preview, and the export
+  dialog counts them.
+- Colours: the track is turned back into YUV by the matrix and range the
+  preview read the video with, and the video is tagged with them before
+  the overlay. FFmpeg 8 otherwise brings the overlay to the untagged
+  video's colour space (BT.601) and an HD video's layers came out off
+  (mean difference 7.7 against 1.1). The written file carries the tag.
+- The dialog has "Video layers" and "Subtitles and titles"; unticking the
+  second is the video-only export (a clean master with its layers). Alpha
+  exports (subtitles alone on a clear picture) leave layers out; layers as
+  clips of their own are M7.
+- The export dialog's still shows them too (the clip cut from the video
+  starts `layer_offset` seconds into the media).
+
 - Burned-in video: patches go into the same FFmpeg overlay step, at full
   resolution, under the subtitle track.
 - "Video only" export: the picture with its layers and no subtitles (a
@@ -219,7 +239,7 @@ I have it" needs no coordination.
    progress and cancel, stacking with `frames_path`, out-of-date marking;
    checked with the test add-on (tests/addons_mock/mock_patch_addon.py).
    Done 2026-12-12.
-5. **Export**: burned-in with layers, video-only export.
+5. **Export**: burned-in with layers, video-only export. Done 2026-12-12.
 6. **Sharing renders**: render bundles, Export/Import renders, and renders
    over co-editing links (see "Sharing renders").
 7. **Editor-project export** of layers as alpha clips.

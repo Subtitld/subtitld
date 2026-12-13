@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Dừng tạo",
     "video_layer.below_not_made": "Hãy tạo các lớp bên dưới trước",
     "video_layer.no_video": "Hãy mở một video trước",
-    "video_layer.effect_not_here": "Hiệu ứng của lớp chưa được cài"
+    "video_layer.effect_not_here": "Hiệu ứng của lớp chưa được cài",
+    "export_dialog.video_layers": "Lớp video",
+    "export_dialog.burn_subtitles": "Phụ đề và tiêu đề",
+    "export_dialog.video_layers_left_out": "Các lớp video chưa tạo hoặc đã lỗi thời sẽ bị bỏ qua: {count}"
 }

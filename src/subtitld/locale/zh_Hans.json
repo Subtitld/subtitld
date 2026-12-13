@@ -1654,5 +1654,8 @@
     "video_layer.stop": "停止生成",
     "video_layer.below_not_made": "请先生成其下方的图层",
     "video_layer.no_video": "请先打开视频",
-    "video_layer.effect_not_here": "其效果未安装"
+    "video_layer.effect_not_here": "其效果未安装",
+    "export_dialog.video_layers": "视频图层",
+    "export_dialog.burn_subtitles": "字幕和标题",
+    "export_dialog.video_layers_left_out": "未生成或已过时的视频图层不会包含：{count}"
 }

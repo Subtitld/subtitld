@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Interrompi la generazione",
     "video_layer.below_not_made": "Genera prima i livelli sottostanti",
     "video_layer.no_video": "Apri prima un video",
-    "video_layer.effect_not_here": "Il suo effetto non è installato"
+    "video_layer.effect_not_here": "Il suo effetto non è installato",
+    "export_dialog.video_layers": "Livelli video",
+    "export_dialog.burn_subtitles": "Sottotitoli e titoli",
+    "export_dialog.video_layers_left_out": "I livelli video non generati o non aggiornati vengono esclusi: {count}"
 }

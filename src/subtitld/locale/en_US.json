@@ -2072,5 +2072,8 @@
     "video_layer.stop": "Stop making it",
     "video_layer.below_not_made": "Make the layers below it first",
     "video_layer.no_video": "Open a video first",
-    "video_layer.effect_not_here": "Its effect is not installed"
+    "video_layer.effect_not_here": "Its effect is not installed",
+    "export_dialog.video_layers": "Video layers",
+    "export_dialog.burn_subtitles": "Subtitles and titles",
+    "export_dialog.video_layers_left_out": "Video layers not made, or out of date, are left out: {count}"
 }

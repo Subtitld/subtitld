@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Остановить создание",
     "video_layer.below_not_made": "Сначала создайте слои под ним",
     "video_layer.no_video": "Сначала откройте видео",
-    "video_layer.effect_not_here": "Его эффект не установлен"
+    "video_layer.effect_not_here": "Его эффект не установлен",
+    "export_dialog.video_layers": "Видеослои",
+    "export_dialog.burn_subtitles": "Субтитры и титры",
+    "export_dialog.video_layers_left_out": "Несозданные или устаревшие видеослои не войдут: {count}"
 }

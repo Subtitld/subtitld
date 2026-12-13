@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Zastavit vytváření",
     "video_layer.below_not_made": "Nejdřív vytvořte vrstvy pod ní",
     "video_layer.no_video": "Nejdřív otevřete video",
-    "video_layer.effect_not_here": "Její efekt není nainstalován"
+    "video_layer.effect_not_here": "Její efekt není nainstalován",
+    "export_dialog.video_layers": "Video vrstvy",
+    "export_dialog.burn_subtitles": "Titulky a nadpisy",
+    "export_dialog.video_layers_left_out": "Video vrstvy nevytvořené nebo zastaralé se vynechají: {count}"
 }

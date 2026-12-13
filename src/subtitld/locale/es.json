@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Detener la generación",
     "video_layer.below_not_made": "Genera antes las capas que tiene debajo",
     "video_layer.no_video": "Abre antes un vídeo",
-    "video_layer.effect_not_here": "Su efecto no está instalado"
+    "video_layer.effect_not_here": "Su efecto no está instalado",
+    "export_dialog.video_layers": "Capas de vídeo",
+    "export_dialog.burn_subtitles": "Subtítulos y títulos",
+    "export_dialog.video_layers_left_out": "Las capas de vídeo sin generar o desactualizadas se dejan fuera: {count}"
 }

@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Hentikan pembuatan",
     "video_layer.below_not_made": "Buat dulu lapisan di bawahnya",
     "video_layer.no_video": "Buka video terlebih dahulu",
-    "video_layer.effect_not_here": "Efeknya tidak terpasang"
+    "video_layer.effect_not_here": "Efeknya tidak terpasang",
+    "export_dialog.video_layers": "Lapisan video",
+    "export_dialog.burn_subtitles": "Subtitle dan judul",
+    "export_dialog.video_layers_left_out": "Lapisan video yang belum dibuat atau usang tidak disertakan: {count}"
 }

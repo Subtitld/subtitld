@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Zatrzymaj generowanie",
     "video_layer.below_not_made": "Najpierw wygeneruj warstwy poniżej",
     "video_layer.no_video": "Najpierw otwórz wideo",
-    "video_layer.effect_not_here": "Jej efekt nie jest zainstalowany"
+    "video_layer.effect_not_here": "Jej efekt nie jest zainstalowany",
+    "export_dialog.video_layers": "Warstwy wideo",
+    "export_dialog.burn_subtitles": "Napisy i tytuły",
+    "export_dialog.video_layers_left_out": "Warstwy wideo niewygenerowane lub nieaktualne zostaną pominięte: {count}"
 }

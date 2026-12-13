@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Maken stoppen",
     "video_layer.below_not_made": "Maak eerst de lagen eronder",
     "video_layer.no_video": "Open eerst een video",
-    "video_layer.effect_not_here": "Het effect is niet geïnstalleerd"
+    "video_layer.effect_not_here": "Het effect is niet geïnstalleerd",
+    "export_dialog.video_layers": "Videolagen",
+    "export_dialog.burn_subtitles": "Ondertitels en titels",
+    "export_dialog.video_layers_left_out": "Videolagen die niet gemaakt of verouderd zijn, worden weggelaten: {count}"
 }

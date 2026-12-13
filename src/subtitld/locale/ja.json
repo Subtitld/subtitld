@@ -1654,5 +1654,8 @@
     "video_layer.stop": "作成を中止",
     "video_layer.below_not_made": "先に下のレイヤーを作成してください",
     "video_layer.no_video": "先に動画を開いてください",
-    "video_layer.effect_not_here": "エフェクトがインストールされていません"
+    "video_layer.effect_not_here": "エフェクトがインストールされていません",
+    "export_dialog.video_layers": "ビデオレイヤー",
+    "export_dialog.burn_subtitles": "字幕とタイトル",
+    "export_dialog.video_layers_left_out": "未作成または古いビデオレイヤーは含まれません: {count}"
 }

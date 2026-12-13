@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Oluşturmayı durdur",
     "video_layer.below_not_made": "Önce altındaki katmanları oluşturun",
     "video_layer.no_video": "Önce bir video açın",
-    "video_layer.effect_not_here": "Efekti yüklü değil"
+    "video_layer.effect_not_here": "Efekti yüklü değil",
+    "export_dialog.video_layers": "Video katmanları",
+    "export_dialog.burn_subtitles": "Altyazılar ve başlıklar",
+    "export_dialog.video_layers_left_out": "Oluşturulmamış ya da güncel olmayan video katmanları dışarıda kalır: {count}"
 }

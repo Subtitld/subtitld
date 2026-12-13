@@ -357,29 +357,46 @@ class CaptionsThread(QThread):
             self.captions_finished.emit(self._output_path, False, str(exc))
 
 
-def write_captioned_video(video, output, container, options, segments, info, language=''):
+def write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
+                          layer_offset=0.0):
     """`_write_captioned_video`, and then, where asked, the chapter marks
     as the file's chapters (modules.chapters)."""
-    _write_captioned_video(video, output, container, options, segments, info, language)
+    _write_captioned_video(video, output, container, options, segments, info, language, layer_segments,
+                           layer_offset)
     if (options or {}).get('chapters'):
         from subtitld.modules import chapters
         chapters.embed(output, segments, duration=float(info.get('duration') or 0) or None,
                        ffmpeg=session.FFMPEG_EXECUTABLE, startupinfo=session.STARTUPINFO)
 
 
-def _write_captioned_video(video, output, container, options, segments, info, language=''):
+def _write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
+                           layer_offset=0.0):
     """Write `video` out as `output` with `segments` in it: as closed
     captions, or (soft_subtitles) as a track of their own. `info` is what
     is known of the video (session.VIDEO's 'framerate', 'duration', 'width'
     and 'height'); `language`, what the subtitles are in. The export runs
     it on the whole video, and the export dialog's preview on a few seconds
-    of it."""
+    of it. Burned in, the video layers made (modules.video_layer_export)
+    are laid in the picture too, unless the options say not to
+    ('video_layers'); `layer_segments` are the project's cues they are
+    worked out from, when `segments` are not (the dialog's preview shifts
+    them), and `layer_offset` where in the media `video` starts. The
+    options' 'subtitles' False leaves the subtitles and titles out."""
     from subtitld.modules import burned_video, cue_kinds, embedded_captions, export_options, soft_subtitles
     options = dict(options or {})
     if burned_video.is_burned(container):
+        layers, layer_colors = None, None
+        media = info.get('filepath')
+        if not burned_video.is_alpha(container) and options.get('video_layers', True) and media \
+                and info.get('kind') != 'audio':
+            from subtitld.modules import video_layer_export, video_layers
+            layers = video_layer_export.ready_layers(layer_segments if layer_segments is not None else segments or [],
+                                                     media, rate=float(info.get('framerate') or 0) or None)
+            layer_colors = video_layers.picture_colors(media)
         # Titles are burned in with the subtitles; marks and video layers draw no text
         # (modules.cue_kinds).
-        segments = [segment for segment in segments or [] if cue_kinds.draws_text(segment)]
+        segments = [segment for segment in segments or [] if cue_kinds.draws_text(segment)] \
+            if options.get('subtitles', True) else []
         # The subtitles in the picture, drawn in a style: over the video, or
         # alone on a clear picture the video's size (or the size asked for).
         alpha = burned_video.is_alpha(container)
@@ -399,7 +416,9 @@ def _write_captioned_video(video, output, container, options, segments, info, la
             burned_video.write_video(output, container, prepared, video=video, size=size,
                                      fps=(options.get('fps') if alpha else None) or info.get('framerate'),
                                      duration=duration, quality=options.get('quality'), style_id=options.get('style'),
-                                     codec=options.get('video_codec'), still=still)
+                                     codec=options.get('video_codec'), still=still, layers=layers,
+                                     layer_colors=layer_colors, layer_offset=layer_offset,
+                                     subtitles=bool(options.get('subtitles', True)))
         finally:
             if still:
                 try:

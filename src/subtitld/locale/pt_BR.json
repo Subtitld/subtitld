@@ -2023,5 +2023,8 @@
     "video_layer.stop": "Parar de gerar",
     "video_layer.below_not_made": "Gere antes as camadas abaixo dela",
     "video_layer.no_video": "Abra um vídeo antes",
-    "video_layer.effect_not_here": "O efeito dela não está instalado"
+    "video_layer.effect_not_here": "O efeito dela não está instalado",
+    "export_dialog.video_layers": "Camadas de vídeo",
+    "export_dialog.burn_subtitles": "Legendas e títulos",
+    "export_dialog.video_layers_left_out": "Camadas de vídeo não geradas ou desatualizadas ficam de fora: {count}"
 }

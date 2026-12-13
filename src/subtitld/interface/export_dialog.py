@@ -24,6 +24,7 @@ from subtitld.modules import bdn
 from subtitld.modules import burned_video
 from subtitld.modules import chapters
 from subtitld.modules import cue_kinds
+from subtitld.modules import video_layer_export
 from subtitld.modules import csv_export
 from subtitld.modules import dcp
 from subtitld.modules import documents
@@ -1542,6 +1543,24 @@ class _VideoPanel(QWidget):
         self.style_override.setObjectName('export_dialog_style_override')
         self.style_override.toggled.connect(self.style_combo.setEnabled)
         self.burn_panel.layout().addWidget(self.style_override)
+        # Burned in, the video layers made go in the picture too
+        # (modules.video_layer_export); without the subtitles, the video and
+        # its layers alone.
+        self._has_video_layers = video_layer_export.has_layers(session.SUBTITLE.segments)
+        self.video_layers_check = QCheckBox(_('export_dialog.video_layers'))
+        self.video_layers_check.setObjectName('export_dialog_video_layers')
+        self.video_layers_check.setChecked(bool(remembered.get('video_layers', True)))
+        self.burn_panel.layout().addWidget(self.video_layers_check)
+        self.burn_subtitles_check = QCheckBox(_('export_dialog.burn_subtitles'))
+        self.burn_subtitles_check.setObjectName('export_dialog_burn_subtitles')
+        self.burn_subtitles_check.setChecked(bool(remembered.get('subtitles', True)))
+        self.burn_panel.layout().addWidget(self.burn_subtitles_check)
+        self.video_layers_note = QLabel()
+        self.video_layers_note.setWordWrap(True)
+        self.video_layers_note.setObjectName('export_dialog_video_layers_note')
+        self.burn_panel.layout().addWidget(self.video_layers_note)
+        self.video_layers_check.toggled.connect(self._refresh_video_layers)
+        self.burn_subtitles_check.toggled.connect(self._refresh_video_layers)
         self.quality_row = QWidget()
         line = QHBoxLayout(self.quality_row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -1599,7 +1618,8 @@ class _VideoPanel(QWidget):
                       self.captions_codec_combo, self.tracks_codec_combo, self.tracks_ts_combo, self.codec_combo,
                       self.style_combo, self.quality_combo, self.alpha_size_combo, self.alpha_fps_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
-        for check in (self.captions_teletext, self.tracks_translations, self.tracks_forced, self.style_override):
+        for check in (self.captions_teletext, self.tracks_translations, self.tracks_forced, self.style_override,
+                      self.video_layers_check, self.burn_subtitles_check):
             check.toggled.connect(self.changed)
         self.layout().addWidget(self.video_pages, 0)
         # The chapter marks as the video's chapters (modules.chapters), in
@@ -1677,6 +1697,7 @@ class _VideoPanel(QWidget):
             combobox.blockSignals(False)
             self.codec_combo.setVisible(combobox.count() > 1)
             self.alpha_options.setVisible(burned_video.is_alpha(container))
+            self._refresh_video_layers()
             self._codec_chosen()
             return
         soft = container in soft_subtitles.CONTAINERS
@@ -1685,6 +1706,26 @@ class _VideoPanel(QWidget):
             self._refresh_tracks()
         else:
             self._refresh_captions()
+
+    def _video_layers_offered(self):
+        return self._has_video_layers and not burned_video.is_alpha(self._container())
+
+    def _refresh_video_layers(self, *_args):
+        """The video layers' choices, where there are layers to burn in; the
+        subtitles may be left out only while the layers are in, and those
+        left out (not made, or out of date) are counted."""
+        offered = self._video_layers_offered()
+        self.video_layers_check.setVisible(offered)
+        self.burn_subtitles_check.setVisible(offered)
+        layers_on = offered and self.video_layers_check.isChecked()
+        self.burn_subtitles_check.setEnabled(layers_on)
+        missing = video_layer_export.left_out(session.SUBTITLE.segments, (session.VIDEO or {}).get('filepath')) \
+            if layers_on else 0
+        self.video_layers_note.setText(_('export_dialog.video_layers_left_out').format(count=missing))
+        self.video_layers_note.setVisible(bool(missing))
+        burn_subtitles = not offered or not layers_on or self.burn_subtitles_check.isChecked()
+        self.style_combo.setVisible(burn_subtitles)
+        self.style_override.setVisible(burn_subtitles)
 
     def _codec_chosen(self, *_args):
         """A quality for the codecs that take one; lossless and fixed-rate
@@ -1742,6 +1783,9 @@ class _VideoPanel(QWidget):
             # its own theme, or the project's.
             if self.style_override.isChecked():
                 choices['style'] = self.style_combo.combobox.currentData() or subtitle_styles.DEFAULT_STYLE
+            if self._video_layers_offered():
+                choices['video_layers'] = self.video_layers_check.isChecked()
+                choices['subtitles'] = not choices['video_layers'] or self.burn_subtitles_check.isChecked()
             if burned_video.is_alpha(container):
                 size = str(self.alpha_size_combo.combobox.currentData() or '{}x{}'.format(*burned_video.DEFAULT_SIZE))
                 width, height = (int(value) for value in size.split('x'))

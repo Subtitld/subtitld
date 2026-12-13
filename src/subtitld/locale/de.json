@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Erstellen abbrechen",
     "video_layer.below_not_made": "Erstelle zuerst die Ebenen darunter",
     "video_layer.no_video": "Öffne zuerst ein Video",
-    "video_layer.effect_not_here": "Ihr Effekt ist nicht installiert"
+    "video_layer.effect_not_here": "Ihr Effekt ist nicht installiert",
+    "export_dialog.video_layers": "Videoebenen",
+    "export_dialog.burn_subtitles": "Untertitel und Titel",
+    "export_dialog.video_layers_left_out": "Nicht erstellte oder veraltete Videoebenen werden weggelassen: {count}"
 }

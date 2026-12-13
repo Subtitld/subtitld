@@ -167,15 +167,21 @@ def _quoted(path):
 
 
 def write_video(output, container, segments, video=None, size=None, fps=None, duration=None, quality=None,
-                style_id=None, codec=None, still=None):
+                style_id=None, codec=None, still=None, layers=None, layer_colors=None, layer_offset=0.0,
+                subtitles=True):
     """Write `output`: `video` with `segments` burned into its picture, or
     (an alpha container) the subtitles alone on a clear picture `size`
     (width, height) at `fps`, `duration` seconds long; the picture in
     `codec` (CODECS), at `quality`, when the container takes it. `still`, a
     picture `size` (an audio file's canvas, modules.canvas), is the picture
-    `video`'s sound is burned over, for `duration` at `fps`. Raises ValueError
-    for a burn-in without a video, RuntimeError when the subtitles cannot
-    be drawn or FFmpeg cannot write."""
+    `video`'s sound is burned over, for `duration` at `fps`. `layers`
+    (video_layer_export.ready_layers()), burned in, are laid over the video
+    under the subtitles, in the video's colours `layer_colors`, the video
+    starting `layer_offset` seconds into the media they were made for;
+    `subtitles` False leaves the subtitles and titles out (the video and its
+    layers alone). Raises ValueError for a burn-in without a video, or with
+    nothing to burn in, RuntimeError when the subtitles cannot be drawn or
+    FFmpeg cannot write."""
     from subtitld.interface import subtitle_pictures
     holder = CONTAINERS[container]
     if not holder['alpha'] and not video:
@@ -191,7 +197,30 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
                                           span=(0.0, float(duration)))
         listed = concat_list(pictures, size, duration, folder)
         overlay = ['-f', 'concat', '-safe', '0', '-i', listed]
-        if holder['alpha']:
+        layer_list = None
+        if layers and not holder['alpha'] and not still:
+            from subtitld.modules import video_layer_export
+            layer_list = video_layer_export.layer_track(layers, size, fps, duration, folder, offset=layer_offset)
+        if not holder['alpha'] and not still and (layer_list or not subtitles):
+            # The video layers under the subtitles, or the video and its layers alone.
+            if not layer_list and not subtitles:
+                raise ValueError('Nothing to burn into the video')
+            from subtitld.modules import video_layer_export, video_layers
+            inputs, graph, last = ['-i', str(video)], [], '[0:v:0]'
+            if layer_list:
+                inputs += ['-f', 'concat', '-safe', '0', '-i', layer_list]
+                colors = layer_colors or video_layers.colors_from({'height': size[1]})
+                graph += [f'{last}{video_layer_export.video_tag(colors)}[video]',
+                          f'[1:v]{video_layer_export.to_video_colors(colors)}[layers]',
+                          '[video][layers]overlay=eof_action=pass[layered]']
+                last = '[layered]'
+            if subtitles:
+                inputs += overlay
+                number = 2 if layer_list else 1
+                graph += [f'[{number}:v]format=rgba[subtitles]', f'{last}[subtitles]overlay=eof_action=pass[out]']
+                last = '[out]'
+            command = inputs + ['-filter_complex', ';'.join(graph), '-map', last, '-map', '0:a?'] + holder['audio']
+        elif holder['alpha']:
             command = overlay + ['-vf', f'fps={fps:.6f}', '-t', f'{float(duration):.3f}']
         elif still:
             # Sound alone: the canvas, held for the sound's length, is the picture.

@@ -86,7 +86,8 @@ def still(container, options, segments, cue, at, output, video=None, info=None, 
         # subtitles is given what lies inside the clip.
         burned = burned_video.is_burned(container)
         bounce.write_captioned_video(source, clip, container, options, shifted(segments, start, length, clip=not burned),
-                                     dict(info, duration=length), language)
+                                     dict(info, duration=length), language, layer_segments=segments,
+                                     layer_offset=start)
         vp9 = burned_video.is_burned(container) and \
             burned_video.codec_of(container, (options or {}).get('video_codec')) == 'vp9'
         _draw(clip, container, when - start, output, folder, vp9)
@@ -175,6 +176,9 @@ def still_async(container, options, segments, cue, at, output, on_done, language
     def _finished(path, error):
         if thread in _running:
             _running.remove(thread)
+        # `done` comes from inside run(): the thread may not have ended yet,
+        # and a QThread deleted while it runs aborts the app.
+        thread.wait()
         thread.deleteLater()
         on_done(path, error)
 

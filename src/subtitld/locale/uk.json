@@ -1654,5 +1654,8 @@
     "video_layer.stop": "Зупинити створення",
     "video_layer.below_not_made": "Спершу створіть шари під ним",
     "video_layer.no_video": "Спершу відкрийте відео",
-    "video_layer.effect_not_here": "Його ефект не встановлено"
+    "video_layer.effect_not_here": "Його ефект не встановлено",
+    "export_dialog.video_layers": "Відеошари",
+    "export_dialog.burn_subtitles": "Субтитри й титри",
+    "export_dialog.video_layers_left_out": "Нестворені або застарілі відеошари не ввійдуть: {count}"
 }

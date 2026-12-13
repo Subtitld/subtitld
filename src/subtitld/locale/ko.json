@@ -1654,5 +1654,8 @@
     "video_layer.stop": "만들기 중지",
     "video_layer.below_not_made": "먼저 아래 레이어를 만드세요",
     "video_layer.no_video": "먼저 동영상을 여세요",
-    "video_layer.effect_not_here": "효과가 설치되어 있지 않습니다"
+    "video_layer.effect_not_here": "효과가 설치되어 있지 않습니다",
+    "export_dialog.video_layers": "비디오 레이어",
+    "export_dialog.burn_subtitles": "자막과 타이틀",
+    "export_dialog.video_layers_left_out": "만들지 않았거나 오래된 비디오 레이어는 빠집니다: {count}"
 }
