@@ -178,8 +178,7 @@ _DOT_FRAMES = re.compile(r'^(\d\d):(\d\d):(\d\d)\.(\d\d) (\d\d):(\d\d):(\d\d)\.(
 
 
 def _dot_frames_time(groups, fps):
-    hours, minutes, secs, frames = (int(value) for value in groups)
-    return common.rounded(hours * 3600 + minutes * 60 + secs + frames / fps)
+    return _seconds(*groups, fps=fps)
 
 
 def _sniff_dot_frames(text, _extension):
@@ -204,8 +203,10 @@ def _read_dot_frames(text, fps):
 
 
 def _write_dot_frames(segments, fps):
+    # Frames of the second, as Subtitle Edit counts them: the clock is the
+    # time's, so it keeps to it at 29.97 as at 25.
     def time(seconds):
-        return common.clock(seconds, fraction='ff', fps=fps, fraction_separator='.')
+        return _hmsf(seconds, fps, '.')
     return ''.join(f'{time(segment["start"])} {time(segment["end"])} {common.joined(segment, "//")}\n'
                    for segment in segments if common.lines(segment))
 
