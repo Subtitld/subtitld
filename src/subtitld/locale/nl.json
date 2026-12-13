@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Geen effect",
     "video_layer.missing_effect": "{name} (niet geïnstalleerd)",
     "video_layer.no_effects_installed": "Nog geen geïnstalleerde add-on biedt video-effecten",
-    "video_layer.whole_picture": "Heel beeld: het effect mag elk deel ervan veranderen"
+    "video_layer.whole_picture": "Heel beeld: het effect mag elk deel ervan veranderen",
+    "addons_dialog.task_name.video.patch": "Effecten voor videolagen",
+    "video_layer.settings": "Effectinstellingen",
+    "video_layer.settings_title": "Instellingen voor {effect}",
+    "video_layer.state.not_made": "Niet gemaakt",
+    "video_layer.state.making": "Bezig… {percent}%",
+    "video_layer.state.ready": "Gemaakt",
+    "video_layer.state.out_of_date": "Verouderd",
+    "video_layer.state.failed": "Mislukt",
+    "video_layer.make": "Beeld van deze laag maken",
+    "video_layer.make_again": "Beeld van deze laag opnieuw maken",
+    "video_layer.stop": "Maken stoppen",
+    "video_layer.below_not_made": "Maak eerst de lagen eronder",
+    "video_layer.no_video": "Open eerst een video",
+    "video_layer.effect_not_here": "Het effect is niet geïnstalleerd"
 }

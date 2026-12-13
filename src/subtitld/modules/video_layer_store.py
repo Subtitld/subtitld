@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS frames (
 CREATE TABLE IF NOT EXISTS images (
     hash TEXT PRIMARY KEY, codec TEXT NOT NULL, data BLOB NOT NULL, size INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS frames_image ON frames (image);
+CREATE TABLE IF NOT EXISTS layers (
+    cue TEXT PRIMARY KEY, key TEXT NOT NULL);
 """
 MAKING, READY = 'making', 'ready'
 CODECS = ('png', 'webp')
@@ -132,11 +134,21 @@ class Store:
             db.execute('INSERT OR REPLACE INTO frames VALUES (?, ?, ?, ?, ?, ?, ?)',
                        (key, int(frame), x, y, w, h, digest))
 
-    def finish(self, key):
-        """The render is whole: it is drawn from now on."""
+    def finish(self, key, cue=None):
+        """The render is whole: it is drawn from now on. `cue`, the id of the
+        video layer it was made for, remembers it as that layer's latest."""
         db = self._db()
         with db:
             db.execute('UPDATE renders SET state = ?, made_at = ? WHERE key = ?', (READY, time.time(), key))
+            if cue:
+                db.execute('INSERT OR REPLACE INTO layers VALUES (?, ?)', (str(cue), key))
+
+    def latest(self, cue):
+        """The key of the render last made for the video layer with id
+        `cue`, while it is still kept; None otherwise."""
+        row = self._db().execute('SELECT l.key FROM layers l JOIN renders r ON r.key = l.key '
+                                 'WHERE l.cue = ? AND r.state = ?', (str(cue), READY)).fetchone()
+        return row[0] if row else None
 
     def discard(self, key):
         db = self._db()
@@ -147,6 +159,7 @@ class Store:
     def _drop(db, key):
         db.execute('DELETE FROM frames WHERE render = ?', (key,))
         db.execute('DELETE FROM renders WHERE key = ?', (key,))
+        db.execute('DELETE FROM layers WHERE key = ?', (key,))
         db.execute('DELETE FROM images WHERE hash NOT IN (SELECT image FROM frames)')
 
     # ------------------------------------------------------------- reading

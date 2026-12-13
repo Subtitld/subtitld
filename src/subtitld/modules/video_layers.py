@@ -146,27 +146,42 @@ def colors_from(stream):
     return {'matrix': matrix, 'range': color_range}
 
 
-def picture_colors(path):
-    """colors_from() of a video file's first picture stream (probed once a
-    file); the untagged rule for one that cannot be probed."""
+def _probe(path):
+    """The first picture stream's ffprobe fields (probed once a file), {}
+    when it cannot be probed."""
     import subprocess
     try:
         stat = os.stat(path)
         marker = (str(path), stat.st_size, stat.st_mtime_ns)
     except (OSError, TypeError):
-        return colors_from({})
+        return {}
     if marker not in _colors:
         stream = {}
         try:
             output = subprocess.run([str(session.FFPROBE_EXECUTABLE), '-v', 'error', '-select_streams', 'v:0',
-                                     '-show_entries', 'stream=color_space,color_range,height', '-of', 'json', str(path)],
-                                    capture_output=True, timeout=30, check=False).stdout
+                                     '-show_entries', 'stream=color_space,color_range,width,height', '-of', 'json',
+                                     str(path)], capture_output=True, timeout=30, check=False).stdout
             streams = json.loads(output or b'{}').get('streams') or []
             stream = streams[0] if streams else {}
         except (OSError, ValueError, subprocess.SubprocessError):
             stream = {}
-        _colors[marker] = colors_from(stream)
+        _colors[marker] = stream
     return dict(_colors[marker])
+
+
+def picture_colors(path):
+    """colors_from() of a video file's first picture stream; the untagged
+    rule for one that cannot be probed."""
+    return colors_from(_probe(path))
+
+
+def picture_size(path):
+    """(width, height) of a video file's picture, (0, 0) when it has none."""
+    stream = _probe(path)
+    try:
+        return max(0, int(stream.get('width') or 0)), max(0, int(stream.get('height') or 0))
+    except (TypeError, ValueError):
+        return 0, 0
 
 
 def rgb_filter(colors):
@@ -174,3 +189,14 @@ def rgb_filter(colors):
     them (colors: picture_colors())."""
     return (f"scale=in_color_matrix={colors['matrix']}:in_range={colors['range']}:out_range=pc,"
             f"format=rgba")
+
+
+def known_fingerprint(path):
+    """media_fingerprint() of `path` if it has been worked out already (as
+    the preview does off the GUI thread), else None: never reads the file."""
+    try:
+        stat = os.stat(path)
+    except (OSError, TypeError):
+        return None
+    with _fingerprints_lock:
+        return _fingerprints.get((str(path), stat.st_size, stat.st_mtime_ns))

@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QSplitter
+from PySide6.QtWidgets import QApplication, QSplitter
 from PySide6.QtCore import Qt, QTimer
 
 from subtitld.modules import file_io
@@ -40,6 +40,13 @@ def load(self):
     from subtitld.interface import left_panel_subtitleslist
     self.preview_panel_player.video_layer_region_changed.connect(
         lambda: left_panel_subtitleslist.video_layer_changed(self, panel=True))
+    # A video layer's render being made, made or stopped: its lane follows, and
+    # the preview reads a render made again.
+    from subtitld.modules import video_layer_render
+    video_layer_render.hub.changed.connect(
+        lambda cue_id: getattr(self, 'timeline_widget', None) is not None and self.timeline_widget.update())
+    video_layer_render.hub.made.connect(self.preview_panel_player._video_layer_patches.forget)
+    QApplication.instance().aboutToQuit.connect(video_layer_render.cancel_all)
     
     self.main_horizontal_splitter.setSizes(session.CONFIG['interface_splitters'].get('main_horizontal', [25, 75]))
 

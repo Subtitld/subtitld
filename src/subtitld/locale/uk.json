@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Без ефекту",
     "video_layer.missing_effect": "{name} (не встановлено)",
     "video_layer.no_effects_installed": "Жоден встановлений додаток поки не пропонує відеоефектів",
-    "video_layer.whole_picture": "Увесь кадр: ефект може змінювати будь-яку його частину"
+    "video_layer.whole_picture": "Увесь кадр: ефект може змінювати будь-яку його частину",
+    "addons_dialog.task_name.video.patch": "Ефекти відеошарів",
+    "video_layer.settings": "Налаштування ефекту",
+    "video_layer.settings_title": "Налаштування: {effect}",
+    "video_layer.state.not_made": "Не створено",
+    "video_layer.state.making": "Створюється… {percent}%",
+    "video_layer.state.ready": "Створено",
+    "video_layer.state.out_of_date": "Застаріло",
+    "video_layer.state.failed": "Помилка",
+    "video_layer.make": "Створити зображення цього шару",
+    "video_layer.make_again": "Створити зображення цього шару заново",
+    "video_layer.stop": "Зупинити створення",
+    "video_layer.below_not_made": "Спершу створіть шари під ним",
+    "video_layer.no_video": "Спершу відкрийте відео",
+    "video_layer.effect_not_here": "Його ефект не встановлено"
 }

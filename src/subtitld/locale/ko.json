@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "효과 없음",
     "video_layer.missing_effect": "{name} (설치되지 않음)",
     "video_layer.no_effects_installed": "아직 비디오 효과를 제공하는 설치된 애드온이 없습니다",
-    "video_layer.whole_picture": "전체 화면: 효과가 어느 부분이든 바꿀 수 있게 합니다"
+    "video_layer.whole_picture": "전체 화면: 효과가 어느 부분이든 바꿀 수 있게 합니다",
+    "addons_dialog.task_name.video.patch": "비디오 레이어 효과",
+    "video_layer.settings": "효과 설정",
+    "video_layer.settings_title": "{effect} 설정",
+    "video_layer.state.not_made": "만들지 않음",
+    "video_layer.state.making": "만드는 중… {percent}%",
+    "video_layer.state.ready": "만들어짐",
+    "video_layer.state.out_of_date": "오래됨",
+    "video_layer.state.failed": "실패",
+    "video_layer.make": "이 레이어의 영상 만들기",
+    "video_layer.make_again": "이 레이어의 영상 다시 만들기",
+    "video_layer.stop": "만들기 중지",
+    "video_layer.below_not_made": "먼저 아래 레이어를 만드세요",
+    "video_layer.no_video": "먼저 동영상을 여세요",
+    "video_layer.effect_not_here": "효과가 설치되어 있지 않습니다"
 }

@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Без эффекта",
     "video_layer.missing_effect": "{name} (не установлено)",
     "video_layer.no_effects_installed": "Ни одно установленное дополнение пока не предлагает видеоэффекты",
-    "video_layer.whole_picture": "Весь кадр: эффект может менять любую его часть"
+    "video_layer.whole_picture": "Весь кадр: эффект может менять любую его часть",
+    "addons_dialog.task_name.video.patch": "Эффекты видеослоёв",
+    "video_layer.settings": "Настройки эффекта",
+    "video_layer.settings_title": "Настройки: {effect}",
+    "video_layer.state.not_made": "Не создан",
+    "video_layer.state.making": "Создаётся… {percent}%",
+    "video_layer.state.ready": "Создан",
+    "video_layer.state.out_of_date": "Устарел",
+    "video_layer.state.failed": "Ошибка",
+    "video_layer.make": "Создать изображение этого слоя",
+    "video_layer.make_again": "Создать изображение этого слоя заново",
+    "video_layer.stop": "Остановить создание",
+    "video_layer.below_not_made": "Сначала создайте слои под ним",
+    "video_layer.no_video": "Сначала откройте видео",
+    "video_layer.effect_not_here": "Его эффект не установлен"
 }

@@ -2058,5 +2058,19 @@
     "video_layer.no_effect": "No effect",
     "video_layer.missing_effect": "{name} (not installed)",
     "video_layer.no_effects_installed": "No installed add-on offers video effects yet",
-    "video_layer.whole_picture": "Whole picture: let the effect change any part of it"
+    "video_layer.whole_picture": "Whole picture: let the effect change any part of it",
+    "addons_dialog.task_name.video.patch": "Video layer effects",
+    "video_layer.settings": "Effect settings",
+    "video_layer.settings_title": "{effect} settings",
+    "video_layer.state.not_made": "Not made",
+    "video_layer.state.making": "Making… {percent}%",
+    "video_layer.state.ready": "Made",
+    "video_layer.state.out_of_date": "Out of date",
+    "video_layer.state.failed": "Failed",
+    "video_layer.make": "Make this layer's picture",
+    "video_layer.make_again": "Make this layer's picture again",
+    "video_layer.stop": "Stop making it",
+    "video_layer.below_not_made": "Make the layers below it first",
+    "video_layer.no_video": "Open a video first",
+    "video_layer.effect_not_here": "Its effect is not installed"
 }

@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Bez efektu",
     "video_layer.missing_effect": "{name} (nie zainstalowano)",
     "video_layer.no_effects_installed": "Żaden zainstalowany dodatek nie oferuje jeszcze efektów wideo",
-    "video_layer.whole_picture": "Cały obraz: efekt może zmienić dowolną jego część"
+    "video_layer.whole_picture": "Cały obraz: efekt może zmienić dowolną jego część",
+    "addons_dialog.task_name.video.patch": "Efekty warstw wideo",
+    "video_layer.settings": "Ustawienia efektu",
+    "video_layer.settings_title": "Ustawienia: {effect}",
+    "video_layer.state.not_made": "Nie wygenerowano",
+    "video_layer.state.making": "Generowanie… {percent}%",
+    "video_layer.state.ready": "Wygenerowano",
+    "video_layer.state.out_of_date": "Nieaktualne",
+    "video_layer.state.failed": "Niepowodzenie",
+    "video_layer.make": "Wygeneruj obraz tej warstwy",
+    "video_layer.make_again": "Wygeneruj ponownie obraz tej warstwy",
+    "video_layer.stop": "Zatrzymaj generowanie",
+    "video_layer.below_not_made": "Najpierw wygeneruj warstwy poniżej",
+    "video_layer.no_video": "Najpierw otwórz wideo",
+    "video_layer.effect_not_here": "Jej efekt nie jest zainstalowany"
 }

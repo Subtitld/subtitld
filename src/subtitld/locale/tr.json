@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Efekt yok",
     "video_layer.missing_effect": "{name} (yüklü değil)",
     "video_layer.no_effects_installed": "Henüz yüklü hiçbir eklenti video efekti sunmuyor",
-    "video_layer.whole_picture": "Tüm görüntü: efekt herhangi bir bölümünü değiştirebilir"
+    "video_layer.whole_picture": "Tüm görüntü: efekt herhangi bir bölümünü değiştirebilir",
+    "addons_dialog.task_name.video.patch": "Video katmanı efektleri",
+    "video_layer.settings": "Efekt ayarları",
+    "video_layer.settings_title": "{effect} ayarları",
+    "video_layer.state.not_made": "Oluşturulmadı",
+    "video_layer.state.making": "Oluşturuluyor… %{percent}",
+    "video_layer.state.ready": "Oluşturuldu",
+    "video_layer.state.out_of_date": "Güncel değil",
+    "video_layer.state.failed": "Başarısız",
+    "video_layer.make": "Bu katmanın görüntüsünü oluştur",
+    "video_layer.make_again": "Bu katmanın görüntüsünü yeniden oluştur",
+    "video_layer.stop": "Oluşturmayı durdur",
+    "video_layer.below_not_made": "Önce altındaki katmanları oluşturun",
+    "video_layer.no_video": "Önce bir video açın",
+    "video_layer.effect_not_here": "Efekti yüklü değil"
 }

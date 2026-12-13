@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Tanpa efek",
     "video_layer.missing_effect": "{name} (tidak terpasang)",
     "video_layer.no_effects_installed": "Belum ada add-on terpasang yang menawarkan efek video",
-    "video_layer.whole_picture": "Seluruh gambar: efek boleh mengubah bagian mana pun"
+    "video_layer.whole_picture": "Seluruh gambar: efek boleh mengubah bagian mana pun",
+    "addons_dialog.task_name.video.patch": "Efek lapisan video",
+    "video_layer.settings": "Pengaturan efek",
+    "video_layer.settings_title": "Pengaturan {effect}",
+    "video_layer.state.not_made": "Belum dibuat",
+    "video_layer.state.making": "Membuat… {percent}%",
+    "video_layer.state.ready": "Sudah dibuat",
+    "video_layer.state.out_of_date": "Usang",
+    "video_layer.state.failed": "Gagal",
+    "video_layer.make": "Buat gambar lapisan ini",
+    "video_layer.make_again": "Buat ulang gambar lapisan ini",
+    "video_layer.stop": "Hentikan pembuatan",
+    "video_layer.below_not_made": "Buat dulu lapisan di bawahnya",
+    "video_layer.no_video": "Buka video terlebih dahulu",
+    "video_layer.effect_not_here": "Efeknya tidak terpasang"
 }

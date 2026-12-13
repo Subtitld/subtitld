@@ -2009,5 +2009,19 @@
     "video_layer.no_effect": "Sem efeito",
     "video_layer.missing_effect": "{name} (não instalado)",
     "video_layer.no_effects_installed": "Nenhum complemento instalado oferece efeitos de vídeo ainda",
-    "video_layer.whole_picture": "Imagem inteira: o efeito pode mudar qualquer parte dela"
+    "video_layer.whole_picture": "Imagem inteira: o efeito pode mudar qualquer parte dela",
+    "addons_dialog.task_name.video.patch": "Efeitos de camadas de vídeo",
+    "video_layer.settings": "Configurações do efeito",
+    "video_layer.settings_title": "Configurações de {effect}",
+    "video_layer.state.not_made": "Não gerada",
+    "video_layer.state.making": "Gerando… {percent}%",
+    "video_layer.state.ready": "Gerada",
+    "video_layer.state.out_of_date": "Desatualizada",
+    "video_layer.state.failed": "Falhou",
+    "video_layer.make": "Gerar a imagem desta camada",
+    "video_layer.make_again": "Gerar de novo a imagem desta camada",
+    "video_layer.stop": "Parar de gerar",
+    "video_layer.below_not_made": "Gere antes as camadas abaixo dela",
+    "video_layer.no_video": "Abra um vídeo antes",
+    "video_layer.effect_not_here": "O efeito dela não está instalado"
 }

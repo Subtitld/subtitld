@@ -111,20 +111,44 @@ WebP plugin. Identical patches are stored once, as in the subtitle cache.
 
 ## Add-on task: `video.patch`
 
-    request:  {video_path, frames_path, start_frame, end_frame, fps, colors,
-               region, audio_path, output_dir, effect, options}
+    request:  {effect, frames_path, frames_rect: [x, y, w, h],
+               start_frame, end_frame, fps, width, height, colors,
+               region: [x, y, w, h] | null, audio_path | null,
+               video_path, output_dir, options}
     progress: {value, message}
     result:   {manifest: <output_dir>/patches.json}
 
-`patches.json` lists `{frame, x, y, w, h, file}`, the files being PNG or WebP
-with alpha in `output_dir`; Subtitld imports them into the store.
-`frames_path` is what to read the picture from: the original video, or the
-range with the layers below already applied (see Stacking).
-`audio_path` is for effects that need sound (lip sync: the dub line or the
-voice).
+`patches.json` is `{"patches": [{frame, x, y, w, h, file}]}` in the picture's
+pixels, the files PNG or WebP with alpha in `output_dir`; Subtitld imports
+them into the store. A frame with no patch is left as it is.
+`frames_path` is a lossless RGB video (FFV1, `bgr0`) Subtitld writes of
+frames `start_frame` up to `end_frame`, of the area `frames_rect` (the
+region and 32 px around it, or the whole picture), in the colours the
+preview shows and with the layers below laid over it. The add-on reads the
+picture from it, never from `video_path`. `audio_path` is the media's sound
+for the same frames, for effects that need it (lip sync: the dub line or
+the voice, later). `options` are the effect's settings, the layer's values
+or else the defaults.
 
-An add-on manifest lists its effects with name, settings, whether it needs a
-region and whether it needs audio, and its hardware labels (compute).
+An add-on manifest lists its effects (`effects`) with id, name, settings
+(fields as a `config_schema` has them), whether it needs a region and
+whether it needs audio, and its hardware labels (compute).
+
+What Subtitld takes from an add-on is checked: frames of the layer,
+rectangles inside the picture, PNG or WebP files inside `output_dir`.
+Anything else fails the render and nothing of it is kept; so does stopping
+it. Working files go to the cache folder and are removed at the end.
+
+States (M4): no effect, not made, being made (with progress), made, out of
+date. Out of date is a layer whose last render (the store remembers each
+layer's latest by its id) is not its key now: it or a layer below it
+changed. The panel shows the state with a make / make again / stop button
+and the effect's settings; the lane draws a dotted line (not made), a
+progress line (being made) or an amber line (out of date). A layer below
+that has an effect and is not made stops one above it from being made.
+
+Open: the render key does not hold the add-on's version, so a newer
+version of an effect does not mark layers out of date.
 
 ## Stacking
 
@@ -193,7 +217,8 @@ I have it" needs no coordination.
    a feature). Seam check on real footage.
 4. **`video.patch` protocol**, effects in add-on manifests, making with
    progress and cancel, stacking with `frames_path`, out-of-date marking;
-   checked with the test add-on.
+   checked with the test add-on (tests/addons_mock/mock_patch_addon.py).
+   Done 2026-12-12.
 5. **Export**: burned-in with layers, video-only export.
 6. **Sharing renders**: render bundles, Export/Import renders, and renders
    over co-editing links (see "Sharing renders").

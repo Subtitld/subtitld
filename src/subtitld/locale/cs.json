@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Bez efektu",
     "video_layer.missing_effect": "{name} (není nainstalováno)",
     "video_layer.no_effects_installed": "Žádný nainstalovaný doplněk zatím nenabízí video efekty",
-    "video_layer.whole_picture": "Celý obraz: efekt může změnit kteroukoli jeho část"
+    "video_layer.whole_picture": "Celý obraz: efekt může změnit kteroukoli jeho část",
+    "addons_dialog.task_name.video.patch": "Efekty video vrstev",
+    "video_layer.settings": "Nastavení efektu",
+    "video_layer.settings_title": "Nastavení: {effect}",
+    "video_layer.state.not_made": "Nevytvořeno",
+    "video_layer.state.making": "Vytváří se… {percent} %",
+    "video_layer.state.ready": "Vytvořeno",
+    "video_layer.state.out_of_date": "Zastaralé",
+    "video_layer.state.failed": "Nezdařilo se",
+    "video_layer.make": "Vytvořit obraz této vrstvy",
+    "video_layer.make_again": "Znovu vytvořit obraz této vrstvy",
+    "video_layer.stop": "Zastavit vytváření",
+    "video_layer.below_not_made": "Nejdřív vytvořte vrstvy pod ní",
+    "video_layer.no_video": "Nejdřív otevřete video",
+    "video_layer.effect_not_here": "Její efekt není nainstalován"
 }

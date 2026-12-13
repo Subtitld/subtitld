@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, QRect, QRectF, QPointF, QLineF, QThread, Signal, 
 
 from subtitld.interface import theme
 from subtitld.modules import cue_kinds
+from subtitld.modules import video_layer_render
 from subtitld.modules import themes
 from subtitld.modules import config
 from subtitld.modules import session
@@ -1692,6 +1693,9 @@ class Timeline(QWidget):
                                               widget.devicePixelRatioF(), frame_name, speaker_hex, box_color.alphaF())
                 else:
                     painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
+                    # Where the layer's render is (modules.video_layer_render).
+                    _paint_video_state(painter, box_rect, subtitle)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
@@ -4947,3 +4951,30 @@ def update(self):
 
     self.timeline_widget.update()
 
+
+
+_VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6'}
+
+
+def _paint_video_state(painter, rect, cue):
+    """A line along the bottom of a video layer's box: how far its render
+    has come while it is made, amber when it is out of date, dotted when it
+    has an effect but was never made; none once made."""
+    state = video_layer_render.state(cue)
+    color = _VIDEO_STATE_COLORS.get(state)
+    if color is None or rect.width() < 4:
+        return
+    painter.save()
+    bar = QRectF(rect.left() + 1, rect.bottom() - 2.5, rect.width() - 2, 2)
+    if state == video_layer_render.MAKING:
+        job = video_layer_render.job_for(cue)
+        painter.fillRect(bar, QColor('#40000000'))
+        bar.setWidth(bar.width() * (job.value if job is not None else 0))
+        painter.fillRect(bar, QColor(color))
+    elif state == video_layer_render.OUT_OF_DATE:
+        painter.fillRect(bar, QColor(color))
+    else:
+        pen = QPen(QColor(color), 1.5, Qt.DotLine)
+        painter.setPen(pen)
+        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
+    painter.restore()

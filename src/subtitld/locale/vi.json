@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "Không có hiệu ứng",
     "video_layer.missing_effect": "{name} (chưa cài đặt)",
     "video_layer.no_effects_installed": "Chưa có tiện ích bổ sung nào đã cài đặt cung cấp hiệu ứng video",
-    "video_layer.whole_picture": "Toàn bộ hình: cho phép hiệu ứng thay đổi bất kỳ phần nào"
+    "video_layer.whole_picture": "Toàn bộ hình: cho phép hiệu ứng thay đổi bất kỳ phần nào",
+    "addons_dialog.task_name.video.patch": "Hiệu ứng lớp video",
+    "video_layer.settings": "Cài đặt hiệu ứng",
+    "video_layer.settings_title": "Cài đặt {effect}",
+    "video_layer.state.not_made": "Chưa tạo",
+    "video_layer.state.making": "Đang tạo… {percent}%",
+    "video_layer.state.ready": "Đã tạo",
+    "video_layer.state.out_of_date": "Đã lỗi thời",
+    "video_layer.state.failed": "Thất bại",
+    "video_layer.make": "Tạo hình của lớp này",
+    "video_layer.make_again": "Tạo lại hình của lớp này",
+    "video_layer.stop": "Dừng tạo",
+    "video_layer.below_not_made": "Hãy tạo các lớp bên dưới trước",
+    "video_layer.no_video": "Hãy mở một video trước",
+    "video_layer.effect_not_here": "Hiệu ứng của lớp chưa được cài"
 }

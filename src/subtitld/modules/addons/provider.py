@@ -34,6 +34,7 @@ TASK_OCR_RECOGNIZE = 'ocr.recognize'
 SOURCE_ENGINES = frozenset({'import', 'captions', 'subtitles'})
 TASK_VIDEO_LIPSYNC = 'video.lipsync'
 TASK_MEDIA_DOWNLOAD = 'media.download'
+TASK_VIDEO_PATCH = 'video.patch'
 
 
 class Provider(QObject):
@@ -455,6 +456,45 @@ class VideoLipsyncProvider(Provider):
         (from the manifest ``config_schema``) and may carry a ``face_box`` the
         host detected, quality/model knobs, etc. Report progress and finish
         with ``lipsync_ready`` or ``error``."""
+        raise NotImplementedError
+
+    def cancel(self, request_id: str | None = None) -> None:
+        """Best-effort cancellation. Default is a no-op."""
+
+
+class VideoPatchProvider(Provider):
+    """The effects of video layers (VIDEO_LAYERS_PLAN.md): given a stretch
+    of the picture, write patches (a rectangle and an image with alpha, a
+    frame) that change it.
+
+    The effects it offers are in ``effects``: ``[{id, name, settings,
+    needs_region, needs_audio}]``, ``settings`` being fields as a
+    ``config_schema`` has them.
+
+    Signals
+    -------
+    patches_ready(request_id: str, manifest_path: str)
+        The patches are written; ``manifest_path`` is their patches.json.
+    error(request_id: str, message: str)
+    progress(request_id: str, value: float, message: str)
+    """
+
+    patches_ready = Signal(str, str)
+    error = Signal(str, str)
+    progress = Signal(str, float, str)
+
+    @property
+    def tasks(self) -> list[str]:
+        return [TASK_VIDEO_PATCH]
+
+    @property
+    def effects(self) -> list[dict]:
+        return []
+
+    def patch(self, request_id: str, params: dict) -> None:
+        """Make the patches ``params`` asks for (see the add-on protocol in
+        ``AddonVideoPatchProvider``); finish with ``patches_ready`` or
+        ``error``."""
         raise NotImplementedError
 
     def cancel(self, request_id: str | None = None) -> None:

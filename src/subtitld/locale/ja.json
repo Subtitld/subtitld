@@ -1640,5 +1640,19 @@
     "video_layer.no_effect": "エフェクトなし",
     "video_layer.missing_effect": "{name}（未インストール）",
     "video_layer.no_effects_installed": "映像エフェクトを提供するアドオンはまだインストールされていません",
-    "video_layer.whole_picture": "画面全体：エフェクトがどの部分でも変更できるようにする"
+    "video_layer.whole_picture": "画面全体：エフェクトがどの部分でも変更できるようにする",
+    "addons_dialog.task_name.video.patch": "ビデオレイヤーのエフェクト",
+    "video_layer.settings": "エフェクトの設定",
+    "video_layer.settings_title": "{effect} の設定",
+    "video_layer.state.not_made": "未作成",
+    "video_layer.state.making": "作成中… {percent}%",
+    "video_layer.state.ready": "作成済み",
+    "video_layer.state.out_of_date": "古くなっています",
+    "video_layer.state.failed": "失敗",
+    "video_layer.make": "このレイヤーの映像を作成",
+    "video_layer.make_again": "このレイヤーの映像を作り直す",
+    "video_layer.stop": "作成を中止",
+    "video_layer.below_not_made": "先に下のレイヤーを作成してください",
+    "video_layer.no_video": "先に動画を開いてください",
+    "video_layer.effect_not_here": "エフェクトがインストールされていません"
 }
