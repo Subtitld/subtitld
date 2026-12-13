@@ -275,9 +275,11 @@ for want, text in NAMED.items():
     check(f'{want} opens as {want}', opened(f'{want.lower()}.txt', text)[0], want)
 
 print('the shapes next')
-check('inline', opened('inline.txt', '0:01\t0:03\tHello\n0:04\t0:06\tWorld\n'), ('SRT', TWO))
+# Subtitle Edit's layouts (modules.layouts) are read as themselves: Unknown
+# 94's "m:ss<tab>m:ss<tab>text", Unknown 29's frames over the text.
+check('inline', opened('inline.txt', '0:01\t0:03\tHello\n0:04\t0:06\tWorld\n'), ('MINUTESTABS', TWO))
 check('block, frames at the video\'s rate', opened('block.txt', '00:00:01:12\t00:00:03:00\nHello\n\n00:00:04:00\t00:00:06:00\nWorld\n',
-                                                   {'framerate': 24.0}), ('SRT', [(1.5, 3.0, 'Hello'), (4.0, 6.0, 'World')]))
+                                                   {'framerate': 24.0}), ('TABTIMES', [(1.5, 3.0, 'Hello'), (4.0, 6.0, 'World')]))
 check('an SRT saved as .txt', opened('subrip.txt', '1\n00:00:01,000 --> 00:00:03,000\n<i>Hello</i>\n\n2\n00:00:04,000 --> 00:00:06,000\nWorld\n'),
       ('SRT', [(1.0, 3.0, '<i>Hello</i>'), (4.0, 6.0, 'World')]))
 check('a WebVTT saved as .txt', opened('webvtt.txt', 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n\n00:00:04.000 --> 00:00:06.000\nWorld\n'),
@@ -287,7 +289,7 @@ check('a table', opened('table.txt', 'Number,Start time in milliseconds,End time
 check('JSON in a .txt', opened('json.txt', '[{"start": 1, "end": 3, "text": "Hello"}, {"start": 4, "end": 6, "text": "World"}]'),
       ('SRT', TWO))
 check('UTF-16 with a byte order mark', opened('utf16.txt', '0:01\t0:03\tOlá\n0:04\t0:06\tMundo\n'.encode('utf-16')),
-      ('SRT', [(1.0, 3.0, 'Olá'), (4.0, 6.0, 'Mundo')]))
+      ('MINUTESTABS', [(1.0, 3.0, 'Olá'), (4.0, 6.0, 'Mundo')]))
 
 print('the shapes the older sniffers took, now read as the shapes')
 # Each read before by a named format, wrongly: JACOsub took the first word
@@ -313,8 +315,14 @@ TAKEN = {
                           [(1.0, 3.0, 'Hello\nthere'), (4.0, 6.0, 'World')]),
     'Unknown 12 (was MPSub)': ('1.00\t\t3.00\t\t\nHello\n\n4.00\t\t6.00\t\t\nWorld\n', TWO),
 }
+# Those Subtitle Edit writes are its layouts now (modules.layouts.promoted),
+# read as themselves; the rest are shapes of nobody's.
+AS_LAYOUTS = {'Unknown 48 (was JACOsub)': 'MSPAIRLINE', 'a dash first (was JACOsub)': 'MSPAIRLINE',
+              'Unknown 54 (was SBT)': 'STARTENDLINES', 'Unknown 17 (was SBT)': 'SOFTITLER',
+              'Unknown 64 (was SBT)': 'NUMBEREDHOURFRAMES', 'Unknown 66 (was DVD Producer)': 'SPACEDNUMBERED',
+              'Unknown 12 (was MPSub)': 'SECONDSTABS'}
 for name, (text, want) in TAKEN.items():
-    check(name, opened('taken.txt', text), ('SRT', want))
+    check(name, opened('taken.txt', text), (AS_LAYOUTS.get(name, 'SRT'), want))
 
 print('plain text last, as the Import panel reads it')
 check('a subtitle a line, blank lines left out', opened('lyrics.txt', 'First line\n\n  Second line. Still second  \n'),
@@ -326,11 +334,11 @@ check('an empty file has nothing in it', opened('empty.txt', ''), ('TXT', []))
 
 print('.csv and .tsv: tables of times and text, read only')
 check('Csv in a .csv', opened('se.csv', 'Number;Start time in milliseconds;End time in milliseconds;"Text"\n'
-                                     '1;1000;3000;"Hello"\n2;4000;6000;"World"\n'), ('TABLE', TWO))
+                                     '1;1000;3000;"Hello"\n2;4000;6000;"World"\n'), ('CSVMS', TWO))
 check('Csv5 in a .csv: frames', opened('csv5.csv', '00:00:01.12,00:00:03.00,Hello\n00:00:04.00,00:00:06.00,World\n'),
-      ('TABLE', [(1.48, 3.0, 'Hello'), (4.0, 6.0, 'World')]))
+      ('CSVDOTFRAMES', [(1.48, 3.0, 'Hello'), (4.0, 6.0, 'World')]))
 check('Tsv in a .tsv', opened('se.tsv', 'Number\tStart time in milliseconds\tEnd time in milliseconds\tText\n'
-                                     '1\t1000\t3000\tHello\n2\t4000\t6000\tWorld\n'), ('TABLE', TWO))
+                                     '1\t1000\t3000\tHello\n2\t4000\t6000\tWorld\n'), ('TSVNUMBERED', TWO))
 check('a .tsv with no header, clocks', opened('plain.tsv', '00:00:01,000\t00:00:03,000\tHello\n00:00:04,000\t00:00:06,000\tWorld\n'),
       ('TABLE', TWO))
 # Subtitld's own CSV export (modules.csv_export, Audition's markers) read
@@ -364,7 +372,7 @@ except file_io.CorruptedProjectFileError:
     check('JSON with no times still says so', 'CorruptedProjectFileError', 'CorruptedProjectFileError')
 
 print('saved: read only, so exported as another format')
-fmt, read_back = opened('export.txt', '00:00:01.000 00:00:03.000 Hello\n00:00:04.000 00:00:06.000 World\n')
+fmt, read_back = opened('export.txt', '[00:00:01] [00:00:03] Hello\n[00:00:04] [00:00:06] World\n')
 session.SUBTITLE.segments = file_io.process_subtitles_file(str(folder / 'export.txt'))[0]
 file_io.save_file(str(folder / 'export.srt'), fmt)
 check('as SRT through save_file', [(s['start'], s['end'], s['text']) for s in srt.read(str(folder / 'export.srt'))], TWO)

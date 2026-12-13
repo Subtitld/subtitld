@@ -82,7 +82,12 @@ def _hmsf(seconds, fps, separator=':', frame_separator=None, hour_digits=2):
 def _hmsf_carried(seconds, fps):
     """`seconds` as "HH:MM:SS:FF", a frame that rounds up to the next
     second carried into it (Subtitle Edit's ToHHMMSSFF)."""
-    return common.clock(seconds, fraction='ff', fps=fps)
+    hours, minutes, secs, millis = common.split(seconds)
+    frame = _half_up(millis / (1000.0 / fps))
+    if frame >= int(round(fps)):
+        hours, minutes, secs, _millis = common.split(int(seconds) + 1)
+        frame = 0
+    return f'{hours:02d}:{minutes:02d}:{secs:02d}:{frame:02d}'
 
 
 def _duration_ssff(segment, fps):
@@ -288,6 +293,19 @@ def _sniff_blocks(text, header, lines=(0, None), timeish=False, before=False):
 
 def _lines_under(under):
     return [line.strip() for line in under if line.strip()]
+
+
+def _rising(starts):
+    """True when each start is later than the one before: a log stamps
+    lines by the second, two in the same second, where subtitles do not."""
+    return all(later > earlier for earlier, later in zip(starts, starts[1:]))
+
+
+def _starts_rise(lines, pattern):
+    """True when the lines `pattern` matches start later each time (its
+    first three groups hours, minutes, seconds)."""
+    found = [pattern.match(line.strip()) for line in lines]
+    return _rising([int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) for m in found if m])
 
 
 def _register(**fields):
@@ -1013,7 +1031,8 @@ _register(id='YOUTUBECHAPTERSTEXT', name="YouTube's chapters (read; written as Y
 
 def _sniff_youtube_one_line(text, _extension):
     lines = _nonempty(text)
-    return bool(lines) and all(_YT_ONE_LINE.match(line.rstrip()) for line in lines)
+    matches = [_YT_ONE_LINE.match(line.rstrip()) for line in lines]
+    return bool(lines) and all(matches) and _rising([_yt_seconds(match) for match in matches])
 
 
 def _read_youtube_one_line(text, _fps):
@@ -1544,7 +1563,7 @@ def _sniff_tab_continued(start, refuse=None):
                 return False
             if not start.match(line.rstrip()) and not (line.startswith('\t') and not _TIMEISH.match(line)):
                 return False
-        return True
+        return _starts_rise(lines, start)
     return sniff
 
 
@@ -1618,7 +1637,7 @@ def _sniff_seconds_space(text, _extension):
     if not lines or not re.match(r'^\d\d:\d\d:\d\d \S', lines[0]):
         return False
     return all(_SECONDS_SPACE_TEXT.match(line.rstrip()) or (line.startswith('\t') and not _TIMEISH.match(line))
-               for line in lines)
+               for line in lines) and _starts_rise(lines, _SECONDS_SPACE_TEXT)
 
 
 def _read_seconds_space(text, _fps):
@@ -1657,7 +1676,7 @@ def _sniff_every_line(pattern):
     def sniff(text, _extension):
         lines = _nonempty(text)
         return bool(lines) and all(pattern.match(line.strip() + ('\t' if '\t' not in line.strip() else ''))
-                                   for line in lines)
+                                   for line in lines) and _starts_rise(lines, pattern)
     return sniff
 
 
@@ -2024,7 +2043,8 @@ def _write_bracket_dotted(segments, _fps):
 
 
 _register(id='BRACKETDOTTED', name='"[00.00.01] text", whole seconds in brackets (starts only)',
-          sniff=lambda text, _ext: bool(_nonempty(text)) and all(_BRACKET_DOTTED.match(line.strip()) for line in _nonempty(text)),
+          sniff=lambda text, _ext: bool(_nonempty(text)) and all(_BRACKET_DOTTED.match(line.strip()) for line in _nonempty(text))
+          and _starts_rise(_nonempty(text), _BRACKET_DOTTED),
           read=_read_bracket_dotted, write=_write_bracket_dotted, se_class=('UnknownSubtitle86',))
 
 # -------- Unknown 88: "SPEAKER:", the time, the text
