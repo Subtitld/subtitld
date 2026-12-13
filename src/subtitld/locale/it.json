@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Il suo effetto non è installato",
     "export_dialog.video_layers": "Livelli video",
     "export_dialog.burn_subtitles": "Sottotitoli e titoli",
-    "export_dialog.video_layers_left_out": "I livelli video non generati o non aggiornati vengono esclusi: {count}"
+    "export_dialog.video_layers_left_out": "I livelli video non generati o non aggiornati vengono esclusi: {count}",
+    "video_layer.renders": "Rendering",
+    "video_layer.export_render": "Esporta il rendering di questo livello…",
+    "video_layer.export_renders": "Esporta i rendering del progetto ({count})…",
+    "video_layer.import_renders": "Importa rendering…",
+    "video_layer.renders_size": "Rendering conservati su questo computer: {size}",
+    "video_layer.clear_renders": "Elimina i rendering non usati da questo progetto",
+    "video_layer.clear_renders_text": "I rendering di questo video che nessun livello del progetto usa vengono eliminati da questo computer. Si possono generare di nuovo.",
+    "video_layer.clear": "Elimina",
+    "video_layer.export_renders_title": "Dove salvare i rendering",
+    "video_layer.import_renders_title": "Rendering da importare",
+    "video_layer.render_files": "Rendering dei livelli video",
+    "video_layer.renders_not_written": "I rendering non sono stati scritti: {reason}",
+    "video_layer.renders_not_read": "Un rendering non è stato letto: {reason}",
+    "video_layer.state.receiving": "In arrivo"
 }

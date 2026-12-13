@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Het effect is niet geïnstalleerd",
     "export_dialog.video_layers": "Videolagen",
     "export_dialog.burn_subtitles": "Ondertitels en titels",
-    "export_dialog.video_layers_left_out": "Videolagen die niet gemaakt of verouderd zijn, worden weggelaten: {count}"
+    "export_dialog.video_layers_left_out": "Videolagen die niet gemaakt of verouderd zijn, worden weggelaten: {count}",
+    "video_layer.renders": "Renders",
+    "video_layer.export_render": "Render van deze laag exporteren…",
+    "video_layer.export_renders": "Renders van het project exporteren ({count})…",
+    "video_layer.import_renders": "Renders importeren…",
+    "video_layer.renders_size": "Renders op deze computer: {size}",
+    "video_layer.clear_renders": "Renders wissen die dit project niet gebruikt",
+    "video_layer.clear_renders_text": "Renders van deze video die geen laag van dit project gebruikt, worden van deze computer gewist. Ze kunnen opnieuw gemaakt worden.",
+    "video_layer.clear": "Wissen",
+    "video_layer.export_renders_title": "Waar de renders komen",
+    "video_layer.import_renders_title": "Te importeren renders",
+    "video_layer.render_files": "Renders van videolagen",
+    "video_layer.renders_not_written": "De renders zijn niet geschreven: {reason}",
+    "video_layer.renders_not_read": "Een render is niet gelezen: {reason}",
+    "video_layer.state.receiving": "Ontvangen…"
 }

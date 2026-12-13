@@ -36,7 +36,8 @@ from subtitld.modules import cue_kinds, session, video_layer_effects, video_laye
 log = logging.getLogger(__name__)
 
 MARGIN = 32          # pixels of picture around the region the effect also reads
-NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE = 'no_effect', 'not_made', 'making', 'ready', 'out_of_date'
+NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE, RECEIVING = (
+    'no_effect', 'not_made', 'making', 'ready', 'out_of_date', 'receiving')
 MAX_PATCH_BYTES = 64 * 2**20
 
 
@@ -445,7 +446,8 @@ _states = {}
 
 
 def state(cue, segments=None, fingerprint=None, rate=None):
-    """NO_EFFECT, NOT_MADE, MAKING, READY or OUT_OF_DATE (see above). Asked
+    """NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE or RECEIVING (a
+    co-editor is sending it; see above). Asked
     for while painting: known states are kept until a render changes."""
     if not cue.get('effect'):
         return NO_EFFECT
@@ -468,8 +470,29 @@ def state(cue, segments=None, fingerprint=None, rate=None):
         else:
             found = NOT_MADE
         _states[(cue.get('id'), key)] = found
+    if found != READY and key in _receiving:
+        return RECEIVING
     return found
 
 
 def forget_states():
     _states.clear()
+
+
+_receiving = set()
+
+
+def set_receiving(keys):
+    """The render keys a co-editor is sending this computer now (modules.collab_service)."""
+    global _receiving
+    keys = set(keys)
+    if keys != _receiving:
+        _receiving = keys
+        hub.changed.emit('')
+
+
+def came(key):
+    """A render made elsewhere is here now (a bundle read, or one a co-editor sent): its layers show it."""
+    _states.clear()
+    hub.made.emit(key)
+    hub.changed.emit('')

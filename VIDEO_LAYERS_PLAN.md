@@ -223,6 +223,35 @@ I have it" needs no coordination.
 - An imported bundle whose key matches no layer is kept until Clear; one
   whose key matches is used at once.
 
+As built (M6, modules/video_layer_bundles.py):
+
+- **Bundle file:** a stored (not compressed) zip: `render.json` (format,
+  version, key, media fingerprint, effect, fps, picture size, frame range,
+  and per frame `[frame, x, y, w, h, picture hash]`) and
+  `images/<sha256[:40]>.<png|webp>`, each picture once. Fixed names order and
+  dates, so the same render gives the same bytes, and so the same hash, on
+  every computer.
+- **Reading checks everything first:** format and version, key shape,
+  frames inside the render's range and not twice, rectangles inside the
+  picture, each picture's hash and magic bytes, sizes (64 MB a picture,
+  8 GB a bundle). A bundle goes into the store of the media it names,
+  whatever is open; a render already here is left as it is.
+- **Panel:** a Renders menu: export this layer's render, export the
+  project's renders, import, the size kept on this computer, and "Clear
+  renders this project does not use" (asks first).
+- **Co-editing** (modules/collab_service.sync_renders, on the transfer
+  timer): with "share media" on, each made render is written as a bundle
+  under the user cache, described like media and put on the project's
+  media list as kind `video_layer` with the render key as its name, then
+  announced in `have`. Whatever the switch, a layer whose key is on the
+  media list but not here is fetched from a holder (the lane and panel say
+  "receiving"); a bundle that comes is read in and passed on.
+- **Needs subtitld.cc:** the site's `CollabMedia.Kind` has no
+  `video_layer` yet, so today's site refuses the listing. The app notes the
+  refusal once per connection and keeps renders local; nothing else
+  changes. Adding the kind (and a migration) on the site is a separate,
+  small change, not done (ask first).
+
 ## Milestones
 
 1. **Cue kind.** `kind: 'video'` with `layer`, `effect`, `effect_settings`,
@@ -241,7 +270,8 @@ I have it" needs no coordination.
    Done 2026-12-12.
 5. **Export**: burned-in with layers, video-only export. Done 2026-12-12.
 6. **Sharing renders**: render bundles, Export/Import renders, and renders
-   over co-editing links (see "Sharing renders").
+   over co-editing links (see "Sharing renders"). Done 2026-12-13; the
+   co-editing half waits for subtitld.cc to accept `video_layer` media.
 7. **Editor-project export** of layers as alpha clips.
 
 Not now (dropped for the foundation, 2026-12-12): built-in blur / pixelate

@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Jej efekt nie jest zainstalowany",
     "export_dialog.video_layers": "Warstwy wideo",
     "export_dialog.burn_subtitles": "Napisy i tytuły",
-    "export_dialog.video_layers_left_out": "Warstwy wideo niewygenerowane lub nieaktualne zostaną pominięte: {count}"
+    "export_dialog.video_layers_left_out": "Warstwy wideo niewygenerowane lub nieaktualne zostaną pominięte: {count}",
+    "video_layer.renders": "Rendery",
+    "video_layer.export_render": "Eksportuj render tej warstwy…",
+    "video_layer.export_renders": "Eksportuj rendery projektu ({count})…",
+    "video_layer.import_renders": "Importuj rendery…",
+    "video_layer.renders_size": "Rendery przechowywane na tym komputerze: {size}",
+    "video_layer.clear_renders": "Usuń rendery nieużywane w tym projekcie",
+    "video_layer.clear_renders_text": "Rendery tego wideo, których nie używa żadna warstwa projektu, zostaną usunięte z tego komputera. Można je wygenerować ponownie.",
+    "video_layer.clear": "Usuń",
+    "video_layer.export_renders_title": "Gdzie zapisać rendery",
+    "video_layer.import_renders_title": "Rendery do zaimportowania",
+    "video_layer.render_files": "Rendery warstw wideo",
+    "video_layer.renders_not_written": "Nie zapisano renderów: {reason}",
+    "video_layer.renders_not_read": "Nie odczytano renderu: {reason}",
+    "video_layer.state.receiving": "Odbieranie"
 }

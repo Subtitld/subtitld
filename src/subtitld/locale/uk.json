@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Його ефект не встановлено",
     "export_dialog.video_layers": "Відеошари",
     "export_dialog.burn_subtitles": "Субтитри й титри",
-    "export_dialog.video_layers_left_out": "Нестворені або застарілі відеошари не ввійдуть: {count}"
+    "export_dialog.video_layers_left_out": "Нестворені або застарілі відеошари не ввійдуть: {count}",
+    "video_layer.renders": "Рендери",
+    "video_layer.export_render": "Експортувати рендер цього шару…",
+    "video_layer.export_renders": "Експортувати рендери проєкту ({count})…",
+    "video_layer.import_renders": "Імпортувати рендери…",
+    "video_layer.renders_size": "Рендери на цьому комп'ютері: {size}",
+    "video_layer.clear_renders": "Видалити рендери, які проєкт не використовує",
+    "video_layer.clear_renders_text": "Рендери цього відео, які не використовує жоден шар проєкту, буде видалено з комп'ютера. Їх можна створити знову.",
+    "video_layer.clear": "Видалити",
+    "video_layer.export_renders_title": "Куди зберегти рендери",
+    "video_layer.import_renders_title": "Рендери для імпорту",
+    "video_layer.render_files": "Рендери відеошарів",
+    "video_layer.renders_not_written": "Рендери не записано: {reason}",
+    "video_layer.renders_not_read": "Рендер не прочитано: {reason}",
+    "video_layer.state.receiving": "Отримання"
 }

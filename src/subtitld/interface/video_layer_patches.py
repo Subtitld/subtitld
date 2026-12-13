@@ -42,9 +42,12 @@ def _signature(segments):
 class PatchPainter(QObject):
     # A patch asked for came: paint again.
     ready = Signal()
+    # The open video's fingerprint is known (worked out off the GUI thread).
+    known = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.known.connect(self._known)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage) or None (no patch there)
@@ -64,7 +67,7 @@ class PatchPainter(QObject):
         """Patches read before are read again: every one, or one render's (a
         render made again, taken from a co-editor, or cleared)."""
         with self.lock:
-            if key is None:
+            if not key:
                 self.images.clear()
                 self.asked.clear()
             else:
@@ -89,7 +92,13 @@ class PatchPainter(QObject):
         if self.closed or path != self.fingerprint_for:
             return
         self.fingerprint = value or ''
+        self.known.emit()
         self.ready.emit()
+
+    def _known(self):
+        """Layers asked about before the fingerprint was known were told "not made": asked again."""
+        from subtitld.modules import video_layer_render
+        video_layer_render.hub.changed.emit('')
 
     def render_keys(self):
         """{id(cue): render key} for the open project and media, or {} while
@@ -126,7 +135,7 @@ class PatchPainter(QObject):
         out = []
         for cue in showing:
             key = keys.get(id(cue))
-            if key is None:
+            if not key:
                 continue
             found = self._get(store, key, frame)
             if found:

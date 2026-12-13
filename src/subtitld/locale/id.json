@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Efeknya tidak terpasang",
     "export_dialog.video_layers": "Lapisan video",
     "export_dialog.burn_subtitles": "Subtitle dan judul",
-    "export_dialog.video_layers_left_out": "Lapisan video yang belum dibuat atau usang tidak disertakan: {count}"
+    "export_dialog.video_layers_left_out": "Lapisan video yang belum dibuat atau usang tidak disertakan: {count}",
+    "video_layer.renders": "Hasil render",
+    "video_layer.export_render": "Ekspor hasil render lapisan ini…",
+    "video_layer.export_renders": "Ekspor hasil render proyek ({count})…",
+    "video_layer.import_renders": "Impor hasil render…",
+    "video_layer.renders_size": "Hasil render yang disimpan di komputer ini: {size}",
+    "video_layer.clear_renders": "Hapus hasil render yang tidak dipakai proyek ini",
+    "video_layer.clear_renders_text": "Hasil render video ini yang tidak dipakai lapisan mana pun di proyek ini akan dihapus dari komputer ini. Semuanya bisa dibuat lagi.",
+    "video_layer.clear": "Hapus",
+    "video_layer.export_renders_title": "Tempat menyimpan hasil render",
+    "video_layer.import_renders_title": "Hasil render untuk diimpor",
+    "video_layer.render_files": "Hasil render lapisan video",
+    "video_layer.renders_not_written": "Hasil render tidak ditulis: {reason}",
+    "video_layer.renders_not_read": "Sebuah hasil render tidak terbaca: {reason}",
+    "video_layer.state.receiving": "Menerima"
 }

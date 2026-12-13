@@ -2026,5 +2026,19 @@
     "video_layer.effect_not_here": "O efeito dela não está instalado",
     "export_dialog.video_layers": "Camadas de vídeo",
     "export_dialog.burn_subtitles": "Legendas e títulos",
-    "export_dialog.video_layers_left_out": "Camadas de vídeo não geradas ou desatualizadas ficam de fora: {count}"
+    "export_dialog.video_layers_left_out": "Camadas de vídeo não geradas ou desatualizadas ficam de fora: {count}",
+    "video_layer.renders": "Imagens geradas",
+    "video_layer.export_render": "Exportar a imagem gerada desta camada…",
+    "video_layer.export_renders": "Exportar as imagens geradas do projeto ({count})…",
+    "video_layer.import_renders": "Importar imagens geradas…",
+    "video_layer.renders_size": "Imagens geradas guardadas neste computador: {size}",
+    "video_layer.clear_renders": "Apagar as imagens geradas que este projeto não usa",
+    "video_layer.clear_renders_text": "As imagens geradas deste vídeo que nenhuma camada deste projeto usa serão apagadas deste computador. Elas podem ser geradas de novo.",
+    "video_layer.clear": "Apagar",
+    "video_layer.export_renders_title": "Onde guardar as imagens geradas",
+    "video_layer.import_renders_title": "Imagens geradas para importar",
+    "video_layer.render_files": "Imagens geradas de camadas de vídeo",
+    "video_layer.renders_not_written": "As imagens geradas não foram gravadas: {reason}",
+    "video_layer.renders_not_read": "Uma imagem gerada não foi lida: {reason}",
+    "video_layer.state.receiving": "Recebendo"
 }

@@ -4953,13 +4953,15 @@ def update(self):
 
 
 
-_VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6'}
+_VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
+                       'receiving': '#ff7fd3c9'}
 
 
 def _paint_video_state(painter, rect, cue):
     """A line along the bottom of a video layer's box: how far its render
     has come while it is made, amber when it is out of date, dotted when it
-    has an effect but was never made; none once made."""
+    has an effect but was never made, dashed while a co-editor sends it;
+    none once made."""
     state = video_layer_render.state(cue)
     color = _VIDEO_STATE_COLORS.get(state)
     if color is None or rect.width() < 4:
@@ -4973,6 +4975,9 @@ def _paint_video_state(painter, rect, cue):
         painter.fillRect(bar, QColor(color))
     elif state == video_layer_render.OUT_OF_DATE:
         painter.fillRect(bar, QColor(color))
+    elif state == video_layer_render.RECEIVING:
+        painter.setPen(QPen(QColor(color), 2, Qt.DashLine))
+        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
     else:
         pen = QPen(QColor(color), 1.5, Qt.DotLine)
         painter.setPen(pen)

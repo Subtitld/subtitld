@@ -13,19 +13,23 @@ effects are those Subtitld and the add-ons installed offer
 (modules.video_layer_effects); none chosen ('') until one is.
 """
 
+import os
+
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QSpinBox, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QMenu, QPushButton, QSpinBox, QWidget)
 
 from subtitld.interface import theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.translation import _
-from subtitld.modules import cue_kinds, history, session, video_layer_effects, video_layer_render
+from subtitld.modules import (cue_kinds, history, session, video_layer_bundles, video_layer_effects,
+                              video_layer_render, video_layer_store, video_layers)
 from subtitld.modules.addons import schema as _schema
 
 _STATE_TEXT = {video_layer_render.NOT_MADE: 'video_layer.state.not_made',
                video_layer_render.READY: 'video_layer.state.ready',
-               video_layer_render.OUT_OF_DATE: 'video_layer.state.out_of_date'}
+               video_layer_render.OUT_OF_DATE: 'video_layer.state.out_of_date',
+               video_layer_render.RECEIVING: 'video_layer.state.receiving'}
 _WHY_NOT = {'no_effect': 'video_layer.effect_not_here', 'no_video': 'video_layer.no_video',
             'below_not_made': 'video_layer.below_not_made'}
 
@@ -77,6 +81,16 @@ class VideoLayerPanel(QWidget):
         self.make_button.setProperty('class', 'subtitle_formatting_button')
         self.make_button.clicked.connect(self._make)
         self.layout().addWidget(self.make_button, 0, Qt.AlignBottom)
+
+        # The renders as files of their own (modules.video_layer_bundles), and what they take on disk.
+        self.renders_button = QPushButton()
+        self.renders_button.setObjectName('video_layer_renders_button')
+        self.renders_button.setProperty('class', 'subtitle_formatting_button')
+        self.renders_button.setIcon(theme.icon('video_layer_renders.svg'))
+        self.renders_menu = QMenu(self.renders_button)
+        self.renders_menu.aboutToShow.connect(self._fill_renders_menu)
+        self.renders_button.setMenu(self.renders_menu)
+        self.layout().addWidget(self.renders_button, 0, Qt.AlignBottom)
 
         # Why the last make did not, until another layer is shown or made.
         self.problem = None
@@ -138,6 +152,8 @@ class VideoLayerPanel(QWidget):
             self.problem = None
         effect = video_layer_effects.get(cue.get('effect'))
         self.settings_button.setVisible(bool(effect and effect.settings))
+        self.renders_button.setToolTip(_('video_layer.renders'))
+        self.renders_button.setAccessibleName(_('video_layer.renders'))
         self.settings_button.setToolTip(_('video_layer.settings'))
         self.settings_button.setAccessibleName(_('video_layer.settings'))
         state = video_layer_render.state(cue)
@@ -169,7 +185,7 @@ class VideoLayerPanel(QWidget):
 
     def _render_changed(self, cue_id):
         cue = self._current()
-        if cue is not None and cue.get('id') == cue_id and self.isVisible():
+        if cue is not None and cue_id in (cue.get('id'), '') and self.isVisible():
             self.refresh_state()
 
     def _make(self):
@@ -192,6 +208,103 @@ class VideoLayerPanel(QWidget):
         if not made and message:
             self.problem = (cue_id, message)
         self.refresh_state()
+
+    # --------------------------------------------------------------- renders
+    def _media(self):
+        """(video path, fingerprint, store) of the video open, or Nones."""
+        path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
+        fingerprint = video_layers.media_fingerprint(path) if path else ''
+        return path, fingerprint, video_layer_store.for_media(fingerprint)
+
+    def _made_keys(self):
+        """{render key: label} of the project's layers made for the video open."""
+        _path, fingerprint, store = self._media()
+        if store is None:
+            return {}
+        segments = session.SUBTITLE.segments
+        out = {}
+        for cue in cue_kinds.video_layers(segments):
+            if cue.get('effect'):
+                key = video_layers.render_key(cue, segments, fingerprint)
+                if store.ready(key):
+                    out.setdefault(key, cue.get('text') or '')
+        return out
+
+    def _fill_renders_menu(self):
+        menu = self.renders_menu
+        menu.clear()
+        cue = self._current()
+        _path, fingerprint, store = self._media()
+        made = self._made_keys()
+        key = video_layers.render_key(cue, session.SUBTITLE.segments, fingerprint) if cue and store else None
+        this = menu.addAction(_('video_layer.export_render'))
+        this.setEnabled(key in made)
+        this.triggered.connect(lambda: self._export([key]))
+        every = menu.addAction(_('video_layer.export_renders').format(count=len(made)))
+        every.setEnabled(bool(made))
+        every.triggered.connect(lambda: self._export(list(made)))
+        menu.addAction(_('video_layer.import_renders')).triggered.connect(self._import)
+        menu.addSeparator()
+        size = video_layer_store.total_size()
+        kept = menu.addAction(_('video_layer.renders_size').format(size=_size_text(size)))
+        kept.setEnabled(False)
+        clear = menu.addAction(_('video_layer.clear_renders'))
+        clear.setEnabled(store is not None and len(store.keys()) > len(made))
+        clear.triggered.connect(self._clear)
+
+    def _export(self, keys):
+        _path, fingerprint, store = self._media()
+        if store is None or not keys:
+            return
+        folder = QFileDialog.getExistingDirectory(self.window(), _('video_layer.export_renders_title'))
+        if not folder:
+            return
+        problems = []
+        for key in keys:
+            try:
+                video_layer_bundles.write(store, key, os.path.join(folder, video_layer_bundles.file_name(key)),
+                                          fingerprint)
+            except (OSError, video_layer_bundles.BundleError) as error:
+                problems.append(str(error))
+        if problems:
+            self._tell(_('video_layer.renders_not_written').format(reason=problems[0]))
+
+    def _import(self):
+        paths, _filter = QFileDialog.getOpenFileNames(self.window(), _('video_layer.import_renders_title'), '',
+                                                      f'{_("video_layer.render_files")} (*.{video_layer_bundles.EXTENSION})')
+        if not paths:
+            return
+        _path, fingerprint, _store = self._media()
+        problems = []
+        for path in paths:
+            try:
+                video_layer_render.came(video_layer_bundles.bring_in(path, fingerprint))
+            except (OSError, video_layer_bundles.BundleError, ValueError) as error:
+                problems.append(f'{os.path.basename(path)}: {error}')
+        self.refresh_state()
+        if problems:
+            self._tell(_('video_layer.renders_not_read').format(reason=problems[0]))
+
+    def _clear(self):
+        _path, _fingerprint, store = self._media()
+        if store is None:
+            return
+        dialog = utils.SimpleDialog(self.window(), title=_('video_layer.clear_renders'))
+        text = QLabel(_('video_layer.clear_renders_text'))
+        text.setWordWrap(True)
+        dialog.content.layout().addWidget(text)
+        dialog.accept_button.setText(_('video_layer.clear'))
+        if dialog.exec():
+            store.clear(keep=set(self._made_keys()))
+            video_layer_render.came('')
+
+    def _tell(self, text):
+        dialog = utils.SimpleDialog(self.window(), title=_('video_layer.renders'))
+        label = QLabel(text)
+        label.setWordWrap(True)
+        dialog.content.layout().addWidget(label)
+        dialog.reject_button.setVisible(False)
+        dialog.exec()
 
     def _settings(self):
         cue = self._current()
@@ -294,3 +407,11 @@ class EffectSettingsDialog(utils.SimpleDialog):
             if value != field.get('default'):
                 out[field['key']] = value
         return out
+
+
+def _size_text(size):
+    if size >= 1024 ** 3:
+        return f'{size / 1024 ** 3:.1f} GB'
+    if size >= 1024 ** 2:
+        return f'{size / 1024 ** 2:.1f} MB'
+    return f'{max(0, round(size / 1024))} KB'

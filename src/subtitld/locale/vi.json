@@ -1657,5 +1657,19 @@
     "video_layer.effect_not_here": "Hiệu ứng của lớp chưa được cài",
     "export_dialog.video_layers": "Lớp video",
     "export_dialog.burn_subtitles": "Phụ đề và tiêu đề",
-    "export_dialog.video_layers_left_out": "Các lớp video chưa tạo hoặc đã lỗi thời sẽ bị bỏ qua: {count}"
+    "export_dialog.video_layers_left_out": "Các lớp video chưa tạo hoặc đã lỗi thời sẽ bị bỏ qua: {count}",
+    "video_layer.renders": "Bản kết xuất",
+    "video_layer.export_render": "Xuất bản kết xuất của lớp này…",
+    "video_layer.export_renders": "Xuất các bản kết xuất của dự án ({count})…",
+    "video_layer.import_renders": "Nhập bản kết xuất…",
+    "video_layer.renders_size": "Bản kết xuất lưu trên máy này: {size}",
+    "video_layer.clear_renders": "Xóa các bản kết xuất dự án này không dùng",
+    "video_layer.clear_renders_text": "Các bản kết xuất của video này mà không lớp nào trong dự án dùng sẽ bị xóa khỏi máy. Có thể tạo lại sau.",
+    "video_layer.clear": "Xóa",
+    "video_layer.export_renders_title": "Nơi lưu bản kết xuất",
+    "video_layer.import_renders_title": "Bản kết xuất cần nhập",
+    "video_layer.render_files": "Bản kết xuất lớp video",
+    "video_layer.renders_not_written": "Không ghi được bản kết xuất: {reason}",
+    "video_layer.renders_not_read": "Không đọc được một bản kết xuất: {reason}",
+    "video_layer.state.receiving": "Đang nhận"
 }
