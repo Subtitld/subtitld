@@ -219,10 +219,10 @@ I have it" needs no coordination.
   layer renders" (on by default, saved with the project; off, this
   computer neither sends nor fetches renders and makes its own). A
   layer whose render is on its way shows "receiving" on its lane.
-- **Without co-editing:** Export renders… / Import renders… in the Video
-  layers panel writes and reads bundles, so a render can go along with a
-  project by hand. Renders are never inside the .usfx (size).
-- An imported bundle whose key matches no layer is kept until Clear; one
+- **Without co-editing:** no export or import of renders by hand (the
+  user dropped it, 2026-12-13); each computer makes its own. Renders are
+  never inside the .usfx (size).
+- A received bundle whose key matches no layer is kept until Clear; one
   whose key matches is used at once.
 
 As built (M6, modules/video_layer_bundles.py):
@@ -238,8 +238,7 @@ As built (M6, modules/video_layer_bundles.py):
   picture, each picture's hash and magic bytes, sizes (64 MB a picture,
   8 GB a bundle). A bundle goes into the store of the media it names,
   whatever is open; a render already here is left as it is.
-- **Panel:** a Renders menu: export this layer's render, export the
-  project's renders, import, the size kept on this computer, and "Clear
+- **Panel:** a Renders menu: the size kept on this computer, and "Clear
   renders this project does not use" (asks first).
 - **Co-editing** (modules/collab_service.sync_renders, on the transfer
   timer): with "share video layer renders" on (collab_state
@@ -272,8 +271,7 @@ As built (M6, modules/video_layer_bundles.py):
    checked with the test add-on (tests/addons_mock/mock_patch_addon.py).
    Done 2026-12-12.
 5. **Export**: burned-in with layers, video-only export. Done 2026-12-12.
-6. **Sharing renders**: render bundles, Export/Import renders, and renders
-   over co-editing links (see "Sharing renders"). Done 2026-12-13; the
+6. **Sharing renders**: render bundles and renders over co-editing links (see "Sharing renders"). Done 2026-12-13; the
    co-editing half waits for subtitld.cc to accept `video_layer` media.
 7. **Editor-project export** of layers as alpha clips.
 

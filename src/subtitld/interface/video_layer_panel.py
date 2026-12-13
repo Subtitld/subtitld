@@ -13,17 +13,15 @@ effects are those Subtitld and the add-ons installed offer
 (modules.video_layer_effects); none chosen ('') until one is.
 """
 
-import os
-
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSpinBox, QWidget)
 
 from subtitld.interface import theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.translation import _
-from subtitld.modules import (cue_kinds, history, session, video_layer_bundles, video_layer_effects,
-                              video_layer_render, video_layer_store, video_layers)
+from subtitld.modules import (cue_kinds, history, session, video_layer_effects, video_layer_render,
+                              video_layer_store, video_layers)
 from subtitld.modules.addons import schema as _schema
 
 _STATE_TEXT = {video_layer_render.NOT_MADE: 'video_layer.state.not_made',
@@ -233,57 +231,14 @@ class VideoLayerPanel(QWidget):
     def _fill_renders_menu(self):
         menu = self.renders_menu
         menu.clear()
-        cue = self._current()
-        _path, fingerprint, store = self._media()
+        _path, _fingerprint, store = self._media()
         made = self._made_keys()
-        key = video_layers.render_key(cue, session.SUBTITLE.segments, fingerprint) if cue and store else None
-        this = menu.addAction(_('video_layer.export_render'))
-        this.setEnabled(key in made)
-        this.triggered.connect(lambda: self._export([key]))
-        every = menu.addAction(_('video_layer.export_renders').format(count=len(made)))
-        every.setEnabled(bool(made))
-        every.triggered.connect(lambda: self._export(list(made)))
-        menu.addAction(_('video_layer.import_renders')).triggered.connect(self._import)
-        menu.addSeparator()
         size = video_layer_store.total_size()
         kept = menu.addAction(_('video_layer.renders_size').format(size=_size_text(size)))
         kept.setEnabled(False)
         clear = menu.addAction(_('video_layer.clear_renders'))
         clear.setEnabled(store is not None and len(store.keys()) > len(made))
         clear.triggered.connect(self._clear)
-
-    def _export(self, keys):
-        _path, fingerprint, store = self._media()
-        if store is None or not keys:
-            return
-        folder = QFileDialog.getExistingDirectory(self.window(), _('video_layer.export_renders_title'))
-        if not folder:
-            return
-        problems = []
-        for key in keys:
-            try:
-                video_layer_bundles.write(store, key, os.path.join(folder, video_layer_bundles.file_name(key)),
-                                          fingerprint)
-            except (OSError, video_layer_bundles.BundleError) as error:
-                problems.append(str(error))
-        if problems:
-            self._tell(_('video_layer.renders_not_written').format(reason=problems[0]))
-
-    def _import(self):
-        kinds = f'{_("video_layer.render_files")} (*.{video_layer_bundles.EXTENSION})'
-        paths, _filter = QFileDialog.getOpenFileNames(self.window(), _('video_layer.import_renders_title'), '', kinds)
-        if not paths:
-            return
-        _path, fingerprint, _store = self._media()
-        problems = []
-        for path in paths:
-            try:
-                video_layer_render.came(video_layer_bundles.bring_in(path, fingerprint))
-            except (OSError, video_layer_bundles.BundleError, ValueError) as error:
-                problems.append(f'{os.path.basename(path)}: {error}')
-        self.refresh_state()
-        if problems:
-            self._tell(_('video_layer.renders_not_read').format(reason=problems[0]))
 
     def _clear(self):
         _path, _fingerprint, store = self._media()
@@ -297,14 +252,6 @@ class VideoLayerPanel(QWidget):
         if dialog.exec():
             store.clear(keep=set(self._made_keys()))
             video_layer_render.came('')
-
-    def _tell(self, text):
-        dialog = utils.SimpleDialog(self.window(), title=_('video_layer.renders'))
-        label = QLabel(text)
-        label.setWordWrap(True)
-        dialog.content.layout().addWidget(label)
-        dialog.reject_button.setVisible(False)
-        dialog.exec()
 
     def _settings(self):
         cue = self._current()
