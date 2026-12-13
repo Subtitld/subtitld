@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Renders van videolagen",
     "video_layer.renders_not_written": "De renders zijn niet geschreven: {reason}",
     "video_layer.renders_not_read": "Een render is niet gelezen: {reason}",
-    "video_layer.state.receiving": "Ontvangen…"
+    "video_layer.state.receiving": "Ontvangen…",
+    "collab.renders_share": "Renders van videolagen delen",
+    "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf."
 }

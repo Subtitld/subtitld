@@ -290,19 +290,22 @@ def _set_receiving(keys):
 
 
 def sync_renders():
-    """Renders are picture made from the media, so they go where the media go: when the person shares the
-    project's media, the renders made here are put on its media list (as render bundles, by their hash) and
-    announced; whatever the choice, a layer's render missing here comes from whoever has it."""
+    """Video layer renders, when the person shares them (sharing_renders, apart from the media): the renders
+    made here are put on the project's media list (as render bundles, by their hash) and announced, and a
+    layer's render missing here comes from whoever has it."""
     global _render_registering
     from subtitld.modules import collab_media, video_layer_bundles
     if _connection is None or _transfers is None or not collab_state.shared():
+        return
+    if not sharing_renders():
+        _set_receiving(set())
         return
     engine = _connection.engine
     fingerprint, keys = _project_renders()
     if fingerprint is None:
         return
     made = [key for key, here in keys.items() if here and key not in _renders]
-    if made and sharing_media() and not _renders_refused and not service.running(_render_registering):
+    if made and not _renders_refused and not service.running(_render_registering):
         doc_id = collab_state.STATE['doc']
         folder = _render_folder()
 
@@ -400,11 +403,27 @@ def set_sharing_media(on):
     _tell('media')
 
 
+def sharing_renders():
+    """Whether video layer renders go between this computer and the collaborators (both ways)."""
+    return bool(collab_state.STATE.get('share_renders', True))
+
+
+def set_sharing_renders(on):
+    """The person's choice for this project (saved with it). Off, renders made here are not announced, and
+    those missing here are made here, not fetched."""
+    collab_state.STATE['share_renders'] = bool(on)
+    session.set_unsaved(True)
+    if not on:
+        _set_receiving(set())
+    _announce()
+    _tell('media')
+
+
 def _announce():
     """What this app can send: the project's dub files here, and its other media when the person shares them."""
     if _connection is not None:
         media = [item['hash'] for item in _media_files] if sharing_media() else []
-        renders = list(_renders.values()) if sharing_media() else []
+        renders = list(_renders.values()) if sharing_renders() else []
         _connection.engine.have(sorted(set(media) | set(renders) | set(_dub_hashes_here())))
 
 
@@ -428,7 +447,8 @@ def _received(file_hash, path):
         description = {'hash': file_hash, 'size': download.size, 'chunk_size': download.chunk_size,
                        'chunks': download.chunks}
         collab_media.index().remember(path, description)
-        if entry.get('kind') != 'video':
+        if entry.get('kind') not in ('video', 'video_layer'):
+            # (renders are announced by themselves, under their own switch: sync_renders)
             _media_files = [f for f in _media_files if f['hash'] != file_hash] + [
                 dict(description, kind=entry.get('kind'), name=entry.get('name'), path=path, fingerprint='')]
         if entry.get('kind') == 'dub' or download.kind == 'dub':

@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Rendery video vrstev",
     "video_layer.renders_not_written": "Rendery se nezapsaly: {reason}",
     "video_layer.renders_not_read": "Render se nenačetl: {reason}",
-    "video_layer.state.receiving": "Přijímá se"
+    "video_layer.state.receiving": "Přijímá se",
+    "collab.renders_share": "Sdílet rendery video vrstev",
+    "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní."
 }

@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Bản kết xuất lớp video",
     "video_layer.renders_not_written": "Không ghi được bản kết xuất: {reason}",
     "video_layer.renders_not_read": "Không đọc được một bản kết xuất: {reason}",
-    "video_layer.state.receiving": "Đang nhận"
+    "video_layer.state.receiving": "Đang nhận",
+    "collab.renders_share": "Chia sẻ bản kết xuất lớp video",
+    "collab.renders_share_tip": "Lớp video tạo trên một máy được gửi trực tiếp và mã hóa đến những người khác trong dự án, để không ai phải tạo lại. Khi tắt, máy này không gửi cũng không nhận: tự tạo lấy."
 }

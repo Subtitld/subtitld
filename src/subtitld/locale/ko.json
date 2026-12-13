@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "비디오 레이어 렌더",
     "video_layer.renders_not_written": "렌더를 쓰지 못했습니다: {reason}",
     "video_layer.renders_not_read": "렌더를 읽지 못했습니다: {reason}",
-    "video_layer.state.receiving": "받는 중"
+    "video_layer.state.receiving": "받는 중",
+    "collab.renders_share": "비디오 레이어 렌더 공유",
+    "collab.renders_share_tip": "한 컴퓨터에서 만든 비디오 레이어를 프로젝트의 다른 사람에게 암호화해 직접 보내므로 아무도 다시 만들 필요가 없습니다. 끄면 이 컴퓨터는 주고받지 않고 직접 만듭니다."
 }

@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Video katmanı render'ları",
     "video_layer.renders_not_written": "Render'lar yazılamadı: {reason}",
     "video_layer.renders_not_read": "Bir render okunamadı: {reason}",
-    "video_layer.state.receiving": "Alınıyor"
+    "video_layer.state.receiving": "Alınıyor",
+    "collab.renders_share": "Video katmanı render'larını paylaş",
+    "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur."
 }

@@ -270,8 +270,8 @@ class VideoLayerPanel(QWidget):
             self._tell(_('video_layer.renders_not_written').format(reason=problems[0]))
 
     def _import(self):
-        paths, _filter = QFileDialog.getOpenFileNames(self.window(), _('video_layer.import_renders_title'), '',
-                                                      f'{_("video_layer.render_files")} (*.{video_layer_bundles.EXTENSION})')
+        kinds = f'{_("video_layer.render_files")} (*.{video_layer_bundles.EXTENSION})'
+        paths, _filter = QFileDialog.getOpenFileNames(self.window(), _('video_layer.import_renders_title'), '', kinds)
         if not paths:
             return
         _path, fingerprint, _store = self._media()

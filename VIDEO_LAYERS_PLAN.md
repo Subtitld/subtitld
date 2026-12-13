@@ -215,7 +215,9 @@ I have it" needs no coordination.
 - **Co-editing:** a co-editor who has a render announces it in `have`
   alongside media (modules/collab_sync.py), and the others fetch it by hash
   over the same direct links and chunked transfer as media files
-  (modules/collab_transfer.py), under the same "share media" switch. A
+  (modules/collab_transfer.py), under a switch of its own, "Share video
+  layer renders" (on by default, saved with the project; off, this
+  computer neither sends nor fetches renders and makes its own). A
   layer whose render is on its way shows "receiving" on its lane.
 - **Without co-editing:** Export renders… / Import renders… in the Video
   layers panel writes and reads bundles, so a render can go along with a
@@ -240,11 +242,12 @@ As built (M6, modules/video_layer_bundles.py):
   project's renders, import, the size kept on this computer, and "Clear
   renders this project does not use" (asks first).
 - **Co-editing** (modules/collab_service.sync_renders, on the transfer
-  timer): with "share media" on, each made render is written as a bundle
+  timer): with "share video layer renders" on (collab_state
+  `share_renders`, apart from "share media"), each made render is written as a bundle
   under the user cache, described like media and put on the project's
   media list as kind `video_layer` with the render key as its name, then
-  announced in `have`. Whatever the switch, a layer whose key is on the
-  media list but not here is fetched from a holder (the lane and panel say
+  announced in `have`; a layer whose key is on the media list but not here
+  is fetched from a holder (the lane and panel say
   "receiving"); a bundle that comes is read in and passed on.
 - **Needs subtitld.cc:** the site's `CollabMedia.Kind` has no
   `video_layer` yet, so today's site refuses the listing. The app notes the

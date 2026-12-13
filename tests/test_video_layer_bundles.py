@@ -238,6 +238,22 @@ check('came: its layer shows it', video_layer_render.state(layer), video_layer_r
 check('and this app can pass it on', collab_service._renders.get(key), bundle_hash)
 check('asked once', [call for call in calls if call[0] == 'download'], [('download', bundle_hash)])
 
+print('renders not shared')
+collab_state.STATE['share_renders'] = False
+store.discard(key)
+calls.clear()
+collab_service._render_asked.clear()
+collab_service.sync_renders()
+video_layer_render.forget_states()
+check('off: nothing asked for, made here instead', (calls, video_layer_render.state(layer)),
+      ([], video_layer_render.NOT_MADE))
+collab_service._announce()
+check('off: nothing announced', bundle_hash in announced[-1], False)
+check('saved with the project', json.loads(collab_state.export()[collab_state.STATE_MEMBER])['share_renders'], False)
+collab_state.STATE['share_renders'] = True
+collab_service._renders.clear()
+video_layer_bundles.bring_in(saved)
+
 print('an older subtitld.cc')
 other_layer = cue_kinds.new_video_layer(1.0, 1.2, layer=2, effect='mock/blue')
 session.SUBTITLE.segments.append(other_layer)

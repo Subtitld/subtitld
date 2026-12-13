@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Imágenes generadas de capas de vídeo",
     "video_layer.renders_not_written": "No se guardaron las imágenes generadas: {reason}",
     "video_layer.renders_not_read": "No se pudo leer una imagen generada: {reason}",
-    "video_layer.state.receiving": "Recibiendo"
+    "video_layer.state.receiving": "Recibiendo",
+    "collab.renders_share": "Compartir las imágenes generadas de las capas de vídeo",
+    "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas."
 }

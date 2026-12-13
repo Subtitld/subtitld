@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Рендеры видеослоёв",
     "video_layer.renders_not_written": "Рендеры не записаны: {reason}",
     "video_layer.renders_not_read": "Рендер не прочитан: {reason}",
-    "video_layer.state.receiving": "Получение"
+    "video_layer.state.receiving": "Получение",
+    "collab.renders_share": "Делиться рендерами видеослоёв",
+    "collab.renders_share_tip": "Видеослой, созданный на одном компьютере, отправляется остальным участникам проекта напрямую и в зашифрованном виде, чтобы никому не пришлось создавать его заново. Выключено: этот компьютер не отправляет и не получает их, а создаёт свои."
 }

@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "Hasil render lapisan video",
     "video_layer.renders_not_written": "Hasil render tidak ditulis: {reason}",
     "video_layer.renders_not_read": "Sebuah hasil render tidak terbaca: {reason}",
-    "video_layer.state.receiving": "Menerima"
+    "video_layer.state.receiving": "Menerima",
+    "collab.renders_share": "Bagikan hasil render lapisan video",
+    "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri."
 }

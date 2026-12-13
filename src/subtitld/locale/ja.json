@@ -1671,5 +1671,7 @@
     "video_layer.render_files": "ビデオレイヤーのレンダー",
     "video_layer.renders_not_written": "レンダーを書き出せませんでした: {reason}",
     "video_layer.renders_not_read": "レンダーを読み込めませんでした: {reason}",
-    "video_layer.state.receiving": "受信中"
+    "video_layer.state.receiving": "受信中",
+    "collab.renders_share": "ビデオレイヤーのレンダーを共有",
+    "collab.renders_share_tip": "あるコンピューターで生成したビデオレイヤーを、プロジェクトの他のメンバーへ暗号化して直接送るので、誰も作り直す必要がありません。オフにすると、このコンピューターは送受信せず、自分で生成します。"
 }
