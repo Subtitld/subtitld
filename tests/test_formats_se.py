@@ -67,6 +67,11 @@ KNOWN_FAILURES = {
     'UnknownSubtitle4': "'|' kept in the text",
 }
 
+# Classes whose layout says only when each subtitle starts, read by
+# Subtitle Edit as another class: the ends are each program's guess, so only
+# the starts written are held to.
+STARTS_ONLY = {'UnknownSubtitle98', 'UnknownSubtitle99'}
+
 failures = []
 report = []
 
@@ -93,6 +98,8 @@ def reference(se_class):
     # still says which times the layout keeps, when it got the words right.
     if [se_parity.words(cue['text']) for cue in expected['cues']] == [se_parity.words(text) for text in SAMPLE_TEXTS]:
         return expected['cues'], se_parity.TOLERANCE
+    if se_class in STARTS_ONLY:
+        return [dict(cue, end=None) for cue in SAMPLE], 0.05
     return SAMPLE, 0.05
 
 
