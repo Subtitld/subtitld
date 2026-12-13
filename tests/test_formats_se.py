@@ -65,7 +65,19 @@ KNOWN_FAILURES = {
     'Spt': "Subtitle Edit's Spot writer writes no subtitles",
     'UnknownSubtitle11': '0 cues, Subtitle Edit reads 4',
     'UnknownSubtitle4': "'|' kept in the text",
+    'NVivoTranscript': 'Subtitle Edit writes an hour as one digit ("1:02:03") but reads only two ("01:02:03"), '
+                       'so it drops the subtitle past the hour; Subtitld reads all four',
+    'UnknownSubtitle59': "Subtitle Edit reads its own file as YouTube's one-line transcript (its detection's "
+                         'order), the end times left in the text; Subtitld reads the whole seconds written '
+                         '(tests/test_layouts_promoted.py)',
 }
+
+# Layouts that say only when a subtitle begins: their ends are made up by
+# each program its own way, so only the starts are compared. Where Subtitle
+# Edit reads the class's file as another class (and gets the words wrong),
+# the starts are held to the subtitle written, to the second, as several
+# of these layouts write whole seconds.
+STARTS_ONLY = {'NVivoTranscript', 'UnknownSubtitle34', 'UnknownSubtitle47', 'UnknownSubtitle72', 'UnknownSubtitle97'}
 
 failures = []
 report = []
@@ -87,13 +99,19 @@ def reference(se_class):
     """What a file of `se_class` holds: Subtitle Edit's reading of it, unless
     Subtitle Edit cannot read its own file back, then what was written."""
     expected = se_parity.EXPECTED[se_class]
+    if se_class in STARTS_ONLY:
+        def starts(cues):
+            return [dict(cue, end=None) for cue in cues]
+    else:
+        def starts(cues):
+            return cues
     if expected['se_detects'] == se_class and expected['cues']:
-        return expected['cues'], se_parity.TOLERANCE
+        return starts(expected['cues']), se_parity.TOLERANCE
     # Read back by a sibling class that writes the same layout: its reading
     # still says which times the layout keeps, when it got the words right.
     if [se_parity.words(cue['text']) for cue in expected['cues']] == [se_parity.words(text) for text in SAMPLE_TEXTS]:
-        return expected['cues'], se_parity.TOLERANCE
-    return SAMPLE, 0.05
+        return starts(expected['cues']), se_parity.TOLERANCE
+    return starts(SAMPLE), 0.5 if se_class in STARTS_ONLY else 0.05
 
 
 def fps_of(se_class):
@@ -169,6 +187,10 @@ for layout in layouts.load().values():
         # file for the class, else what was written.
         se_class = next((name for name in layout.se_class if name in se_parity.EXPECTED), None)
         want, tolerance = reference(se_class) if se_class else (SAMPLE, se_parity.TOLERANCE)
+        if se_class in KNOWN_FAILURES:
+            # Subtitle Edit's reading of the class is known to be wrong:
+            # what was written, to the second (these write whole seconds).
+            want, tolerance = [dict(cue, end=None) if se_class in STARTS_ONLY else cue for cue in SAMPLE], 0.5
         why = None if fmt == layout.id else f'read back as {fmt}'
         why = why or se_parity.compare(got, want, tolerance)
     except Exception as error:      # noqa: BLE001
