@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Temizle",
     "video_layer.state.receiving": "Alınıyor",
     "collab.renders_share": "Video katmanı render'larını paylaş",
-    "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur."
+    "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur.",
+    "export_dialog.project_track_video_layer": "Video katmanı {number}",
+    "export_dialog.project_layer_clips": "Şeffaf video katmanı klipleri: {count}"
 }

@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Usuń",
     "video_layer.state.receiving": "Odbieranie",
     "collab.renders_share": "Udostępniaj rendery warstw wideo",
-    "collab.renders_share_tip": "Warstwa wideo wygenerowana na jednym komputerze trafia do pozostałych osób w projekcie, bezpośrednio i szyfrowana, więc nikt nie musi jej generować ponownie. Wyłączone: ten komputer ich nie wysyła ani nie odbiera, generuje własne."
+    "collab.renders_share_tip": "Warstwa wideo wygenerowana na jednym komputerze trafia do pozostałych osób w projekcie, bezpośrednio i szyfrowana, więc nikt nie musi jej generować ponownie. Wyłączone: ten komputer ich nie wysyła ani nie odbiera, generuje własne.",
+    "export_dialog.project_track_video_layer": "Warstwa wideo {number}",
+    "export_dialog.project_layer_clips": "Klipy warstw wideo z przezroczystością: {count}"
 }

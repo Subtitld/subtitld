@@ -1665,5 +1665,7 @@
     "video_layer.clear": "지우기",
     "video_layer.state.receiving": "받는 중",
     "collab.renders_share": "비디오 레이어 렌더 공유",
-    "collab.renders_share_tip": "한 컴퓨터에서 만든 비디오 레이어를 프로젝트의 다른 사람에게 암호화해 직접 보내므로 아무도 다시 만들 필요가 없습니다. 끄면 이 컴퓨터는 주고받지 않고 직접 만듭니다."
+    "collab.renders_share_tip": "한 컴퓨터에서 만든 비디오 레이어를 프로젝트의 다른 사람에게 암호화해 직접 보내므로 아무도 다시 만들 필요가 없습니다. 끄면 이 컴퓨터는 주고받지 않고 직접 만듭니다.",
+    "export_dialog.project_track_video_layer": "비디오 레이어 {number}",
+    "export_dialog.project_layer_clips": "투명도가 있는 비디오 레이어 클립: {count}"
 }

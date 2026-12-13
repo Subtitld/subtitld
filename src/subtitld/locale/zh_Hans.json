@@ -1665,5 +1665,7 @@
     "video_layer.clear": "清除",
     "video_layer.state.receiving": "正在接收",
     "collab.renders_share": "共享视频图层渲染结果",
-    "collab.renders_share_tip": "在一台电脑上生成的视频图层会以加密方式直接发送给项目中的其他人，无需重新生成。关闭后，此电脑既不发送也不接收，而是自行生成。"
+    "collab.renders_share_tip": "在一台电脑上生成的视频图层会以加密方式直接发送给项目中的其他人，无需重新生成。关闭后，此电脑既不发送也不接收，而是自行生成。",
+    "export_dialog.project_track_video_layer": "视频图层 {number}",
+    "export_dialog.project_layer_clips": "带透明度的视频图层片段：{count}"
 }

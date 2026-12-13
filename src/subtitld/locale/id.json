@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Hapus",
     "video_layer.state.receiving": "Menerima",
     "collab.renders_share": "Bagikan hasil render lapisan video",
-    "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri."
+    "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri.",
+    "export_dialog.project_track_video_layer": "Lapisan video {number}",
+    "export_dialog.project_layer_clips": "Klip lapisan video, dengan transparansi: {count}"
 }

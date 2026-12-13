@@ -15,9 +15,20 @@ as it was, and the frames no layer changes keep their pixels.
 
 A layer that is not made, or out of date, is left out, as the preview
 leaves it out; `left_out()` counts them for the export dialog to say so.
+
+For a video editor's project (M7, modules.project_export), each layer
+made is a clip of its own instead (`write_clip`): the layer's frames, clear
+where it changes nothing, as long as its render, for the editor to lay over
+the video on a track of its own. ProRes 4444 for the programs of the
+Apple world (Final Cut Pro, DaVinci Resolve), QuickTime Animation for the
+ones that read with FFmpeg (Kdenlive, Shotcut, OpenShot); both keep the
+clear parts clear.
 """
 
 import os
+import subprocess
+import tempfile
+import shutil
 
 from subtitld.modules import cue_kinds, video_layer_store, video_layers
 
@@ -133,6 +144,10 @@ _COLORSPACES = {'bt709': 'bt709', 'bt601': 'smpte170m', 'bt2020': 'bt2020nc', 's
                 'fcc': 'fcc'}
 
 
+# The primaries and transfer that go with a matrix, for the clips tagged with all three.
+_PRIMARIES = {'bt709': 'bt709', 'bt601': 'smpte170m'}
+
+
 def video_tag(colors):
     """The filter that tags the video with the matrix and range it is read
     with. FFmpeg 8 brings an overlay to the colour space of the picture it
@@ -147,6 +162,59 @@ def to_video_colors(colors):
     the matrix and range the preview read it with, its clear parts kept."""
     return (f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range={colors['range']},"
             f"format=yuva444p")
+
+
+# How each kind of clip is written: its encoder and what it is made of.
+CLIP_CODECS = {
+    'prores': ['-c:v', 'prores_ks', '-profile:v', '4', '-vendor', 'apl0', '-pix_fmt', 'yuva444p10le'],
+    'qtrle': ['-c:v', 'qtrle', '-pix_fmt', 'argb'],
+}
+
+
+def write_clip(layer, size, rate, path, codec='qtrle', colors=None):
+    """Write the video layer `layer` (one of ready_layers()) at `path` as a
+    clip of its own (a .mov): `size` (width, height) frames at `rate`, from
+    its render's first frame to its last, clear where it changes nothing.
+    `colors` ({'matrix', 'range'}, video_layers.picture_colors) are the
+    video's, which a ProRes clip is turned into and tagged with, so it is
+    read back as the picture the patches were made from. Returns `path`, or
+    None when the layer changes none of its frames."""
+    from subtitld.modules import session
+    rate = float(rate)
+    count = max(1, int(layer['end']) - int(layer['first']))
+    folder = tempfile.mkdtemp(prefix='subtitld_layer_clip_')
+    try:
+        listed = layer_track([layer], size, rate, count / rate, folder, offset=int(layer['first']) / rate)
+        if listed is None:
+            return None
+        command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listed]
+        if codec == 'prores':
+            colors = colors or {'matrix': 'bt709', 'range': 'tv'}
+            # Tagged in the picture: ProRes keeps the tags its frames carry, not those asked of the output.
+            space = _COLORSPACES.get(colors['matrix'], 'bt709')
+            tags = f'colorspace={space}:range=tv'
+            if colors['matrix'] in _PRIMARIES:
+                tags += f":color_primaries={_PRIMARIES[colors['matrix']]}:color_trc={_PRIMARIES[colors['matrix']]}"
+            command += ['-vf', f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range=tv,"
+                               f"format=yuva444p10le,setparams={tags}"]
+        else:
+            command += ['-vf', 'format=rgba']
+        command += ['-r', _rate_text(rate), '-fps_mode', 'cfr', '-frames:v', str(count)] + CLIP_CODECS[codec]
+        command += ['-an', '-f', 'mov', f'{path}.part']
+        run = subprocess.run(command, capture_output=True, text=True, startupinfo=session.STARTUPINFO, check=False)
+        if run.returncode != 0:
+            raise RuntimeError(run.stderr.strip()[-400:] or 'FFmpeg could not write the clip')
+        os.replace(f'{path}.part', path)
+        return path
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _rate_text(rate):
+    """`rate` as FFmpeg takes it: 30000/1001 for 29.97."""
+    from subtitld.modules import project_export
+    fraction = project_export.rate_of(rate)
+    return f'{fraction.numerator}/{fraction.denominator}'
 
 
 def _quoted(path):

@@ -1313,6 +1313,10 @@ class _ProjectPanel(QWidget):
         self.video_check = QCheckBox(_('export_dialog.project_video'))
         self.video_check.setVisible(has_video)
         self.layout().addWidget(self.video_check)
+        # The video layers made (modules.video_layer_export), each a clip of its own over the video.
+        self.layers_check = QCheckBox(_('export_dialog.video_layers'))
+        self._has_layers = has_video and video_layer_export.has_layers(segments)
+        self.layout().addWidget(self.layers_check)
         self.speeches_check = QCheckBox(_('export_dialog.project_speeches'))
         self.speeches_check.setVisible(any(s.get('dubbing') for s in segments))
         self.layout().addWidget(self.speeches_check)
@@ -1326,14 +1330,17 @@ class _ProjectPanel(QWidget):
         _select(self.format_combo, remembered.get('format'))
         _select(self.audio_combo, remembered.get('audio', project_export.DEFAULTS['audio']))
         for key, check in (('video', self.video_check), ('speeches', self.speeches_check),
-                           ('subtitles', self.subtitles_check), ('translations', self.translations_check)):
+                           ('subtitles', self.subtitles_check), ('translations', self.translations_check),
+                           ('video_layers', self.layers_check)):
             check.setChecked(bool(remembered.get(key, project_export.DEFAULTS[key])))
         self.subtitles_check.toggled.connect(self._refresh)
+        self.video_check.toggled.connect(self._refresh)
         self.format_combo.combobox.currentIndexChanged.connect(self._refresh)
         self._has_video = has_video
         for combo in (self.format_combo, self.audio_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
-        for check in (self.video_check, self.speeches_check, self.subtitles_check, self.translations_check):
+        for check in (self.video_check, self.speeches_check, self.subtitles_check, self.translations_check,
+                      self.layers_check):
             check.toggled.connect(self.changed)
         self._refresh()
 
@@ -1344,6 +1351,8 @@ class _ProjectPanel(QWidget):
         self.translations_check.setVisible(self._has_translations and self.subtitles_check.isChecked() and
                                            not project_export.FORMATS.get(fmt, {}).get('one_subtitle_track'))
         self.video_check.setVisible(self._has_video and not project_export.FORMATS.get(fmt, {}).get('audio_only'))
+        self.layers_check.setVisible(self._has_layers and not self.video_check.isHidden()
+                                     and self.video_check.isChecked())
 
     def choose(self, fmt):
         _select(self.format_combo, fmt)
@@ -1354,14 +1363,16 @@ class _ProjectPanel(QWidget):
                    'video': self.video_check.isChecked() and not self.video_check.isHidden(),
                    'speeches': self.speeches_check.isChecked() and not self.speeches_check.isHidden(),
                    'subtitles': self.subtitles_check.isChecked(),
-                   'translations': self.translations_check.isChecked() and not self.translations_check.isHidden()}
+                   'translations': self.translations_check.isChecked() and not self.translations_check.isHidden(),
+                   'video_layers': self.layers_check.isChecked() and not self.layers_check.isHidden()}
         return self.format_combo.combobox.currentData(), choices
 
     def get_config(self):
         fmt, choices = self.export_choices()
         remembered = {'format': fmt, 'audio': self.audio_combo.combobox.currentData()}
         for key, check in (('video', self.video_check), ('speeches', self.speeches_check),
-                           ('subtitles', self.subtitles_check), ('translations', self.translations_check)):
+                           ('subtitles', self.subtitles_check), ('translations', self.translations_check),
+                           ('video_layers', self.layers_check)):
             remembered[key] = check.isChecked()
         session.CONFIG['export_project'] = remembered
         return {'category': 'project', 'format': fmt, 'options': {'project': choices}}
@@ -2704,21 +2715,24 @@ class ExportDialog(utils.SimpleDialog):
             timeline = project_export.collect(
                 session.SUBTITLE, session.VIDEO, choices, project_export.background_path(session.VIDEO),
                 names={key: _(f'export_dialog.project_track_{key}') for key in ('video', 'audio', 'background',
-                                                                                 'subtitles')})
+                                                                                 'subtitles', 'video_layer')})
         except Exception:
             self.preview_panel.show_note(_('export_dialog.preview_failed'))
             return
         stem = os.path.splitext(os.path.basename(session.SUBTITLE.filepath or session.VIDEO.get('filepath')
                                                  or 'subtitle'))[0]
         video = session.VIDEO.get('filepath')
-        sounds = [path for path in timeline.media() if path != video]
+        sounds = [path for path in timeline.media() if path != video and not path.startswith(project_export.LAYER_CLIP)]
         size = sum(os.path.getsize(path) for path in sounds if os.path.isfile(path))
+        layer_clips = sum(len(track.clips) for track in timeline.tracks if track.layer is not None)
         if spec.get('session_folder'):
             files = [f'{stem}/', f'  {stem}.ardour']
         else:
             files = [f'{stem}.{spec["extension"]}']
         if sounds:
             files.append(_('export_dialog.project_sounds').format(count=len(sounds), size=_size_text(size)))
+        if layer_clips:
+            files.append(_('export_dialog.project_layer_clips').format(count=layer_clips))
         segments = session.SUBTITLE.segments
         problems = []
         gone = audio_report.problems('mixdown', segments).get('files_gone') if choices.get('speeches') else 0
@@ -2734,6 +2748,10 @@ class ExportDialog(utils.SimpleDialog):
         moved = sum(len(track.clips) for track in timeline.tracks if track.speaker and track.lane > 1)
         if moved:
             losses.append(_('export_dialog.project_moved').format(count=moved))
+        if choices.get('video_layers') and video:
+            missing = video_layer_export.left_out(segments, video)
+            if missing:
+                losses.append(_('export_dialog.video_layers_left_out').format(count=missing))
         self.preview_panel.show_project(fmt, timeline, files, problems, losses)
 
     def _preview_marks(self):

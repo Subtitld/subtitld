@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Löschen",
     "video_layer.state.receiving": "Wird empfangen",
     "collab.renders_share": "Renderings der Videoebenen teilen",
-    "collab.renders_share_tip": "Eine auf einem Computer erstellte Videoebene wird direkt und verschlüsselt an die anderen im Projekt gesendet, damit sie niemand erneut erstellen muss. Aus: Dieser Computer sendet und empfängt keine, er erstellt seine eigenen."
+    "collab.renders_share_tip": "Eine auf einem Computer erstellte Videoebene wird direkt und verschlüsselt an die anderen im Projekt gesendet, damit sie niemand erneut erstellen muss. Aus: Dieser Computer sendet und empfängt keine, er erstellt seine eigenen.",
+    "export_dialog.project_track_video_layer": "Videoebene {number}",
+    "export_dialog.project_layer_clips": "Videoebenen-Clips mit Transparenz: {count}"
 }

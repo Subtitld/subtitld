@@ -254,6 +254,32 @@ As built (M6, modules/video_layer_bundles.py):
   changes. Adding the kind (and a migration) on the site is a separate,
   small change, not done (ask first).
 
+## Editor projects (M7, as built)
+
+The export dialog's Project tab has "Video layers" (on by default, offered
+with the video when the project has layers with an effect).
+
+- **Tracks:** a video track for each layer number, over the video's
+  (project_export.collect, `Track.layer`); each layer made is a clip from
+  its render's first frame to its last, named after its label; layers of
+  one number that overlap get tracks of their own. Not made or out of date:
+  left out, the dashboard says how many.
+- **Clips** (video_layer_export.write_clip), written into the project's
+  media folder when it is saved: full frame, clear where the layer changes
+  nothing. ProRes 4444 for Final Cut Pro and DaVinci Resolve (turned into
+  the video's YUV and tagged with its matrix, primaries and transfer, in
+  the frames: ProRes ignores output tags), QuickTime Animation (argb) for
+  Kdenlive, Shotcut and OpenShot.
+- **Writers:** Kdenlive and Shotcut stack video tracks already; OpenShot's
+  subtitles stay on the video's clip (under the layers); FCPXML gets the
+  layers as connected clips on lanes 1 on, the captions above them.
+- **Also fixed:** the project export wrote every cue as a subtitle,
+  marks and video layers' labels too; only subtitles and titles now.
+- **Checked:** Kdenlive and Shotcut projects played by melt (layers where
+  the preview has them, the rest unchanged); Kdenlive 25.12 opened one for
+  real. Shotcut and OpenShot apps not installed here; Resolve and Final Cut
+  to the format only.
+
 ## Milestones
 
 1. **Cue kind.** `kind: 'video'` with `layer`, `effect`, `effect_settings`,
@@ -273,7 +299,8 @@ As built (M6, modules/video_layer_bundles.py):
 5. **Export**: burned-in with layers, video-only export. Done 2026-12-12.
 6. **Sharing renders**: render bundles and renders over co-editing links (see "Sharing renders"). Done 2026-12-13; the
    co-editing half waits for subtitld.cc to accept `video_layer` media.
-7. **Editor-project export** of layers as alpha clips.
+7. **Editor-project export** of layers as alpha clips. Done 2026-12-13
+   (see "Editor projects").
 
 Not now (dropped for the foundation, 2026-12-12): built-in blur / pixelate
 / colour box, the on-screen text removal add-on, lip sync as a layer.

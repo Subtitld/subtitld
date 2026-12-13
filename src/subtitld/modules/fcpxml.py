@@ -372,9 +372,11 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
 
     With `media`, a project of the files too: {'video': the video's clip or
     None, 'muted': whether its sound is left out, 'lanes': lists of clips,
-    a lane each}, a clip being (path, at, source_in, length, has_video,
+    a lane each, 'video_lanes': lists of picture clips, a lane each, lowest
+    first}, a clip being (path, at, source_in, length, has_video,
     has_audio) in seconds. The video is the storyline and the captions are
-    anchored to it; each lane's clips are connected under it."""
+    anchored to it; each lane's clips are connected under it, each video
+    lane's over it (the video layers, lanes 1 on, the captions above them)."""
     fps, (numerator, denominator) = _frame_duration(fps)
     nominal, _length = avid_subcap.rate(fps)
     drop = bool(drop) and numerator == 1001 and nominal in (30, 60)
@@ -401,7 +403,9 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
     media = media or {}
     video = media.get('video')
     sound_lanes = [lane for lane in media.get('lanes') or [] if lane]
-    for clip in ([video] if video else []) + [clip for lane in sound_lanes for clip in lane]:
+    video_lanes = [lane for lane in media.get('video_lanes') or [] if lane]
+    every_clip = ([video] if video else []) + [clip for lane in sound_lanes + video_lanes for clip in lane]
+    for clip in every_clip:
         length = max(length, frames(clip[1]) + max(1, frames(clip[3])))
 
     root = ET.Element('fcpxml', version=VERSION)
@@ -435,7 +439,7 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
                           src='file://' + quote(os.path.abspath(path).replace(os.sep, '/')))
         return assets[path]
 
-    for clip in ([video] if video else []) + [clip for lane in sound_lanes for clip in lane]:
+    for clip in every_clip:
         asset_of(clip)
     library = ET.SubElement(root, 'library')
     event = ET.SubElement(library, 'event', name='Subtitld')
@@ -461,6 +465,13 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
                 'ref': asset_of(clip), 'lane': str(-number), 'name': os.path.splitext(os.path.basename(path))[0],
                 'offset': when(frames(at)), 'start': when(frames(first)), 'duration': when(max(1, frames(size))),
                 'audioRole': 'dialogue'})
+    for number, lane in enumerate(video_lanes, start=1):
+        for clip in lane:
+            path, at, first, size, _has_video, _has_audio = clip
+            ET.SubElement(gap, 'asset-clip', {
+                'ref': asset_of(clip), 'lane': str(number), 'name': os.path.splitext(os.path.basename(path))[0],
+                'offset': when(frames(at)), 'start': when(frames(first)),
+                'duration': when(max(1, frames(size)))})
 
     lanes = []                                      # the frame each lane is free from
     style_number = 0
@@ -474,7 +485,8 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
         keypad = markup.alignment(lead)
         runs = [(text, style) for text, style in markup.without_readings(markup.spans(body)) if text]
         caption = ET.SubElement(gap, 'caption', {
-            'name': _plain_name(body), 'lane': str(lane + 1), 'offset': when(first), 'duration': when(last - first),
+            'name': _plain_name(body), 'lane': str(len(video_lanes) + lane + 1), 'offset': when(first),
+            'duration': when(last - first),
             'role': f'iTT?captionFormat=ITT.{export_options.language_tag(language)}'})
         text = ET.SubElement(caption, 'text', placement={7: 'top', 8: 'top', 9: 'top', 4: 'left', 6: 'right'}.get(
             keypad, 'bottom'))

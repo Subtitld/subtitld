@@ -9,7 +9,11 @@ What every program gets is gathered here once, as a Timeline:
 - the dubbed speeches, each the clip that plays for its subtitle (the
   first not muted), cut as it is cut, on a track for each speaker; a
   speaker whose speeches overlap gets a second track;
-- the subtitles, and each language they are translated into.
+- the subtitles, and each language they are translated into;
+- the video layers made (VIDEO_LAYERS_PLAN.md, M7): a track for each
+  layer number over the video's, each layer a clip of its own, clear where
+  it changes nothing (video_layer_export.write_clip), written beside the
+  project when it is saved.
 
 The speeches' sound files are copied into a folder beside the project
 (`gather`), so that it opens on another computer too. Each program's
@@ -29,15 +33,17 @@ from subtitld.modules import session
 # version that opens it, its logo in the dialog (graphics/project_logo_*),
 # and what it cannot take: the video ('audio_only'), more than one subtitle
 # track ('one_subtitle_track'); and whether captions keep their look
-# ('styled_captions') and the project is a folder ('session_folder').
+# ('styled_captions') and the project is a folder ('session_folder'); the
+# kind of clip its video layers are written as ('layer_codec',
+# video_layer_export.CLIP_CODECS; QuickTime Animation when not said).
 FORMATS = {
     'KDENLIVE': {'extension': 'kdenlive', 'writer': 'kdenlive_project', 'opens': ('Kdenlive', '23.04'),
                  'logo': 'kdenlive.svg'},
     'SHOTCUT': {'extension': 'mlt', 'writer': 'shotcut_project', 'opens': ('Shotcut', '24.04'), 'logo': 'shotcut.svg'},
     'RESOLVE': {'extension': 'fcpxml', 'writer': 'finalcut_project', 'opens': ('DaVinci Resolve', '17'),
-                'logo': 'resolve.svg', 'styled_captions': True},
+                'logo': 'resolve.svg', 'styled_captions': True, 'layer_codec': 'prores'},
     'FINALCUT': {'extension': 'fcpxml', 'writer': 'finalcut_project', 'opens': ('Final Cut Pro', '10.6'),
-                 'logo': 'finalcut.svg', 'styled_captions': True},
+                 'logo': 'finalcut.svg', 'styled_captions': True, 'layer_codec': 'prores'},
     'OPENSHOT': {'extension': 'osp', 'writer': 'openshot_project', 'one_subtitle_track': True,
                  'opens': ('OpenShot', '3.0'), 'logo': 'openshot.png'},
     'ARDOUR': {'extension': 'ardour', 'writer': 'ardour_project', 'audio_only': True, 'one_subtitle_track': True,
@@ -46,8 +52,12 @@ FORMATS = {
                  'logo': 'audacity.svg'},
 }
 
+# What a video layer's clip is called before it is written (collect).
+LAYER_CLIP = 'video-layer:'
+
 # What goes in, when nothing is chosen.
-DEFAULTS = {'video': True, 'audio': 'original', 'speeches': True, 'subtitles': True, 'translations': True}
+DEFAULTS = {'video': True, 'audio': 'original', 'speeches': True, 'subtitles': True, 'translations': True,
+            'video_layers': True}
 # The sound under the speeches: the video's own, the background alone,
 # or none.
 AUDIO = ('original', 'background', 'none')
@@ -83,6 +93,8 @@ class Clip:
         self.source_in = float(source_in)
         self.source_out = None if source_out is None else float(source_out)
         self.name = name
+        # A video layer's clip, not written yet: the layer (video_layer_export.ready_layers()).
+        self.layer = None
 
     @property
     def length(self):
@@ -97,9 +109,11 @@ class Track:
     """A track of `kind` ('video' or 'audio'), named `name`, its clips in
     the order they start."""
 
-    def __init__(self, name, kind, clips=None, speaker=None, lane=1):
+    def __init__(self, name, kind, clips=None, speaker=None, lane=1, layer=None):
         self.name = name
         self.kind = kind
+        # The video layer number, for a track of video layers.
+        self.layer = layer
         # Whose speeches the track holds, for a speaker's track, and which of
         # their tracks it is (2 on, for speeches that overlap the first's).
         self.speaker = speaker
@@ -229,8 +243,8 @@ def collect(subtitle, video, options=None, background=None, names=None):
     `names` gives the tracks' names: 'video', 'audio', 'background',
     'subtitles' (English when not given)."""
     options = dict(DEFAULTS, **{key: value for key, value in (options or {}).items() if value is not None})
-    names = dict({'video': 'Video', 'audio': 'Audio', 'background': 'Background', 'subtitles': 'Subtitles'},
-                 **(names or {}))
+    names = dict({'video': 'Video', 'audio': 'Audio', 'background': 'Background', 'subtitles': 'Subtitles',
+                  'video_layer': 'Video layer {number}'}, **(names or {}))
     video = video or {}
     segments = [s for s in (subtitle or {}).get('segments') or [] if isinstance(s, dict)]
     path = video.get('filepath') if video.get('filepath') and os.path.isfile(video.get('filepath')) else None
@@ -240,6 +254,8 @@ def collect(subtitle, video, options=None, background=None, names=None):
         duration = duration or media_length(path)
         if options['video']:
             tracks.append(Track(names['video'], 'video', [Clip(path, 0.0, 0.0, duration, os.path.basename(path))]))
+            if options['video_layers']:
+                tracks.extend(_layer_tracks(segments, path, video, names['video_layer']))
         if options['audio'] == 'original' and has_audio(path):
             tracks.append(Track(names['audio'], 'audio', [Clip(path, 0.0, 0.0, duration, os.path.basename(path))]))
     if options['audio'] == 'background' and background and os.path.isfile(background):
@@ -261,10 +277,14 @@ def collect(subtitle, video, options=None, background=None, names=None):
             duration = max(duration, clip.end)
     subtitles = []
     if options['subtitles']:
-        subtitles.append((names['subtitles'], (subtitle or {}).get('language') or '', segments))
+        # The cues drawn as text (subtitles and titles): not the marks, nor the video layers (whose label is
+        # no text on the picture).
+        from subtitld.modules import cue_kinds
+        texts = [s for s in segments if cue_kinds.kind_of(s) in cue_kinds.TEXT_KINDS]
+        subtitles.append((names['subtitles'], (subtitle or {}).get('language') or '', texts))
         if options['translations']:
             for language in _languages(segments):
-                translated = [dict(s, text=s['translations'][language]) for s in segments
+                translated = [dict(s, text=s['translations'][language]) for s in texts
                               if isinstance((s.get('translations') or {}).get(language), str)]
                 subtitles.append((language, language, translated))
         for _name, _language, cues in subtitles:
@@ -273,6 +293,60 @@ def collect(subtitle, video, options=None, background=None, names=None):
     from subtitld.modules import documents
     return Timeline(video.get('width') or 1920, video.get('height') or 1080, rate_of(video.get('framerate')),
                     tracks, subtitles, duration, documents.title_for(subtitle, video))
+
+
+def _layer_tracks(segments, path, video, name):
+    """A video track for each layer number with a layer made, lowest
+    first: each layer a clip (not written yet) from its render's first
+    frame to its last. Layers of one number that overlap go on tracks of
+    their own."""
+    from subtitld.modules import cue_kinds, video_layer_export, video_layers
+    rate = float(video.get('framerate') or 0) or video_layers.fps()
+    ready = video_layer_export.ready_layers(segments, path, rate)
+    if not ready:
+        return []
+    numbers = {}
+    with_effect = [cue for cue in cue_kinds.video_layers(segments) if cue.get('effect')]
+    fingerprint = video_layers.media_fingerprint(path)
+    by_key = {layer['key']: layer for layer in ready}
+    for cue in with_effect:
+        layer = by_key.get(video_layers.render_key(cue, segments, fingerprint, rate))
+        if layer is None:
+            continue
+        clip = Clip(f'{LAYER_CLIP}{layer["key"]}', layer['first'] / rate, 0.0,
+                    (layer['end'] - layer['first']) / rate, cue.get('text') or '')
+        clip.layer = layer
+        numbers.setdefault(int(cue.get('layer') or 1), []).append(clip)
+    tracks = []
+    for number in sorted(numbers):
+        lanes = _lanes(numbers[number])
+        for extra, lane in enumerate(lanes):
+            label = name.format(number=number) + (f' ({extra + 1})' if len(lanes) > 1 else '')
+            tracks.append(Track(label, 'video', lane, layer=number))
+    return tracks
+
+
+def write_layer_clips(timeline, folder, codec='qtrle', video=None):
+    """Write the video layers' clips of `timeline` into `folder` and point
+    the clips at them; a layer that changes none of its frames leaves its
+    track. Returns the files written."""
+    from subtitld.modules import video_layer_export, video_layers
+    colors = video_layers.picture_colors((video or {}).get('filepath')) if (video or {}).get('filepath') else None
+    written = []
+    for track in [t for t in timeline.tracks if t.layer is not None]:
+        for clip in list(track.clips):
+            os.makedirs(folder, exist_ok=True)
+            safe = ''.join(char if char.isalnum() or char in ' -_' else '_' for char in track.name).strip()
+            target = os.path.join(folder, f'{safe or "layer"} {clip.layer["key"][:8]}.mov')
+            if video_layer_export.write_clip(clip.layer, (timeline.width, timeline.height), timeline.fps, target,
+                                             codec, colors) is None:
+                track.clips.remove(clip)
+                continue
+            clip.path = target
+            written.append(target)
+        if not track.clips:
+            timeline.tracks.remove(track)
+    return written
 
 
 def _languages(segments):
@@ -338,6 +412,7 @@ def save(path, fmt, subtitle, video, options=None, names=None):
         options['translations'] = False
     timeline = collect(subtitle, video, options, background_path(video), names)
     keep = {(video or {}).get('filepath')}
+    keep.update(write_layer_clips(timeline, media_folder(path), FORMATS[fmt].get('layer_codec', 'qtrle'), video))
     gather(timeline, media_folder(path), keep=keep)
     writer = importlib.import_module(f'subtitld.modules.{FORMATS[fmt]["writer"]}')
     writer.save(path, timeline)

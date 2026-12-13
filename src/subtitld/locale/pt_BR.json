@@ -2034,5 +2034,7 @@
     "video_layer.clear": "Apagar",
     "video_layer.state.receiving": "Recebendo",
     "collab.renders_share": "Compartilhar as imagens geradas das camadas de vídeo",
-    "collab.renders_share_tip": "Uma camada de vídeo gerada em um computador é enviada aos outros do projeto, diretamente e com criptografia, para ninguém precisar gerá-la de novo. Desligado, este computador não envia nem recebe: gera as suas próprias."
+    "collab.renders_share_tip": "Uma camada de vídeo gerada em um computador é enviada aos outros do projeto, diretamente e com criptografia, para ninguém precisar gerá-la de novo. Desligado, este computador não envia nem recebe: gera as suas próprias.",
+    "export_dialog.project_track_video_layer": "Camada de vídeo {number}",
+    "export_dialog.project_layer_clips": "Clipes de camadas de vídeo, com transparência: {count}"
 }

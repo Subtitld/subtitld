@@ -1665,5 +1665,7 @@
     "video_layer.clear": "消去",
     "video_layer.state.receiving": "受信中",
     "collab.renders_share": "ビデオレイヤーのレンダーを共有",
-    "collab.renders_share_tip": "あるコンピューターで生成したビデオレイヤーを、プロジェクトの他のメンバーへ暗号化して直接送るので、誰も作り直す必要がありません。オフにすると、このコンピューターは送受信せず、自分で生成します。"
+    "collab.renders_share_tip": "あるコンピューターで生成したビデオレイヤーを、プロジェクトの他のメンバーへ暗号化して直接送るので、誰も作り直す必要がありません。オフにすると、このコンピューターは送受信せず、自分で生成します。",
+    "export_dialog.project_track_video_layer": "ビデオレイヤー {number}",
+    "export_dialog.project_layer_clips": "透過付きのビデオレイヤークリップ: {count}"
 }

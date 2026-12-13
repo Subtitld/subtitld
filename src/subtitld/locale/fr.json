@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Effacer",
     "video_layer.state.receiving": "Réception",
     "collab.renders_share": "Partager les rendus des calques vidéo",
-    "collab.renders_share_tip": "Un calque vidéo généré sur un ordinateur est envoyé aux autres membres du projet, directement et chiffré, pour que personne n'ait à le refaire. Désactivé, cet ordinateur n'en envoie ni n'en reçoit : il génère les siens."
+    "collab.renders_share_tip": "Un calque vidéo généré sur un ordinateur est envoyé aux autres membres du projet, directement et chiffré, pour que personne n'ait à le refaire. Désactivé, cet ordinateur n'en envoie ni n'en reçoit : il génère les siens.",
+    "export_dialog.project_track_video_layer": "Calque vidéo {number}",
+    "export_dialog.project_layer_clips": "Clips de calques vidéo, avec transparence : {count}"
 }

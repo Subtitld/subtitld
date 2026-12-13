@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Borrar",
     "video_layer.state.receiving": "Recibiendo",
     "collab.renders_share": "Compartir las imágenes generadas de las capas de vídeo",
-    "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas."
+    "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas.",
+    "export_dialog.project_track_video_layer": "Capa de vídeo {number}",
+    "export_dialog.project_layer_clips": "Clips de capas de vídeo, con transparencia: {count}"
 }

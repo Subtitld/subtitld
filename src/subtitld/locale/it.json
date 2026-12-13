@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Elimina",
     "video_layer.state.receiving": "In arrivo",
     "collab.renders_share": "Condividi i rendering dei livelli video",
-    "collab.renders_share_tip": "Un livello video generato su un computer viene inviato agli altri del progetto, in modo diretto e cifrato, così nessuno deve rigenerarlo. Disattivato, questo computer non li invia né li riceve: genera i propri."
+    "collab.renders_share_tip": "Un livello video generato su un computer viene inviato agli altri del progetto, in modo diretto e cifrato, così nessuno deve rigenerarlo. Disattivato, questo computer non li invia né li riceve: genera i propri.",
+    "export_dialog.project_track_video_layer": "Livello video {number}",
+    "export_dialog.project_layer_clips": "Clip dei livelli video, con trasparenza: {count}"
 }

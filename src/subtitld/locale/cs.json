@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Smazat",
     "video_layer.state.receiving": "Přijímá se",
     "collab.renders_share": "Sdílet rendery video vrstev",
-    "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní."
+    "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní.",
+    "export_dialog.project_track_video_layer": "Video vrstva {number}",
+    "export_dialog.project_layer_clips": "Klipy video vrstev s průhledností: {count}"
 }

@@ -1665,5 +1665,7 @@
     "video_layer.clear": "Wissen",
     "video_layer.state.receiving": "Ontvangen…",
     "collab.renders_share": "Renders van videolagen delen",
-    "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf."
+    "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf.",
+    "export_dialog.project_track_video_layer": "Videolaag {number}",
+    "export_dialog.project_layer_clips": "Clips van videolagen, met transparantie: {count}"
 }
