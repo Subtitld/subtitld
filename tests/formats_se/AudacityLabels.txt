@@ -1,0 +1,4 @@
+1.000000	3.520000	Hello world.
+4.000000	6.240000	Two lines here, second line.
+10.480000	12.000000	Italic text.
+3723.040000	3725.520000	Past an hour.

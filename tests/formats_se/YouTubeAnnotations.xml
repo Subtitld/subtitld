@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<document>
+  <requestheader video_id="X" />
+  <annotations>
+    <annotation id="annotation_1" author="Subtitle Edit" type="text" style="speech">
+      <TEXT>Hello world.</TEXT>
+      <segment>
+        <movingRegion type="anchored">
+          <anchoredRegion t="0:00:01.0" d="0" />
+          <anchoredRegion t="0:00:03.520" d="0" />
+        </movingRegion>
+      </segment>
+    </annotation>
+    <annotation id="annotation_2" author="Subtitle Edit" type="text" style="speech">
+      <TEXT>Two lines here,
+second line.</TEXT>
+      <segment>
+        <movingRegion type="anchored">
+          <anchoredRegion t="0:00:04.0" d="0" />
+          <anchoredRegion t="0:00:06.240" d="0" />
+        </movingRegion>
+      </segment>
+    </annotation>
+    <annotation id="annotation_3" author="Subtitle Edit" type="text" style="speech">
+      <TEXT>&lt;i&gt;Italic text.&lt;/i&gt;</TEXT>
+      <segment>
+        <movingRegion type="anchored">
+          <anchoredRegion t="0:00:10.480" d="0" />
+          <anchoredRegion t="0:00:12.0" d="0" />
+        </movingRegion>
+      </segment>
+    </annotation>
+    <annotation id="annotation_4" author="Subtitle Edit" type="text" style="speech">
+      <TEXT>Past an hour.</TEXT>
+      <segment>
+        <movingRegion type="anchored">
+          <anchoredRegion t="1:02:03.40" d="0" />
+          <anchoredRegion t="1:02:05.520" d="0" />
+        </movingRegion>
+      </segment>
+    </annotation>
+  </annotations>
+</document>

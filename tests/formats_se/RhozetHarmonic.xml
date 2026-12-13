@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<TitlerData>
+<Data CharSize='0.2' PosX='0.5' PosY='0.75' ColorR='245' ColorG='245' ColorB='245' Transparency='0.0' ShadowSize='0.5' BkgEnable='1' BkgExtraWidth='0.02' BkgExtraHeight='0.02'/>
+<Data StartTimecode='00:00:01:00' EndTimecode='00:00:03:13' Title='Hello world.'/>
+<Data StartTimecode='00:00:04:00' EndTimecode='00:00:06:06' Title='Two lines here,&#xA;second line.'/>
+<Data StartTimecode='00:00:10:12' EndTimecode='00:00:12:00' Title='Italic text.'/>
+<Data StartTimecode='01:02:03:01' EndTimecode='01:02:05:13' Title='Past an hour.'/>
+</TitlerData>

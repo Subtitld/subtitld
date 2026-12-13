@@ -1,0 +1,21 @@
+<Window
+  Width    = "640"
+  Height   = "480"
+  WordWrap = "true"
+  Loop     = "true"
+  bgcolor  = "black"
+>
+<Font
+  Color = "white"
+  Face  = "Arial"
+  Size  = "+2"
+>
+<center>
+<b>
+
+<Time begin="0:00:01.0" end="0:00:03.5" /><clear/>Hello world.
+<Time begin="0:00:04.0" end="0:00:06.2" /><clear/>Two lines here, second line.
+<Time begin="0:00:10.4" end="0:00:12.0" /><clear/><i>Italic text.</i>
+<Time begin="1:02:03.0" end="1:02:05.5" /><clear/>Past an hour.
+</b>
+</center>

@@ -23,9 +23,9 @@ text is a list of lines, which Subtitld's never is. Aeneas's sync maps
 YouTube's json3 (events of tStartMs, dDurationMs and segs) and is read
 there: it is here to be written. Of the shapes Subtitle Edit reads,
 Google's Speech-to-Text word lists (JSON Type 20, 22), IBM Watson's
-(Transcriptive) and AWS Transcribe's are json_subtitles' already; YouTube's
-live-chat replay (JsonTypeOnlyLoad6) is one JSON document a line, not
-JSON, and is left out.
+(Transcriptive) and AWS Transcribe's are json_subtitles' already, and so
+is YouTube's live-chat replay (JsonTypeOnlyLoad6), one JSON document a
+line, which json_subtitles.loads gathers when every line is a chat action.
 
 Reading gives a subtitle its times and its text, lines broken where the
 file breaks them (a list of lines, "\\n", or "<br />" as Subtitle Edit
@@ -626,7 +626,9 @@ _DIALECTS = (
 )
 # Written only: Google Play's json is YouTube's json3, read by json_subtitles;
 # JSON Type 8b is 8 in milliseconds, which reading 8 tells apart.
-_WRITE_ONLY = (('google-play', 'Google Play'), ('type8b', 'JSON Type 8b'))
+# Subtitle Edit's array of start, end and text is Subtitld's own JSON to a
+# reader (a list of Whisper's segments), and read as that.
+_WRITE_ONLY = (('google-play', 'Google Play'), ('type8b', 'JSON Type 8b'), ('subtitle-edit', "Subtitle Edit's JSON"))
 
 DIALECTS = {name: title for name, title, _test, _reader, _writes in _DIALECTS}
 DIALECTS.update(dict(_WRITE_ONLY))
@@ -837,6 +839,11 @@ def write(segments, dialect, language='en', fps=None):
                 for index, (start, end, text, _s) in enumerate(cues, 1)]
     elif dialect == 'gremots':
         data = [{'st': _ms(start), 'et': _ms(end), 'tt': _br(text)} for start, end, text, _s in cues]
+    elif dialect == 'subtitle-edit':
+        # Subtitle Edit's own JSON: a bare array, seconds, "<br />" between
+        # lines, on one line as it writes it.
+        data = [{'start': _seconds(start), 'end': _seconds(end), 'text': _br(text)} for start, end, text, _s in cues]
+        return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     else:                                                 # pragma: no cover - WRITABLE and this list agree
         raise ValueError(dialect)
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n'

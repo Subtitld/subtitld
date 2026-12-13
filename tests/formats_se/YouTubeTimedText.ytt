@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<timedtext format="3">
+<head>
+    <wp id="0" ap="7" ah="50" av="100" />
+    <ws id="0" />
+    <pen id="0" />
+    <pen id="1" i="1" />
+</head>
+<body>
+<p t="1000" d="2520">Hello world.</p>
+<p t="4000" d="2240">Two lines here,
+second line.</p>
+<p t="10480" d="1520" p="1">Italic text.</p>
+<p t="3723040" d="2480">Past an hour.</p>
+</body>
+</timedtext>

@@ -1,0 +1,6 @@
+% Zero G 1.0
+
+E 1 0:00:01.00 0:00:03.52 Default NTP Hello world.
+E 1 0:00:04.00 0:00:06.24 Default NTP Two lines here, \n second line.
+E 1 0:00:10.48 0:00:12.00 Default NTP <i>Italic text.</i>
+E 1 1:02:03.04 1:02:05.52 Default NTP Past an hour.

@@ -1,0 +1,6 @@
+[
+{"text": [ "Hello world." ], "index":1,"start": 1000, "end": 3520 },
+{"text": [ "Two lines here,", "second line." ], "index":2,"start": 4000, "end": 6240 },
+{"text": [ "<i>Italic text.</i>" ], "index":3,"start": 10480, "end": 12000 },
+{"text": [ "Past an hour." ], "index":4,"start": 3723040, "end": 3725520 }
+]

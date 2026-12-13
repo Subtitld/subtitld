@@ -71,7 +71,12 @@ session.VIDEO = {}
 session.FORMAT = {}
 opened, fmt = file_io.process_subtitles_file(str(folder / 'in.asc'))
 check('opens as CHEETAHASC, its rate kept', (fmt, len(opened), session.FORMAT['options']['fps']), ('CHEETAHASC', 3, 29.97))
-(folder / 'other.asc').write_text('@ headers\r\n\r\n1.\r\n00:00:04:12\r\n00:00:06:05\r\nHello.\r\n', encoding='utf-8')
+# Subtitle Edit's Unknown 30 is an .asc too, of numbered captions: its own
+# layout (modules.layouts.promoted), not Cheetah's.
+(folder / 'numbered.asc').write_text('@ headers\r\n\r\n1.\r\n00:00:04:12\r\n00:00:06:05\r\nHello.\r\n', encoding='utf-8')
+check('an .asc of numbered captions opens as itself', file_io.process_subtitles_file(str(folder / 'numbered.asc'))[1],
+      'DOTNUMBEREDASC')
+(folder / 'other.asc').write_text('Some notes\r\nabout nothing timed.\r\n', encoding='utf-8')
 try:
     file_io.process_subtitles_file(str(folder / 'other.asc'))
     check('another .asc says it is not one', None, 'CorruptedProjectFileError')

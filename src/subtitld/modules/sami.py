@@ -36,6 +36,17 @@ caption in the same sync); formatting as <I>, <B>, <U>, <S> and <FONT color>,
 line breaks as <BR>; and, when asked, each speaker as a Source line,
 an empty one when a subtitle has none.
 SAMI has no place on the picture: positions are not written.
+
+Other layouts of it can be written (`layout`, a key of LAYOUTS), the ones
+Subtitle Edit writes and reads back:
+
+- 'modern': each sync on one line, its attributes quoted, its paragraphs
+  and the sync closed ("</P></SYNC>"), line breaks as <br />;
+- 'youtube': the same, line breaks as <br>, and a caption blanked by an
+  empty paragraph rather than &nbsp; (YouTube's way);
+- 'avdicplayer': SAMI 1.0 whose syncs are AVDicPlayer's own tag,
+  "<AVDicPlayer_TEDSYNⓒ_VER1.1 Start=...>", which the Korean player
+  writes and reads; a reader takes it for <SYNC>.
 """
 
 import bisect
@@ -46,6 +57,10 @@ from subtitld.modules import export_options, markup
 from subtitld.modules.srt import decode
 
 LAST_DURATION = 4.0
+LAYOUTS = {'sami': 'SAMI 1.0', 'modern': 'SAMI, quoted and closed', 'youtube': "SAMI, YouTube's",
+           'avdicplayer': 'SAMI for AVDicPlayer'}
+AVDICPLAYER_SYNC = 'AVDicPlayer_TEDSYN\u24d2_VER1.1'
+_AVDICPLAYER = re.compile(r'<(/?)AVDicPlayer[^\s>]*')
 _SPACES = ' \t\r\f\u00a0'                # in a caption, <BR> its only line break
 _RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
 _NUMBER = re.compile(r'\s*(\d+(?:\.\d+)?)')
@@ -273,6 +288,8 @@ def parse(text):
     translations are keyed by the other languages, as `languages` names
     them after the first: tags as the file writes them (en-US), or class
     names where it gives none."""
+    # AVDicPlayer's sync tag is SAMI's <SYNC> by another name.
+    text = _AVDICPLAYER.sub(lambda match: f'<{match.group(1)}SYNC', text)
     reader = _Reader()
     reader.feed(text)
     reader.close()
@@ -326,6 +343,15 @@ def parse(text):
     return segments, languages
 
 
+def layout_of(text):
+    """Which of LAYOUTS SAMI text is written in."""
+    if '<AVDicPlayer' in text:
+        return 'avdicplayer'
+    if re.search(r'</SYNC>', text, re.I):
+        return 'modern' if '&nbsp;' in text.lower() or not re.search(r'<P[^>]*></P>', text, re.I) else 'youtube'
+    return 'sami'
+
+
 def read(path):
     """(subtitles, languages) in the SAMI file at `path`, as parse() gives them."""
     with open(path, 'rb') as sami_file:
@@ -360,10 +386,13 @@ def _caption(text):
     return re.sub(r'<(/?)(font|[ibus])\b', lambda m: f'<{m.group(1)}{m.group(2).upper()}', markup.from_spans(runs))
 
 
-def write(tracks, sources=False):
+def write(tracks, sources=False, layout='sami'):
     """SAMI text for `tracks`, [(language, name, segments)]: a class for
     each, the first the one players show unless told otherwise. With
-    `sources`, each subtitle's speaker as a Source line."""
+    `sources`, each subtitle's speaker as a Source line. `layout` is one of
+    LAYOUTS."""
+    layout = layout if layout in LAYOUTS else 'sami'
+    closed = layout in ('modern', 'youtube')
     names = []
     syncs = {}                                  # milliseconds: [(class, source, content)]
 
@@ -403,8 +432,26 @@ def write(tracks, sources=False):
         rules.append('#Source { color: silver; font-size: 16pt; font-weight: bold; }')
     lines = ['<SAMI>', '<HEAD>', '<SAMIParam>', '  Metrics {time:ms;}', '  Spec {MSFT:1.0;}', '</SAMIParam>',
              '<STYLE TYPE="text/css">', '<!--', *rules, '-->', '</STYLE>', '</HEAD>', '<BODY>']
+    if layout != 'sami':
+        # The others' players (and Subtitle Edit) take formatting tags in
+        # lower case, as HTML now writes them.
+        for at, entries in syncs.items():
+            syncs[at] = [(css_class, source, re.sub(r'<(/?)(FONT|[IBUS])\b', lambda m: f'<{m.group(1)}{m.group(2).lower()}',
+                                                    content)) for css_class, source, content in entries]
     for at in sorted(syncs):
-        lines.append(f'<SYNC Start={at}>')
+        if closed:
+            # One line a sync, everything quoted and closed.
+            showing = any(content and not source for _css_class, source, content in syncs[at])
+            paragraphs = []
+            for css_class, source, content in sorted(syncs[at], key=lambda entry: not (entry[1] and not entry[2])):
+                content = content.replace('<BR>', '<br />' if layout == 'modern' else '<br>')
+                if not source and not content and layout == 'modern' and not showing:
+                    content = '&nbsp;'
+                identifier = ' ID="Source"' if source else ''
+                paragraphs.append(f'<P Class="{css_class}"{identifier}>{content}</P>')
+            lines.append(f'<SYNC Start="{at}">' + ''.join(paragraphs) + '</SYNC>')
+            continue
+        lines.append(f'<{AVDICPLAYER_SYNC if layout == "avdicplayer" else "SYNC"} Start={at}>')
         # A caption is blanked with &nbsp;, as SAMI says, but by an empty
         # paragraph in a sync where another language shows one: FFmpeg
         # (and the players built on it) drops a sync with &nbsp; in it.
@@ -427,9 +474,9 @@ def _css_text(value):
     return value if re.fullmatch(r'[\w-]+', value) else f'"{value}"'
 
 
-def save(path, tracks, sources=False, encoding='utf-8', line_end='\n'):
-    """Write `tracks` to `path` as SAMI: in UTF-8 unless an older player
-    needs otherwise (a character the encoding lacks becomes "?"), with
-    "\\n" or "\\r\\n" line ends."""
+def save(path, tracks, sources=False, encoding='utf-8', line_end='\n', layout='sami'):
+    """Write `tracks` to `path` as SAMI in `layout` (LAYOUTS): in UTF-8
+    unless an older player needs otherwise (a character the encoding lacks
+    becomes "?"), with "\\n" or "\\r\\n" line ends."""
     with open(path, 'w', encoding=encoding, errors='replace', newline=line_end) as sami_file:
-        sami_file.write(write(tracks, sources))
+        sami_file.write(write(tracks, sources, layout))

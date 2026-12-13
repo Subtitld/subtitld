@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.8">
+  <resources>
+    <format id="r1" name="FFVideoFormat1080p25" frameDuration="1/25s" width="1920" height="1080" />
+  </resources>
+  <library>
+    <event name="Subtitle Edit">
+      <project name="Oracle">
+        <sequence format="r1" duration="93138/25s" tcStart="0s" tcFormat="NDF">
+          <spine>
+            <gap name="Gap" offset="0s" start="0s" duration="93138/25s">
+              <caption lane="1" offset="25/25s" name="Hello world." duration="63/25s" role="iTT?captionFormat=ITT.en">
+                <text placement="bottom">
+                  <text-style ref="ts1">Hello world.</text-style>
+                </text>
+                <text-style-def id="ts1">
+                  <text-style font=".AppleSystemUIFont" fontSize="13" fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1" />
+                </text-style-def>
+              </caption>
+              <caption lane="1" offset="100/25s" name="Two lines here, second line." duration="56/25s" role="iTT?captionFormat=ITT.en">
+                <text placement="bottom">
+                  <text-style ref="ts2">Two lines here,
+second line.</text-style>
+                </text>
+                <text-style-def id="ts2">
+                  <text-style font=".AppleSystemUIFont" fontSize="13" fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1" />
+                </text-style-def>
+              </caption>
+              <caption lane="1" offset="262/25s" name="Italic text." duration="38/25s" role="iTT?captionFormat=ITT.en">
+                <text placement="bottom">
+                  <text-style ref="ts3">Italic text.</text-style>
+                </text>
+                <text-style-def id="ts3">
+                  <text-style font=".AppleSystemUIFont" fontSize="13" fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1" italic="1" />
+                </text-style-def>
+              </caption>
+              <caption lane="1" offset="93076/25s" name="Past an hour." duration="62/25s" role="iTT?captionFormat=ITT.en">
+                <text placement="bottom">
+                  <text-style ref="ts4">Past an hour.</text-style>
+                </text>
+                <text-style-def id="ts4">
+                  <text-style font=".AppleSystemUIFont" fontSize="13" fontFace="Regular" fontColor="1 1 1 1" backgroundColor="0 0 0 1" />
+                </text-style-def>
+              </caption>
+            </gap>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

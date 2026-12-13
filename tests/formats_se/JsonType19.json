@@ -1,0 +1,22 @@
+[
+  {
+    "tStartMs": 1000,
+    "dDurationMs": 2520,
+    "segs": [{ "utf8": "Hello world." } ]
+  },
+  {
+    "tStartMs": 4000,
+    "dDurationMs": 2240,
+    "segs": [{ "utf8": "Two lines here,\nsecond line." } ]
+  },
+  {
+    "tStartMs": 10480,
+    "dDurationMs": 1520,
+    "segs": [{ "utf8": "<i>Italic text.</i>" } ]
+  },
+  {
+    "tStartMs": 3723040,
+    "dDurationMs": 2480,
+    "segs": [{ "utf8": "Past an hour." } ]
+  }
+]

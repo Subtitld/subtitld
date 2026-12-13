@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Subtitle>
+  <Paragraph>
+    <Number>1</Number>
+    <StartMilliseconds>1000</StartMilliseconds>
+    <EndMilliseconds>3520</EndMilliseconds>
+    <Text>Hello world.</Text>
+  </Paragraph>
+  <Paragraph>
+    <Number>2</Number>
+    <StartMilliseconds>4000</StartMilliseconds>
+    <EndMilliseconds>6240</EndMilliseconds>
+    <Text>Two lines here,
+second line.</Text>
+  </Paragraph>
+  <Paragraph>
+    <Number>3</Number>
+    <StartMilliseconds>10480</StartMilliseconds>
+    <EndMilliseconds>12000</EndMilliseconds>
+    <Text>Italic text.</Text>
+  </Paragraph>
+  <Paragraph>
+    <Number>4</Number>
+    <StartMilliseconds>3723040</StartMilliseconds>
+    <EndMilliseconds>3725520</EndMilliseconds>
+    <Text>Past an hour.</Text>
+  </Paragraph>
+</Subtitle>

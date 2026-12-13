@@ -1,0 +1,14 @@
+TITLE: Oracle
+FCM: NON-DROP FRAME
+
+001  001      V     C        00:00:01:00 00:00:01:01 00:00:01:00 00:00:01:01  
+ |C:ResolveColorBlue |M:Hello world. |D:63
+
+002  001      V     C        00:00:04:00 00:00:04:01 00:00:04:00 00:00:04:01  
+ |C:ResolveColorBlue |M:Two lines here, second line. |D:56
+
+003  001      V     C        00:00:10:12 00:00:10:13 00:00:10:12 00:00:10:13  
+ |C:ResolveColorBlue |M:Italic text. |D:38
+
+004  001      V     C        01:02:03:01 01:02:03:02 01:02:03:01 01:02:03:02  
+ |C:ResolveColorBlue |M:Past an hour. |D:62

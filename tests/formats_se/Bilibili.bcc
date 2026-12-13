@@ -1,0 +1,14 @@
+{
+    "font_size": 0.4,
+    "font_color": "#FFFFFF",
+    "background_alpha": 0.5,
+    "background_color": "#9C27B0",
+    "Stroke": "none",
+    "body": [
+      
+	{ "from":1, "to":3.52, "location": 2, "content":"Hello world." },
+	{ "from":4, "to":6.24, "location": 2, "content":"Two lines here,\nsecond line." },
+	{ "from":10.48, "to":12, "location": 2, "content":"<i>Italic text.</i>" },
+	{ "from":3723.04, "to":3725.52, "location": 2, "content":"Past an hour." }
+    ]
+}

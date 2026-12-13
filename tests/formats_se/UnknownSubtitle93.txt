@@ -1,0 +1,5 @@
+[1.000 3.520] Hello world.
+[4.000 6.240] Two lines here,
+second line.
+[10.480 12.000] Italic text.
+[3723.040 3725.520] Past an hour.

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Subtitles>
+  <Subtitle>
+    <Number>1</Number>
+    <Start>00:00:01,000</Start>
+    <End>00:00:03,520</End>
+    <Duration>2,520</Duration>
+    <Text>Hello world.</Text>
+  </Subtitle>
+  <Subtitle>
+    <Number>2</Number>
+    <Start>00:00:04,000</Start>
+    <End>00:00:06,240</End>
+    <Duration>2,240</Duration>
+    <Text>Two lines here,
+second line.</Text>
+  </Subtitle>
+  <Subtitle>
+    <Number>3</Number>
+    <Start>00:00:10,480</Start>
+    <End>00:00:12,000</End>
+    <Duration>1,520</Duration>
+    <Text>Italic text.</Text>
+  </Subtitle>
+  <Subtitle>
+    <Number>4</Number>
+    <Start>01:02:03,040</Start>
+    <End>01:02:05,520</End>
+    <Duration>2,480</Duration>
+    <Text>Past an hour.</Text>
+  </Subtitle>
+</Subtitles>

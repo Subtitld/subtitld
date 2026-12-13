@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.4">
+  <resources>
+    <format height="1080" width="1440" frameDuration="1/25s" id="r1" />
+    <effect id="r2" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti" name="Basic Title" />
+  </resources>
+  <library location="">
+    <event name="Title" uid="15A02C43-1B7A-4CF8-8007-5C266E77A91E">
+      <project name="SUBTITLES" uid="E04A4539-1369-47C8-AC44-F459A96AC90F">
+        <sequence duration="929s" format="r1" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <gap name="Gap" offset="0s" duration="929s" start="3600s">
+              <title name="Basic Title: Helloworld" lane="1" offset="1s" ref="r2" duration="6300000/2500000s" start="1s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+        <text-style ref="ts1">Hello world.</text-style>
+    </text>
+    <text-style-def id="ts1">
+        <text-style font="Lucida Grande" fontSize="36" fontFace="Regular" fontColor="0.793266 0.793391 0.793221 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" />
+    </text-style-def>
+</title>
+              <title name="Basic Title: Twolinesheresecondline" lane="1" offset="4s" ref="r2" duration="5600000/2500000s" start="4s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+        <text-style ref="ts2">Two lines here,
+second line.</text-style>
+    </text>
+    <text-style-def id="ts2">
+        <text-style font="Lucida Grande" fontSize="36" fontFace="Regular" fontColor="0.793266 0.793391 0.793221 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" />
+    </text-style-def>
+</title>
+              <title name="Basic Title: Italictext" lane="1" offset="26200000/2500000s" ref="r2" duration="3800000/2500000s" start="26200000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+        <text-style ref="ts3">Italic text.</text-style>
+    </text>
+    <text-style-def id="ts3">
+        <text-style font="Lucida Grande" fontSize="36" fontFace="Regular" fontColor="0.793266 0.793391 0.793221 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" />
+    </text-style-def>
+</title>
+              <title name="Basic Title: Pastanhour" lane="1" offset="9307600000/2500000s" ref="r2" duration="6200000/2500000s" start="9307600000/2500000s">
+    <param name="Position" key="9999/999166631/999166633/1/100/101" value="-1.67499 -470.934" />
+    <text>
+        <text-style ref="ts4">Past an hour.</text-style>
+    </text>
+    <text-style-def id="ts4">
+        <text-style font="Lucida Grande" fontSize="36" fontFace="Regular" fontColor="0.793266 0.793391 0.793221 1" baseline="29" shadowColor="0 0 0 1" shadowOffset="5 315" alignment="center" />
+    </text-style-def>
+</title>
+            </gap>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

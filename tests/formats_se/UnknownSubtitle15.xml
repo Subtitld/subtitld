@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<page>
+  <video>
+    <cuepoint>
+      <name>Hello world.</name>
+      <startTime>00:00:01:00</startTime>
+      <endTime>00:00:03:52</endTime>
+    </cuepoint>
+    <cuepoint>
+      <name>Two lines here, second line.</name>
+      <startTime>00:00:04:00</startTime>
+      <endTime>00:00:06:24</endTime>
+    </cuepoint>
+    <cuepoint>
+      <name>Italic text.</name>
+      <startTime>00:00:10:48</startTime>
+      <endTime>00:00:12:00</endTime>
+    </cuepoint>
+    <cuepoint>
+      <name>Past an hour.</name>
+      <startTime>01:02:03:04</startTime>
+      <endTime>01:02:05:52</endTime>
+    </cuepoint>
+  </video>
+</page>

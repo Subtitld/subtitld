@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document version="1.0">
+  <FileInfo>
+    <FileID>CCTV Subtitle Sequence File</FileID>
+    <FileVersion>1.0</FileVersion>
+    <CodePage>1</CodePage>
+    <Program>CG1</Program>
+    <Author>Jetsen</Author>
+    <Description>CCTV Subtitle Sequence Generate by Jetsen</Description>
+    <CreationDate>YYYY-32-DD</CreationDate>
+    <RevisionDate>YYYY-32-DD</RevisionDate>
+    <RevisionNumber>1</RevisionNumber>
+    <Language>
+      <Primary>0</Primary>
+      <Secondary>0</Secondary>
+    </Language>
+    <VideoStandard>HD_1080_25i</VideoStandard>
+    <SectionCount>1</SectionCount>
+  </FileInfo>
+  <TextSection>
+    <SectionInfo>
+      <ScreenCount>1008</ScreenCount>
+      <BlockCount>2</BlockCount>
+      <TimeCodeMode>2</TimeCodeMode>
+      <StartTimeCode>00:00:01:00</StartTimeCode>
+      <EndTimeCode>01:02:03:01</EndTimeCode>
+      <TrimCodeIn>0</TrimCodeIn>
+      <TrimCodeOut>66373</TrimCodeOut>
+      <DisplayParameters>
+        <BlockParameters version="1.0">
+          <Language></Language>
+          <UnicodeBitField></UnicodeBitField>
+          <Position X="125" Y="908" Width="390" Height="60" />
+          <Bound X="125" Y="908" Width="390" Height="60" />
+          <Font Name="黑体" Width="102" Height="62" Bold="0" Italic="0" Underline="0" />
+          <FontLatin Name="Arial" Width="102" Height="62" Bold="0" Italic="0" Underline="0" />
+          <LineAlign Align="0" />
+          <Layout CharSpace="1" LineSpace="2" Alignment="0" Direction="0" />
+          <TextColor R="229" G="229" B="229" A="255" />
+          <Side Width="3" Direction="8" />
+          <SideColor R="16" G="16" B="16" A="255" />
+          <Edge Angle="1" Width="0" />
+          <EdgeColor R="235" G="235" B="235" A="255" />
+          <Shadow OffsetX="0" OffsetY="0" Blur="0" />
+          <ShadowColor R="235" G="235" B="235" A="255" />
+          <Background Mode="0" />
+          <BackgroundColor R="0" G="0" B="0" A="0" />
+        </BlockParameters>
+        <BlockParameters version="1.0">
+          <Language></Language>
+          <UnicodeBitField></UnicodeBitField>
+          <Position X="130" Y="974" Width="266" Height="47" />
+          <Bound X="130" Y="974" Width="266" Height="47" />
+          <Font Name="黑体" Width="54" Height="38" Bold="0" Italic="0" Underline="0" />
+          <FontLatin Name="Arial" Width="54" Height="38" Bold="0" Italic="0" Underline="0" />
+          <LineAlign Align="0" />
+          <Layout CharSpace="2" LineSpace="2" Alignment="0" Direction="0" />
+          <TextColor R="235" G="235" B="235" A="255" />
+          <Side Width="3" Direction="8" />
+          <SideColor R="16" G="16" B="16" A="255" />
+          <Edge Angle="0" Width="0" />
+          <EdgeColor R="235" G="235" B="235" A="255" />
+          <Shadow OffsetX="0" OffsetY="0" Blur="0" />
+          <ShadowColor R="235" G="235" B="235" A="255" />
+          <Background Mode="0" />
+          <BackgroundColor R="0" G="0" B="0" A="0" />
+        </BlockParameters>
+      </DisplayParameters>
+      <Private>
+        <FreeCG>IsContinuousClip=FALSE</FreeCG>
+      </Private>
+      <ActionIn>
+        <TCIn>0</TCIn>
+        <TCOut>0</TCOut>
+        <Type>0</Type>
+      </ActionIn>
+      <ActionStay>
+        <TCIn>0</TCIn>
+        <TCOut>52</TCOut>
+        <Type>0</Type>
+      </ActionStay>
+      <ActionOut>
+        <TCIn>52</TCIn>
+        <TCOut>53</TCOut>
+        <Type>0</Type>
+      </ActionOut>
+    </SectionInfo>
+    <TextScreen>
+      <TimeCodeIn>00:00:01:00</TimeCodeIn>
+      <TimeCodeOut>00:00:03:13</TimeCodeOut>
+      <TextBlock>
+        <String>Hello world.</String>
+      </TextBlock>
+      <TextBlock>
+        <String></String>
+      </TextBlock>
+      <ActionIn>
+        <TCIn>0</TCIn>
+        <TCOut>0</TCOut>
+        <Type>0</Type>
+      </ActionIn>
+      <ActionStay>
+        <TCIn>0</TCIn>
+        <TCOut>29</TCOut>
+        <Type>0</Type>
+      </ActionStay>
+      <ActionOut>
+        <TCIn>29</TCIn>
+        <TCOut>30</TCOut>
+        <Type>0</Type>
+      </ActionOut></TextScreen>
+    <TextScreen>
+      <TimeCodeIn>00:00:04:00</TimeCodeIn>
+      <TimeCodeOut>00:00:06:06</TimeCodeOut>
+      <TextBlock>
+        <String>Two lines here,
+second line.</String>
+      </TextBlock>
+      <TextBlock>
+        <String></String>
+      </TextBlock>
+      <ActionIn>
+        <TCIn>0</TCIn>
+        <TCOut>0</TCOut>
+        <Type>0</Type>
+      </ActionIn>
+      <ActionStay>
+        <TCIn>0</TCIn>
+        <TCOut>29</TCOut>
+        <Type>0</Type>
+      </ActionStay>
+      <ActionOut>
+        <TCIn>29</TCIn>
+        <TCOut>30</TCOut>
+        <Type>0</Type>
+      </ActionOut></TextScreen>
+    <TextScreen>
+      <TimeCodeIn>00:00:10:12</TimeCodeIn>
+      <TimeCodeOut>00:00:12:00</TimeCodeOut>
+      <TextBlock>
+        <String>&lt;i&gt;Italic text.&lt;/i&gt;</String>
+      </TextBlock>
+      <TextBlock>
+        <String></String>
+      </TextBlock>
+      <ActionIn>
+        <TCIn>0</TCIn>
+        <TCOut>0</TCOut>
+        <Type>0</Type>
+      </ActionIn>
+      <ActionStay>
+        <TCIn>0</TCIn>
+        <TCOut>29</TCOut>
+        <Type>0</Type>
+      </ActionStay>
+      <ActionOut>
+        <TCIn>29</TCIn>
+        <TCOut>30</TCOut>
+        <Type>0</Type>
+      </ActionOut></TextScreen>
+    <TextScreen>
+      <TimeCodeIn>01:02:03:01</TimeCodeIn>
+      <TimeCodeOut>01:02:05:13</TimeCodeOut>
+      <TextBlock>
+        <String>Past an hour.</String>
+      </TextBlock>
+      <TextBlock>
+        <String></String>
+      </TextBlock>
+      <ActionIn>
+        <TCIn>0</TCIn>
+        <TCOut>0</TCOut>
+        <Type>0</Type>
+      </ActionIn>
+      <ActionStay>
+        <TCIn>0</TCIn>
+        <TCOut>29</TCOut>
+        <Type>0</Type>
+      </ActionStay>
+      <ActionOut>
+        <TCIn>29</TCIn>
+        <TCOut>30</TCOut>
+        <Type>0</Type>
+      </ActionOut></TextScreen>
+  </TextSection>
+</Document>

@@ -1,0 +1,8 @@
+[1.00s -> 3.52s]   Hello world.
+
+[4.00s -> 6.24s]   Two lines here, second line.
+
+[10.48s -> 12.00s]   Italic text.
+
+[3723.04s -> 3725.52s]   Past an hour.
+

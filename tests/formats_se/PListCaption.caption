@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <array>
+    <dict>
+      <key>in</key>
+      <real>1.0</real>
+      <key>out</key>
+      <real>3.52</real>
+      <key>text</key>
+      <string>Hello world.</string>
+    </dict>
+    <dict>
+      <key>in</key>
+      <real>4.0</real>
+      <key>out</key>
+      <real>6.24</real>
+      <key>text</key>
+      <string>Two lines here,</string>
+      <key>text2</key>
+      <string>second line.</string>
+    </dict>
+    <dict>
+      <key>in</key>
+      <real>10.48</real>
+      <key>out</key>
+      <real>12.0</real>
+      <key>text</key>
+      <string>&lt;i&gt;Italic text.&lt;/i&gt;</string>
+    </dict>
+    <dict>
+      <key>in</key>
+      <real>3723.04</real>
+      <key>out</key>
+      <real>3725.52</real>
+      <key>text</key>
+      <string>Past an hour.</string>
+    </dict>
+  </array>
+</plist>

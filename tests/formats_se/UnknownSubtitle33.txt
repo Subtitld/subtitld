@@ -1,0 +1,5 @@
+00:00:01  1    Hello world.
+00:00:04  2    Two lines here,
+          3    second line.
+00:00:10  4    Italic text.
+01:02:03  5    Past an hour.

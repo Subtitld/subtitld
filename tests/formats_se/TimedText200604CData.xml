@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/2006/04/ttaf1" xmlns:tts="http://www.w3.org/2006/04/ttaf1#styling">
+  <head>
+    <styling>
+      <style id="defaultSpeaker" tts:fontSize="12px" tts:fontFamily="SansSerif" tts:fontWeight="normal" tts:fontStyle="normal" tts:textDecoration="none" tts:color="white" tts:backgroundColor="black" tts:textAlign="center">Oracle</style>
+    </styling>
+  </head>
+  <body id="thebody" style="defaultCaption">
+    <div>
+      <p begin="00:00:01.000" id="p0" end="00:00:03.520"><![CDATA[Hello world.]]></p>
+      <p begin="00:00:04.000" id="p1" end="00:00:06.240"><![CDATA[Two lines here,
+second line.]]></p>
+      <p begin="00:00:10.480" id="p2" end="00:00:12.000"><![CDATA[<i>Italic text.</i>]]></p>
+      <p begin="01:02:03.040" id="p3" end="01:02:05.520"><![CDATA[Past an hour.]]></p>
+    </div>
+  </body>
+</tt>

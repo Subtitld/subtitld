@@ -1,0 +1,6 @@
+[
+{"endTime": { "f": 13, "h": 0, "m": 0, "s": 3 },"id":"357bdb62d5","isSequelToNextSubtitle":false,"isSequelToPrevSubtitle":false,"isStartingNewSmartText":false,"speechOptions":null,"startTime": { "f": 0, "h": 0, "m": 0, "s": 1 },"text":"Hello world."},
+{"endTime": { "f": 6, "h": 0, "m": 0, "s": 6 },"id":"fa69417ffd","isSequelToNextSubtitle":false,"isSequelToPrevSubtitle":false,"isStartingNewSmartText":false,"speechOptions":null,"startTime": { "f": 0, "h": 0, "m": 0, "s": 4 },"text":"Two lines here,<br />second line."},
+{"endTime": { "f": 0, "h": 0, "m": 0, "s": 12 },"id":"6eba700afe","isSequelToNextSubtitle":false,"isSequelToPrevSubtitle":false,"isStartingNewSmartText":false,"speechOptions":null,"startTime": { "f": 12, "h": 0, "m": 0, "s": 10 },"text":"<i>Italic text.</i>"},
+{"endTime": { "f": 13, "h": 1, "m": 2, "s": 5 },"id":"1e4754f11a","isSequelToNextSubtitle":false,"isSequelToPrevSubtitle":false,"isStartingNewSmartText":false,"speechOptions":null,"startTime": { "f": 1, "h": 1, "m": 2, "s": 3 },"text":"Past an hour."}
+]

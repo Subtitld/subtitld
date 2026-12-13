@@ -438,9 +438,24 @@ def read_video_link(path):
         return video_link(decode(vtt_file.read()))
 
 
-def write(segments, voices=False, video_url=None):
+# How cues are written (the export's vtt_layout): with no identifier, or
+# numbered from 1 as SRT numbers them.
+LAYOUTS = {'plain': 'WebVTT', 'numbered': 'WebVTT, cues numbered'}
+
+
+def numbered(text):
+    """Whether WebVTT text gives its cues numbers (1, 2, 3...) as their
+    identifiers, as SRT does: most of its cues, the first one 1."""
+    identifiers = re.findall(r'(?m)^[ \t]*(\S[^\n]*)\n[^\n]*-->', text)
+    numbers = [identifier for identifier in identifiers if identifier.strip().isdigit()]
+    return bool(numbers) and numbers[0].strip() == '1' and len(numbers) * 2 > len(identifiers)
+
+
+def write(segments, voices=False, video_url=None, numbers=False):
     """WebVTT text for `segments`; with `voices`, each subtitle's speaker as
-    a voice tag; with `video_url`, a NOTE that names it (VIDEO_NOTE)."""
+    a voice tag; with `video_url`, a NOTE that names it (VIDEO_NOTE); with
+    `numbers`, each cue's number, from 1, as its identifier (as SRT numbers
+    them, and Subtitle Edit's "WebVTT File with#"), under "WEBVTT FILE"."""
     classes = {}                                # '#rrggbb': class, for the STYLE block
     cues = []
     for segment in sorted(segments, key=lambda s: (float(s.get('start', 0)), float(s.get('end', 0)))):
@@ -467,8 +482,12 @@ def write(segments, voices=False, video_url=None):
             said = [line.strip().replace('-->', '\u2192') for line in str(note).split('\n') if line.strip()]
             if said:
                 cues.append('NOTE\n' + '\n'.join(said))
-        cues.append(f'{format_time(start)} --> {format_time(end)}' + (f' {settings}' if settings else '') + '\n' + body)
-    head = 'WEBVTT\n'
+        identifier = f'{sum(1 for cue in cues if not cue.startswith("NOTE")) + 1}\n' if numbers else ''
+        cues.append(identifier + f'{format_time(start)} --> {format_time(end)}' + (f' {settings}' if settings else '')
+                    + '\n' + body)
+    # Numbered cues under "WEBVTT FILE", as the players and tools that
+    # number them write it (WebVTT allows words after the signature).
+    head = 'WEBVTT FILE\n' if numbers else 'WEBVTT\n'
     link = web_link(video_url)
     if link and '-->' not in link:
         head += f'\nNOTE\n{VIDEO_NOTE}{link}\n'
@@ -477,7 +496,7 @@ def write(segments, voices=False, video_url=None):
     return head + ('\n' + '\n\n'.join(cues) + '\n' if cues else '')
 
 
-def save(path, segments, voices=False, video_url=None):
+def save(path, segments, voices=False, video_url=None, numbers=False):
     """Write `segments` to `path` as WebVTT (always UTF-8, as WebVTT is)."""
     with open(path, 'w', encoding='utf-8', newline='\n') as vtt_file:
-        vtt_file.write(write(segments, voices, video_url))
+        vtt_file.write(write(segments, voices, video_url, numbers))

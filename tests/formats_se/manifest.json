@@ -1,0 +1,2851 @@
+[
+ {
+  "class": "SubRip",
+  "name": "SubRip",
+  "extension": ".srt",
+  "file": "SubRip.srt",
+  "how": "text"
+ },
+ {
+  "class": "AbcIViewer",
+  "name": "ABC iView",
+  "extension": ".xml",
+  "file": "AbcIViewer.xml",
+  "how": "text"
+ },
+ {
+  "class": "AdobeAfterEffectsFTME",
+  "name": "Adobe After Effects ft-MarkerExporter",
+  "extension": ".xml",
+  "file": "AdobeAfterEffectsFTME.xml",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncore",
+  "name": "Adobe Encore",
+  "extension": ".txt",
+  "file": "AdobeEncore.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncoreLineTabNewLine",
+  "name": "Adobe Encore (line#/tabs/n)",
+  "extension": ".txt",
+  "file": "AdobeEncoreLineTabNewLine.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncoreLineTabs",
+  "name": "Adobe Encore (line/tabs)",
+  "extension": ".txt",
+  "file": "AdobeEncoreLineTabs.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncoreTabs",
+  "name": "Adobe Encore (tabs)",
+  "extension": ".txt",
+  "file": "AdobeEncoreTabs.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncoreWithLineNumbers",
+  "name": "Adobe Encore w. line#",
+  "extension": ".txt",
+  "file": "AdobeEncoreWithLineNumbers.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobeEncoreWithLineNumbersNtsc",
+  "name": "Adobe Encore NTSC",
+  "extension": ".txt",
+  "file": "AdobeEncoreWithLineNumbersNtsc.txt",
+  "how": "text"
+ },
+ {
+  "class": "AdobePremiereMarkersCsv",
+  "name": "Adobe Premiere Markers",
+  "extension": ".csv",
+  "file": "AdobePremiereMarkersCsv.csv",
+  "how": "text"
+ },
+ {
+  "class": "AdvancedSubStationAlpha",
+  "name": "Advanced Sub Station Alpha",
+  "extension": ".ass",
+  "file": "AdvancedSubStationAlpha.ass",
+  "how": "text"
+ },
+ {
+  "class": "AQTitle",
+  "name": "AQTitle",
+  "extension": ".aqt",
+  "file": "AQTitle.aqt",
+  "how": "text"
+ },
+ {
+  "class": "AudacityLabels",
+  "name": "Audacity labels",
+  "extension": ".txt",
+  "file": "AudacityLabels.txt",
+  "how": "text"
+ },
+ {
+  "class": "AvidCaption",
+  "name": "Avid Caption",
+  "extension": ".txt",
+  "file": "AvidCaption.txt",
+  "how": "text"
+ },
+ {
+  "class": "AvidCaptionDropFrame",
+  "name": "Avid Caption Drop Frame",
+  "extension": ".txt",
+  "file": "AvidCaptionDropFrame.txt",
+  "how": "text"
+ },
+ {
+  "class": "AvidDvd",
+  "name": "Avid DVD",
+  "extension": ".txt",
+  "file": "AvidDvd.txt",
+  "how": "text"
+ },
+ {
+  "class": "AvidLocationMarkers",
+  "name": "Avid Loc Markers",
+  "extension": ".txt",
+  "file": "AvidLocationMarkers.txt",
+  "how": "text"
+ },
+ {
+  "class": "AwsTranscribeJson",
+  "name": "AWS Transcribe",
+  "extension": ".json",
+  "file": "AwsTranscribeJson.json",
+  "how": "text"
+ },
+ {
+  "class": "BelleNuitSubtitler",
+  "name": "Belle Nuit Subtitler",
+  "extension": ".stp",
+  "file": "BelleNuitSubtitler.stp",
+  "how": "text"
+ },
+ {
+  "class": "Bilibili",
+  "name": "Bilibili json",
+  "extension": ".bcc",
+  "file": "Bilibili.bcc",
+  "how": "text"
+ },
+ {
+  "class": "Cappella",
+  "name": "Cappella",
+  "extension": ".detx",
+  "file": "Cappella.detx",
+  "how": "text"
+ },
+ {
+  "class": "CaptionAssistant",
+  "name": "Caption Assistant",
+  "extension": ".cac",
+  "file": "CaptionAssistant.cac",
+  "how": "text"
+ },
+ {
+  "class": "Captionate",
+  "name": "Captionate",
+  "extension": ".xml",
+  "file": "Captionate.xml",
+  "how": "text"
+ },
+ {
+  "class": "CaptionateMs",
+  "name": "Captionate MS",
+  "extension": ".xml",
+  "file": "CaptionateMs.xml",
+  "how": "text"
+ },
+ {
+  "class": "CaraokeXml",
+  "name": "Caraoke Xml",
+  "extension": ".crk",
+  "file": "CaraokeXml.crk",
+  "how": "text"
+ },
+ {
+  "class": "CheetahCaptionAsc",
+  "name": "Cheetah Caption ASC",
+  "extension": ".asc",
+  "file": "CheetahCaptionAsc.asc",
+  "how": "text"
+ },
+ {
+  "class": "Csv",
+  "name": "Csv",
+  "extension": ".csv",
+  "file": "Csv.csv",
+  "how": "text"
+ },
+ {
+  "class": "Csv2",
+  "name": "Csv2",
+  "extension": ".csv",
+  "file": "Csv2.csv",
+  "how": "text"
+ },
+ {
+  "class": "Csv3",
+  "name": "Csv3",
+  "extension": ".csv",
+  "file": "Csv3.csv",
+  "how": "text"
+ },
+ {
+  "class": "Csv4",
+  "name": "Csv4",
+  "extension": ".csv",
+  "file": "Csv4.csv",
+  "how": "text"
+ },
+ {
+  "class": "Csv5",
+  "name": "Csv5",
+  "extension": ".csv",
+  "file": "Csv5.csv",
+  "how": "text"
+ },
+ {
+  "class": "CsvDaVinci",
+  "name": "Csv DaVinci",
+  "extension": ".csv",
+  "file": "CsvDaVinci.csv",
+  "how": "text"
+ },
+ {
+  "class": "CsvExcel",
+  "name": "Csv Excel",
+  "extension": ".csv",
+  "file": "CsvExcel.csv",
+  "how": "text"
+ },
+ {
+  "class": "CsvNuendo",
+  "name": "Csv Nuendo",
+  "extension": ".csv",
+  "file": "CsvNuendo.csv",
+  "how": "text"
+ },
+ {
+  "class": "DCinemaInterop",
+  "name": "D-Cinema interop",
+  "extension": ".xml",
+  "file": "DCinemaInterop.xml",
+  "how": "text"
+ },
+ {
+  "class": "DCinemaSmpte2007",
+  "name": "D-Cinema SMPTE 2007",
+  "extension": ".xml",
+  "file": "DCinemaSmpte2007.xml",
+  "how": "text"
+ },
+ {
+  "class": "DCinemaSmpte2010",
+  "name": "D-Cinema SMPTE 2010",
+  "extension": ".xml",
+  "file": "DCinemaSmpte2010.xml",
+  "how": "text"
+ },
+ {
+  "class": "DCinemaSmpte2014",
+  "name": "D-Cinema SMPTE 2014",
+  "extension": ".xml",
+  "file": "DCinemaSmpte2014.xml",
+  "how": "text"
+ },
+ {
+  "class": "DfxpBasic",
+  "name": "DFXP Basic",
+  "extension": ".dfxp",
+  "file": "DfxpBasic.dfxp",
+  "how": "text"
+ },
+ {
+  "class": "DigiBeta",
+  "name": "DigiBeta",
+  "extension": ".txt",
+  "file": "DigiBeta.txt",
+  "how": "text"
+ },
+ {
+  "class": "Drtic",
+  "name": "Drtic",
+  "extension": ".dtc",
+  "file": "Drtic.dtc",
+  "how": "text"
+ },
+ {
+  "class": "DvdStudioPro",
+  "name": "DVD Studio Pro",
+  "extension": ".stl",
+  "file": "DvdStudioPro.stl",
+  "how": "text"
+ },
+ {
+  "class": "DvdStudioProSpaceOne",
+  "name": "DVD Studio Pro with one space",
+  "extension": ".stl",
+  "file": "DvdStudioProSpaceOne.stl",
+  "how": "text"
+ },
+ {
+  "class": "DvdStudioProSpaceOneSemicolon",
+  "name": "DVD Studio Pro with one space/semicolon",
+  "extension": ".stl",
+  "file": "DvdStudioProSpaceOneSemicolon.stl",
+  "how": "text"
+ },
+ {
+  "class": "DvdStudioProSpace",
+  "name": "DVD Studio Pro with space",
+  "extension": ".stl",
+  "file": "DvdStudioProSpace.stl",
+  "how": "text"
+ },
+ {
+  "class": "DvdSubtitle",
+  "name": "DVDSubtitle",
+  "extension": ".sub",
+  "file": "DvdSubtitle.sub",
+  "how": "text"
+ },
+ {
+  "class": "DvdSubtitleSystem",
+  "name": "DVD Subtitle System",
+  "extension": ".txt",
+  "file": "DvdSubtitleSystem.txt",
+  "how": "text"
+ },
+ {
+  "class": "DvSubtitle",
+  "name": "DV Subtitle",
+  "extension": ".dv",
+  "file": "DvSubtitle.dv",
+  "how": "text"
+ },
+ {
+  "class": "DvbTeletext",
+  "name": "DVB Teletext",
+  "extension": ".dvbttx",
+  "file": "DvbTeletext.dvbttx",
+  "how": "binary"
+ },
+ {
+  "class": "Ebu",
+  "name": "EBU STL",
+  "extension": ".stl",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Edius4Frames",
+  "name": "Edius 4 Frames",
+  "extension": ".xml",
+  "file": "Edius4Frames.xml",
+  "how": "text"
+ },
+ {
+  "class": "Edius4Ms",
+  "name": "Edius 4 Ms",
+  "extension": ".xml",
+  "file": "Edius4Ms.xml",
+  "how": "text"
+ },
+ {
+  "class": "EdiusMarkerList2Frames",
+  "name": "Edius Marker List 2 Frames",
+  "extension": ".csv",
+  "file": "EdiusMarkerList2Frames.csv",
+  "how": "text"
+ },
+ {
+  "class": "EdiusMarkerList2Ms",
+  "name": "Edius Marker List 2 Ms",
+  "extension": ".csv",
+  "file": "EdiusMarkerList2Ms.csv",
+  "how": "text"
+ },
+ {
+  "class": "EdiusMarkerList3Frames",
+  "name": "Edius Marker List 3 Frames",
+  "extension": ".csv",
+  "file": "EdiusMarkerList3Frames.csv",
+  "how": "text"
+ },
+ {
+  "class": "EdiusMarkerList3Ms",
+  "name": "Edius Marker List 3 Ms",
+  "extension": ".csv",
+  "file": "EdiusMarkerList3Ms.csv",
+  "how": "text"
+ },
+ {
+  "class": "DaVinciResolveMarkerEdl",
+  "name": "DaVinci Resolve Marker EDL",
+  "extension": ".edl",
+  "file": "DaVinciResolveMarkerEdl.edl",
+  "how": "text"
+ },
+ {
+  "class": "Edl",
+  "name": "EDL",
+  "extension": ".edl",
+  "file": "Edl.edl",
+  "how": "text"
+ },
+ {
+  "class": "Eeg708",
+  "name": "EEG 708",
+  "extension": ".xml",
+  "file": "Eeg708.xml",
+  "how": "text"
+ },
+ {
+  "class": "ElrPrint",
+  "name": "ELR Studio print",
+  "extension": ".txt",
+  "file": "ElrPrint.txt",
+  "how": "text"
+ },
+ {
+  "class": "ESubXf",
+  "name": "ESUB-XF",
+  "extension": ".xml",
+  "file": "ESubXf.xml",
+  "how": "text"
+ },
+ {
+  "class": "F4Text",
+  "name": "F4 Text",
+  "extension": ".txt",
+  "file": "F4Text.txt",
+  "how": "text"
+ },
+ {
+  "class": "EZTSubtitlesProject",
+  "name": "EZT XML",
+  "extension": ".eztxml",
+  "file": "EZTSubtitlesProject.eztxml",
+  "how": "text"
+ },
+ {
+  "class": "F4Rtf",
+  "name": "F4 Rich Text Format",
+  "extension": ".rtf",
+  "file": "F4Rtf.rtf",
+  "how": "text"
+ },
+ {
+  "class": "F4Xml",
+  "name": "F4 Xml",
+  "extension": ".xml",
+  "file": "F4Xml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FabSubtitler",
+  "name": "FAB Subtitler",
+  "extension": ".txt",
+  "file": "FabSubtitler.txt",
+  "how": "text"
+ },
+ {
+  "class": "FilmEditXml",
+  "name": "Film Edit xml",
+  "extension": ".xml",
+  "file": "FilmEditXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml",
+  "name": "Final Cut Pro Xml",
+  "extension": ".xml",
+  "file": "FinalCutProXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXXml",
+  "name": "Final Cut Pro X Xml",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXXml.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXmlGap",
+  "name": "Final Cut Xml Gap",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXmlGap.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXmlName",
+  "name": "Final Cut Pro Xml Name",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXmlName.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXCM",
+  "name": "Final Cut Pro X Chapter Marker",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXCM.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml13",
+  "name": "Final Cut Pro Xml 1.3",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml13.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml14",
+  "name": "Final Cut Pro Xml 1.4",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml14.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml14Text",
+  "name": "Final Cut Pro Xml 1.4 Text",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml14Text.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXmlCaptions",
+  "name": "Final Cut Pro Xml Captions",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXmlCaptions.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml15",
+  "name": "Final Cut Pro Xml 1.5",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml15.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml16",
+  "name": "Final Cut Pro Xml 1.6",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml16.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml17",
+  "name": "Final Cut Pro Xml 1.7",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml17.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml18",
+  "name": "Final Cut Pro Xml 1.8",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml18.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml19",
+  "name": "Final Cut Pro Xml 1.9",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml19.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml110",
+  "name": "Final Cut Pro Xml 1.10",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml110.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml111",
+  "name": "Final Cut Pro Xml 1.11",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml111.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml112",
+  "name": "Final Cut Pro Xml 1.12",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml112.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml113",
+  "name": "Final Cut Pro Xml 1.13",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml113.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProXml114",
+  "name": "Final Cut Pro Xml 1.14",
+  "extension": ".fcpxml",
+  "file": "FinalCutProXml114.fcpxml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProTestXml",
+  "name": "Final Cut Pro Test Xml",
+  "extension": ".xml",
+  "file": "FinalCutProTestXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FinalCutProTest2Xml",
+  "name": "Final Cut Pro Test2 Xml",
+  "extension": ".xml",
+  "file": "FinalCutProTest2Xml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FfmpegMetadataChapters",
+  "name": "FFmpeg metadata chapters",
+  "extension": ".ffmeta",
+  "file": "FfmpegMetadataChapters.ffmeta",
+  "how": "text"
+ },
+ {
+  "class": "FlashXml",
+  "name": "Flash Xml",
+  "extension": ".xml",
+  "file": "FlashXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "FLVCoreCuePoints",
+  "name": "FLVCoreCuePoints",
+  "extension": ".xml",
+  "file": "FLVCoreCuePoints.xml",
+  "how": "text"
+ },
+ {
+  "class": "Footage",
+  "name": "Footage",
+  "extension": ".txt",
+  "file": "Footage.txt",
+  "how": "text"
+ },
+ {
+  "class": "GooglePlayJson",
+  "name": "Google Play json",
+  "extension": ".json",
+  "file": "GooglePlayJson.json",
+  "how": "text"
+ },
+ {
+  "class": "GpacTtxt",
+  "name": "GPAC TTXT",
+  "extension": ".ttxt",
+  "file": "GpacTtxt.ttxt",
+  "how": "text"
+ },
+ {
+  "class": "CcExtractorTimedTranscript",
+  "name": "CCExtractor Timed Transcript",
+  "extension": ".ttxt",
+  "file": "CcExtractorTimedTranscript.ttxt",
+  "how": "text"
+ },
+ {
+  "class": "Grid608",
+  "name": "Grid 608",
+  "extension": ".g608",
+  "file": "Grid608.g608",
+  "how": "text"
+ },
+ {
+  "class": "Gremots",
+  "name": "Gremots json",
+  "extension": ".gst",
+  "file": "Gremots.gst",
+  "how": "text"
+ },
+ {
+  "class": "HollyStarJson",
+  "name": "HoliStar Json",
+  "extension": ".json",
+  "file": "HollyStarJson.json",
+  "how": "text"
+ },
+ {
+  "class": "ImageLogicAutocaption",
+  "name": "Image Logic Autocaption",
+  "extension": ".rtf",
+  "file": "ImageLogicAutocaption.rtf",
+  "how": "text"
+ },
+ {
+  "class": "InqScribe",
+  "name": "InqScribe 1.1",
+  "extension": ".inqscr",
+  "file": "InqScribe.inqscr",
+  "how": "text"
+ },
+ {
+  "class": "IssXml",
+  "name": "ATS ISS",
+  "extension": ".ats",
+  "file": "IssXml.ats",
+  "how": "text"
+ },
+ {
+  "class": "EbuTt",
+  "name": "EBU-TT",
+  "extension": ".xml",
+  "file": "EbuTt.xml",
+  "how": "text"
+ },
+ {
+  "class": "EbuTtD",
+  "name": "EBU-TT-D",
+  "extension": ".xml",
+  "file": "EbuTtD.xml",
+  "how": "text"
+ },
+ {
+  "class": "ItunesTimedText",
+  "name": "iTunes Timed Text",
+  "extension": ".itt",
+  "file": "ItunesTimedText.itt",
+  "how": "text"
+ },
+ {
+  "class": "JacoSub",
+  "name": "JACOsub",
+  "extension": ".jss",
+  "file": "JacoSub.jss",
+  "how": "text"
+ },
+ {
+  "class": "JsonAeneas",
+  "name": "JSON Aeneas",
+  "extension": ".json",
+  "file": "JsonAeneas.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonTed",
+  "name": "JSON TED",
+  "extension": ".json",
+  "file": "JsonTed.json",
+  "how": "text"
+ },
+ {
+  "class": "Json",
+  "name": "JSON",
+  "extension": ".json",
+  "file": "Json.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType2",
+  "name": "JSON Type 2",
+  "extension": ".json",
+  "file": "JsonType2.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType3",
+  "name": "JSON Type 3",
+  "extension": ".json",
+  "file": "JsonType3.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType4",
+  "name": "JSON Type 4",
+  "extension": ".json",
+  "file": "JsonType4.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType5",
+  "name": "JSON Type 5",
+  "extension": ".json",
+  "file": "JsonType5.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType6",
+  "name": "JSON Type 6",
+  "extension": ".json",
+  "file": "JsonType6.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType7",
+  "name": "JSON Type 7",
+  "extension": ".json",
+  "file": "JsonType7.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType8",
+  "name": "JSON Type 8",
+  "extension": ".json",
+  "file": "JsonType8.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType8b",
+  "name": "JSON Type 8b",
+  "extension": ".json",
+  "file": "JsonType8b.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType9",
+  "name": "JSON Type 9",
+  "extension": ".json",
+  "file": "JsonType9.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType10",
+  "name": "JSON Type 10",
+  "extension": ".json",
+  "file": "JsonType10.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType11",
+  "name": "JSON Type 11",
+  "extension": ".json",
+  "file": "JsonType11.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType12",
+  "name": "JSON Type 12",
+  "extension": ".json",
+  "file": "JsonType12.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType13",
+  "name": "JSON Type 13",
+  "extension": ".json",
+  "file": "JsonType13.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType14",
+  "name": "JSON Type 14",
+  "extension": ".json",
+  "file": "JsonType14.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType15",
+  "name": "JSON Type 15",
+  "extension": ".json",
+  "file": "JsonType15.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType16",
+  "name": "JSON Type 16",
+  "extension": ".json",
+  "file": "JsonType16.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType17",
+  "name": "JSON Type 17",
+  "extension": ".json",
+  "file": "JsonType17.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType18",
+  "name": "JSON Type 18",
+  "extension": ".json",
+  "file": "JsonType18.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType19",
+  "name": "JSON Type 19",
+  "extension": ".json",
+  "file": "JsonType19.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType20",
+  "name": "JSON Type 20",
+  "extension": ".json",
+  "file": "JsonType20.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType21",
+  "name": "JSON Type 21",
+  "extension": ".json",
+  "file": "JsonType21.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType22",
+  "name": "JSON Type 22",
+  "extension": ".json",
+  "file": "JsonType22.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType23",
+  "name": "JSON Type 23",
+  "extension": ".json",
+  "file": "JsonType23.json",
+  "how": "text"
+ },
+ {
+  "class": "WistiaJson",
+  "name": "Wistia json",
+  "extension": ".json",
+  "file": "WistiaJson.json",
+  "how": "text"
+ },
+ {
+  "class": "JsonType24",
+  "name": "JSON Type 24",
+  "extension": ".json",
+  "file": "JsonType24.json",
+  "how": "text"
+ },
+ {
+  "class": "KanopyHtml",
+  "name": "Kanopy Html",
+  "extension": ".html",
+  "file": "KanopyHtml.html",
+  "how": "text"
+ },
+ {
+  "class": "LambdaCap",
+  "name": "Lambda Cap",
+  "extension": ".cap",
+  "file": "LambdaCap.cap",
+  "how": "text"
+ },
+ {
+  "class": "Lrc",
+  "name": "LRC Lyrics",
+  "extension": ".lrc",
+  "file": "Lrc.lrc",
+  "how": "text"
+ },
+ {
+  "class": "Lrc3DigitsMs",
+  "name": "LRC Lyrics ms",
+  "extension": ".lrc",
+  "file": "Lrc3DigitsMs.lrc",
+  "how": "text"
+ },
+ {
+  "class": "LrcNoEndTime",
+  "name": "LRC Lyrics, no end time",
+  "extension": ".lrc",
+  "file": "LrcNoEndTime.lrc",
+  "how": "text"
+ },
+ {
+  "class": "MacCaption10",
+  "name": "MacCaption 1.0",
+  "extension": ".mcc",
+  "file": "MacCaption10.mcc",
+  "how": "text"
+ },
+ {
+  "class": "MacSub",
+  "name": "MacSub",
+  "extension": ".txt",
+  "file": "MacSub.txt",
+  "how": "text"
+ },
+ {
+  "class": "MagicVideoTitler",
+  "name": "Magic Video Titler",
+  "extension": ".mvt",
+  "file": "MagicVideoTitler.mvt",
+  "how": "text"
+ },
+ {
+  "class": "MatroskaChaptersXml",
+  "name": "Matroska chapters",
+  "extension": ".xml",
+  "file": "MatroskaChaptersXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "MediaTransData",
+  "name": "MediaTransData",
+  "extension": ".imtpro",
+  "file": "MediaTransData.imtpro",
+  "how": "text"
+ },
+ {
+  "class": "MicroDvd",
+  "name": "MicroDVD",
+  "extension": ".sub",
+  "file": "MicroDvd.sub",
+  "how": "text"
+ },
+ {
+  "class": "MidwayInscriberCGX",
+  "name": "Midway Inscriber CG-X",
+  "extension": ".txt",
+  "file": "MidwayInscriberCGX.txt",
+  "how": "text"
+ },
+ {
+  "class": "MPlayer2",
+  "name": "MPlayer2",
+  "extension": ".txt",
+  "file": "MPlayer2.txt",
+  "how": "text"
+ },
+ {
+  "class": "MsOfficeWorkbook",
+  "name": "MS Office Workbook",
+  "extension": ".xml",
+  "file": "MsOfficeWorkbook.xml",
+  "how": "text"
+ },
+ {
+  "class": "NciTimedRollUpCaptions",
+  "name": "NCI Timed Roll Up Captions",
+  "extension": ".flc",
+  "file": "NciTimedRollUpCaptions.flc",
+  "how": "text"
+ },
+ {
+  "class": "NetflixImsc11Japanese",
+  "name": "Netflix IMSC 1.1 Japanese",
+  "extension": ".xml",
+  "file": "NetflixImsc11Japanese.xml",
+  "how": "text"
+ },
+ {
+  "class": "NetflixTimedText",
+  "name": "Netflix Timed Text",
+  "extension": ".dfxp",
+  "file": "NetflixTimedText.dfxp",
+  "how": "text"
+ },
+ {
+  "class": "NinsightXml",
+  "name": "Ninsight Xml",
+  "extension": ".xml",
+  "file": "NinsightXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "NVivoTranscript",
+  "name": "nVivo transcript",
+  "extension": ".txt",
+  "file": "NVivoTranscript.txt",
+  "how": "text"
+ },
+ {
+  "class": "OgmChapters",
+  "name": "OGM Chapters",
+  "extension": ".txt",
+  "file": "OgmChapters.txt",
+  "how": "text"
+ },
+ {
+  "class": "OpenDvt",
+  "name": "OpenDVT",
+  "extension": ".xml",
+  "file": "OpenDvt.xml",
+  "how": "text"
+ },
+ {
+  "class": "Oresme",
+  "name": "Oresme",
+  "extension": ".txt",
+  "file": "Oresme.txt",
+  "how": "text"
+ },
+ {
+  "class": "OresmeDocXDocument",
+  "name": "Oresme Docx document",
+  "extension": ".xml",
+  "file": "OresmeDocXDocument.xml",
+  "how": "text"
+ },
+ {
+  "class": "OtterAi",
+  "name": "Otter AI transcription",
+  "extension": ".txt",
+  "file": "OtterAi.txt",
+  "how": "text"
+ },
+ {
+  "class": "Pe2",
+  "name": "PE2",
+  "extension": ".txt",
+  "file": "Pe2.txt",
+  "how": "text"
+ },
+ {
+  "class": "PhoenixSubtitle",
+  "name": "Phoenix Subtitle",
+  "extension": ".pjs",
+  "file": "PhoenixSubtitle.pjs",
+  "how": "text"
+ },
+ {
+  "class": "PinnacleImpression",
+  "name": "Pinnacle Impression",
+  "extension": ".txt",
+  "file": "PinnacleImpression.txt",
+  "how": "text"
+ },
+ {
+  "class": "PListCaption",
+  "name": "PList Caption xml",
+  "extension": ".caption",
+  "file": "PListCaption.caption",
+  "how": "text"
+ },
+ {
+  "class": "PodcastIndexer",
+  "name": "PodcastIndexer",
+  "extension": ".json",
+  "file": "PodcastIndexer.json",
+  "how": "text"
+ },
+ {
+  "class": "ProjectionSubtitleList",
+  "name": "Projection Subtitle List",
+  "extension": ".psl",
+  "file": "ProjectionSubtitleList.psl",
+  "how": "text"
+ },
+ {
+  "class": "QubeMasterImport",
+  "name": "QubeMasterPro Import",
+  "extension": ".txt",
+  "file": "QubeMasterImport.txt",
+  "how": "text"
+ },
+ {
+  "class": "QuickTimeText",
+  "name": "QuickTime text",
+  "extension": ".txt",
+  "file": "QuickTimeText.txt",
+  "how": "text"
+ },
+ {
+  "class": "RealTime",
+  "name": "RealTime",
+  "extension": ".rt",
+  "file": "RealTime.rt",
+  "how": "text"
+ },
+ {
+  "class": "RhozetHarmonic",
+  "name": "Rhozet Harmonic",
+  "extension": ".xml",
+  "file": "RhozetHarmonic.xml",
+  "how": "text"
+ },
+ {
+  "class": "Rtf1",
+  "name": "RTF 1",
+  "extension": ".rtf",
+  "file": "Rtf1.rtf",
+  "how": "text"
+ },
+ {
+  "class": "Rtf2",
+  "name": "RTF 2",
+  "extension": ".rtf",
+  "file": "Rtf2.rtf",
+  "how": "text"
+ },
+ {
+  "class": "RxMarker",
+  "name": "RX marker",
+  "extension": ".txt",
+  "file": "RxMarker.txt",
+  "how": "text"
+ },
+ {
+  "class": "Sami",
+  "name": "SAMI",
+  "extension": ".smi",
+  "file": "Sami.smi",
+  "how": "text"
+ },
+ {
+  "class": "SamiAvDicPlayer",
+  "name": "SAMI AVDicPlayer",
+  "extension": ".smi",
+  "file": "SamiAvDicPlayer.smi",
+  "how": "text"
+ },
+ {
+  "class": "SamiModern",
+  "name": "SAMI modern",
+  "extension": ".smi",
+  "file": "SamiModern.smi",
+  "how": "text"
+ },
+ {
+  "class": "SamiYouTube",
+  "name": "SAMI YouTube",
+  "extension": ".smi",
+  "file": "SamiYouTube.smi",
+  "how": "text"
+ },
+ {
+  "class": "Scenarist",
+  "name": "Scenarist",
+  "extension": ".txt",
+  "file": "Scenarist.txt",
+  "how": "text"
+ },
+ {
+  "class": "ScenaristClosedCaptions",
+  "name": "Scenarist Closed Captions",
+  "extension": ".scc",
+  "file": "ScenaristClosedCaptions.scc",
+  "how": "text"
+ },
+ {
+  "class": "ScenaristClosedCaptionsDropFrame",
+  "name": "Scenarist Closed Captions Drop Frame",
+  "extension": ".scc",
+  "file": "ScenaristClosedCaptionsDropFrame.scc",
+  "how": "text"
+ },
+ {
+  "class": "SmartTitler",
+  "name": "Smart Titler",
+  "extension": ".tek",
+  "file": "SmartTitler.tek",
+  "how": "text"
+ },
+ {
+  "class": "SmilTimesheetData",
+  "name": "SMIL Timesheet",
+  "extension": ".html",
+  "file": "SmilTimesheetData.html",
+  "how": "text"
+ },
+ {
+  "class": "SmpteTt2052",
+  "name": "SMPTE-TT 2052",
+  "extension": ".xml",
+  "file": "SmpteTt2052.xml",
+  "how": "text"
+ },
+ {
+  "class": "SoftNiSub",
+  "name": "SoftNi sub",
+  "extension": ".sub",
+  "file": "SoftNiSub.sub",
+  "how": "text"
+ },
+ {
+  "class": "SoftNicolonSub",
+  "name": "SoftNi colon sub",
+  "extension": ".sub",
+  "file": "SoftNicolonSub.sub",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitect",
+  "name": "Sony DVDArchitect",
+  "extension": ".sub",
+  "file": "SonyDVDArchitect.sub",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitectExplicitDuration",
+  "name": "Sony DVDArchitect Explicit duration",
+  "extension": ".sub",
+  "file": "SonyDVDArchitectExplicitDuration.sub",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitectLineAndDuration",
+  "name": "Sony DVDArchitect line/duration",
+  "extension": ".txt",
+  "file": "SonyDVDArchitectLineAndDuration.txt",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitectLineDurationLength",
+  "name": "Sony DVDArchitect line/dur/length",
+  "extension": ".txt",
+  "file": "SonyDVDArchitectLineDurationLength.txt",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitectTabs",
+  "name": "Sony DVDArchitect Tabs",
+  "extension": ".sub",
+  "file": "SonyDVDArchitectTabs.sub",
+  "how": "text"
+ },
+ {
+  "class": "SonyDVDArchitectWithLineNumbers",
+  "name": "Sony DVDArchitect w. line#",
+  "extension": ".sub",
+  "file": "SonyDVDArchitectWithLineNumbers.sub",
+  "how": "text"
+ },
+ {
+  "class": "SonicDvdProducer",
+  "name": "Sonic DVD Producer",
+  "extension": ".txt",
+  "file": "SonicDvdProducer.txt",
+  "how": "text"
+ },
+ {
+  "class": "Spc",
+  "name": "DVD Junior SPC",
+  "extension": ".spc",
+  "file": "Spc.spc",
+  "how": "text"
+ },
+ {
+  "class": "Speechmatics",
+  "name": "Speechmatics",
+  "extension": ".txt",
+  "file": "Speechmatics.txt",
+  "how": "text"
+ },
+ {
+  "class": "Spruce",
+  "name": "Spruce Subtitle File",
+  "extension": ".stl",
+  "file": "Spruce.stl",
+  "how": "text"
+ },
+ {
+  "class": "SpruceWithSpace",
+  "name": "Spruce Subtitle With Space",
+  "extension": ".stl",
+  "file": "SpruceWithSpace.stl",
+  "how": "text"
+ },
+ {
+  "class": "StructuredTitles",
+  "name": "Structured titles",
+  "extension": ".txt",
+  "file": "StructuredTitles.txt",
+  "how": "text"
+ },
+ {
+  "class": "SubStationAlpha",
+  "name": "Sub Station Alpha",
+  "extension": ".ssa",
+  "file": "SubStationAlpha.ssa",
+  "how": "text"
+ },
+ {
+  "class": "SubtitleEditorProject",
+  "name": "Subtitle Editor Project",
+  "extension": ".xml",
+  "file": "SubtitleEditorProject.xml",
+  "how": "text"
+ },
+ {
+  "class": "SubUrbia",
+  "name": "SubUrbia",
+  "extension": ".json",
+  "file": "SubUrbia.json",
+  "how": "text"
+ },
+ {
+  "class": "SubViewer10",
+  "name": "SubViewer 1.0",
+  "extension": ".sub",
+  "file": "SubViewer10.sub",
+  "how": "text"
+ },
+ {
+  "class": "SubViewer20",
+  "name": "SubViewer 2.0",
+  "extension": ".sub",
+  "file": "SubViewer20.sub",
+  "how": "text"
+ },
+ {
+  "class": "SwiftInterchange2",
+  "name": "Swift Interchange File V2",
+  "extension": ".sif",
+  "file": "SwiftInterchange2.sif",
+  "how": "text"
+ },
+ {
+  "class": "SwiftText",
+  "name": "Swift text",
+  "extension": ".txt",
+  "file": "SwiftText.txt",
+  "how": "text"
+ },
+ {
+  "class": "SwiftTextLineNumber",
+  "name": "Swift text line#",
+  "extension": ".txt",
+  "file": "SwiftTextLineNumber.txt",
+  "how": "text"
+ },
+ {
+  "class": "SwiftTextLineNOAndDur",
+  "name": "Swift text line# +dur",
+  "extension": ".txt",
+  "file": "SwiftTextLineNOAndDur.txt",
+  "how": "text"
+ },
+ {
+  "class": "TimeXml",
+  "name": "Xml",
+  "extension": ".xml",
+  "file": "TimeXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimeXml2",
+  "name": "Xml 2",
+  "extension": ".xml",
+  "file": "TimeXml2.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedText10",
+  "name": "Timed Text 1.0",
+  "extension": ".xml",
+  "file": "TimedText10.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedText200604",
+  "name": "Timed Text draft 2006-04",
+  "extension": ".xml",
+  "file": "TimedText200604.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedText200604CData",
+  "name": "Timed Text draft 2006-04 CDATA",
+  "extension": ".xml",
+  "file": "TimedText200604CData.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedText200604Ooyala",
+  "name": "Timed Text draft 2006-04 Ooyala",
+  "extension": ".dfxp",
+  "file": "TimedText200604Ooyala.dfxp",
+  "how": "text"
+ },
+ {
+  "class": "TimedText",
+  "name": "Timed Text draft 2006-10",
+  "extension": ".xml",
+  "file": "TimedText.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedTextImsc11",
+  "name": "Timed Text IMSC 1.1",
+  "extension": ".xml",
+  "file": "TimedTextImsc11.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedTextNoNs",
+  "name": "Timed Text No Namespace",
+  "extension": ".xml",
+  "file": "TimedTextNoNs.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedTextImscRosetta",
+  "name": "Timed Text IMSC Rosetta",
+  "extension": ".imscr",
+  "file": "TimedTextImscRosetta.imscr",
+  "how": "text"
+ },
+ {
+  "class": "TitleExchangePro",
+  "name": "TitleExchange Pro",
+  "extension": ".txt",
+  "file": "TitleExchangePro.txt",
+  "how": "text"
+ },
+ {
+  "class": "Titra",
+  "name": "Titra",
+  "extension": ".txt",
+  "file": "Titra.txt",
+  "how": "text"
+ },
+ {
+  "class": "TmpegEncText",
+  "name": "Tmpeg Encoder Text",
+  "extension": ".subtitle",
+  "file": "TmpegEncText.subtitle",
+  "how": "text"
+ },
+ {
+  "class": "TmpegEncAW5",
+  "name": "TMPGEnc AW5",
+  "extension": ".xsubtitle",
+  "file": "TmpegEncAW5.xsubtitle",
+  "how": "text"
+ },
+ {
+  "class": "TmpegEncXml",
+  "name": "TMPGEnc VME",
+  "extension": ".xsubtitle",
+  "file": "TmpegEncXml.xsubtitle",
+  "how": "text"
+ },
+ {
+  "class": "TMPlayer",
+  "name": "TMPlayer",
+  "extension": ".txt",
+  "file": "TMPlayer.txt",
+  "how": "text"
+ },
+ {
+  "class": "TranscriberXml",
+  "name": "Transcriber Xml",
+  "extension": ".trs",
+  "file": "TranscriberXml.trs",
+  "how": "text"
+ },
+ {
+  "class": "Tmx14",
+  "name": "Translation Memory xml",
+  "extension": ".tmx",
+  "file": "Tmx14.tmx",
+  "how": "text"
+ },
+ {
+  "class": "Tsv1",
+  "name": "Tsv1",
+  "extension": ".tsv",
+  "file": "Tsv1.tsv",
+  "how": "text"
+ },
+ {
+  "class": "Tsv2",
+  "name": "Tsv2",
+  "extension": ".tsv",
+  "file": "Tsv2.tsv",
+  "how": "text"
+ },
+ {
+  "class": "TurboTitler",
+  "name": "TurboTitler",
+  "extension": ".tts",
+  "file": "TurboTitler.tts",
+  "how": "text"
+ },
+ {
+  "class": "TwentyThreeJson",
+  "name": "TwentyThree json",
+  "extension": ".json",
+  "file": "TwentyThreeJson.json",
+  "how": "text"
+ },
+ {
+  "class": "TwentyThreeJsonEmbed",
+  "name": "TwentyThree json embed",
+  "extension": ".json",
+  "file": "TwentyThreeJsonEmbed.json",
+  "how": "text"
+ },
+ {
+  "class": "TwentyThreeJsonEmbedWebSrt",
+  "name": "TwentyThree json embed srt",
+  "extension": ".json",
+  "file": "TwentyThreeJsonEmbedWebSrt.json",
+  "how": "text"
+ },
+ {
+  "class": "UniversalSubtitleFormat",
+  "name": "Universal Subtitle Format",
+  "extension": ".usf",
+  "file": "UniversalSubtitleFormat.usf",
+  "how": "text"
+ },
+ {
+  "class": "UTSubtitleXml",
+  "name": "UT Subtitle xml",
+  "extension": ".xml",
+  "file": "UTSubtitleXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "Utx",
+  "name": "UTX",
+  "extension": ".utx",
+  "file": "Utx.utx",
+  "how": "text"
+ },
+ {
+  "class": "UtxFrames",
+  "name": "UTX (frames)",
+  "extension": ".utx",
+  "file": "UtxFrames.utx",
+  "how": "text"
+ },
+ {
+  "class": "UleadSubtitleFormat",
+  "name": "Ulead subtitle format",
+  "extension": ".txt",
+  "file": "UleadSubtitleFormat.txt",
+  "how": "text"
+ },
+ {
+  "class": "VideoIndexerJson",
+  "name": "Video Indexer Transcript",
+  "extension": ".json",
+  "file": "VideoIndexerJson.json",
+  "how": "text"
+ },
+ {
+  "class": "VocapiaSplit",
+  "name": "Vocapia Split",
+  "extension": ".xml",
+  "file": "VocapiaSplit.xml",
+  "how": "text"
+ },
+ {
+  "class": "WebVTT",
+  "name": "WebVTT",
+  "extension": ".vtt",
+  "file": "WebVTT.vtt",
+  "how": "text"
+ },
+ {
+  "class": "WebVTTFileWithLineNumber",
+  "name": "WebVTT File with#",
+  "extension": ".vtt",
+  "file": "WebVTTFileWithLineNumber.vtt",
+  "how": "text"
+ },
+ {
+  "class": "WhisperRaw",
+  "name": "Whisper Raw",
+  "extension": ".txt",
+  "file": "WhisperRaw.txt",
+  "how": "text"
+ },
+ {
+  "class": "WhisperRaw2",
+  "name": "Whisper Raw 2",
+  "extension": ".txt",
+  "file": "WhisperRaw2.txt",
+  "how": "text"
+ },
+ {
+  "class": "Xif",
+  "name": "XIF",
+  "extension": ".xif",
+  "file": "Xif.xif",
+  "how": "text"
+ },
+ {
+  "class": "Xmp",
+  "name": "XMP",
+  "extension": ".xmp",
+  "file": "Xmp.xmp",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeAnnotations",
+  "name": "YouTube Annotations",
+  "extension": ".xml",
+  "file": "YouTubeAnnotations.xml",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeChapters",
+  "name": "YouTube chapters",
+  "extension": ".txt",
+  "file": "YouTubeChapters.txt",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeSbv",
+  "name": "YouTube sbv",
+  "extension": ".sbv",
+  "file": "YouTubeSbv.sbv",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeTranscript",
+  "name": "YouTube Transcript",
+  "extension": ".txt",
+  "file": "YouTubeTranscript.txt",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeTranscriptOneLine",
+  "name": "YouTube Transcript one line",
+  "extension": ".txt",
+  "file": "YouTubeTranscriptOneLine.txt",
+  "how": "text"
+ },
+ {
+  "class": "ZeroG",
+  "name": "Zero G",
+  "extension": ".zeg",
+  "file": "ZeroG.zeg",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle1",
+  "name": "Unknown 1",
+  "extension": ".txt",
+  "file": "UnknownSubtitle1.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle2",
+  "name": "Unknown 2",
+  "extension": ".txt",
+  "file": "UnknownSubtitle2.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle3",
+  "name": "Unknown 3",
+  "extension": ".txt",
+  "file": "UnknownSubtitle3.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle4",
+  "name": "Unknown 4",
+  "extension": ".sub",
+  "file": "UnknownSubtitle4.sub",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle5",
+  "name": "Unknown 5",
+  "extension": ".xml",
+  "file": "UnknownSubtitle5.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle6",
+  "name": "Unknown 6",
+  "extension": ".titl",
+  "file": "UnknownSubtitle6.titl",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle7",
+  "name": "Unknown 7",
+  "extension": ".txt",
+  "file": "UnknownSubtitle7.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle8",
+  "name": "Unknown 8",
+  "extension": ".txt",
+  "file": "UnknownSubtitle8.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle9",
+  "name": "Unknown 9",
+  "extension": ".html",
+  "file": "UnknownSubtitle9.html",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle10",
+  "name": "Unknown 10",
+  "extension": ".txt",
+  "file": "UnknownSubtitle10.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle11",
+  "name": "Unknown 11",
+  "extension": ".sub",
+  "file": "UnknownSubtitle11.sub",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle12",
+  "name": "Unknown 12",
+  "extension": ".txt",
+  "file": "UnknownSubtitle12.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle13",
+  "name": "Unknown 13",
+  "extension": ".xml",
+  "file": "UnknownSubtitle13.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle14",
+  "name": "Unknown 14",
+  "extension": ".xml",
+  "file": "UnknownSubtitle14.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle15",
+  "name": "Unknown 15",
+  "extension": ".xml",
+  "file": "UnknownSubtitle15.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle16",
+  "name": "Unknown 16",
+  "extension": ".cip",
+  "file": "UnknownSubtitle16.cip",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle17",
+  "name": "Unknown 17",
+  "extension": ".txt",
+  "file": "UnknownSubtitle17.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle18",
+  "name": "Unknown 18",
+  "extension": ".txt",
+  "file": "UnknownSubtitle18.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle19",
+  "name": "Unknown 19",
+  "extension": ".xml",
+  "file": "UnknownSubtitle19.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle20",
+  "name": "Unknown 20",
+  "extension": ".c",
+  "file": "UnknownSubtitle20.c",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle21",
+  "name": "Unknown 21",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle21.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle22",
+  "name": "Unknown 22",
+  "extension": ".txt",
+  "file": "UnknownSubtitle22.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle23",
+  "name": "Unknown 23",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle23.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle24",
+  "name": "Unknown 24",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle24.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle25",
+  "name": "Unknown 25",
+  "extension": ".sub",
+  "file": "UnknownSubtitle25.sub",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle26",
+  "name": "Unknown 26",
+  "extension": ".txt",
+  "file": "UnknownSubtitle26.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle27",
+  "name": "Unknown 27",
+  "extension": ".txt",
+  "file": "UnknownSubtitle27.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle28",
+  "name": "Unknown 28",
+  "extension": ".xml",
+  "file": "UnknownSubtitle28.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle29",
+  "name": "Unknown 29",
+  "extension": ".txt",
+  "file": "UnknownSubtitle29.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle30",
+  "name": "Unknown 30",
+  "extension": ".asc",
+  "file": "UnknownSubtitle30.asc",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle31",
+  "name": "Unknown 31",
+  "extension": ".txt",
+  "file": "UnknownSubtitle31.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle32",
+  "name": "Unknown 32",
+  "extension": ".txt",
+  "file": "UnknownSubtitle32.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle33",
+  "name": "Unknown 33",
+  "extension": ".txt",
+  "file": "UnknownSubtitle33.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle34",
+  "name": "Unknown 34",
+  "extension": ".txt",
+  "file": "UnknownSubtitle34.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle35",
+  "name": "Unknown 35",
+  "extension": ".txt",
+  "file": "UnknownSubtitle35.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle36",
+  "name": "Unknown 36",
+  "extension": ".txt",
+  "file": "UnknownSubtitle36.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle37",
+  "name": "Unknown 37",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle37.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle38",
+  "name": "Unknown 38",
+  "extension": ".txt",
+  "file": "UnknownSubtitle38.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle39",
+  "name": "Unknown 39",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle39.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle40",
+  "name": "Unknown 40",
+  "extension": ".txt",
+  "file": "UnknownSubtitle40.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle41",
+  "name": "Unknown 41",
+  "extension": ".txt",
+  "file": "UnknownSubtitle41.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle42",
+  "name": "Unknown 42",
+  "extension": ".txt",
+  "file": "UnknownSubtitle42.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle43",
+  "name": "Unknown 43",
+  "extension": ".xml",
+  "file": "UnknownSubtitle43.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle44",
+  "name": "Unknown 44",
+  "extension": ".txt",
+  "file": "UnknownSubtitle44.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle45",
+  "name": "Unknown 45",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle45.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle46",
+  "name": "Unknown 46",
+  "extension": ".pst",
+  "file": "UnknownSubtitle46.pst",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle47",
+  "name": "Unknown 47",
+  "extension": ".txt",
+  "file": "UnknownSubtitle47.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle48",
+  "name": "Unknown 48",
+  "extension": ".txt",
+  "file": "UnknownSubtitle48.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle49",
+  "name": "Unknown 49",
+  "extension": ".txt",
+  "file": "UnknownSubtitle49.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle50",
+  "name": "Unknown 50",
+  "extension": ".txt",
+  "file": "UnknownSubtitle50.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle51",
+  "name": "Unknown 51",
+  "extension": ".txt",
+  "file": "UnknownSubtitle51.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle52",
+  "name": "Unknown 52",
+  "extension": ".txt",
+  "file": "UnknownSubtitle52.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle53",
+  "name": "Unknown 53",
+  "extension": ".txt",
+  "file": "UnknownSubtitle53.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle54",
+  "name": "Unknown 54",
+  "extension": ".txt",
+  "file": "UnknownSubtitle54.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle55",
+  "name": "Unknown 55",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle55.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle56",
+  "name": "Unknown 56",
+  "extension": ".txt",
+  "file": "UnknownSubtitle56.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle57",
+  "name": "Unknown 57",
+  "extension": ".txt",
+  "file": "UnknownSubtitle57.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle58",
+  "name": "Unknown 58",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle58.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle59",
+  "name": "Unknown 59",
+  "extension": ".txt",
+  "file": "UnknownSubtitle59.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle60",
+  "name": "Unknown 60",
+  "extension": ".txt",
+  "file": "UnknownSubtitle60.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle61",
+  "name": "Unknown 61",
+  "extension": ".txt",
+  "file": "UnknownSubtitle61.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle62",
+  "name": "Unknown 62",
+  "extension": ".txt",
+  "file": "UnknownSubtitle62.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle63",
+  "name": "Unknown 63",
+  "extension": ".txt",
+  "file": "UnknownSubtitle63.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle64",
+  "name": "Unknown 64",
+  "extension": ".txt",
+  "file": "UnknownSubtitle64.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle65",
+  "name": "Unknown 65",
+  "extension": ".txt",
+  "file": "UnknownSubtitle65.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle66",
+  "name": "Unknown 66",
+  "extension": ".txt",
+  "file": "UnknownSubtitle66.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle67",
+  "name": "Unknown 67",
+  "extension": ".xml",
+  "file": "UnknownSubtitle67.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle68",
+  "name": "Unknown 68",
+  "extension": ".txt",
+  "file": "UnknownSubtitle68.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle69",
+  "name": "Unknown 69",
+  "extension": ".txt",
+  "file": "UnknownSubtitle69.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle70",
+  "name": "Unknown 70",
+  "extension": ".txt",
+  "file": "UnknownSubtitle70.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle71",
+  "name": "Unknown 71",
+  "extension": ".txt",
+  "file": "UnknownSubtitle71.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle72",
+  "name": "Unknown 72",
+  "extension": ".txt",
+  "file": "UnknownSubtitle72.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle73",
+  "name": "Unknown 73",
+  "extension": ".txt",
+  "file": "UnknownSubtitle73.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle74",
+  "name": "Unknown 74",
+  "extension": ".txt",
+  "file": "UnknownSubtitle74.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle75",
+  "name": "Unknown 75",
+  "extension": ".txt",
+  "file": "UnknownSubtitle75.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle76",
+  "name": "Unknown 76",
+  "extension": ".xml",
+  "file": "UnknownSubtitle76.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle77",
+  "name": "Unknown 77",
+  "extension": ".txt",
+  "file": "UnknownSubtitle77.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle78",
+  "name": "Unknown 78",
+  "extension": ".xml",
+  "file": "UnknownSubtitle78.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle79",
+  "name": "Unknown 79",
+  "extension": ".txt",
+  "file": "UnknownSubtitle79.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle80",
+  "name": "Unknown 80",
+  "extension": ".txt",
+  "file": "UnknownSubtitle80.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle81",
+  "name": "Unknown 81",
+  "extension": ".txt",
+  "file": "UnknownSubtitle81.txt",
+  "how": "text"
+ },
+ {
+  "class": "YouTubeTimedText",
+  "name": "YouTube timed text srv3",
+  "extension": ".ytt",
+  "file": "YouTubeTimedText.ytt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle83",
+  "name": "Unknown 83",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle83.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle84",
+  "name": "Unknown 84",
+  "extension": ".txt",
+  "file": "UnknownSubtitle84.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle85",
+  "name": "Unknown 85",
+  "extension": ".txt",
+  "file": "UnknownSubtitle85.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle86",
+  "name": "Unknown 86",
+  "extension": ".txt",
+  "file": "UnknownSubtitle86.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle87",
+  "name": "Unknown 87",
+  "extension": ".txt",
+  "file": "UnknownSubtitle87.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle88",
+  "name": "Unknown 88",
+  "extension": ".txt",
+  "file": "UnknownSubtitle88.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle89",
+  "name": "Unknown 89",
+  "extension": ".txt",
+  "file": "UnknownSubtitle89.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle90",
+  "name": "Unknown 90",
+  "extension": ".ctm",
+  "file": "UnknownSubtitle90.ctm",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle91",
+  "name": "Unknown 91",
+  "extension": ".xml",
+  "file": "UnknownSubtitle91.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle92",
+  "name": "Unknown 92",
+  "extension": ".xml",
+  "file": "UnknownSubtitle92.xml",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle93",
+  "name": "Unknown 93",
+  "extension": ".txt",
+  "file": "UnknownSubtitle93.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle94",
+  "name": "Unknown 94",
+  "extension": ".txt",
+  "file": "UnknownSubtitle94.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle95",
+  "name": "Unknown 95",
+  "extension": ".txt",
+  "file": "UnknownSubtitle95.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle96",
+  "name": "Unknown 96",
+  "extension": ".txt",
+  "file": "UnknownSubtitle96.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle97",
+  "name": "Unknown 97",
+  "extension": ".txt",
+  "file": "UnknownSubtitle97.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle98",
+  "name": "Unknown 98",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle98.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle99",
+  "name": "Unknown 99",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle99.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle100",
+  "name": "Unknown 100",
+  "extension": ".vid",
+  "file": "UnknownSubtitle100.vid",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle101",
+  "name": "Unknown 101",
+  "extension": ".rtf",
+  "file": "UnknownSubtitle101.rtf",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle102",
+  "name": "Unknown 102",
+  "extension": ".txt",
+  "file": "UnknownSubtitle102.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle103",
+  "name": "Unknown 103",
+  "extension": ".txt",
+  "file": "UnknownSubtitle103.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle104",
+  "name": "Unknown 104",
+  "extension": ".txt",
+  "file": "UnknownSubtitle104.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle105",
+  "name": "Unknown 105",
+  "extension": ".html",
+  "file": "UnknownSubtitle105.html",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle106",
+  "name": "Unknown 106",
+  "extension": ".txt",
+  "file": "UnknownSubtitle106.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle107",
+  "name": "Unknown 107",
+  "extension": ".txt",
+  "file": "UnknownSubtitle107.txt",
+  "how": "text"
+ },
+ {
+  "class": "UnknownSubtitle108",
+  "name": "Unknown 108",
+  "extension": ".txt",
+  "file": "UnknownSubtitle108.txt",
+  "how": "text"
+ },
+ {
+  "class": "Pac",
+  "name": "PAC (Screen Electronics)",
+  "extension": ".pac",
+  "file": "Pac.pac",
+  "how": "binary"
+ },
+ {
+  "class": "PacUnicode",
+  "name": "PAC Unicode (UniPac)",
+  "extension": ".fpc",
+  "file": "PacUnicode.fpc",
+  "how": "binary"
+ },
+ {
+  "class": "Cavena890",
+  "name": "Cavena 890",
+  "extension": ".890",
+  "file": "Cavena890.890",
+  "how": "binary"
+ },
+ {
+  "class": "Spt",
+  "name": "spt",
+  "extension": ".spt",
+  "file": "Spt.spt",
+  "how": "binary"
+ },
+ {
+  "class": "CheetahCaption",
+  "name": "Cheetah Caption",
+  "extension": ".cap",
+  "file": "CheetahCaption.cap",
+  "how": "binary"
+ },
+ {
+  "class": "CheetahCaptionOld",
+  "name": "Cheetah Caption Old",
+  "extension": ".cap",
+  "file": "CheetahCaptionOld.cap",
+  "how": "binary"
+ },
+ {
+  "class": "TSB4",
+  "name": "TSB4",
+  "extension": ".sub",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Chk",
+  "name": "CHK",
+  "extension": ".chk",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "EZTitlesBinary",
+  "name": "EZTitles binary",
+  "extension": ".ezt",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Ayato",
+  "name": "Ayato",
+  "extension": ".aya",
+  "file": "Ayato.aya",
+  "how": "binary"
+ },
+ {
+  "class": "CapMakerPlus",
+  "name": "CapMaker Plus",
+  "extension": ".cap",
+  "file": "CapMakerPlus.cap",
+  "how": "binary"
+ },
+ {
+  "class": "Ultech130",
+  "name": "Ultech 1.30 Caption",
+  "extension": ".ult",
+  "file": "Ultech130.ult",
+  "how": "binary"
+ },
+ {
+  "class": "NciCaption",
+  "name": "NCI Caption",
+  "extension": ".cap",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "AvidStl",
+  "name": "Avid STL",
+  "extension": ".stl",
+  "file": "AvidStl.stl",
+  "how": "binary"
+ },
+ {
+  "class": "WinCaps32",
+  "name": "Wincaps W32",
+  "extension": ".w32",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "IsmtDfxp",
+  "name": "HBO GO",
+  "extension": ".ismt",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Sptx",
+  "name": "sptx",
+  "extension": ".sptx",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "IaiSub",
+  "name": "IAI subtitle",
+  "extension": ".sub",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "ELRStudioClosedCaption",
+  "name": "ELRStudio Closed Caption",
+  "extension": ".elr",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "CaptionsInc",
+  "name": "Caption Inc",
+  "extension": ".cin",
+  "file": "CaptionsInc.cin",
+  "how": "binary"
+ },
+ {
+  "class": "TimeLineMvt",
+  "name": "Timeline mvt",
+  "extension": ".mvt",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Cmaft",
+  "name": "CMAF Text",
+  "extension": ".cmft",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Pns",
+  "name": "PNS",
+  "extension": ".pns",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "PlayCaptionsFreeEditor",
+  "name": "Play Captions FreeEditor",
+  "extension": ".tmm",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "VideoCdDat",
+  "name": "Video CD DAT",
+  "extension": ".dat",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "CanvassSstg1",
+  "name": "CANVASs SSTG1",
+  "extension": ".sdb",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "NkhCuePoints",
+  "name": "NkhCuePoints",
+  "extension": ".xml",
+  "file": "NkhCuePoints.xml",
+  "how": "text"
+ },
+ {
+  "class": "DlDd",
+  "name": "dl dd span",
+  "extension": ".htm",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Ted20",
+  "name": "TED Caption 2.0",
+  "extension": ".ted",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "TimeLineAscii",
+  "name": "Timeline ascii",
+  "extension": ".asc",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "TimeLineFootageAscii",
+  "name": "Timeline footage ascii",
+  "extension": ".asc",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "TimedTextImage",
+  "name": "Timed Text Image",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "FinalCutProImage",
+  "name": "Final Cut Pro Image",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "SpuImage",
+  "name": "SPU Image",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Dost",
+  "name": "DOST",
+  "extension": ".dost",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "SeImageHtmlIndex",
+  "name": "SE image HTML index",
+  "extension": ".html",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "BdnXml",
+  "name": "BDN Xml",
+  "extension": ".xml",
+  "file": "BdnXml.xml",
+  "how": "text"
+ },
+ {
+  "class": "TimedImagesXml",
+  "name": "Timed Images XML",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Wsb",
+  "name": "WSB",
+  "extension": ".wsb",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad1",
+  "name": "JSON Type Only load 1",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad2",
+  "name": "JSON Type Only load 2",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad3",
+  "name": "JSON Type Only load 3",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad4",
+  "name": "JSON Type Only load 4",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad5",
+  "name": "JSON Type Only load 5",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonTypeOnlyLoad6",
+  "name": "JSON Type Only load 6",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "TranscriptiveJson",
+  "name": "Transcriptive Json",
+  "extension": ".json",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "KaraokeCdgCreatorText",
+  "name": "Karaoke CDG Creator text",
+  "extension": ".txt",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "VidIcelandic",
+  "name": "Vid Icelandic",
+  "extension": ".vid",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "JsonArchtime",
+  "name": "JSON Archtime project",
+  "extension": ".atpj",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Rdf1",
+  "name": "Rdf1",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "CombinedXml",
+  "name": "Combined xml",
+  "extension": ".xml",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "Fte",
+  "name": "FTE",
+  "extension": ".fte",
+  "file": null,
+  "how": null
+ },
+ {
+  "class": "ClqttJson",
+  "name": "CLQTT JSON",
+  "extension": ".clqtt",
+  "file": null,
+  "how": null
+ }
+]

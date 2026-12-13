@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:ebuttdt="urn:ebu:tt:datatypes" xmlns:ebutts="urn:ebu:tt:style" xmlns:ebuttm="urn:ebu:tt:metadata" ttp:timeBase="media" ttp:cellResolution="32 15" xml:lang="en">
+  <head>
+    <metadata>
+      <ebuttm:documentMetadata>
+        <ebuttm:conformsToStandard>urn:ebu:tt:distribution:2018-04</ebuttm:conformsToStandard>
+      </ebuttm:documentMetadata>
+    </metadata>
+    <styling>
+      <style xml:id="defaultStyle" tts:fontFamily="sansSerif" tts:fontSize="100%" tts:lineHeight="125%" tts:textAlign="center" tts:color="#ffffff" tts:backgroundColor="transparent" tts:fontStyle="normal" tts:fontWeight="normal" />
+      <style xml:id="textStyle" tts:color="#ffffff" tts:backgroundColor="#000000c2" ebutts:linePadding="0.5c" />
+      <style xml:id="italicStyle" tts:fontStyle="italic" />
+      <style xml:id="boldStyle" tts:fontWeight="bold" />
+    </styling>
+    <layout>
+      <region xml:id="bottom" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after" tts:overflow="visible" />
+      <region xml:id="top" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="before" tts:overflow="visible" />
+    </layout>
+  </head>
+  <body style="defaultStyle">
+    <div>
+      <p xml:id="sub1" begin="00:00:01.000" end="00:00:03.520" region="bottom">
+        <span style="textStyle">Hello world.</span>
+      </p>
+      <p xml:id="sub2" begin="00:00:04.000" end="00:00:06.240" region="bottom">
+        <span style="textStyle">Two lines here,</span>
+        <br />
+        <span style="textStyle">second line.</span>
+      </p>
+      <p xml:id="sub3" begin="00:00:10.480" end="00:00:12.000" region="bottom">
+        <span style="textStyle italicStyle">Italic text.</span>
+      </p>
+      <p xml:id="sub4" begin="01:02:03.040" end="01:02:05.520" region="bottom">
+        <span style="textStyle">Past an hour.</span>
+      </p>
+    </div>
+  </body>
+</tt>

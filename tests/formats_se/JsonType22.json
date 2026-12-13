@@ -1,0 +1,33 @@
+{
+    "results": [
+        {
+            "alternatives": [
+                {
+                    "transcript": "...", 
+                    "words": [
+                        {
+                            "startOffset": 1,
+                            "endOffset": 3.52,
+                            "word": "Hello world."
+                        },
+                        {
+                            "startOffset": 4,
+                            "endOffset": 6.24,
+                            "word": "Two lines here,\nsecond line."
+                        },
+                        {
+                            "startOffset": 10.48,
+                            "endOffset": 12,
+                            "word": "<i>Italic text.</i>"
+                        },
+                        {
+                            "startOffset": 3723.04,
+                            "endOffset": 3725.52,
+                            "word": "Past an hour."
+                        }
+                    ]
+                } 
+            ]
+        }
+    ]
+}

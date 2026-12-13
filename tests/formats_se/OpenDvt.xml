@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OpenDVT UUID="{00000000-0000-0000-0000-000000000000" ShortID="Oracle" Type="Deposition" Version="1.3">
+  <Information>
+    <Origination>
+      <ID>00000000-0000-0000-0000-000000000000</ID>
+      <AppName>Subtitle Edit</AppName>
+      <AppVersion>2.9</AppVersion>
+      <VendorName>Nikse.dk</VendorName>
+      <VendorPhone></VendorPhone>
+      <VendorURL>www.nikse.dk.com</VendorURL>
+    </Origination>
+    <Case>
+      <MatterNumber />
+    </Case>
+    <Deponent>
+      <FirstName></FirstName>
+      <LastName></LastName>
+    </Deponent>
+    <ReportingFirm>
+      <Name />
+    </ReportingFirm>
+    <FirstPageNo>1</FirstPageNo>
+    <LastPageNo>3</LastPageNo>
+    <MaxLinesPerPage>25</MaxLinesPerPage>
+    <Volume>1</Volume>
+    <TakenOn>06/02/2010</TakenOn>
+    <TranscriptVerify></TranscriptVerify>
+    <PrintVerify></PrintVerify>
+  </Information>
+  <Lines Count="4">
+    <Line ID="0">
+      <Stream>0</Stream>
+      <TimeMs>1000</TimeMs>
+      <PageNo>1</PageNo>
+      <LineNo>1</LineNo>
+      <QA>-</QA>
+      <Text>Hello world.</Text>
+    </Line>
+    <Line ID="1">
+      <Stream>0</Stream>
+      <TimeMs>4000</TimeMs>
+      <PageNo>1</PageNo>
+      <LineNo>1</LineNo>
+      <QA>-</QA>
+      <Text>Two lines here,
+second line.</Text>
+    </Line>
+    <Line ID="2">
+      <Stream>0</Stream>
+      <TimeMs>10480</TimeMs>
+      <PageNo>1</PageNo>
+      <LineNo>1</LineNo>
+      <QA>-</QA>
+      <Text>Italic text.</Text>
+    </Line>
+    <Line ID="3">
+      <Stream>0</Stream>
+      <TimeMs>3723040</TimeMs>
+      <PageNo>1</PageNo>
+      <LineNo>1</LineNo>
+      <QA>-</QA>
+      <Text>Past an hour.</Text>
+    </Line>
+  </Lines>
+  <Streams Count="0">
+    <Stream ID="0"></Stream>
+  </Streams>
+</OpenDVT>

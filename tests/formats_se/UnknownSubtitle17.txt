@@ -1,0 +1,32 @@
+[HEADER]
+SUBTITLING_COMPANY=Softitler Net, Inc.
+TIME_FORMAT=NTSC
+CLIENT=UNIVERSAL
+LANGUAGE=Finnish
+DATE=5/28/2007
+JOB_ID=89972
+JOB_TYPE=Feature
+TITLE=Notting Hill
+SUBNAME=BD TRTL
+YEAR=1999
+DIGITAL_CINEMA=YES
+[/HEADER]
+[BODY]
+[1]
+00:00:01:00
+00:00:03:13
+Hello world.
+[2]
+00:00:04:00
+00:00:06:06
+Two lines here,
+second line.
+[3]
+00:00:10:12
+00:00:12:00
+[I]Italic text.[/I]
+[4]
+01:02:03:01
+01:02:05:13
+Past an hour.
+[/BODY]

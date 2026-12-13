@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<detx copyright="Chinkel S.A., 2007 - 2016">
+  <header>
+    <cappella version="3.7.0" />
+    <last_position timecode="01:02:05:13" track="0" />
+  </header>
+  <roles>
+    <role color="#000000" description="subtitle" id="sub" name="sub" />
+  </roles>
+  <body>
+    <line role="sub" track="0">
+      <lipsync timecode="00:00:01:00" type="in_open" />
+      <text>Hello world.</text>
+      <lipsync timecode="00:00:03:13" type="out_open" />
+    </line>
+    <line role="sub" track="0">
+      <lipsync timecode="00:00:04:00" type="in_open" />
+      <text>Two lines here, second line.</text>
+      <lipsync timecode="00:00:06:06" type="out_open" />
+    </line>
+    <line role="sub" track="0">
+      <lipsync timecode="00:00:10:12" type="in_open" />
+      <text>Italic text.</text>
+      <lipsync timecode="00:00:12:00" type="out_open" />
+    </line>
+    <line role="sub" track="0">
+      <lipsync timecode="01:02:03:01" type="in_open" />
+      <text>Past an hour.</text>
+      <lipsync timecode="01:02:05:13" type="out_open" />
+    </line>
+  </body>
+</detx>

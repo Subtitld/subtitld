@@ -1,0 +1,6 @@
+Number;Start time in milliseconds;End time in milliseconds;"Text"
+1;1000;3520;"Hello world."
+2;4000;6240;"Two lines here,
+second line."
+3;10480;12000;"<i>Italic text.</i>"
+4;3723040;3725520;"Past an hour."

@@ -1,0 +1,35 @@
+$FontName           =   Arial
+$FontSize               =   34
+$HorzAlign          =   Left
+$VertAlign          =   Bottom
+$XOffset                =   0
+$YOffset                =   0
+$Bold                   =   FALSE
+$UnderLined         =   FALSE
+$Italic             =   FALSE
+$TextContrast           =   15
+$Outline1Contrast       =   15
+$Outline2Contrast       =   15
+$BackgroundContrast =   0
+$ForceDisplay           =   FALSE
+$FadeIn             =   0
+$FadeOut                =   0
+$TapeOffset         =   FALSE
+
+//Colour 0 = Black
+//Colour 1 = Red
+//Colour 2 = Green
+//Colour 3 = Yellow
+//Colour 4 = Blue
+//Colour 5 = Magenta
+//Colour 6 = Cyan
+//Colour 7 = White
+
+$HorzAlign     = Center
+00:00:01:00, 00:00:03:13, Hello world.
+$HorzAlign     = Center
+00:00:04:00, 00:00:06:06, Two lines here,|second line.
+$HorzAlign     = Center
+00:00:10:12, 00:00:12:00, ^IItalic text.^I
+$HorzAlign     = Center
+01:02:03:01, 01:02:05:13, Past an hour.

@@ -1,0 +1,4 @@
+00:01	UNKNOWN1:	Hello world.
+00:04	UNKNOWN1:	Two lines here, second line.
+00:10	UNKNOWN1:	<i>Italic text.</i>
+1:02:03	UNKNOWN1:	Past an hour.

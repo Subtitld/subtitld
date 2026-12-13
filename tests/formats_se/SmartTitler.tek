@@ -1,0 +1,21 @@
+ý Smart Titl Editor / Smart Titler  (A)(C)1992-2001. Dragutin Nikolic
+ý Serial No: XXXXXXXXXXXXXX
+ý Korisnik: Prava i Prevodi - prevodioci
+ý
+ý KONFIGURACIONI PODACI
+ý Dozvoljeno slova u redu: 30
+ý Vremenska korekcija:  1.0000000000E+00
+ý Radjeno vremenskih korekcija: TRUE
+ý Slovni raspored ASCIR
+ý
+ý                                       Kraj info blocka.
+
+25 88 1 1 0
+Hello world.
+100 156 1 1 0
+Two lines here,
+second line.
+262 300 1 1 0
+<i>Italic text.</i>
+93076 93138 1 1 0
+Past an hour.

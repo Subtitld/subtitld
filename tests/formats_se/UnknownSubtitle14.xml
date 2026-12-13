@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Subtitle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Phrase TimeStart="1000" TimeEnd="3520">
+    <Text>Hello world.</Text>
+  </Phrase>
+  <Phrase TimeStart="4000" TimeEnd="6240">
+    <Text>Two lines here,\nsecond line.</Text>
+  </Phrase>
+  <Phrase TimeStart="10480" TimeEnd="12000">
+    <Text>Italic text.</Text>
+  </Phrase>
+  <Phrase TimeStart="3723040" TimeEnd="3725520">
+    <Text>Past an hour.</Text>
+  </Phrase>
+</Subtitle>

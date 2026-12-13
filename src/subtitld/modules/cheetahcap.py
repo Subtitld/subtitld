@@ -3,7 +3,7 @@ CAPtioning systems exchange.
 
 Cheetah never published the format. What is here is reverse-engineered —
 from Subtitle Edit's reader and writer (libse, CheetahCaption.cs and
-CheetahCaptionOld.cs, GPL-3), which were themselves worked out from files
+CheetahCaptionOld.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), which were themselves worked out from files
 — and is marked below as known (files read and written agree on it) or as
 a guess. Cheetah being a line-21 captioning system, its rows and columns
 are CEA-608's: 15 rows, 32 columns.

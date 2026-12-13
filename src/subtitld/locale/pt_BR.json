@@ -739,6 +739,7 @@
     "export_dialog.ttml_delivery": "Verificar entrega para",
     "export_dialog.ttml_delivery_none": "Nenhum serviço",
     "export_dialog.dialect": "Dialeto",
+    "export_dialog.layout": "Variante",
     "export_dialog.timecode": "Timecode",
     "export_dialog.timecode_drop": "Drop-frame (00:00:01;00), como na TV",
     "export_dialog.timecode_non_drop": "Non-drop-frame (00:00:01:00)",

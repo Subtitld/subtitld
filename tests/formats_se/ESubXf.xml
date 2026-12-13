@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<esub-xf xmlns="urn:esub-xf" framerate="25" timebase="smpte">
+  <subtitlelist language="eng" langname="English" type="translation">
+    <subtitle display="00:00:01:00" clear="00:00:03:13">
+      <hregion>
+        <line>Hello world.</line>
+      </hregion>
+    </subtitle>
+    <subtitle display="00:00:04:00" clear="00:00:06:06">
+      <hregion>
+        <line>Two lines here,</line>
+        <line>second line.</line>
+      </hregion>
+    </subtitle>
+    <subtitle display="00:00:10:12" clear="00:00:12:00">
+      <hregion>
+        <line>
+          <span italic="on">Italic text.</span>
+        </line>
+      </hregion>
+    </subtitle>
+    <subtitle display="01:02:03:01" clear="01:02:05:13">
+      <hregion>
+        <line>Past an hour.</line>
+      </hregion>
+    </subtitle>
+  </subtitlelist>
+</esub-xf>
