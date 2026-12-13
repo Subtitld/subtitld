@@ -10,6 +10,8 @@ from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 from subtitld.interface import canvas_picture
 from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
+from subtitld.interface import video_layer_patches
+from subtitld.interface import video_layer_region
 from subtitld.interface.translation import _
 
 from subtitld.modules import canvas
@@ -27,6 +29,8 @@ from subtitld.modules.segment import text_of
 
 class PlayerWidget(QWidget):
     position_changed_signal = Signal()
+    # The selected video layer's region was drawn, moved or resized on the picture.
+    video_layer_region_changed = Signal()
     # The player reached the end of a video without showing a single frame:
     # it cannot decode the picture here (AV1 with no GPU to decode it, say).
     # Once per video loaded.
@@ -145,6 +149,20 @@ class PlayerWidget(QWidget):
                 else:
                     video_rect = QRectF(item_rect)
 
+                # The video layers' patches for the very frame painted, lowest
+                # layer first, under the titles and subtitles.
+                patches = outer._video_layer_patches.layers(
+                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState)
+                if patches:
+                    painter.save()
+                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                    for area, image in patches:
+                        painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),
+                                                 video_rect.y() + area.y() * video_rect.height(),
+                                                 area.width() * video_rect.width(),
+                                                 area.height() * video_rect.height()), image)
+                    painter.restore()
+
                 # The subtitle of the very frame painted, as its style renders it.
                 renderer = outer._subtitle_renderer
                 if renderer is not None:
@@ -235,12 +253,19 @@ class PlayerWidget(QWidget):
                     painter.setPen(QPen(QColor(session.CONFIG.get('videoplayer', {}).get('safe_margin_title_color', '#ddff0000')), 1, Qt.SolidLine))
                     painter.drawRect(title_safe_margin_qrect)
 
+                # The selected video layer's region, on top of everything.
+                outer._region_editor.paint(painter, video_rect)
+
         widget._graphics_video_item = graphicsvideoitem()
         # The subtitle on screen, where it was drawn (for the pointer to take
         # it), and one being dragged to a place of its own or just dropped.
         widget._subtitle_hit = None
         widget._subtitle_drag = None
         widget._subtitle_moved = None
+        widget._region_editor = video_layer_region.RegionEditor(widget)
+        widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
+        widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
+        QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
@@ -392,9 +417,9 @@ class PlayerWidget(QWidget):
     def update_subtitle_layer(widget):
         session.SUBTITLE.current = subtitles.subtitle_under_current_position()
         if widget._subtitle_renderer is not None:
-            # The subtitles and the titles ahead; not the marks, which show nothing.
+            # The subtitles and the titles ahead; not the marks or video layers, which draw no text.
             widget._subtitle_renderer.prefetch([item for item in session.SUBTITLE.segments
-                                                if cue_kinds.kind_of(item) != cue_kinds.MARK],
+                                                if cue_kinds.draws_text(item)],
                                                (session.SUBTITLE.position or 0.0))
         widget.update()
 
@@ -707,7 +732,8 @@ class PlayerWidget(QWidget):
         if obj is not widget._graphics_view.viewport():
             return super().eventFilter(obj, event)
         if not getattr(widget, '_face_selection_speaker', None):
-            return widget._subtitle_drag_event(obj, event) or super().eventFilter(obj, event)
+            return widget._region_editor.event(obj, event) or widget._subtitle_drag_event(obj, event) \
+                or super().eventFilter(obj, event)
 
         etype = event.type()
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton:

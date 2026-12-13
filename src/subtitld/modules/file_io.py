@@ -3151,7 +3151,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             # its timeline (modules.project_export).
             project_export.save(final_file, subtitle_format, SUBTITLE, VIDEO, options.get('project'),
                                 names={key: _(f'export_dialog.project_track_{key}')
-                                       for key in ('video', 'audio', 'background', 'subtitles')})
+                                       for key in ('video', 'audio', 'background', 'subtitles', 'video_layer')})
 
         elif subtitle_format in documents.FORMATS:
             # A document to read, of what the Documents tab chose to hold

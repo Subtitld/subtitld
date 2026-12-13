@@ -32,8 +32,8 @@ def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, 
     kind keeps), placed among the cues of its kind."""
     history.history_append(session.SUBTITLE.segments)
 
-    kind = cue_kinds.kind_of(kind_fields or {})
-    segments = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
+    # Among the cues of its lane: its kind's, a video layer's layer's.
+    segments = lane_segments(kind_fields or {})
     subt = [item['start'] for item in segments]
     index = bisect(subt, position)
 
@@ -112,8 +112,8 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme') if key in cue}
-    for key in ('title_settings', 'title_transform'):
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect') if key in cue}
+    for key in ('title_settings', 'title_transform', 'effect_settings', 'region'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
     return fields
@@ -201,8 +201,8 @@ def merge_back_subtitle(selected_subtitle=False):
     if selected_subtitle and session.SUBTITLE.segments.index(selected_subtitle):
         history.history_append(session.SUBTITLE.segments)
 
-        # Among its own kind.
-        same = cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.kind_of(selected_subtitle))
+        # Among its own lane (its kind, a video layer its layer).
+        same = lane_segments(selected_subtitle)
         subt = sorted([subtitle['end'] for subtitle in same if subtitle['end'] <= selected_subtitle['start']])
         if not subt:
             return None
@@ -231,7 +231,7 @@ def merge_next_subtitle(selected_subtitle=False):
     if selected_subtitle and session.SUBTITLE.segments.index(selected_subtitle) < len(session.SUBTITLE.segments) - 1:
         history.history_append(session.SUBTITLE.segments)
 
-        same = cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.kind_of(selected_subtitle))
+        same = lane_segments(selected_subtitle)
         subt = sorted([item['start'] for item in same if item['start'] >= selected_subtitle['end']])
         if not subt:
             return None
@@ -302,9 +302,13 @@ def speaker_lane(tracks_shown):
 def lane_segments(subtitle, lane=None):
     """The cues on the same lane as `subtitle`, in order: those of its kind
     (modules.cue_kinds), and for a subtitle, those `lane` puts with it
-    (the timeline's speaker tracks; without it every subtitle shares one)."""
+    (the timeline's speaker tracks; without it every subtitle shares one).
+    A video layer's lane is its layer's."""
     kind = cue_kinds.kind_of(subtitle)
     segments = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
+    if kind == cue_kinds.VIDEO:
+        layer = cue_kinds.layer_of(subtitle)
+        return [item for item in segments if cue_kinds.layer_of(item) == layer]
     if lane is None or kind != cue_kinds.SUBTITLE:
         return segments
     key = lane(subtitle)
@@ -646,6 +650,16 @@ def add_mark(position=0.0, category=None, text=''):
     cue = cue_kinds.new_mark(position, text, category)
     cue['id'] = cue_ids.new_id()
     return _insert(cue)
+
+
+def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
+    """A video layer from `position` on `layer` (VIDEO_LAYERS_PLAN.md), with
+    no effect and no region yet, among that layer's as a subtitle is among
+    subtitles."""
+    fields = cue_kinds.new_video_layer(position, position + duration, layer=layer)
+    return add_subtitle(position=position, duration=duration, text=text,
+                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effect', 'effect_settings',
+                                                                  'region')})
 
 
 def add_title(position=0.0, duration=3.0, text=''):

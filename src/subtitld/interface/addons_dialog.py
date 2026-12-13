@@ -241,6 +241,7 @@ _TASK_TRANSLATION_KEYS: dict[str, str] = {
     'audio.separate': 'addons_dialog.task_name.audio.separate',
     'ocr.recognize': 'addons_dialog.task_name.ocr.recognize',
     'media.download': 'addons_dialog.task_name.media.download',
+    'video.patch': 'addons_dialog.task_name.video.patch',
 }
 
 

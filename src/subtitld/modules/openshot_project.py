@@ -8,7 +8,8 @@ its files as libopenshot's FFmpegReader describes them.
 - the subtitles are a Caption effect on the video's clip, its text a
   block for each subtitle ("HH:MM:SS:mmm --> HH:MM:SS:mmm", then the
   text). A Caption is drawn on the clip it is on, so there is one: the
-  subtitles, not their translations; and none without a video.
+  subtitles, not their translations, on the video's clip (under the video
+  layers' tracks, over it); and none without a video.
 """
 
 import json
@@ -175,7 +176,7 @@ def save(path, timeline):
     # the pictures.
     ordered = [t for t in timeline.tracks if t.kind == 'audio'][::-1] + \
         [t for t in timeline.tracks if t.kind == 'video']
-    layers, clips = [], []
+    layers, clips, main = [], [], None
     for number, track in enumerate(ordered, start=1):
         layer = number * LAYER_STEP
         layers.append({'id': f'L{number}', 'label': track.name, 'number': layer, 'y': 0, 'lock': False})
@@ -183,10 +184,11 @@ def save(path, timeline):
             video = track.kind == 'video'
             clips.append(_clip(file_for(clip.path), layer, clip.at, clip.source_in, clip.source_out,
                                picture=video, sound=not video))
-    pictures = [c for c in clips if c['has_audio']['Points'][0]['co']['Y'] == 0.0]
-    if pictures and timeline.subtitles:
+            if video and track.layer is None and main is None:
+                main = clips[-1]
+    if main is not None and timeline.subtitles:
         _name, _language, cues = timeline.subtitles[0]
-        pictures[-1]['effects'].append(_caption(cues, pictures[-1]['layer']))
+        main['effects'].append(_caption(cues, main['layer']))
     rate = timeline.rate
     ratio = Fraction(timeline.width, timeline.height)
     project = {

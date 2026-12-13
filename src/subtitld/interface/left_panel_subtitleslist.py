@@ -15,6 +15,7 @@ from subtitld.interface import editor_selector
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.overflow_bar import OverflowBar
 from subtitld.interface.title_panel import TitlePanel
+from subtitld.interface.video_layer_panel import VideoLayerPanel
 from subtitld.interface.title_slots_panel import TitleSlotsPanel
 from subtitld.interface import word_alignment
 from subtitld.interface.translation import _
@@ -66,12 +67,17 @@ class _TextEditHistoryFilter(QObject):
 KIND_LABEL_HEIGHT = 14
 # The titles' colour in the list, as the timeline's default title boxes.
 TITLE_COLOR = '#ff8f7ad6'
+# The video layers' colour in the list.
+VIDEO_COLOR = '#ff3fa6a0'
 
 
 def kind_color(segment, for_text=False):
-    """The colour a mark (its category's) or a title is flagged in."""
+    """The colour a mark (its category's), a title or a video layer is
+    flagged in."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         color = QColor(cue_kinds.category(segment.get('category'))['color'])
+    elif cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        color = QColor(VIDEO_COLOR)
     else:
         color = QColor(TITLE_COLOR)
     if not for_text:
@@ -80,15 +86,18 @@ def kind_color(segment, for_text=False):
 
 
 def kind_label(segment):
-    """What a mark or a title is called in the list: its category, "Title"."""
+    """What a mark, a title or a video layer is called in the list: its
+    category, "Title", "Video layer 2"."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         return cue_kinds.display_name(segment.get('category'), _)
+    if cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        return _('subtitles_panel_widget_qlistwidget.video_layer').format(layer=cue_kinds.layer_of(segment))
     return _('subtitles_panel_widget_qlistwidget.title')
 
 
 def paint_kind_glyph(painter, rect, kind):
-    """A flag for a mark, a T for a title, in the middle of the number's
-    column at the row's top."""
+    """A flag for a mark, a T for a title, a strip of film for a video
+    layer, in the middle of the number's column at the row's top."""
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setPen(Qt.NoPen)
@@ -103,6 +112,15 @@ def paint_kind_glyph(painter, rect, kind):
         path.lineTo(x + 10, y + 6)
         path.lineTo(x + 1.5, y + 6)
         path.closeSubpath()
+    elif kind == cue_kinds.VIDEO:
+        # A frame of film: its outline, with a hole on each side.
+        path.addRect(x - 1, y, 12, 11)
+        inner = QPainterPath()
+        inner.addRect(x + 2, y + 2, 6, 7)
+        for hole_y in (y + 2, y + 6):
+            inner.addRect(x, hole_y, 1, 2)
+            inner.addRect(x + 9, hole_y, 1, 2)
+        path = path.subtracted(inner)
     else:
         path.addRect(x, y, 10, 2)
         path.addRect(x + 4, y, 2, 11)
@@ -578,6 +596,13 @@ def load(self):
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel, 0, Qt.AlignRight | Qt.AlignBottom)
 
+    # A video layer's layer, effect and region (interface.video_layer_panel).
+    self.left_panel_subtitleslist_video_layer_panel = VideoLayerPanel(lambda: session.SUBTITLE.selected)
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(False)
+    self.left_panel_subtitleslist_video_layer_panel.changed.connect(lambda: video_layer_changed(self))
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel, 0,
+                                                                 Qt.AlignRight | Qt.AlignBottom)
+
     # A subtitle's theme, right before its speaker: one strip with it. The
     # project's, or one of its own (modules.subtitle_styles).
     self.left_panel_subtitleslist_subtitle_theme = EditorSelector()
@@ -782,6 +807,23 @@ def title_changed(self, slots=True):
     self.preview_panel_player.update()
 
 
+def video_layer_changed(self, panel=False):
+    """The selected video layer's layer, effect or region changed."""
+    session.set_unsaved(True)
+    if panel:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    self.subtitles_panel_qlistwidget.update_content()
+    self.timeline_widget._apply_geometry()
+    self.timeline_widget.update()
+    _update_preview(self)
+
+
+def _update_preview(self):
+    item = getattr(getattr(self, 'preview_panel_player', None), '_graphics_video_item', None)
+    if item is not None:
+        item.update()
+
+
 def show_kind_controls(self):
     """What the editor offers for the kind of cue selected: a subtitle its
     formatting, speaker and dub; a mark (plain text) its category; a
@@ -825,6 +867,11 @@ def show_kind_controls(self):
         combo.setCurrentIndex(combo.findData(current))
         combo.blockSignals(False)
         self.left_panel_subtitleslist_mark_category_selector.fit()
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(kind == cue_kinds.VIDEO)
+    if kind == cue_kinds.VIDEO:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    # The region of a video layer selected (or no longer) on the picture.
+    _update_preview(self)
     if not is_subtitle:
         self.left_panel_subtitleslist_regenerate_dub_button.setVisible(False)
         self.properties_information.setVisible(False)

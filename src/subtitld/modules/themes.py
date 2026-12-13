@@ -405,11 +405,11 @@ def is_new_enough(theme, running=None):
 def animation(segment, style_id=None):
     """(intro, outro) in seconds of the theme a cue is drawn with, when it
     is an animated theme file (its manifest's timing); None otherwise, and
-    for a mark. `style_id`: the subtitle style every subtitle is drawn in
+    for a mark or a video layer. `style_id`: the subtitle style every subtitle is drawn in
     (an export's choice), whatever theme it has of its own."""
     from subtitld.modules import cue_kinds, subtitle_styles, title_themes
     kind = cue_kinds.kind_of(segment)
-    if kind == cue_kinds.MARK:
+    if not cue_kinds.draws_text(segment):
         return None
     if kind == cue_kinds.TITLE:
         look = title_themes.of(segment)
@@ -542,7 +542,7 @@ def used(segments, table=None):
             continue
         kind = cue_kinds.kind_of(segment)
         own = segment.get('title_theme') if kind == cue_kinds.TITLE else \
-            segment.get('theme') if kind != cue_kinds.MARK else None
+            segment.get('theme') if kind == cue_kinds.SUBTITLE else None
         if isinstance(own, str) and own:
             found.setdefault(own, '')
     return found

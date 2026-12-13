@@ -44,9 +44,11 @@ from subtitld.modules.addons.provider import (
     TASK_TTS_SYNTHESIZE,
     TASK_TRANSLATE,
     TASK_VIDEO_LIPSYNC,
+    TASK_VIDEO_PATCH,
     TTSProvider,
     TranslationProvider,
     VideoLipsyncProvider,
+    VideoPatchProvider,
 )
 from subtitld.modules import audio_stretch
 from subtitld.modules.utils import get_cache_key
@@ -999,6 +1001,94 @@ class AddonVideoLipsyncProvider(_AddonProviderMixin, VideoLipsyncProvider):
         if self._active_request is None or self._process is None:
             return
         self._process.cancel(self._active_request.id)
+
+
+def _effects_of(manifest: dict) -> list[dict]:
+    """The effects a `video.patch` manifest declares, cleaned: each with an
+    id (no slash), a name, its settings fields and what it needs."""
+    out, seen = [], set()
+    for effect in manifest.get('effects') or []:
+        if not isinstance(effect, dict):
+            continue
+        effect_id = str(effect.get('id') or '').strip()
+        if not effect_id or '/' in effect_id or effect_id in seen:
+            continue
+        seen.add(effect_id)
+        fields = [field for field in effect.get('settings') or []
+                  if isinstance(field, dict) and isinstance(field.get('key'), str) and field['key']]
+        out.append({'id': effect_id, 'name': str(effect.get('name') or effect_id), 'settings': fields,
+                    'needs_region': bool(effect.get('needs_region', True)),
+                    'needs_audio': bool(effect.get('needs_audio', False))})
+    return out
+
+
+class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
+    """Video layer effects backed by a subprocess add-on.
+
+    Protocol for ``video.patch`` (VIDEO_LAYERS_PLAN.md)::
+
+        request:  {effect, frames_path, frames_rect: [x, y, w, h],
+                   start_frame, end_frame, fps, width, height, colors,
+                   region: [x, y, w, h] | null, audio_path | null,
+                   video_path, output_dir, options}
+        progress: {value, message}                 # 0..1
+        result:   {manifest: <output_dir>/patches.json}
+
+    ``frames_path`` is a lossless RGB video (FFV1) of frames start_frame up
+    to end_frame (not included), already in the colours the preview shows
+    and with the layers below applied, of the area ``frames_rect`` of the
+    picture (``width`` x ``height``). Read the picture from it, not from
+    ``video_path``. ``patches.json`` is ``{"patches": [{frame, x, y, w, h,
+    file}]}``, in the picture's pixels, ``file`` a PNG or WebP with alpha in
+    ``output_dir``. A frame with no patch is left as it is.
+    """
+
+    def __init__(self, addon_id: str, manifest: dict, exe_path: str | Path,
+                 parent: QObject | None = None):
+        VideoPatchProvider.__init__(self, parent)
+        _AddonProviderMixin.__init__(self, addon_id, manifest, exe_path)
+        self._effects = _effects_of(manifest)
+        self._requests: dict[str, Any] = {}
+
+    @property
+    def effects(self) -> list[dict]:
+        return [dict(effect) for effect in self._effects]
+
+    def patch(self, request_id: str, params: dict) -> None:
+        try:
+            proc = self._ensure_process()
+        except Exception as exc:
+            self.error.emit(request_id, str(exc))
+            return
+        req = proc.request(TASK_VIDEO_PATCH, dict(params))
+        self._requests[request_id] = req
+
+        def on_progress(value: float, message: str) -> None:
+            self.progress.emit(request_id, float(value), str(message))
+
+        def on_result(data: dict) -> None:
+            self._requests.pop(request_id, None)
+            manifest = str(data.get('manifest', '') or '') if isinstance(data, dict) else ''
+            if not manifest:
+                self.error.emit(request_id, f'{self._addon_id} returned no manifest')
+                return
+            self.patches_ready.emit(request_id, manifest)
+
+        def on_error(code: str, message: str) -> None:
+            self._requests.pop(request_id, None)
+            self.error.emit(request_id, f'[{code}] {message}')
+
+        req.progress.connect(on_progress, Qt.QueuedConnection)
+        req.result.connect(on_result, Qt.QueuedConnection)
+        req.error.connect(on_error, Qt.QueuedConnection)
+
+    def cancel(self, request_id: str | None = None) -> None:
+        if self._process is None:
+            return
+        targets = [self._requests.get(request_id)] if request_id else list(self._requests.values())
+        for req in targets:
+            if req is not None:
+                self._process.cancel(req.id)
 
 
 class AddonOCRProvider(_AddonProviderMixin, OCRProvider):
