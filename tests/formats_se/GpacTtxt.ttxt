@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GPAC 3GPP Text Stream -->
+<TextStream version="1.1">
+  <TextStreamHeader translation_y="0" translation_x="0" layer="0" height="60" width="400">
+    <TextSampleDescription scroll="None" continuousKaraoke="no" fillTextRegion="no" verticalText="no" backColor="0 0 0 0" verticalJustification="bottom" horizontalJustification="center">
+      <FontTable>
+        <FontTableEntry fontID="1" fontName="Serif" />
+      </FontTable>
+      <TextBox right="400" bottom="60" left="0" top="0" />
+      <Style fontID="1" color="ff ff ff ff" fontSize="18" styles="Normal" />
+    </TextSampleDescription>
+  </TextStreamHeader>
+  <TextSample xml:space="preserve" sampleTime="00:00:01.000">Hello world.</TextSample>
+  <TextSample xml:space="preserve" sampleTime="00:00:03.520" />
+  <TextSample xml:space="preserve" sampleTime="00:00:04.000">Two lines here,
+second line.</TextSample>
+  <TextSample xml:space="preserve" sampleTime="00:00:06.240" />
+  <TextSample xml:space="preserve" sampleTime="00:00:10.480">&lt;i&gt;Italic text.&lt;/i&gt;</TextSample>
+  <TextSample xml:space="preserve" sampleTime="00:00:12.000" />
+  <TextSample xml:space="preserve" sampleTime="01:02:03.040">Past an hour.</TextSample>
+  <TextSample xml:space="preserve" sampleTime="01:02:05.520" />
+</TextStream>

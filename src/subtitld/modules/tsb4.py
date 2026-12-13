@@ -2,7 +2,7 @@
 Titlebee), read only.
 
 The format is not published. What is here follows Subtitle Edit's reader
-(libse, TSB4.cs, GPL-3 as Subtitld is), which was worked out from files.
+(libse, TSB4.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), which was worked out from files.
 Subtitle Edit does not write it, and nothing says what the chunks this
 reader skips would have to hold, so neither does Subtitld.
 

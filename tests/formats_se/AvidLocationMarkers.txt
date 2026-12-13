@@ -1,0 +1,5 @@
+	00:00:01:00	start
+	00:00:01:00	A1	black	Hello world.
+	00:00:04:00	A1	black	Two lines here, second line.
+	00:00:10:12	A1	black	Italic text.
+	01:02:03:01	A1	black	Past an hour.

@@ -248,9 +248,10 @@ folder = Path(tempfile.mkdtemp())
                                               (360000, tt.page_fields('Encore', '888', 'fr-fr')),
                                               (450000, tt.page_fields('', '888'))],
                                              pages=(('fre', 0, 0x88, 'subtitle'),)))
-check('read back: each subtitle from its PTS, the page and language the preamble gives',
+check('read back: each subtitle from its PTS, hidden a frame before the header that erases it, '
+      'the page and language the preamble gives',
       tt.read_manzanita(folder / 'fr.dvbttx'),
-      ([{'start': 1.0, 'end': 3.0, 'text': 'Déjà vu'}, {'start': 4.0, 'end': 5.0, 'text': 'Encore'}],
+      ([{'start': 1.0, 'end': 2.96, 'text': 'Déjà vu'}, {'start': 4.0, 'end': 4.96, 'text': 'Encore'}],
        {'page': '888', 'language': 'fre'}))
 (folder / 'two.dvbttx').write_bytes(manzanita([(90000, tt.page_fields('Hearing', '777') + tt.page_fields('Subs', '888')),
                                                (180000, tt.page_fields('', '777') + tt.page_fields('', '888'))],

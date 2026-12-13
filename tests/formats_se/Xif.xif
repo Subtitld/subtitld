@@ -1,0 +1,122 @@
+<XIF version="1.0" filename="file:///filename.xif">
+  <FileHeader>
+    <OriginatorSoftware Name="FileConverter" Version="1.01" />
+    <GlobalFileInfo ProgrammeName="Oracle" Format="Open" Language="English" StartTime="00:00:00:00" StopTime="01:02:03:01" TotalLength="00:00:00:00" ProgrammeTitle="Oracle" NumberOfCaptions="4" RevisionNumber="0" CountryIndex="0" CharacterCodeTable="0" MaxColumns="0" EpisodeNumber="0" BlinkOption="yes" CaptionService="0" CurrentVideo="2" Videosize="0" BaseOffset="0" TopOffset="0" DefaultSave="0" DisplaySafwWidth="576" SafeAreaWidthPercent="80" DisplaySafeHoriz="0" SafeAreaHorizPos="0" CurrentStyle="None" StyleDate="None" StyleTime="None" SAOLeft="72" SAORight="0" VideoStartTC="00:00:00:00" SpellLanguage="English" CGConfig="0" />
+    <ReadingSpeeds>
+      <ReadingSpeed ID="0" WordsPerMinute="180" CharsPerMinute="720" CharsPerSecond="12" PTS="WPM" />
+    </ReadingSpeeds>
+    <Canvases>
+      <Canvas ID="0" Width="720" Height="576" SAWidth="576" SAHeight="460" SATop="57" SALeft="72" />
+    </Canvases>
+    <FormattingInfo TabWidth="3" />
+    <TimingStandards>
+      <TimingStandard ID="0" Type="SMPTE25" />
+    </TimingStandards>
+    <Fonts>
+      <Font ID="0" Type="True Type" Typeface="Courier New" Height="0" AstonFountSize="185" Ascent="268" Descent="97" IntLead="43" />
+      <Font ID="1" Type="True Type" Typeface="Courier New" Height="0" AstonFountSize="185" Ascent="268" Descent="97" IntLead="43" />
+      <Font ID="2" Type="True Type" Typeface="Hairy Helix" Height="0" AstonFountSize="12" Ascent="15" Descent="3" IntLead="2" />
+      <Font ID="3" Type="True Type" Typeface="Hairy Helix Italics" Height="0" AstonFountSize="12" Ascent="15" Descent="3" IntLead="2" />
+      <Font ID="4" Type="True Type" Typeface="Arial" Height="35" AstonFountSize="22" Ascent="28" Descent="7" IntLead="5" />
+      <Font ID="5" Type="True Type" Typeface="Arial Narrow" Height="35" AstonFountSize="25" Ascent="30" Descent="5" IntLead="0" />
+      <Font />
+    </Fonts>
+    <Colours>
+      <Colour ID="0" value="0x000000" />
+      <Colour ID="1" value="0xFF0000" />
+      <Colour ID="2" value="0x00FF00" />
+      <Colour ID="3" value="0xFFFF00" />
+      <Colour ID="4" value="0x0000FF" />
+      <Colour ID="5" value="0xFF00FF" />
+      <Colour ID="6" value="0x00FFFF" />
+      <Colour ID="7" value="0xFFFFFF" />
+    </Colours>
+    <Threads>
+      <Thread ID="0" CanvasID="0" TimingStandardID="0" ReadingSpeedID="0" Medium="Open" Name="Default" />
+    </Threads>
+    <WordLists />
+    <TxStreams>
+      <TxStream ID="0" Active="yes" />
+    </TxStreams>
+  </FileHeader>
+  <FileBody>
+    <ProgrammeBlock NoOfAssociatedIDs="0">
+      <SceneBaseBlock NewsID="0" Position="0" NewsRoomInternalID="0" />
+    </ProgrammeBlock>
+    <StoryBlock TimingType="Manual">
+      <SceneBaseBlock NewsID="0" Position="0" NewsRoomInternalID="0" />
+    </StoryBlock>
+    <ContentBlock TXStreamID="0" uid="B4EB0AE5-B82F-48ea-9FD4-C4194D004041">
+      <ThreadedObject ID="0" Type="BasicSubtitle" VPos="448">
+        <Note />
+        <TimingObject>
+          <TimeIn value="00:00:01:00" />
+          <TimeOut value="00:00:03:13" />
+        </TimingObject>
+        <Content Override="0" RaisedRowUp="0" RaisedRowDown="0" DirectionState="0" PositionState="1" ConfidenceValue="0">
+          <SubtitleText>
+            <Paragraph Type="Open" Justification="Centre" LineLimit="15" CharactersPerRow="99" Alignment="None" Language="ENG" VideoLanguage="ENG" Xpercent="0.0" Ypercent="0.0">
+              <StartState Foreground="7" Background="0" Flash="No" Underline="No" Italic="No" Bold="No" Indent="0" SBOnOff="Yes" FontID="4" />
+              <Boxing Colour="0" Transparency="0" Type="None" />
+              <AntiAliasing Style="Default" />
+            <Row Number="1" JustificationOverride="Centre" Highlight="0" /><ForegroundColour Colour="7" /><Text>Hello world.</Text></Paragraph>
+          </SubtitleText>
+        </Content>
+      </ThreadedObject>
+    </ContentBlock>
+    <ContentBlock TXStreamID="0" uid="B4EB0AE5-B82F-48ea-9FD4-C4194D004041">
+      <ThreadedObject ID="0" Type="BasicSubtitle" VPos="448">
+        <Note />
+        <TimingObject>
+          <TimeIn value="00:00:04:00" />
+          <TimeOut value="00:00:06:06" />
+        </TimingObject>
+        <Content Override="0" RaisedRowUp="0" RaisedRowDown="0" DirectionState="0" PositionState="1" ConfidenceValue="0">
+          <SubtitleText>
+            <Paragraph Type="Open" Justification="Centre" LineLimit="15" CharactersPerRow="99" Alignment="None" Language="ENG" VideoLanguage="ENG" Xpercent="0.0" Ypercent="0.0">
+              <StartState Foreground="7" Background="0" Flash="No" Underline="No" Italic="No" Bold="No" Indent="0" SBOnOff="Yes" FontID="4" />
+              <Boxing Colour="0" Transparency="0" Type="None" />
+              <AntiAliasing Style="Default" />
+            <Row Number="1" JustificationOverride="Centre" Highlight="0" /><Row Number="2" JustificationOverride="Centre" Highlight="0" /><ForegroundColour Colour="7" /><Text>Two lines here,</Text><HardReturn /><ForegroundColour Colour="7" /><Text>second line.</Text></Paragraph>
+          </SubtitleText>
+        </Content>
+      </ThreadedObject>
+    </ContentBlock>
+    <ContentBlock TXStreamID="0" uid="B4EB0AE5-B82F-48ea-9FD4-C4194D004041">
+      <ThreadedObject ID="0" Type="BasicSubtitle" VPos="448">
+        <Note />
+        <TimingObject>
+          <TimeIn value="00:00:10:12" />
+          <TimeOut value="00:00:12:00" />
+        </TimingObject>
+        <Content Override="0" RaisedRowUp="0" RaisedRowDown="0" DirectionState="0" PositionState="1" ConfidenceValue="0">
+          <SubtitleText>
+            <Paragraph Type="Open" Justification="Centre" LineLimit="15" CharactersPerRow="99" Alignment="None" Language="ENG" VideoLanguage="ENG" Xpercent="0.0" Ypercent="0.0">
+              <StartState Foreground="7" Background="0" Flash="No" Underline="No" Italic="No" Bold="No" Indent="0" SBOnOff="Yes" FontID="4" />
+              <Boxing Colour="0" Transparency="0" Type="None" />
+              <AntiAliasing Style="Default" />
+            <Row Number="1" JustificationOverride="Centre" Highlight="0" /><ForegroundColour Colour="7" /><Text>Italic text.</Text></Paragraph>
+          </SubtitleText>
+        </Content>
+      </ThreadedObject>
+    </ContentBlock>
+    <ContentBlock TXStreamID="0" uid="B4EB0AE5-B82F-48ea-9FD4-C4194D004041">
+      <ThreadedObject ID="0" Type="BasicSubtitle" VPos="448">
+        <Note />
+        <TimingObject>
+          <TimeIn value="01:02:03:01" />
+          <TimeOut value="01:02:05:13" />
+        </TimingObject>
+        <Content Override="0" RaisedRowUp="0" RaisedRowDown="0" DirectionState="0" PositionState="1" ConfidenceValue="0">
+          <SubtitleText>
+            <Paragraph Type="Open" Justification="Centre" LineLimit="15" CharactersPerRow="99" Alignment="None" Language="ENG" VideoLanguage="ENG" Xpercent="0.0" Ypercent="0.0">
+              <StartState Foreground="7" Background="0" Flash="No" Underline="No" Italic="No" Bold="No" Indent="0" SBOnOff="Yes" FontID="4" />
+              <Boxing Colour="0" Transparency="0" Type="None" />
+              <AntiAliasing Style="Default" />
+            <Row Number="1" JustificationOverride="Centre" Highlight="0" /><ForegroundColour Colour="7" /><Text>Past an hour.</Text></Paragraph>
+          </SubtitleText>
+        </Content>
+      </ThreadedObject>
+    </ContentBlock>
+  </FileBody>
+</XIF>

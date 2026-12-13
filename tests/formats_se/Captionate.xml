@@ -1,0 +1,40 @@
+<captionate>
+  <timeformat>hh:mm:ss:ff/30</timeformat>
+  <namesareprefixed>namesareprefixed</namesareprefixed>
+  <captioninfo>
+    <trackinfo>
+      <track>
+        <displayname>Default</displayname>
+        <type />
+        <languagecode />
+        <targetwpm>140</targetwpm>
+        <stringdata />
+      </track>
+    </trackinfo>
+    <speakerinfo></speakerinfo>
+  </captioninfo>
+  <captions>
+    <caption time="00:00:01:00">
+      <tracks>
+        <track0>Hello world.</track0>
+      </tracks>
+    </caption>
+    <caption time="00:00:04:00">
+      <tracks>
+        <track0>Two lines here,<br />second line.</track0>
+      </tracks>
+    </caption>
+    <caption time="00:00:06:24" />
+    <caption time="00:00:10:48">
+      <tracks>
+        <track0>Italic text.</track0>
+      </tracks>
+    </caption>
+    <caption time="00:00:12:00" />
+    <caption time="01:02:03:04">
+      <tracks>
+        <track0>Past an hour.</track0>
+      </tracks>
+    </caption>
+  </captions>
+</captionate>

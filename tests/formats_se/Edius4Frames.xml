@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<edius:markerInfo xmlns:edius="http://www.grassvalley.com/ns/edius/markerListInfo">
+  <edius:formatVersion>4</edius:formatVersion>
+  <edius:CreateDate>Sat Dec 12 15:31:59 2026</edius:CreateDate>
+  <edius:markerLists>
+    <edius:marker>
+      <edius:no>1</edius:no>
+      <edius:anchor>1</edius:anchor>
+      <edius:position>00:00:01:00</edius:position>
+      <edius:duration>00:00:02:13</edius:duration>
+      <edius:comment>Hello world.</edius:comment>
+      <edius:color>0xffffffff</edius:color>
+    </edius:marker>
+    <edius:marker>
+      <edius:no>2</edius:no>
+      <edius:anchor>1</edius:anchor>
+      <edius:position>00:00:04:00</edius:position>
+      <edius:duration>00:00:02:06</edius:duration>
+      <edius:comment>Two lines here,
+second line.</edius:comment>
+      <edius:color>0xffffffff</edius:color>
+    </edius:marker>
+    <edius:marker>
+      <edius:no>3</edius:no>
+      <edius:anchor>1</edius:anchor>
+      <edius:position>00:00:10:12</edius:position>
+      <edius:duration>00:00:01:13</edius:duration>
+      <edius:comment>&lt;i&gt;Italic text.&lt;/i&gt;</edius:comment>
+      <edius:color>0xffffffff</edius:color>
+    </edius:marker>
+    <edius:marker>
+      <edius:no>4</edius:no>
+      <edius:anchor>1</edius:anchor>
+      <edius:position>01:02:03:01</edius:position>
+      <edius:duration>00:00:02:12</edius:duration>
+      <edius:comment>Past an hour.</edius:comment>
+      <edius:color>0xffffffff</edius:color>
+    </edius:marker>
+  </edius:markerLists>
+</edius:markerInfo>

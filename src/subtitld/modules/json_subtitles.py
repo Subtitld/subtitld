@@ -403,6 +403,13 @@ def _google(data, limits, speakers):
                 word.get('speaker_tag') or None))})
     if words:
         words.sort(key=lambda word: word['start'])
+        # Google's words are words; a "word" with spaces or lines in it is
+        # a whole subtitle someone put there (Subtitle Edit's JsonType20
+        # and 22 do), kept as it is, as Subtitle Edit reads it back.
+        if any(len(word['text'].split()) > 1 for word in words):
+            return [dict({'start': round(word['start'], 3), 'end': round(max(word['start'], word['end']), 3),
+                          'text': '\n'.join(line.strip() for line in word['text'].strip().split('\n'))},
+                         **({'speaker': word['speaker']} if word.get('speaker') else {})) for word in words], language
         return from_words(words, limits), language
     out, previous = [], 0.0
     for result in results:
@@ -412,6 +419,123 @@ def _google(data, limits, speakers):
             out += from_text(previous, end, text, None, limits)
             previous = end
     return out, language
+
+
+def _watson(data, limits, speakers):
+    """IBM Watson's speech to text, and Transcriptive's JSON, which is
+    Watson's: results of alternatives whose "timestamps" are ["word",
+    start, end] in seconds, and "speaker_labels" ({"from", "to",
+    "speaker"}) beside them when speakers were told apart."""
+    said = {}
+    for label in data.get('speaker_labels') or []:
+        if isinstance(label, dict) and _seconds(label.get('from')) is not None:
+            said[round(_seconds(label['from']), 2)] = label.get('speaker')
+    words = []
+    for result in data.get('results') or []:
+        if not isinstance(result, dict) or not isinstance(result.get('alternatives'), list) or not result['alternatives']:
+            continue
+        best = result['alternatives'][0] if isinstance(result['alternatives'][0], dict) else {}
+        for stamp in best.get('timestamps') or []:
+            if not isinstance(stamp, list) or len(stamp) < 3:
+                continue
+            start, end = _seconds(stamp[1]), _seconds(stamp[2])
+            if start is None or end is None or not str(stamp[0]).strip():
+                continue
+            # Watson marks a hesitation as "%HESITATION": no word to show.
+            if str(stamp[0]).startswith('%'):
+                continue
+            words.append({'start': start, 'end': max(start, end), 'text': str(stamp[0]),
+                          'speaker': speakers(said.get(round(start, 2)))})
+    words.sort(key=lambda word: word['start'])
+    return from_words(words, limits), None
+
+
+# YouTube's live-chat replay (what yt-dlp saves as .live_chat.json): not one
+# JSON document but one a line, each a replayChatItemAction holding the
+# chat messages shown at that point of the video. Subtitle Edit reads it
+# (JsonTypeOnlyLoad6); loads() gathers its lines under this key.
+LIVE_CHAT = 'subtitld:liveChatReplay'
+CHAT_SECONDS = 2.5                      # how long a message shows, as Subtitle Edit has it
+
+
+def _live_chat_lines(text):
+    """The documents of a live-chat replay, or None for anything else:
+    every line that is not blank is a JSON object, and they are chat
+    actions (replayChatItemAction)."""
+    import json
+    documents = []
+    for line in text.split('\n'):
+        if not line.strip():
+            continue
+        try:
+            document = json.loads(line, strict=False)
+        except ValueError:
+            return None
+        if not isinstance(document, dict):
+            return None
+        documents.append(document)
+    if not documents or not all('replayChatItemAction' in document for document in documents):
+        return None
+    return documents
+
+
+def _chat_text(message):
+    """A message's runs as text: its words, and its emoji by the shortcut
+    people type for them, else the character."""
+    out = ''
+    for run in (message or {}).get('runs') or []:
+        if not isinstance(run, dict):
+            continue
+        if 'text' in run:
+            out += str(run['text'])
+        elif isinstance(run.get('emoji'), dict):
+            emoji = run['emoji']
+            shortcuts = emoji.get('shortcuts') or []
+            out += str(emoji.get('emojiId') if not emoji.get('isCustomEmoji') else (shortcuts[0] if shortcuts else ''))
+    if not out and isinstance(message, dict) and 'simpleText' in message:
+        out = str(message['simpleText'])
+    return ' '.join(out.split())
+
+
+def _live_chat(data, limits, speakers):
+    """A subtitle a chat message, at its offset into the video
+    (videoOffsetTimeMsec, to the millisecond, rather than the minutes and
+    seconds of its timestampText) for CHAT_SECONDS, its author as the
+    speaker. Messages from before the video starts are left out."""
+    out = []
+    for document in data[LIVE_CHAT] if LIVE_CHAT in data else [data]:
+        replay = document.get('replayChatItemAction') or {}
+        try:
+            offset = float(replay.get('videoOffsetTimeMsec')) / 1000
+        except (TypeError, ValueError):
+            offset = None
+        for action in replay.get('actions') or []:
+            item = ((action or {}).get('addChatItemAction') or {}).get('item') or {}
+            for renderer_name in ('liveChatTextMessageRenderer', 'liveChatPaidMessageRenderer'):
+                renderer = item.get(renderer_name)
+                if not isinstance(renderer, dict):
+                    continue
+                text = _chat_text(renderer.get('message'))
+                start = offset if offset is not None else _seconds(_chat_clock(renderer.get('timestampText')))
+                if not text or start is None or start < 0:
+                    continue
+                author = ((renderer.get('authorName') or {}).get('simpleText') or '').strip()
+                cue = {'start': round(start, 3), 'end': round(start + CHAT_SECONDS, 3), 'text': text}
+                if author:
+                    cue['speaker'] = speakers(author)
+                out.append(cue)
+    return out, None
+
+
+def _chat_clock(stamp):
+    """'1:02:03' or '2:03' (or '-0:30', before the video) as seconds."""
+    text = str((stamp or {}).get('simpleText') or '').strip()
+    found = re.fullmatch(r'(-?)(?:(\d+):)?(\d+):(\d{2})', text)
+    if not found:
+        return None
+    sign, hours, minutes, seconds = found.groups()
+    value = int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds)
+    return -value if sign else value
 
 
 def _azure_time(item, name):
@@ -496,7 +620,7 @@ def _amara(data, limits, speakers):
 
 
 READERS = {'whisperx': _whisperx, 'whisper.cpp': _whisper_cpp, 'youtube': _youtube, 'bilibili': _bilibili,
-           'assemblyai': _assemblyai, 'deepgram': _deepgram, 'aws': _aws, 'rev': _rev, 'google': _google,
+           'assemblyai': _assemblyai, 'deepgram': _deepgram, 'aws': _aws, 'rev': _rev, 'google': _google, 'watson': _watson, 'youtube-live-chat': _live_chat,
            'azure': _azure, 'speechmatics': _speechmatics, 'amara': _amara}
 
 
@@ -510,6 +634,8 @@ def kind(data):
         return None
     if not isinstance(data, dict):
         return None
+    if isinstance(data.get(LIVE_CHAT), list) or isinstance(data.get('replayChatItemAction'), dict):
+        return 'youtube-live-chat'
     if isinstance(data.get('subtitles'), list) and ('sub_format' in data or 'version_number' in data):
         return 'amara'
     if 'wireMagic' in data or (isinstance(data.get('events'), list) and any(
@@ -544,6 +670,13 @@ def kind(data):
         if 'type' in results[0] and isinstance(results[0].get('alternatives'), list):
             return 'speechmatics'
         if isinstance(results[0].get('alternatives'), list):
+            # Watson's alternatives time their words in "timestamps";
+            # Google's in "words".
+            alternatives = [alternative for result in results if isinstance(result, dict)
+                            for alternative in (result.get('alternatives') or [])[:1] if isinstance(alternative, dict)]
+            if any(isinstance(alternative.get('timestamps'), list) for alternative in alternatives) and \
+                    not any(isinstance(alternative.get('words'), list) for alternative in alternatives):
+                return 'watson'
             return 'google'
     return None
 
@@ -563,11 +696,15 @@ def read(data, limits=None):
 def loads(text):
     """The JSON in `text`, as tools write it: control characters left raw in
     strings (whisper.cpp), and whisper.cpp's missing comma after "speaker"
-    when it marks both channels and speaker turns."""
+    when it marks both channels and speaker turns. YouTube's live-chat
+    replay, a JSON document a line, comes as {LIVE_CHAT: [its documents]}."""
     import json
     try:
         return json.loads(text, strict=False)
     except json.JSONDecodeError:
+        chat = _live_chat_lines(text)
+        if chat is not None:
+            return {LIVE_CHAT: chat}
         repaired = re.sub(r'("speaker"\s*:\s*"[^"]*")(\s*"speaker_turn_next")', r'\1,\2', text)
         if repaired == text:
             raise

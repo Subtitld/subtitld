@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FILE xmlns="http://www.ninsight.com/Subtitle" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Title="TAKEN" Version="1.8" Type="Protitle">
+  <TRACKS>
+    <TEXT_TRACK Name="Subtitle">
+      <TEXT_VERSION Lang="FRE">
+        <TEXT_HEAD>
+          <DATE>2018-05-11</DATE>
+          <MODEL BoxActive="true" BoxType="0" Bordered="true" RowMax="23" InterLine="4" FontName="Microsoft Sans Serif" FontSizeFull="31" TopAreaSave="1000" BottomAreaSave="1000" LeftAreaSave="1000" RightAreaSave="1000" FramePerSec="25" FramePerSecDivisor="1" UseDropFrames="false" />
+        </TEXT_HEAD>
+        <TEXT_CLIP TIMECODEIN="25" TIMECODEOUT="88">
+          <IMG sizeX="720" sizeY="576" sizeYVisible="576" BitCount="32" Compression="png" xmlns="" />
+          <LIGNES xmlns="">
+            <LIGNE Align="center" Interline="4" Position="519">
+              <SECTIONS>
+                <SECTION_TEXT TimecodeIn="90804" TimecodeOut="90822">
+                  <TEXT>Hello world.</TEXT>
+                  <FONT Name="Microsoft Sans Serif" Size="31" Color="$FFFFFFFF">
+                    <EDGE Color="$FF000000" Size="2" Active="true" />
+                    <STYLE Italic="false" Bold="false" Underline="false" Strikeout="false" />
+                    <SHADOW Active="false" />
+                  </FONT>
+                  <LIVE />
+                  <BACKGROUND Color="$FF000000" />
+                </SECTION_TEXT>
+              </SECTIONS>
+            </LIGNE>
+          </LIGNES>
+          <POSITION POS_X="72" POS_Y="484" WIDTH="576" HEIGHT="39" xmlns="" />
+        </TEXT_CLIP>
+        <TEXT_CLIP TIMECODEIN="100" TIMECODEOUT="156">
+          <IMG sizeX="720" sizeY="576" sizeYVisible="576" BitCount="32" Compression="png" xmlns="" />
+          <LIGNES xmlns="">
+            <LIGNE Align="center" Interline="4" Position="519">
+              <SECTIONS>
+                <SECTION_TEXT TimecodeIn="90804" TimecodeOut="90822">
+                  <TEXT>Two lines here,
+second line.</TEXT>
+                  <FONT Name="Microsoft Sans Serif" Size="31" Color="$FFFFFFFF">
+                    <EDGE Color="$FF000000" Size="2" Active="true" />
+                    <STYLE Italic="false" Bold="false" Underline="false" Strikeout="false" />
+                    <SHADOW Active="false" />
+                  </FONT>
+                  <LIVE />
+                  <BACKGROUND Color="$FF000000" />
+                </SECTION_TEXT>
+              </SECTIONS>
+            </LIGNE>
+          </LIGNES>
+          <POSITION POS_X="72" POS_Y="484" WIDTH="576" HEIGHT="39" xmlns="" />
+        </TEXT_CLIP>
+        <TEXT_CLIP TIMECODEIN="262" TIMECODEOUT="300">
+          <IMG sizeX="720" sizeY="576" sizeYVisible="576" BitCount="32" Compression="png" xmlns="" />
+          <LIGNES xmlns="">
+            <LIGNE Align="center" Interline="4" Position="519">
+              <SECTIONS>
+                <SECTION_TEXT TimecodeIn="90804" TimecodeOut="90822">
+                  <TEXT>&lt;i&gt;Italic text.&lt;/i&gt;</TEXT>
+                  <FONT Name="Microsoft Sans Serif" Size="31" Color="$FFFFFFFF">
+                    <EDGE Color="$FF000000" Size="2" Active="true" />
+                    <STYLE Italic="false" Bold="false" Underline="false" Strikeout="false" />
+                    <SHADOW Active="false" />
+                  </FONT>
+                  <LIVE />
+                  <BACKGROUND Color="$FF000000" />
+                </SECTION_TEXT>
+              </SECTIONS>
+            </LIGNE>
+          </LIGNES>
+          <POSITION POS_X="72" POS_Y="484" WIDTH="576" HEIGHT="39" xmlns="" />
+        </TEXT_CLIP>
+        <TEXT_CLIP TIMECODEIN="93076" TIMECODEOUT="93138">
+          <IMG sizeX="720" sizeY="576" sizeYVisible="576" BitCount="32" Compression="png" xmlns="" />
+          <LIGNES xmlns="">
+            <LIGNE Align="center" Interline="4" Position="519">
+              <SECTIONS>
+                <SECTION_TEXT TimecodeIn="90804" TimecodeOut="90822">
+                  <TEXT>Past an hour.</TEXT>
+                  <FONT Name="Microsoft Sans Serif" Size="31" Color="$FFFFFFFF">
+                    <EDGE Color="$FF000000" Size="2" Active="true" />
+                    <STYLE Italic="false" Bold="false" Underline="false" Strikeout="false" />
+                    <SHADOW Active="false" />
+                  </FONT>
+                  <LIVE />
+                  <BACKGROUND Color="$FF000000" />
+                </SECTION_TEXT>
+              </SECTIONS>
+            </LIGNE>
+          </LIGNES>
+          <POSITION POS_X="72" POS_Y="484" WIDTH="576" HEIGHT="39" xmlns="" />
+        </TEXT_CLIP>
+      </TEXT_VERSION>
+    </TEXT_TRACK>
+  </TRACKS>
+</FILE>

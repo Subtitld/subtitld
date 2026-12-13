@@ -1,0 +1,27 @@
+<SAMI>
+<HEAD>
+<TITLE>Oracle</TITLE>
+<SAMIParam>
+  Metrics {time:ms;}
+  Spec {MSFT:1.0;}
+</SAMIParam>
+<STYLE TYPE="text/css">
+<!--
+  P { font-family: Arial; font-weight: normal; color: white; background-color: black; text-align: center; }
+  .ENUSCC { name: English; lang: en-US ; SAMIType: CC ; }
+-->
+</STYLE>
+</HEAD>
+<BODY>
+<-- Open play menu, choose Captions and Subtitles, On if available -->
+<-- Open tools menu, Security, Show local captions when present -->
+<SYNC Start="1000"><P Class="ENUSCC">Hello world.</P></SYNC>
+<SYNC Start="3520"><P Class="ENUSCC"></P></SYNC>
+<SYNC Start="4000"><P Class="ENUSCC">Two lines here,<br>second line.</P></SYNC>
+<SYNC Start="6240"><P Class="ENUSCC"></P></SYNC>
+<SYNC Start="10480"><P Class="ENUSCC"><i>Italic text.</i></P></SYNC>
+<SYNC Start="12000"><P Class="ENUSCC"></P></SYNC>
+<SYNC Start="3723040"><P Class="ENUSCC">Past an hour.</P></SYNC>
+<SYNC Start="3725520"><P Class="ENUSCC"></P></SYNC>
+</BODY>
+</SAMI>

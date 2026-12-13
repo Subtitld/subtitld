@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<subtitle>
+  <config bgAlpha="0.5" bgColor="0x000000" defaultColor="0xCCffff" fontSize="16" />
+  <entry timeOut="00:00:03,520" timeIn="00:00:01,000" id="1">&lt;![CDATA[Hello world.]]</entry>
+  <entry timeOut="00:00:06,240" timeIn="00:00:04,000" id="2">&lt;![CDATA[Two lines here,
+second line.]]</entry>
+  <entry timeOut="00:00:12,000" timeIn="00:00:10,480" id="3">&lt;![CDATA[&lt;i&gt;Italic text.&lt;/i&gt;]]</entry>
+  <entry timeOut="01:02:05,520" timeIn="01:02:03,040" id="4">&lt;![CDATA[Past an hour.]]</entry>
+</subtitle>

@@ -1,0 +1,6 @@
+"Number","Start time","End time","Text","Actor","Forced"
+"1","00:00:01.000","00:00:03.520","Hello world.","","False"
+"2","00:00:04.000","00:00:06.240","Two lines here,
+second line.","","False"
+"3","00:00:10.480","00:00:12.000","<i>Italic text.</i>","","False"
+"4","01:02:03.040","01:02:05.520","Past an hour.","","False"

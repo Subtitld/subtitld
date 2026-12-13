@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<uts>
+  <ut secOut="3.52" secIn="1.0"><![CDATA[Hello world.]]></ut>
+  <ut secOut="6.24" secIn="4.0"><![CDATA[Two lines here,<br>second line.]]></ut>
+  <ut secOut="12.0" secIn="10.48"><![CDATA[<i>Italic text.</i>]]></ut>
+  <ut secOut="3725.52" secIn="3723.04"><![CDATA[Past an hour.]]></ut>
+</uts>

@@ -1,0 +1,4 @@
+[10][35]Hello world.
+[40][62]Two lines here,|second line.
+[104][120]/Italic text.
+[37230][37255]Past an hour.

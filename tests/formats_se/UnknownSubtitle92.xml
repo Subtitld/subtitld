@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xml>
+  <dia>
+    <sub><![CDATA[Hello world.]]></sub>
+    <st>1000</st>
+    <et>3520</et>
+  </dia>
+  <dia>
+    <sub><![CDATA[Two lines here,
+second line.]]></sub>
+    <st>4000</st>
+    <et>6240</et>
+  </dia>
+  <dia>
+    <sub><![CDATA[Italic text.]]></sub>
+    <st>10480</st>
+    <et>12000</et>
+  </dia>
+  <dia>
+    <sub><![CDATA[Past an hour.]]></sub>
+    <st>3723040</st>
+    <et>3725520</et>
+  </dia>
+</xml>

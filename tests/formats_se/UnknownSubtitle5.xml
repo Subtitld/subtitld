@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<transcript>
+  <text start="1" dur="2.52">Hello world.</text>
+  <text start="4" dur="2.24">Two lines here,
+second line.</text>
+  <text start="10.48" dur="1.52">&lt;i&gt;Italic text.&lt;/i&gt;</text>
+  <text start="3723.04" dur="2.48">Past an hour.</text>
+</transcript>

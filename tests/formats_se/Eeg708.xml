@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EEG708Captions>
+  <Caption timecode="00:00:01:00">
+    <Text>Hello world.</Text>
+  </Caption>
+  <Caption timecode="00:00:03:13" />
+  <Caption timecode="00:00:04:00">
+    <Text>Two lines here,
+second line.</Text>
+  </Caption>
+  <Caption timecode="00:00:06:06" />
+  <Caption timecode="00:00:10:12">
+    <Text>&lt;i&gt;Italic text.&lt;/i&gt;</Text>
+  </Caption>
+  <Caption timecode="00:00:12:00" />
+  <Caption timecode="01:02:03:01">
+    <Text>Past an hour.</Text>
+  </Caption>
+  <Caption timecode="01:02:05:13" />
+</EEG708Captions>

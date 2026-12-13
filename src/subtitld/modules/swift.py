@@ -4,7 +4,7 @@ written.
 
 Softel never published them. What is here follows Subtitle Edit (libse,
 SwiftText.cs, SwiftTextLineNumber.cs, SwiftTextLineNoAndDur.cs, Xif.cs and
-SwiftInterchange2.cs, GPL-3 as Subtitld is), whose examples come from
+SwiftInterchange2.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), whose examples come from
 files:
 
 Text, a block a subtitle and a blank line after it, in one of three

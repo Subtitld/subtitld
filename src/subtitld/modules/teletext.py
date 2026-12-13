@@ -1116,6 +1116,10 @@ MANZANITA_NAMESPACE = 'http://www.manzanitasystems.com/schema/v1.03/private_stre
 _MANZANITA_END = b'</private_stream_1>'
 
 
+# How much sooner than its erasing header a Manzanita dump's page goes.
+HIDE_EARLY = 0.04
+
+
 def is_manzanita(head):
     """Whether bytes from a file's start are a Manzanita dump's preamble."""
     return b'<private_stream_1' in head[:2048] and b'manzanitasystems.com' in head[:4096]
@@ -1165,7 +1169,15 @@ def read_manzanita(path, page=None):
         chosen = next((entry for entry in listed if entry['subtitle']), listed[0] if listed else None)
         page = chosen['page'] if chosen else busiest_subtitle_page(packets)
     language = next((entry['language'] for entry in listed if entry['page'] == str(page)), '')
-    return decode(packets, page, language, origin=0), {'page': str(page), 'language': language}
+    # A page is taken off the screen one frame before the header that
+    # erases or replaces it arrives, as telxcc and CCExtractor time it and
+    # Subtitle Edit's reader and writer agree: its writer sends the erase
+    # 40 ms after the end it means.
+    segments = decode(packets, page, language, origin=0)
+    for segment in segments:
+        if segment['end'] - HIDE_EARLY > segment['start']:
+            segment['end'] = round(segment['end'] - HIDE_EARLY, 3)
+    return segments, {'page': str(page), 'language': language}
 
 
 def busiest_subtitle_page(packets):

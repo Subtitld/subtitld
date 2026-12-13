@@ -1,0 +1,19 @@
+`ABOUT=Subtitle Edit export to Magic Video Titler III Professional
+
+`TITLIN=00000100
+`TITLOUT=00000352
+`TITLA=Hello world.
+
+`TITLIN=00000400
+`TITLOUT=00000624
+`TITLA=Two lines here,
+`TITLB=second line.
+
+`TITLIN=00001048
+`TITLOUT=00001200
+`TITLA=<i>Italic text.</i>
+
+`TITLIN=00372304
+`TITLOUT=00372552
+`TITLA=Past an hour.
+

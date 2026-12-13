@@ -1,0 +1,30 @@
+TVS - TITRA FILM
+
+Titre VO :   L'heure d'été
+Titre VST :
+Création :   23/10/2009 - 16:31
+Révision :   26/10/2009 - 17:48
+Langue VO :  Français
+Langue VST : Espagnol
+Bobine :     e01
+
+BEWARE : No more than 40 characters ON A LINE
+ATTENTION : Pas plus de 40 caractères PAR LIGNE
+
+
+* 1 :	00:00:01:00	00:00:03:13	40c
+Hello world.
+
+
+* 2 :	00:00:04:00	00:00:06:06	35c
+Two lines here,
+second line.
+
+* 3 :	00:00:10:12	00:00:12:00	24c
+Italic text.
+
+
+* 4 :	01:02:03:01	01:02:05:13	39c
+Past an hour.
+
+

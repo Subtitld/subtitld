@@ -32,7 +32,7 @@ def check(name, got, want):
 
 
 print('the export list')
-from subtitld.interface.export_dialog import KARAOKE_FORMATS, PLAYER_ERA_FORMATS, _SubtitlesPanel
+from subtitld.interface.export_dialog import KARAOKE_FORMATS, LAYOUT_FORMATS, PLAYER_ERA_FORMATS, _SubtitlesPanel
 session.CONFIG.pop('export_subtitles', None)
 session.SUBTITLE = Subtitle({'segments': [{'start': 1.0, 'end': 2.0, 'text': 'Hi', 'speaker': 'A'}]})
 session.SPEAKERS, session.FORMAT, session.VIDEO = {}, {}, {}
@@ -44,15 +44,15 @@ check('every format the session lists, but USFX, is offered', missing, [])
 check('karaoke: UltraStar, KAR, MIDI, KBP', KARAOKE_FORMATS, ('ULTRASTAR', 'KAR', 'MIDI', 'KBP'))
 check('the player era: thirty formats', len(PLAYER_ERA_FORMATS), 30)
 separators = [index for index in range(combo.count()) if not combo.itemText(index)]
-check('a line before karaoke and one before the player era',
-      [offered[index + 1] for index in separators], ['ULTRASTAR', PLAYER_ERA_FORMATS[0]])
+check('a line before karaoke, one before the player era and one before the layouts',
+      [offered[index + 1] for index in separators], ['ULTRASTAR', PLAYER_ERA_FORMATS[0], LAYOUT_FORMATS[0]])
 # The stylesheet's item delegate would draw them no taller than nothing.
 app.setStyleSheet(open(os.path.join(session.PATH_SUBTITLD_GRAPHICS, 'stylesheet.qss')).read())
 panel.show()
 combo.showPopup()
 app.processEvents()
 check('the lines are drawn, as tall as a separator',
-      [combo.view().visualRect(combo.model().index(index, 0)).height() for index in separators], [9, 9])
+      [combo.view().visualRect(combo.model().index(index, 0)).height() for index in separators], [9, 9, 9])
 combo.hidePopup()
 
 print('chosen in the dialog, written, opened again')

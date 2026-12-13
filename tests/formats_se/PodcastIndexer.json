@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0",
+  "segments": [
+    {
+      "startTime": 1,
+      "endTime": 3.52,
+      "body": "Hello world."
+    },
+    {
+      "startTime": 4,
+      "endTime": 6.24,
+      "body": "Two lines here,\nsecond line."
+    },
+    {
+      "startTime": 10.48,
+      "endTime": 12,
+      "body": "<i>Italic text.</i>"
+    },
+    {
+      "startTime": 3723.04,
+      "endTime": 3725.52,
+      "body": "Past an hour."
+    } ]
+}

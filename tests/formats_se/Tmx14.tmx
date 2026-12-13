@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tmx version="1.4">
+  <header creationtool="Subtitle Edit" creationtoolversion="4.0" datatype="html" segtype="sentence" adminlang="en-us" srclang="EN" o-encoding="utf-8">
+    <note>This is a subtitle</note>
+  </header>
+  <body>
+    <tu tuid="0001" datatype="html">  <prop type="start">00:00:01,000</prop>
+  <prop type="end">00:00:03,520</prop>
+  <tuv xml:lang="EN">
+    <seg>Hello world.</seg>
+  </tuv></tu>
+    <tu tuid="0002" datatype="html">  <prop type="start">00:00:04,000</prop>
+  <prop type="end">00:00:06,240</prop>
+  <tuv xml:lang="EN">
+    <seg>Two lines here,<br />second line.</seg>
+  </tuv></tu>
+    <tu tuid="0003" datatype="html">  <prop type="start">00:00:10,480</prop>
+  <prop type="end">00:00:12,000</prop>
+  <tuv xml:lang="EN">
+    <seg>Italic text.</seg>
+  </tuv></tu>
+    <tu tuid="0004" datatype="html">  <prop type="start">01:02:03,040</prop>
+  <prop type="end">01:02:05,520</prop>
+  <tuv xml:lang="EN">
+    <seg>Past an hour.</seg>
+  </tuv></tu>
+  </body>
+</tmx>

@@ -2,7 +2,7 @@
 
 Screen never published PAC, and these tables are what is known of it: the
 ones Subtitle Edit worked out from real files over the years (libse,
-SubtitleFormats/Pac.cs, GPL-3 as Subtitld is), kept here as data, with
+SubtitleFormats/Pac.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), kept here as data, with
 their quirks, so a file reads as the tools subtitlers use read it.
 
 A key is the bytes a character takes, read as one big-endian number: 0x41

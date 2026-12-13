@@ -2,7 +2,7 @@
 the Nordic broadcasters exchange.
 
 Cavena never published the format. What is here is reverse-engineered —
-from Subtitle Edit's reader and writer (libse, Cavena890.cs, GPL-3), which
+from Subtitle Edit's reader and writer (libse, Cavena890.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), which
 were worked out from broadcasters' files — and is marked below as known
 (files read and written agree on it) or as a guess.
 

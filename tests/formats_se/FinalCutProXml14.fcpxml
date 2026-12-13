@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.4">
+  <resources>
+    <format id="r1" name="FFVideoFormatDV720x480p2398_16x9" frameDuration="1001/24000s" width="720" height="480" paspH="40" paspV="33" />
+    <format id="r2" frameDuration="1001/24000s" width="854" height="480" />
+    <asset id="r3" name="We Bought a Zoo" uid="CD3633F9E6E39321B1E389FA4F3FE814" src="file:///Volumes/Caleb%20Works/To%20Edit/We%20Bought%20a%20Zoo.mov" start="0s" duration="4535531/600s" hasVideo="1" format="r2" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <metadata>
+        <md key="com.apple.proapps.spotlight.kMDItemCodecs">
+          <array>
+            <string>Apple ProRes 422 Proxy</string>
+            <string>Linear PCM</string>
+          </array>
+        </md>
+        <md key="com.apple.proapps.mio.ingestDate" value="2014-07-12 15:00:41 +1200" />
+      </metadata>
+    </asset>
+    <effect id="r4" name="Basic Subtitles" uid="~/Generators.localized/My FCPeffects - BG/BG Basic Subtitles/Basic Subtitles.motn" />
+  </resources>
+  <library location="file:///Volumes/Caleb%20Works/Libraries/Subtitles.fcpbundle/">
+    <event name="We Bought A Zoo" uid="15A02C43-1B7A-4CF8-8007-5C266E77A91E">
+      <project name="We Bought A Zoo" uid="E04A4539-1369-47C8-AC44-F459A96AC90F">
+        <sequence duration="181421240/24000s" format="r1" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <clip offset="0s" name="Subtitles" duration="181421240/24000s">
+              <video name="Basic Subtitles" lane="1" offset="2400000/2400000s" ref="r4" duration="6048000/2400000s" start="2400000/2400000s">
+       <param name="Text" key="9999/999166889/999166904/2/369" value="Hello world." />
+   </video>
+              <video name="Basic Subtitles" lane="1" offset="9600000/2400000s" ref="r4" duration="5376000/2400000s" start="9600000/2400000s">
+       <param name="Text" key="9999/999166889/999166904/2/369" value="Two lines here,&#xA;second line." />
+   </video>
+              <video name="Basic Subtitles" lane="1" offset="25152000/2400000s" ref="r4" duration="3648000/2400000s" start="25152000/2400000s">
+       <param name="Text" key="9999/999166889/999166904/2/369" value="Italic text." />
+   </video>
+              <video name="Basic Subtitles" lane="1" offset="8935296000/2400000s" ref="r4" duration="5952000/2400000s" start="8935296000/2400000s">
+       <param name="Text" key="9999/999166889/999166904/2/369" value="Past an hour." />
+   </video>
+            </clip>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

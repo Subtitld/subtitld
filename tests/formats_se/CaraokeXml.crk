@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<caraoke name="" filename="">
+  <paragraph attr="">
+    <item tc1="1000" tc2="3520" attr="">Hello world.</item>
+    <item tc1="4000" tc2="6240" attr="">Two lines here,
+second line.</item>
+    <item tc1="10480" tc2="12000" attr="">&lt;i&gt;Italic text.&lt;/i&gt;</item>
+    <item tc1="3723040" tc2="3725520" attr="">Past an hour.</item>
+  </paragraph>
+</caraoke>

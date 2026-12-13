@@ -47,6 +47,7 @@ a = Analysis(
         ('src/subtitld/themes', 'subtitld/themes'),
         ('src/subtitld/ftfy', 'subtitld/ftfy'),
         ('src/subtitld/spylls/LICENSE', 'subtitld/spylls'),
+        ('src/subtitld/modules/layouts/SubtitleEdit-LICENSE.txt', 'subtitld/modules/layouts'),
         ('src/subtitld/models', 'subtitld/models'),
     ] + libdatachannel_datas,
     hiddenimports=[

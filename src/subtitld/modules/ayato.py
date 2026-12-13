@@ -2,7 +2,7 @@
 Ayato, read and written.
 
 Its maker never published the format. What is here follows Subtitle
-Edit's reader and writer (libse, Ayato.cs, GPL-3 as Subtitld is), which
+Edit's reader and writer (libse, Ayato.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), which
 were worked out from files:
 
     header  2713 bytes: "\\x05" "02.03" "\\x05" "Ayato" 02 at the start, the

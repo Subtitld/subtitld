@@ -1,0 +1,19 @@
+$VertAlign          =   Bottom
+$Bold               =   FALSE
+$Underlined         =   FALSE
+$Italic             =   FALSE
+$XOffset                =   0
+$YOffset                =   -5
+$TextContrast           =   15
+$Outline1Contrast           =   15
+$Outline2Contrast           =   13
+$BackgroundContrast     =   0
+$ForceDisplay           =   FALSE
+$FadeIn             =   0
+$FadeOut                =   0
+$HorzAlign          =   Center
+
+00:00:01;00,00:00:03;16, Hello world.
+00:00:04;00,00:00:06;07, Two lines here,|second line.
+00:00:10;14,00:00:12;00, ^IItalic text.^I
+01:02:03;01,01:02:05;16, Past an hour.

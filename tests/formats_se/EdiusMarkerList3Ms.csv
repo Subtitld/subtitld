@@ -1,0 +1,10 @@
+# EDIUS Marker list
+# Format Version 3
+# Created Date : Sat Dec 12 15:31:59 2026
+#
+# No, Anchor, Position, Duration, Comment
+1,"ON","00:00:01:000","00:00:02:520","Hello world."
+2,"ON","00:00:04:000","00:00:02:240","Two lines here,
+second line."
+3,"ON","00:00:10:480","00:00:01:520","<i>Italic text.</i>"
+4,"ON","01:02:03:040","00:00:02:480","Past an hour."

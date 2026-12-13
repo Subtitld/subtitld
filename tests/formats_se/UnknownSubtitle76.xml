@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<timedtext>
+  <text d="2520" t="1000">Hello world.</text>
+  <text d="2240" t="4000">Two lines here,
+second line.</text>
+  <text d="1520" t="10480">&lt;i&gt;Italic text.&lt;/i&gt;</text>
+  <text d="2480" t="3723040">Past an hour.</text>
+</timedtext>

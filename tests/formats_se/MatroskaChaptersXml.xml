@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Chapters>
+  <EditionEntry>
+    <EditionUID>1</EditionUID>
+    <ChapterAtom>
+      <ChapterUID>1</ChapterUID>
+      <ChapterTimeStart>00:00:01.000000000</ChapterTimeStart>
+      <ChapterDisplay>
+        <ChapterString>Hello world.</ChapterString>
+        <ChapterLanguage>und</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterUID>2</ChapterUID>
+      <ChapterTimeStart>00:00:04.000000000</ChapterTimeStart>
+      <ChapterDisplay>
+        <ChapterString>Two lines here, second line.</ChapterString>
+        <ChapterLanguage>und</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterUID>3</ChapterUID>
+      <ChapterTimeStart>00:00:10.480000000</ChapterTimeStart>
+      <ChapterDisplay>
+        <ChapterString>Italic text.</ChapterString>
+        <ChapterLanguage>und</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterUID>4</ChapterUID>
+      <ChapterTimeStart>01:02:03.040000000</ChapterTimeStart>
+      <ChapterDisplay>
+        <ChapterString>Past an hour.</ChapterString>
+        <ChapterLanguage>und</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+  </EditionEntry>
+</Chapters>

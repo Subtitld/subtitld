@@ -160,7 +160,7 @@ LIST_OF_SUPPORTED_AUDIO_EXTENSIONS = {
 LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS = {
     'SRT': {'description': 'SubRip Subtitle format', 'extensions': ['srt']},
     'DFXP': {'description': 'DFXP ITT Subtitle format', 'extensions': ['dfxp', 'itt']},
-    'TTML': {'description': 'TTML Subtitle format', 'extensions': ['ttml']},
+    'TTML': {'description': 'TTML Subtitle format', 'extensions': ['ttml', 'imscr']},
     'SAMI': {'description': 'SAMI Subtitle format', 'extensions': ['smi', 'sami']},
     'SCC': {'description': 'SCC Subtitle format', 'extensions': ['scc']},
     'STL': {'description': 'EBU STL Subtitle format', 'extensions': ['stl']},
@@ -349,6 +349,13 @@ LIST_OF_READ_ONLY_SUBTITLE_EXTENSIONS = {
     # EDIUS's or Premiere's markers is theirs.
     'TABLE': {'description': 'Timed text table (CSV, TSV)', 'extensions': ['csv', 'tsv']},
 }
+
+# The layouts (modules.layouts): the long tail of one-layout formats, after
+# every format above, so a shared extension stays with its older owner.
+from subtitld.modules import layouts as _layouts  # noqa: E402
+_LAYOUTS_WRITTEN, _LAYOUTS_READ_ONLY = _layouts.tables()
+LIST_OF_SUPPORTED_SUBTITLE_EXTENSIONS.update(_LAYOUTS_WRITTEN)
+LIST_OF_READ_ONLY_SUBTITLE_EXTENSIONS.update(_LAYOUTS_READ_ONLY)
 
 # Formats Subtitld writes but does not open as subtitles: a Blu-ray's
 # TextST, in a transport stream of its own (modules.textst), which opens

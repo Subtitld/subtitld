@@ -1,0 +1,4 @@
+{0:00:01}{0:00:03}Hello world.
+{0:00:04}{0:00:06}Two lines here,|second line.
+{0:00:10}{0:00:12}{y:i}Italic text.
+{1:02:03}{1:02:05}Past an hour.

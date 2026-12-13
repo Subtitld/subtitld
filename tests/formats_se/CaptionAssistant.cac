@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CaptionAssistant>
+  <CaptionData>
+    <CaptionDetail PositionIn="00:00:01:00" PositionOut="00:00:03:13" CaptionText="Hello world." Align="Center" CaptionType="608CC1" />
+    <CaptionDetail PositionIn="00:00:04:00" PositionOut="00:00:06:06" CaptionText="Two lines here,&#xA;second line." Align="Center" CaptionType="608CC1" />
+    <CaptionDetail PositionIn="00:00:10:12" PositionOut="00:00:12:00" CaptionText="Italic text." Align="Center" CaptionType="608CC1" />
+    <CaptionDetail PositionIn="01:02:03:01" PositionOut="01:02:05:13" CaptionText="Past an hour." Align="Center" CaptionType="608CC1" />
+  </CaptionData>
+</CaptionAssistant>

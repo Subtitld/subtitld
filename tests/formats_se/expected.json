@@ -1,0 +1,9385 @@
+{
+ "AQTitle": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AQTitle.aqt",
+  "se_detects": "AQTitle"
+ },
+ "AbcIViewer": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AbcIViewer.xml",
+  "se_detects": "AbcIViewer"
+ },
+ "AdobeAfterEffectsFTME": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeAfterEffectsFTME.xml",
+  "se_detects": "AdobeAfterEffectsFTME"
+ },
+ "AdobeEncore": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncore.txt",
+  "se_detects": "AdobeEncore"
+ },
+ "AdobeEncoreLineTabNewLine": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncoreLineTabNewLine.txt",
+  "se_detects": "AdobeEncoreLineTabNewLine"
+ },
+ "AdobeEncoreLineTabs": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncoreLineTabs.txt",
+  "se_detects": "AdobeEncoreLineTabs"
+ },
+ "AdobeEncoreTabs": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncoreTabs.txt",
+  "se_detects": "AdobeEncoreTabs"
+ },
+ "AdobeEncoreWithLineNumbers": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncoreWithLineNumbers.txt",
+  "se_detects": "AdobeEncoreWithLineNumbers"
+ },
+ "AdobeEncoreWithLineNumbersNtsc": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobeEncoreWithLineNumbersNtsc.txt",
+  "se_detects": "AdobeEncoreWithLineNumbersNtsc"
+ },
+ "AdobePremiereMarkersCsv": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdobePremiereMarkersCsv.csv",
+  "se_detects": "AdobePremiereMarkersCsv"
+ },
+ "AdvancedSubStationAlpha": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "{\\i1}Italic text.{\\i0}"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AdvancedSubStationAlpha.ass",
+  "se_detects": "AdvancedSubStationAlpha"
+ },
+ "AudacityLabels": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AudacityLabels.txt",
+  "se_detects": "AudacityLabels"
+ },
+ "AvidCaption": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AvidCaption.txt",
+  "se_detects": "AvidCaption"
+ },
+ "AvidCaptionDropFrame": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AvidCaptionDropFrame.txt",
+  "se_detects": "AvidCaptionDropFrame"
+ },
+ "AvidDvd": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AvidDvd.txt",
+  "se_detects": "AvidDvd"
+ },
+ "AvidLocationMarkers": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.12,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AvidLocationMarkers.txt",
+  "se_detects": "AvidLocationMarkers"
+ },
+ "AvidStl": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AvidStl.stl",
+  "se_detects": "AvidStl"
+ },
+ "AwsTranscribeJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "AwsTranscribeJson.json",
+  "se_detects": "AwsTranscribeJson"
+ },
+ "Ayato": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Ayato.aya",
+  "se_detects": "Ayato"
+ },
+ "BdnXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "BdnXml.xml",
+  "se_detects": "TimeXml"
+ },
+ "BelleNuitSubtitler": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "BelleNuitSubtitler.stp",
+  "se_detects": "BelleNuitSubtitler"
+ },
+ "Bilibili": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Bilibili.bcc",
+  "se_detects": "Bilibili"
+ },
+ "CapMakerPlus": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CapMakerPlus.cap",
+  "se_detects": "CapMakerPlus"
+ },
+ "Cappella": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Cappella.detx",
+  "se_detects": "Cappella"
+ },
+ "CaptionAssistant": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CaptionAssistant.cac",
+  "se_detects": "CaptionAssistant"
+ },
+ "Captionate": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3726.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Captionate.xml",
+  "se_detects": "Captionate"
+ },
+ "CaptionateMs": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3726.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CaptionateMs.xml",
+  "se_detects": "CaptionateMs"
+ },
+ "CaptionsInc": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": ":00"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": "3:13"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": ":00"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": "6:06"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": ":12"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": "2:00"
+   },
+   {
+    "end": 0,
+    "start": 0,
+    "text": ":01"
+   }
+  ],
+  "file": "CaptionsInc.cin",
+  "se_detects": "CaptionsInc"
+ },
+ "CaraokeXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CaraokeXml.crk",
+  "se_detects": "CaraokeXml"
+ },
+ "Cavena890": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Cavena890.890",
+  "se_detects": "Cavena890"
+ },
+ "CcExtractorTimedTranscript": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CcExtractorTimedTranscript.ttxt",
+  "se_detects": "CcExtractorTimedTranscript"
+ },
+ "CheetahCaption": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CheetahCaption.cap",
+  "se_detects": "CheetahCaption"
+ },
+ "CheetahCaptionAsc": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CheetahCaptionAsc.asc",
+  "se_detects": "CheetahCaptionAsc"
+ },
+ "CheetahCaptionOld": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CheetahCaptionOld.cap",
+  "se_detects": "CheetahCaptionOld"
+ },
+ "Csv": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Csv.csv",
+  "se_detects": "Csv"
+ },
+ "Csv2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Csv2.csv",
+  "se_detects": "Csv2"
+ },
+ "Csv3": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Csv3.csv",
+  "se_detects": "Csv3"
+ },
+ "Csv4": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,///second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Csv4.csv",
+  "se_detects": "Csv3"
+ },
+ "Csv5": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Csv5.csv",
+  "se_detects": "Csv5"
+ },
+ "CsvDaVinci": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CsvDaVinci.csv",
+  "se_detects": "CsvDaVinci"
+ },
+ "CsvExcel": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CsvExcel.csv",
+  "se_detects": "CsvExcel"
+ },
+ "CsvNuendo": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "CsvNuendo.csv",
+  "se_detects": "CsvNuendo"
+ },
+ "DCinemaInterop": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DCinemaInterop.xml",
+  "se_detects": "DCinemaInterop"
+ },
+ "DCinemaSmpte2007": {
+  "cues": [
+   {
+    "end": 3.48,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.48,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DCinemaSmpte2007.xml",
+  "se_detects": "DCinemaSmpte2007"
+ },
+ "DCinemaSmpte2010": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DCinemaSmpte2010.xml",
+  "se_detects": "DCinemaSmpte2010"
+ },
+ "DCinemaSmpte2014": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DCinemaSmpte2014.xml",
+  "se_detects": "DCinemaSmpte2014"
+ },
+ "DaVinciResolveMarkerEdl": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DaVinciResolveMarkerEdl.edl",
+  "se_detects": "DaVinciResolveMarkerEdl"
+ },
+ "DfxpBasic": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DfxpBasic.dfxp",
+  "se_detects": "DfxpBasic"
+ },
+ "DigiBeta": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DigiBeta.txt",
+  "se_detects": "DigiBeta"
+ },
+ "Drtic": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Drtic.dtc",
+  "se_detects": "Drtic"
+ },
+ "DvSubtitle": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello njorld."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Tnjo lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvSubtitle.dv",
+  "se_detects": "DvSubtitle"
+ },
+ "DvbTeletext": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvbTeletext.dvbttx",
+  "se_detects": "DvbTeletext"
+ },
+ "DvdStudioPro": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdStudioPro.stl",
+  "se_detects": "DvdStudioPro"
+ },
+ "DvdStudioProSpace": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdStudioProSpace.stl",
+  "se_detects": "DvdStudioProSpace"
+ },
+ "DvdStudioProSpaceOne": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdStudioProSpaceOne.stl",
+  "se_detects": "DvdStudioProSpaceOne"
+ },
+ "DvdStudioProSpaceOneSemicolon": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdStudioProSpaceOneSemicolon.stl",
+  "se_detects": "DvdStudioProSpaceOneSemicolon"
+ },
+ "DvdSubtitle": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdSubtitle.sub",
+  "se_detects": "DvdSubtitle"
+ },
+ "DvdSubtitleSystem": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "DvdSubtitleSystem.txt",
+  "se_detects": "DvdSubtitleSystem"
+ },
+ "ESubXf": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ESubXf.xml",
+  "se_detects": "ESubXf"
+ },
+ "EZTSubtitlesProject": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EZTSubtitlesProject.eztxml",
+  "se_detects": "EZTSubtitlesProject"
+ },
+ "EbuTt": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EbuTt.xml",
+  "se_detects": "EbuTt"
+ },
+ "EbuTtD": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EbuTtD.xml",
+  "se_detects": "EbuTtD"
+ },
+ "Edius4Frames": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Edius4Frames.xml",
+  "se_detects": "Edius4Frames"
+ },
+ "Edius4Ms": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Edius4Ms.xml",
+  "se_detects": "Edius4Ms"
+ },
+ "EdiusMarkerList2Frames": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EdiusMarkerList2Frames.csv",
+  "se_detects": "EdiusMarkerList2Frames"
+ },
+ "EdiusMarkerList2Ms": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EdiusMarkerList2Ms.csv",
+  "se_detects": "EdiusMarkerList2Ms"
+ },
+ "EdiusMarkerList3Frames": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EdiusMarkerList3Frames.csv",
+  "se_detects": "EdiusMarkerList3Frames"
+ },
+ "EdiusMarkerList3Ms": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "EdiusMarkerList3Ms.csv",
+  "se_detects": "EdiusMarkerList3Ms"
+ },
+ "Edl": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Edl.edl",
+  "se_detects": "Edl"
+ },
+ "Eeg708": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Eeg708.xml",
+  "se_detects": "Eeg708"
+ },
+ "ElrPrint": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ElrPrint.txt",
+  "se_detects": "ElrPrint"
+ },
+ "F4Rtf": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 0,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 3.5,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 6.2,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 12,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "F4Rtf.rtf",
+  "se_detects": "F4Rtf"
+ },
+ "F4Text": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 0,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 3.5,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 6.2,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 12,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "F4Text.txt",
+  "se_detects": "F4Text"
+ },
+ "F4Xml": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 0,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 3.5,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 6.2,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 12,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "F4Xml.xml",
+  "se_detects": "F4Xml"
+ },
+ "FLVCoreCuePoints": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FLVCoreCuePoints.xml",
+  "se_detects": "FLVCoreCuePoints"
+ },
+ "FabSubtitler": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FabSubtitler.txt",
+  "se_detects": "FabSubtitler"
+ },
+ "FfmpegMetadataChapters": {
+  "cues": [
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.48,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 3723.04,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3727.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FfmpegMetadataChapters.ffmeta",
+  "se_detects": "FfmpegMetadataChapters"
+ },
+ "FilmEditXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FilmEditXml.xml",
+  "se_detects": "FilmEditXml"
+ },
+ "FinalCutProTest2Xml": {
+  "cues": [
+   {
+    "end": 3.52352,
+    "start": 1.001,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.246239999999999,
+    "start": 4.004,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12.012,
+    "start": 10.49048,
+    "text": "Italic text."
+   },
+   {
+    "end": 3729.24552,
+    "start": 3726.76304,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProTest2Xml.xml",
+  "se_detects": "FinalCutProXml"
+ },
+ "FinalCutProTestXml": {
+  "cues": [
+   {
+    "end": 3.52352,
+    "start": 1.001,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.246239999999999,
+    "start": 4.004,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12.012,
+    "start": 10.49048,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3729.24552,
+    "start": 3726.76304,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProTestXml.xml",
+  "se_detects": "FinalCutProXml"
+ },
+ "FinalCutProXCM": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXCM.fcpxml",
+  "se_detects": "FinalCutProXCM"
+ },
+ "FinalCutProXXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXXml.fcpxml",
+  "se_detects": "FinalCutProXXml"
+ },
+ "FinalCutProXml": {
+  "cues": [
+   {
+    "end": 3.52352,
+    "start": 1.001,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.246239999999999,
+    "start": 4.004,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12.012,
+    "start": 10.49048,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3729.24552,
+    "start": 3726.76304,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml.xml",
+  "se_detects": "FinalCutProXml"
+ },
+ "FinalCutProXml110": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml110.fcpxml",
+  "se_detects": "FinalCutProXml110"
+ },
+ "FinalCutProXml111": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml111.fcpxml",
+  "se_detects": "FinalCutProXml111"
+ },
+ "FinalCutProXml112": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml112.fcpxml",
+  "se_detects": "FinalCutProXml112"
+ },
+ "FinalCutProXml113": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml113.fcpxml",
+  "se_detects": "FinalCutProXml113"
+ },
+ "FinalCutProXml114": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml114.fcpxml",
+  "se_detects": "FinalCutProXml114"
+ },
+ "FinalCutProXml13": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml13.fcpxml",
+  "se_detects": "FinalCutProXml13"
+ },
+ "FinalCutProXml14": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml14.fcpxml",
+  "se_detects": "FinalCutProXml14"
+ },
+ "FinalCutProXml14Text": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml14Text.fcpxml",
+  "se_detects": "FinalCutProXml14Text"
+ },
+ "FinalCutProXml15": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml15.fcpxml",
+  "se_detects": "FinalCutProXml15"
+ },
+ "FinalCutProXml16": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml16.fcpxml",
+  "se_detects": "FinalCutProXml16"
+ },
+ "FinalCutProXml17": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml17.fcpxml",
+  "se_detects": "FinalCutProXml17"
+ },
+ "FinalCutProXml18": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml18.fcpxml",
+  "se_detects": "FinalCutProXml18"
+ },
+ "FinalCutProXml19": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXml19.fcpxml",
+  "se_detects": "FinalCutProXml19"
+ },
+ "FinalCutProXmlCaptions": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXmlCaptions.fcpxml",
+  "se_detects": "FinalCutProXmlCaptions"
+ },
+ "FinalCutProXmlGap": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXmlGap.fcpxml",
+  "se_detects": "FinalCutProXmlGap"
+ },
+ "FinalCutProXmlName": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FinalCutProXmlName.fcpxml",
+  "se_detects": "FinalCutProXmlName"
+ },
+ "FlashXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "FlashXml.xml",
+  "se_detects": "FlashXml"
+ },
+ "Footage": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1.013,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Footage.txt",
+  "se_detects": "Footage"
+ },
+ "GooglePlayJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "GooglePlayJson.json",
+  "se_detects": "GooglePlayJson"
+ },
+ "GpacTtxt": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "GpacTtxt.ttxt",
+  "se_detects": "GpacTtxt"
+ },
+ "Gremots": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Gremots.gst",
+  "se_detects": "Gremots"
+ },
+ "Grid608": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Grid608.g608",
+  "se_detects": "Grid608"
+ },
+ "HollyStarJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "HollyStarJson.json",
+  "se_detects": "HollyStarJson"
+ },
+ "ImageLogicAutocaption": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ImageLogicAutocaption.rtf",
+  "se_detects": "ImageLogicAutocaption"
+ },
+ "InqScribe": {
+  "cues": [
+   {
+    "end": 3.533,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.233,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.533,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "InqScribe.inqscr",
+  "se_detects": "InqScribe"
+ },
+ "IssXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.4,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "IssXml.ats",
+  "se_detects": "IssXml"
+ },
+ "ItunesTimedText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ItunesTimedText.itt",
+  "se_detects": "ItunesTimedText"
+ },
+ "JacoSub": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JacoSub.jss",
+  "se_detects": "JacoSub"
+ },
+ "Json": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Json.json",
+  "se_detects": "Json"
+ },
+ "JsonAeneas": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonAeneas.json",
+  "se_detects": "JsonAeneas"
+ },
+ "JsonTed": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonTed.json",
+  "se_detects": "JsonTed"
+ },
+ "JsonType10": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType10.json",
+  "se_detects": "JsonType10"
+ },
+ "JsonType11": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType11.json",
+  "se_detects": "JsonType11"
+ },
+ "JsonType12": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType12.json",
+  "se_detects": "JsonType12"
+ },
+ "JsonType13": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType13.json",
+  "se_detects": "JsonType13"
+ },
+ "JsonType14": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType14.json",
+  "se_detects": "JsonType14"
+ },
+ "JsonType15": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType15.json",
+  "se_detects": "JsonType15"
+ },
+ "JsonType16": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType16.json",
+  "se_detects": "JsonType16"
+ },
+ "JsonType17": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType17.json",
+  "se_detects": "JsonType17"
+ },
+ "JsonType18": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType18.json",
+  "se_detects": "JsonType18"
+ },
+ "JsonType19": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType19.json",
+  "se_detects": "JsonType19"
+ },
+ "JsonType2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType2.json",
+  "se_detects": "JsonType2"
+ },
+ "JsonType20": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType20.json",
+  "se_detects": "JsonType20"
+ },
+ "JsonType21": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType21.json",
+  "se_detects": "JsonType21"
+ },
+ "JsonType22": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType22.json",
+  "se_detects": "JsonType22"
+ },
+ "JsonType23": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType23.json",
+  "se_detects": "JsonType23"
+ },
+ "JsonType24": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType24.json",
+  "se_detects": "JsonType24"
+ },
+ "JsonType3": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType3.json",
+  "se_detects": "JsonType3"
+ },
+ "JsonType4": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType4.json",
+  "se_detects": "JsonType4"
+ },
+ "JsonType5": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType5.json",
+  "se_detects": "JsonType5"
+ },
+ "JsonType6": {
+  "cues": [
+   {
+    "end": 10.48,
+    "start": 1,
+    "text": "Hello world. Two\nlines second line."
+   },
+   {
+    "end": 3723.04,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType6.json",
+  "se_detects": "JsonType6"
+ },
+ "JsonType7": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType7.json",
+  "se_detects": "JsonType7"
+ },
+ "JsonType8": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType8.json",
+  "se_detects": "JsonType8"
+ },
+ "JsonType8b": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType8b.json",
+  "se_detects": "JsonType8b"
+ },
+ "JsonType9": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "JsonType9.json",
+  "se_detects": "JsonType9"
+ },
+ "KanopyHtml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "KanopyHtml.html",
+  "se_detects": "KanopyHtml"
+ },
+ "LambdaCap": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "LambdaCap.cap",
+  "se_detects": "LambdaCap"
+ },
+ "Lrc": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Lrc.lrc",
+  "se_detects": "Lrc"
+ },
+ "Lrc3DigitsMs": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Lrc3DigitsMs.lrc",
+  "se_detects": "Lrc3DigitsMs"
+ },
+ "LrcNoEndTime": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.456,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11.52,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.16,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "LrcNoEndTime.lrc",
+  "se_detects": "LrcNoEndTime"
+ },
+ "MPlayer2": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.4,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.5,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MPlayer2.txt",
+  "se_detects": "MPlayer2"
+ },
+ "MacSub": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MacSub.txt",
+  "se_detects": "MacSub"
+ },
+ "MagicVideoTitler": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello njorld."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Tnjo lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i:Italic text.</i:"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MagicVideoTitler.mvt",
+  "se_detects": "MagicVideoTitler"
+ },
+ "MatroskaChaptersXml": {
+  "cues": [
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.48,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 3723.04,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3727.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MatroskaChaptersXml.xml",
+  "se_detects": "MatroskaChaptersXml"
+ },
+ "MediaTransData": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MediaTransData.imtpro",
+  "se_detects": "MediaTransData"
+ },
+ "MicroDvd": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MicroDvd.sub",
+  "se_detects": "MicroDvd"
+ },
+ "MidwayInscriberCGX": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MidwayInscriberCGX.txt",
+  "se_detects": "MidwayInscriberCGX"
+ },
+ "MsOfficeWorkbook": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "MsOfficeWorkbook.xml",
+  "se_detects": "MsOfficeWorkbook"
+ },
+ "NVivoTranscript": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 9.999,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   }
+  ],
+  "file": "NVivoTranscript.txt",
+  "se_detects": "NVivoTranscript"
+ },
+ "NciTimedRollUpCaptions": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.456,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "NciTimedRollUpCaptions.flc",
+  "se_detects": "NciTimedRollUpCaptions"
+ },
+ "NetflixImsc11Japanese": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "NetflixImsc11Japanese.xml",
+  "se_detects": "NetflixImsc11Japanese"
+ },
+ "NetflixTimedText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "NetflixTimedText.dfxp",
+  "se_detects": "NetflixTimedText"
+ },
+ "NinsightXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "NinsightXml.xml",
+  "se_detects": "NinsightXml"
+ },
+ "NkhCuePoints": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "NkhCuePoints.xml",
+  "se_detects": "FLVCoreCuePoints"
+ },
+ "OgmChapters": {
+  "cues": [
+   {
+    "end": 5,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 8,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 14.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3727.04,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "OgmChapters.txt",
+  "se_detects": "OgmChapters"
+ },
+ "OpenDvt": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "OpenDvt.xml",
+  "se_detects": "OpenDvt"
+ },
+ "Oresme": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.456,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 3723.016,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Oresme.txt",
+  "se_detects": "Oresme"
+ },
+ "OresmeDocXDocument": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.54,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "OresmeDocXDocument.xml",
+  "se_detects": "OresmeDocXDocument"
+ },
+ "OtterAi": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "OtterAi.txt",
+  "se_detects": "OtterAi"
+ },
+ "PListCaption": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "PListCaption.caption",
+  "se_detects": "PListCaption"
+ },
+ "Pac": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Pac.pac",
+  "se_detects": "Pac"
+ },
+ "PacUnicode": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "PacUnicode.fpc",
+  "se_detects": "PacUnicode"
+ },
+ "Pe2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Pe2.txt",
+  "se_detects": "Pe2"
+ },
+ "PhoenixSubtitle": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "PhoenixSubtitle.pjs",
+  "se_detects": "PhoenixSubtitle"
+ },
+ "PinnacleImpression": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.233,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "PinnacleImpression.txt",
+  "se_detects": "PinnacleImpression"
+ },
+ "PodcastIndexer": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "PodcastIndexer.json",
+  "se_detects": "PodcastIndexer"
+ },
+ "ProjectionSubtitleList": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ProjectionSubtitleList.psl",
+  "se_detects": "ProjectionSubtitleList"
+ },
+ "QubeMasterImport": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "QubeMasterImport.txt",
+  "se_detects": "QubeMasterImport"
+ },
+ "QuickTimeText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "QuickTimeText.txt",
+  "se_detects": "QuickTimeText"
+ },
+ "RealTime": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.4,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "RealTime.rt",
+  "se_detects": "RealTime"
+ },
+ "RhozetHarmonic": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "RhozetHarmonic.xml",
+  "se_detects": "RhozetHarmonic"
+ },
+ "Rtf1": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Rtf1.rtf",
+  "se_detects": "Rtf1"
+ },
+ "Rtf2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Rtf2.rtf",
+  "se_detects": "Rtf2"
+ },
+ "RxMarker": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "RxMarker.txt",
+  "se_detects": "RxMarker"
+ },
+ "Sami": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Sami.smi",
+  "se_detects": "Sami"
+ },
+ "SamiAvDicPlayer": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SamiAvDicPlayer.smi",
+  "se_detects": "SamiAvDicPlayer"
+ },
+ "SamiModern": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SamiModern.smi",
+  "se_detects": "SamiModern"
+ },
+ "SamiYouTube": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SamiYouTube.smi",
+  "se_detects": "SamiModern"
+ },
+ "Scenarist": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\tsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Scenarist.txt",
+  "se_detects": "AdobeEncoreLineTabs"
+ },
+ "ScenaristClosedCaptions": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ScenaristClosedCaptions.scc",
+  "se_detects": "ScenaristClosedCaptions"
+ },
+ "ScenaristClosedCaptionsDropFrame": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ScenaristClosedCaptionsDropFrame.scc",
+  "se_detects": "ScenaristClosedCaptionsDropFrame"
+ },
+ "SmartTitler": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello njorld."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Tnjo lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SmartTitler.tek",
+  "se_detects": "SmartTitler"
+ },
+ "SmilTimesheetData": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.05,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SmilTimesheetData.html",
+  "se_detects": "SmilTimesheetData"
+ },
+ "SmpteTt2052": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SmpteTt2052.xml",
+  "se_detects": "SmpteTt2052"
+ },
+ "SoftNiSub": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SoftNiSub.sub",
+  "se_detects": "SoftNiSub"
+ },
+ "SoftNicolonSub": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SoftNicolonSub.sub",
+  "se_detects": "SoftNicolonSub"
+ },
+ "SonicDvdProducer": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonicDvdProducer.txt",
+  "se_detects": "SonicDvdProducer"
+ },
+ "SonyDVDArchitect": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitect.sub",
+  "se_detects": "SonyDVDArchitect"
+ },
+ "SonyDVDArchitectExplicitDuration": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitectExplicitDuration.sub",
+  "se_detects": "SonyDVDArchitectExplicitDuration"
+ },
+ "SonyDVDArchitectLineAndDuration": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitectLineAndDuration.txt",
+  "se_detects": "SonyDVDArchitectLineAndDuration"
+ },
+ "SonyDVDArchitectLineDurationLength": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitectLineDurationLength.txt",
+  "se_detects": "SonyDVDArchitectLineDurationLength"
+ },
+ "SonyDVDArchitectTabs": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitectTabs.sub",
+  "se_detects": "SonyDVDArchitectTabs"
+ },
+ "SonyDVDArchitectWithLineNumbers": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SonyDVDArchitectWithLineNumbers.sub",
+  "se_detects": "SonyDVDArchitectWithLineNumbers"
+ },
+ "Spc": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Spc.spc",
+  "se_detects": "Spc"
+ },
+ "Speechmatics": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Speechmatics.txt",
+  "se_detects": "Speechmatics"
+ },
+ "Spruce": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Spruce.stl",
+  "se_detects": "Spruce"
+ },
+ "SpruceWithSpace": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SpruceWithSpace.stl",
+  "se_detects": "SpruceWithSpace"
+ },
+ "Spt": {
+  "cues": [],
+  "file": "Spt.spt",
+  "se_detects": null
+ },
+ "StructuredTitles": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "StructuredTitles.txt",
+  "se_detects": "StructuredTitles"
+ },
+ "SubRip": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SubRip.srt",
+  "se_detects": "SubRip"
+ },
+ "SubStationAlpha": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SubStationAlpha.ssa",
+  "se_detects": "SubStationAlpha"
+ },
+ "SubUrbia": {
+  "cues": [],
+  "file": "SubUrbia.json",
+  "se_detects": null
+ },
+ "SubViewer10": {
+  "cues": [
+   {
+    "end": 3,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SubViewer10.sub",
+  "se_detects": "SubViewer10"
+ },
+ "SubViewer20": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SubViewer20.sub",
+  "se_detects": "SubViewer20"
+ },
+ "SubtitleEditorProject": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SubtitleEditorProject.xml",
+  "se_detects": "SubtitleEditorProject"
+ },
+ "SwiftInterchange2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SwiftInterchange2.sif",
+  "se_detects": "SwiftInterchange2"
+ },
+ "SwiftText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SwiftText.txt",
+  "se_detects": "SwiftText"
+ },
+ "SwiftTextLineNOAndDur": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SwiftTextLineNOAndDur.txt",
+  "se_detects": "SwiftTextLineNOAndDur"
+ },
+ "SwiftTextLineNumber": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "SwiftTextLineNumber.txt",
+  "se_detects": "SwiftTextLineNumber"
+ },
+ "TMPlayer": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TMPlayer.txt",
+  "se_detects": "TMPlayer"
+ },
+ "TimeXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimeXml.xml",
+  "se_detects": "TimeXml"
+ },
+ "TimeXml2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimeXml2.xml",
+  "se_detects": "TimeXml2"
+ },
+ "TimedText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedText.xml",
+  "se_detects": "TimedText"
+ },
+ "TimedText10": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedText10.xml",
+  "se_detects": "TimedText10"
+ },
+ "TimedText200604": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedText200604.xml",
+  "se_detects": "TimedText200604"
+ },
+ "TimedText200604CData": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedText200604CData.xml",
+  "se_detects": "TimedText200604CData"
+ },
+ "TimedText200604Ooyala": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedText200604Ooyala.dfxp",
+  "se_detects": "TimedText200604Ooyala"
+ },
+ "TimedTextImsc11": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedTextImsc11.xml",
+  "se_detects": "TimedTextImsc11"
+ },
+ "TimedTextImscRosetta": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedTextImscRosetta.imscr",
+  "se_detects": "TimedTextImscRosetta"
+ },
+ "TimedTextNoNs": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TimedTextNoNs.xml",
+  "se_detects": "TimedTextNoNs"
+ },
+ "TitleExchangePro": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TitleExchangePro.txt",
+  "se_detects": "TitleExchangePro"
+ },
+ "Titra": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Titra.txt",
+  "se_detects": "Titra"
+ },
+ "TmpegEncAW5": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TmpegEncAW5.xsubtitle",
+  "se_detects": "TmpegEncAW5"
+ },
+ "TmpegEncText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TmpegEncText.subtitle",
+  "se_detects": "TmpegEncText"
+ },
+ "TmpegEncXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TmpegEncXml.xsubtitle",
+  "se_detects": "TmpegEncXml"
+ },
+ "Tmx14": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Tmx14.tmx",
+  "se_detects": "Tmx14"
+ },
+ "TranscriberXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TranscriberXml.trs",
+  "se_detects": "TranscriberXml"
+ },
+ "Tsv1": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Tsv1.tsv",
+  "se_detects": "Tsv1"
+ },
+ "Tsv2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Tsv2.tsv",
+  "se_detects": "Tsv2"
+ },
+ "TurboTitler": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TurboTitler.tts",
+  "se_detects": "TurboTitler"
+ },
+ "TwentyThreeJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TwentyThreeJson.json",
+  "se_detects": "TwentyThreeJson"
+ },
+ "TwentyThreeJsonEmbed": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TwentyThreeJsonEmbed.json",
+  "se_detects": "TwentyThreeJsonEmbed"
+ },
+ "TwentyThreeJsonEmbedWebSrt": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "TwentyThreeJsonEmbedWebSrt.json",
+  "se_detects": "TwentyThreeJsonEmbedWebSrt"
+ },
+ "UTSubtitleXml": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UTSubtitleXml.xml",
+  "se_detects": "UTSubtitleXml"
+ },
+ "UleadSubtitleFormat": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UleadSubtitleFormat.txt",
+  "se_detects": "UleadSubtitleFormat"
+ },
+ "Ultech130": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.54,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Ultech130.ult",
+  "se_detects": "Ultech130"
+ },
+ "UniversalSubtitleFormat": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UniversalSubtitleFormat.usf",
+  "se_detects": "UniversalSubtitleFormat"
+ },
+ "UnknownSubtitle1": {
+  "cues": [
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3726,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle1.txt",
+  "se_detects": "UnknownSubtitle1"
+ },
+ "UnknownSubtitle10": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle10.txt",
+  "se_detects": "UnknownSubtitle10"
+ },
+ "UnknownSubtitle100": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle100.vid",
+  "se_detects": "UnknownSubtitle100"
+ },
+ "UnknownSubtitle101": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": "00:00:01.000 ===> 00:00:03.520                    0001\nHello world.\n00:00:04.000 ===> 00:00:06.240                    0002\nTwo lines here,\nsecond line.\n00:00:10.480 ===> 00:00:12.000                    0003\nItalic text.\n01:02:03.040 ===> 01:02:05.520                    0004\nPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle101.rtf",
+  "se_detects": "UnknownSubtitle58"
+ },
+ "UnknownSubtitle102": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle102.txt",
+  "se_detects": "UnknownSubtitle102"
+ },
+ "UnknownSubtitle103": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle103.txt",
+  "se_detects": "UnknownSubtitle103"
+ },
+ "UnknownSubtitle104": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 9.976,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 18,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle104.txt",
+  "se_detects": "UnknownSubtitle104"
+ },
+ "UnknownSubtitle105": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle105.html",
+  "se_detects": "UnknownSubtitle105"
+ },
+ "UnknownSubtitle106": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle106.txt",
+  "se_detects": "YouTubeTranscriptOneLine"
+ },
+ "UnknownSubtitle107": {
+  "cues": [
+   {
+    "end": 3.534,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.234,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.467,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.534,
+    "start": 3723.033,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle107.txt",
+  "se_detects": "UnknownSubtitle107"
+ },
+ "UnknownSubtitle108": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle108.txt",
+  "se_detects": "UnknownSubtitle108"
+ },
+ "UnknownSubtitle11": {
+  "cues": [
+   {
+    "end": 3,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle11.sub",
+  "se_detects": "UnknownSubtitle11"
+ },
+ "UnknownSubtitle12": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle12.txt",
+  "se_detects": "UnknownSubtitle12"
+ },
+ "UnknownSubtitle13": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle13.xml",
+  "se_detects": "UnknownSubtitle13"
+ },
+ "UnknownSubtitle14": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle14.xml",
+  "se_detects": "UnknownSubtitle14"
+ },
+ "UnknownSubtitle15": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle15.xml",
+  "se_detects": "UnknownSubtitle15"
+ },
+ "UnknownSubtitle16": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle16.cip",
+  "se_detects": "UnknownSubtitle16"
+ },
+ "UnknownSubtitle17": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle17.txt",
+  "se_detects": "UnknownSubtitle17"
+ },
+ "UnknownSubtitle18": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle18.txt",
+  "se_detects": "AdobeEncoreWithLineNumbers"
+ },
+ "UnknownSubtitle19": {
+  "cues": [
+   {
+    "end": 3.5,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.2,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.5,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.5,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle19.xml",
+  "se_detects": "UnknownSubtitle19"
+ },
+ "UnknownSubtitle2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle2.txt",
+  "se_detects": "UnknownSubtitle2"
+ },
+ "UnknownSubtitle20": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle20.c",
+  "se_detects": "UnknownSubtitle20"
+ },
+ "UnknownSubtitle21": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle21.rtf",
+  "se_detects": "ImageLogicAutocaption"
+ },
+ "UnknownSubtitle22": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle22.txt",
+  "se_detects": "UnknownSubtitle22"
+ },
+ "UnknownSubtitle23": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle23.rtf",
+  "se_detects": "UnknownSubtitle23"
+ },
+ "UnknownSubtitle24": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle24.rtf",
+  "se_detects": "Rtf2"
+ },
+ "UnknownSubtitle25": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle25.sub",
+  "se_detects": "UnknownSubtitle25"
+ },
+ "UnknownSubtitle26": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle26.txt",
+  "se_detects": "UnknownSubtitle26"
+ },
+ "UnknownSubtitle27": {
+  "cues": [
+   {
+    "end": 2.12,
+    "start": 1,
+    "text": "  Hello world."
+   },
+   {
+    "end": 6.066666666666667,
+    "start": 4,
+    "text": "  Two lines here,  second line."
+   },
+   {
+    "end": 11.12,
+    "start": 10,
+    "text": "  Italic text."
+   },
+   {
+    "end": 3724.2,
+    "start": 3723,
+    "text": "  Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle27.txt",
+  "se_detects": "TMPlayer"
+ },
+ "UnknownSubtitle28": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle28.xml",
+  "se_detects": "UnknownSubtitle28"
+ },
+ "UnknownSubtitle29": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle29.txt",
+  "se_detects": "UnknownSubtitle29"
+ },
+ "UnknownSubtitle3": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle3.txt",
+  "se_detects": "UnknownSubtitle3"
+ },
+ "UnknownSubtitle30": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "1.\nHello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "2.\nTwo lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "3.\n<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "4.\nPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle30.asc",
+  "se_detects": "QubeMasterImport"
+ },
+ "UnknownSubtitle31": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle31.txt",
+  "se_detects": "UnknownSubtitle31"
+ },
+ "UnknownSubtitle32": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle32.txt",
+  "se_detects": "UnknownSubtitle32"
+ },
+ "UnknownSubtitle33": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 9.999,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 3722.999,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle33.txt",
+  "se_detects": "UnknownSubtitle33"
+ },
+ "UnknownSubtitle34": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.2,
+    "start": 4,
+    "text": "Two lines here,"
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle34.txt",
+  "se_detects": "YouTubeTranscriptOneLine"
+ },
+ "UnknownSubtitle35": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle35.txt",
+  "se_detects": "UnknownSubtitle35"
+ },
+ "UnknownSubtitle36": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle36.txt",
+  "se_detects": "UnknownSubtitle36"
+ },
+ "UnknownSubtitle37": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle37.rtf",
+  "se_detects": "UnknownSubtitle37"
+ },
+ "UnknownSubtitle38": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle38.txt",
+  "se_detects": "UnknownSubtitle38"
+ },
+ "UnknownSubtitle39": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle39.rtf",
+  "se_detects": "Rtf2"
+ },
+ "UnknownSubtitle4": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle4.sub",
+  "se_detects": "UnknownSubtitle4"
+ },
+ "UnknownSubtitle40": {
+  "cues": [
+   {
+    "end": 3,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle40.txt",
+  "se_detects": "UnknownSubtitle40"
+ },
+ "UnknownSubtitle41": {
+  "cues": [
+   {
+    "end": 3.583,
+    "start": 1.167,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.375,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.75,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.583,
+    "start": 3723.25,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle41.txt",
+  "se_detects": "UnknownSubtitle41"
+ },
+ "UnknownSubtitle42": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle42.txt",
+  "se_detects": "UnknownSubtitle42"
+ },
+ "UnknownSubtitle43": {
+  "cues": [
+   {
+    "end": 3,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle43.xml",
+  "se_detects": "UnknownSubtitle43"
+ },
+ "UnknownSubtitle44": {
+  "cues": [
+   {
+    "end": 3.976,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.456,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 18.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle44.txt",
+  "se_detects": "UnknownSubtitle44"
+ },
+ "UnknownSubtitle45": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle45.rtf",
+  "se_detects": "UnknownSubtitle45"
+ },
+ "UnknownSubtitle46": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.479,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle46.pst",
+  "se_detects": "UnknownSubtitle46"
+ },
+ "UnknownSubtitle47": {
+  "cues": [
+   {
+    "end": 2.12,
+    "start": 1,
+    "text": "00\tHello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "00\tTwo lines here, second line."
+   },
+   {
+    "end": 11.12,
+    "start": 10,
+    "text": "12\t<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.2,
+    "start": 3723,
+    "text": "01\tPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle47.txt",
+  "se_detects": "TMPlayer"
+ },
+ "UnknownSubtitle48": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle48.txt",
+  "se_detects": "UnknownSubtitle48"
+ },
+ "UnknownSubtitle49": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle49.txt",
+  "se_detects": "UnknownSubtitle49"
+ },
+ "UnknownSubtitle5": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle5.xml",
+  "se_detects": "UnknownSubtitle5"
+ },
+ "UnknownSubtitle50": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle50.txt",
+  "se_detects": "UnknownSubtitle50"
+ },
+ "UnknownSubtitle51": {
+  "cues": [
+   {
+    "end": 3.2666666666666666,
+    "start": 1,
+    "text": "00  ,  00:00:03:13  , Hello world."
+   },
+   {
+    "end": 7.264,
+    "start": 4,
+    "text": "00  ,  00:00:06:06  , Two lines here, \n second line."
+   },
+   {
+    "end": 12.266666666666666,
+    "start": 10,
+    "text": "12  ,  00:00:12:00  , Italic text."
+   },
+   {
+    "end": 3725.3333333333335,
+    "start": 3723,
+    "text": "01  ,  01:02:05:13  , Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle51.txt",
+  "se_detects": "TMPlayer"
+ },
+ "UnknownSubtitle52": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle52.txt",
+  "se_detects": "UnknownSubtitle52"
+ },
+ "UnknownSubtitle53": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.479,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 3723.039,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle53.txt",
+  "se_detects": "UnknownSubtitle53"
+ },
+ "UnknownSubtitle54": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle54.txt",
+  "se_detects": "QubeMasterImport"
+ },
+ "UnknownSubtitle55": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle55.rtf",
+  "se_detects": "UnknownSubtitle55"
+ },
+ "UnknownSubtitle56": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle56.txt",
+  "se_detects": "UnknownSubtitle56"
+ },
+ "UnknownSubtitle57": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle57.txt",
+  "se_detects": "UnknownSubtitle57"
+ },
+ "UnknownSubtitle58": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle58.rtf",
+  "se_detects": "UnknownSubtitle58"
+ },
+ "UnknownSubtitle59": {
+  "cues": [
+   {
+    "end": 2.6,
+    "start": 1,
+    "text": "Hello world.\t00:00:04"
+   },
+   {
+    "end": 5.68,
+    "start": 4,
+    "text": "Two lines here,\t00:00:06"
+   },
+   {
+    "end": 11.6,
+    "start": 10,
+    "text": "Italic text.\t00:00:12"
+   },
+   {
+    "end": 3724.68,
+    "start": 3723,
+    "text": "Past an hour.\t01:02:06"
+   }
+  ],
+  "file": "UnknownSubtitle59.txt",
+  "se_detects": "YouTubeTranscriptOneLine"
+ },
+ "UnknownSubtitle6": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle6.titl",
+  "se_detects": "UnknownSubtitle6"
+ },
+ "UnknownSubtitle60": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle60.txt",
+  "se_detects": "UnknownSubtitle60"
+ },
+ "UnknownSubtitle61": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle61.txt",
+  "se_detects": "UnknownSubtitle61"
+ },
+ "UnknownSubtitle62": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle62.txt",
+  "se_detects": "UnknownSubtitle62"
+ },
+ "UnknownSubtitle63": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle63.txt",
+  "se_detects": "UnknownSubtitle63"
+ },
+ "UnknownSubtitle64": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle64.txt",
+  "se_detects": "UnknownSubtitle64"
+ },
+ "UnknownSubtitle65": {
+  "cues": [
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3726,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle65.txt",
+  "se_detects": "UnknownSubtitle65"
+ },
+ "UnknownSubtitle66": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "02:13\nHello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "02:06\nTwo lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "01:13\n<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "02:12\nPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle66.txt",
+  "se_detects": "SonicDvdProducer"
+ },
+ "UnknownSubtitle67": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle67.xml",
+  "se_detects": "UnknownSubtitle67"
+ },
+ "UnknownSubtitle68": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle68.txt",
+  "se_detects": "UnknownSubtitle68"
+ },
+ "UnknownSubtitle69": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle69.txt",
+  "se_detects": "UnknownSubtitle69"
+ },
+ "UnknownSubtitle7": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle7.txt",
+  "se_detects": "UnknownSubtitle7"
+ },
+ "UnknownSubtitle70": {
+  "cues": [
+   {
+    "end": 8.8,
+    "start": 2.5,
+    "text": "Hello world."
+   },
+   {
+    "end": 15.6,
+    "start": 10,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 30,
+    "start": 26.2,
+    "text": "{Y:i}Italic text."
+   },
+   {
+    "end": 9313.8,
+    "start": 9307.6,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle70.txt",
+  "se_detects": "MPlayer2"
+ },
+ "UnknownSubtitle71": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle71.txt",
+  "se_detects": "UnknownSubtitle71"
+ },
+ "UnknownSubtitle72": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.479,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 3723.039,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.54,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle72.txt",
+  "se_detects": "UnknownSubtitle8"
+ },
+ "UnknownSubtitle73": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle73.txt",
+  "se_detects": "UnknownSubtitle73"
+ },
+ "UnknownSubtitle74": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle74.txt",
+  "se_detects": "YouTubeTranscript"
+ },
+ "UnknownSubtitle75": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle75.txt",
+  "se_detects": "UnknownSubtitle75"
+ },
+ "UnknownSubtitle76": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle76.xml",
+  "se_detects": "UnknownSubtitle76"
+ },
+ "UnknownSubtitle77": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle77.txt",
+  "se_detects": "SubRip"
+ },
+ "UnknownSubtitle78": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle78.xml",
+  "se_detects": "UnknownSubtitle78"
+ },
+ "UnknownSubtitle79": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle79.txt",
+  "se_detects": "UnknownSubtitle79"
+ },
+ "UnknownSubtitle8": {
+  "cues": [
+   {
+    "end": 3.999,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.479,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 3723.039,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.54,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle8.txt",
+  "se_detects": "UnknownSubtitle8"
+ },
+ "UnknownSubtitle80": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle80.txt",
+  "se_detects": "UnknownSubtitle80"
+ },
+ "UnknownSubtitle81": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": "#: Italics Text\n@/: Force title\n@+: reposition top\n@|: reposition middle\n\n\n     1:  00:00:01.00  00:00:03.13  02.13  12\n        Hello world.\n\n     2:  00:00:04.00  00:00:06.06  02.06  28\n        Two lines here,\n        second line.\n\n     3:  00:00:10.12  00:00:12.00  01.13  19\n        #Italic text.\n\n     4:  01:02:03.01  01:02:05.13  02.12  13\n        Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle81.txt",
+  "se_detects": "UnknownSubtitle41"
+ },
+ "UnknownSubtitle83": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": "1) 00:00:01:00 00:00:03:13 Durée 02:13 Lis : 32 Nbc : 12\nHello world.\n2) 00:00:04:00 00:00:06:06 Durée 02:06 Lis : 28 Nbc : 28\nTwo lines here,\nsecond line.\n3) 00:00:10:12 00:00:12:00 Durée 01:13 Lis : 19 Nbc : 19\n<i>Italic text.</i>\n4) 01:02:03:01 01:02:05:13 Durée 02:12 Lis : 31 Nbc : 13\nPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle83.rtf",
+  "se_detects": "UnknownSubtitle58"
+ },
+ "UnknownSubtitle84": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle84.txt",
+  "se_detects": "UnknownSubtitle84"
+ },
+ "UnknownSubtitle85": {
+  "cues": [
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle85.txt",
+  "se_detects": "UnknownSubtitle85"
+ },
+ "UnknownSubtitle86": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle86.txt",
+  "se_detects": "UnknownSubtitle86"
+ },
+ "UnknownSubtitle87": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle87.txt",
+  "se_detects": "UnknownSubtitle87"
+ },
+ "UnknownSubtitle88": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle88.txt",
+  "se_detects": "UnknownSubtitle88"
+ },
+ "UnknownSubtitle89": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle89.txt",
+  "se_detects": "UnknownSubtitle89"
+ },
+ "UnknownSubtitle9": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle9.html",
+  "se_detects": "UnknownSubtitle9"
+ },
+ "UnknownSubtitle90": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle90.ctm",
+  "se_detects": "UnknownSubtitle90"
+ },
+ "UnknownSubtitle91": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle91.xml",
+  "se_detects": "UnknownSubtitle91"
+ },
+ "UnknownSubtitle92": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle92.xml",
+  "se_detects": "UnknownSubtitle92"
+ },
+ "UnknownSubtitle93": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle93.txt",
+  "se_detects": "UnknownSubtitle93"
+ },
+ "UnknownSubtitle94": {
+  "cues": [
+   {
+    "end": 3,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle94.txt",
+  "se_detects": "UnknownSubtitle94"
+ },
+ "UnknownSubtitle95": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle95.txt",
+  "se_detects": "UnknownSubtitle95"
+ },
+ "UnknownSubtitle96": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UnknownSubtitle96.txt",
+  "se_detects": "UnknownSubtitle96"
+ },
+ "UnknownSubtitle97": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": ""
+   },
+   {
+    "end": 5,
+    "start": 4,
+    "text": "second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": ""
+   },
+   {
+    "end": 3724,
+    "start": 3723,
+    "text": ""
+   }
+  ],
+  "file": "UnknownSubtitle97.txt",
+  "se_detects": "UnknownSubtitle89"
+ },
+ "UnknownSubtitle98": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": "00:00:01:00\tHello world.\n00:00:04:00\tTwo lines here, second line.\n00:00:10:12\t<i>Italic text.</i>\n01:02:03:01\tPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle98.rtf",
+  "se_detects": "UnknownSubtitle58"
+ },
+ "UnknownSubtitle99": {
+  "cues": [
+   {
+    "end": 0,
+    "start": 0,
+    "text": "00:00:01:00\nHello world.\n00:00:04:00\nTwo lines here,\nsecond line.\n00:00:10:12\n<i>Italic text.</i>\n01:02:03:01\nPast an hour."
+   }
+  ],
+  "file": "UnknownSubtitle99.rtf",
+  "se_detects": "UnknownSubtitle58"
+ },
+ "Utx": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Utx.utx",
+  "se_detects": "Utx"
+ },
+ "UtxFrames": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "UtxFrames.utx",
+  "se_detects": "UtxFrames"
+ },
+ "VideoIndexerJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "VideoIndexerJson.json",
+  "se_detects": "VideoIndexerJson"
+ },
+ "VocapiaSplit": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "VocapiaSplit.xml",
+  "se_detects": "VocapiaSplit"
+ },
+ "WebVTT": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "WebVTT.vtt",
+  "se_detects": "WebVTT"
+ },
+ "WebVTTFileWithLineNumber": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "WebVTTFileWithLineNumber.vtt",
+  "se_detects": "WebVTTFileWithLineNumber"
+ },
+ "WhisperRaw": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "WhisperRaw.txt",
+  "se_detects": "WhisperRaw"
+ },
+ "WhisperRaw2": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "WhisperRaw2.txt",
+  "se_detects": "WhisperRaw2"
+ },
+ "WistiaJson": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "WistiaJson.json",
+  "se_detects": "WistiaJson"
+ },
+ "Xif": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Xif.xif",
+  "se_detects": "Xif"
+ },
+ "Xmp": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "Xmp.xmp",
+  "se_detects": "Xmp"
+ },
+ "YouTubeAnnotations": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeAnnotations.xml",
+  "se_detects": "YouTubeAnnotations"
+ },
+ "YouTubeChapters": {
+  "cues": [
+   {
+    "end": 1,
+    "start": 0,
+    "text": "Hello world."
+   },
+   {
+    "end": 4,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 3723,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3727,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeChapters.txt",
+  "se_detects": "YouTubeChapters"
+ },
+ "YouTubeSbv": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeSbv.sbv",
+  "se_detects": "YouTubeSbv"
+ },
+ "YouTubeTimedText": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeTimedText.ytt",
+  "se_detects": "YouTubeTimedText"
+ },
+ "YouTubeTranscript": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeTranscript.txt",
+  "se_detects": "YouTubeTranscript"
+ },
+ "YouTubeTranscriptOneLine": {
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.866666666666667,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 11,
+    "start": 10,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.04,
+    "start": 3723,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "YouTubeTranscriptOneLine.txt",
+  "se_detects": "YouTubeTranscriptOneLine"
+ },
+ "ZeroG": {
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ],
+  "file": "ZeroG.zeg",
+  "se_detects": "ZeroG"
+ }
+}

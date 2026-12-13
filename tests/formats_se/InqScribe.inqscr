@@ -1,0 +1,25 @@
+app=InqScribe
+cache.mediastart=00:00:01.00
+cache.mediaend=01:02:05.16
+file.data=
+font.name=Arial
+font.size=12
+print.bottom=1.
+print.left=1.
+print.right=1.
+print.top=1.
+print.units=1
+state.aspectratio=0.
+state.leftcolwidth=890
+state.mediaheight=720
+state.mediawidth=1280
+state.windowpos=327,155,1241,800
+tc.format=[x]
+tc.includesourcename=0
+tc.omitframes=0
+tc.unbracketed=0
+text=[00:00:01.00]\rHello world.\r[00:00:03.16]\r\r[00:00:04.00]\rTwo lines here,\rsecond line.\r[00:00:06.07]\r\r[00:00:10.14]\r<i>Italic text.</i>\r[00:00:12.00]\r\r[01:02:03.01]\rPast an hour.\r[01:02:05.16]\r
+timecode.fps=30
+type=file
+version=1.1
+

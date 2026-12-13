@@ -1,0 +1,2 @@
+Hello world. #00:00:03-5# Two lines here,
+second line. #00:00:06-2# Italic text. #00:00:12-0# Past an hour. #01:02:05-5#

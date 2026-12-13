@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SubtitleEditorProject version="1.0">
+  <player />
+  <waveform />
+  <styles />
+  <subtitles timing_mode="TIME" edit_timing_mode="TIME" framerate="25">
+    <subtitle duration="2520" effect="" end="3520" layer="0" margin-l="0" margin-r="0" margin-v="0" name="" note="" path="0" start="1000" style="Default" text="Hello world." translation="" />
+    <subtitle duration="2240" effect="" end="6240" layer="0" margin-l="0" margin-r="0" margin-v="0" name="" note="" path="0" start="4000" style="Default" text="Two lines here,&#xA;second line." translation="" />
+    <subtitle duration="1520" effect="" end="12000" layer="0" margin-l="0" margin-r="0" margin-v="0" name="" note="" path="0" start="10480" style="Default" text="Italic text." translation="" />
+    <subtitle duration="2480" effect="" end="3725520" layer="0" margin-l="0" margin-r="0" margin-v="0" name="" note="" path="0" start="3723040" style="Default" text="Past an hour." translation="" />
+  </subtitles>
+  <subtitles-selection />
+</SubtitleEditorProject>

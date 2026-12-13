@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AudioDoc name="Oracle">
+  <SpeakerList />
+  <SegmentList>
+    <SpeechSegment stime="1.0" etime="3.52">Hello world.</SpeechSegment>
+    <SpeechSegment stime="4.0" etime="6.24">Two lines here,&lt;s/&gt;second line.</SpeechSegment>
+    <SpeechSegment stime="10.48" etime="12.0">Italic text.</SpeechSegment>
+    <SpeechSegment stime="3723.04" etime="3725.52">Past an hour.</SpeechSegment>
+  </SegmentList>
+</AudioDoc>
