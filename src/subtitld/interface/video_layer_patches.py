@@ -1,0 +1,174 @@
+"""The video layers' patches over the picture, on the preview (VIDEO_LAYERS_PLAN.md).
+
+For the frame on screen (the media time of the frame painted, not the
+playhead's), each video layer showing whose render is whole in the store
+(modules.video_layer_store) draws its patch for that frame, lowest layer
+first, under the titles and subtitles. A layer with no render, or one out of
+date, draws nothing; its lane says so.
+
+Reading and decoding run on two threads of their own: the preview asks for
+what it needs and draws what has come, and an image that comes back has it
+painted again (`ready`). While the video plays, the next half second of
+frames is asked for ahead. Decoded images are kept, the most recent
+PATCHES_KEPT of them.
+
+The media's fingerprint (what the store and the render keys go by) reads a
+little of the file, so it too is worked out off the GUI thread, once.
+"""
+
+import logging
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+import threading
+
+from PySide6.QtCore import QObject, QRectF, Signal
+from PySide6.QtGui import QImage
+
+from subtitld.modules import cue_kinds, session, video_layer_store, video_layers
+
+log = logging.getLogger(__name__)
+
+PATCHES_KEPT = 160
+AHEAD_SECONDS = 0.5
+
+
+def _signature(segments):
+    """What the video layers' render keys depend on, cheaply compared."""
+    return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'), cue.get('effect') or '',
+                  repr(cue.get('effect_settings') or {}), repr(cue_kinds.clean_region(cue.get('region'))))
+                 for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO))
+
+
+class PatchPainter(QObject):
+    # A patch asked for came: paint again.
+    ready = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
+        self.lock = threading.Lock()
+        self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage) or None (no patch there)
+        self.asked = set()
+        self.fingerprint = None         # None: not worked out yet
+        self.fingerprint_for = None     # the media path it is of
+        self.keys_for = None
+        self.keys = {}
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    # ---------------------------------------------------------------- state
+    def forget(self, key=None):
+        """Patches read before are read again: every one, or one render's (a
+        render made again, taken from a co-editor, or cleared)."""
+        with self.lock:
+            if key is None:
+                self.images.clear()
+                self.asked.clear()
+            else:
+                for item in [item for item in self.images if item[0] == key]:
+                    del self.images[item]
+                self.asked = {item for item in self.asked if item[0] != key}
+        self.ready.emit()
+
+    def _media(self):
+        video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+        path = video.get('filepath')
+        if path != self.fingerprint_for:
+            self.fingerprint_for, self.fingerprint = path, None
+            self.keys_for = None
+            self.forget()
+            if path:
+                self.pool.submit(self._work_out_fingerprint, path)
+        return self.fingerprint
+
+    def _work_out_fingerprint(self, path):
+        value = video_layers.media_fingerprint(path)
+        if self.closed or path != self.fingerprint_for:
+            return
+        self.fingerprint = value or ''
+        self.ready.emit()
+
+    def render_keys(self):
+        """{id(cue): render key} for the open project and media, or {} while
+        the media's fingerprint is not known."""
+        fingerprint = self._media()
+        if not fingerprint:
+            return {}
+        segments = session.SUBTITLE.segments
+        signature = (fingerprint, video_layers.fps(), _signature(segments))
+        if signature != self.keys_for:
+            self.keys_for = signature
+            self.keys = video_layers.keys(segments, fingerprint)
+        return self.keys
+
+    # -------------------------------------------------------------- drawing
+    def layers(self, at, playing=False):
+        """[(QRectF in 0..1 of the picture, QImage)] to draw over the frame
+        at `at` seconds, lowest layer first."""
+        # Hiding the lanes on the timeline does not hide what the layers do to the picture.
+        if session.SUBTITLE is None:
+            return []
+        segments = session.SUBTITLE.segments
+        showing = video_layers.showing(segments, at)
+        if not showing:
+            return []
+        keys = self.render_keys()
+        if not keys:
+            return []
+        store = video_layer_store.for_media(self.fingerprint)
+        if store is None:
+            return []
+        rate = video_layers.fps()
+        frame = video_layers.frame_of(at, rate)
+        out = []
+        for cue in showing:
+            key = keys.get(id(cue))
+            if key is None:
+                continue
+            found = self._get(store, key, frame)
+            if found:
+                out.append(found)
+            if playing:
+                last = min(video_layers.frame_range(cue, rate)[1], frame + int(AHEAD_SECONDS * rate) + 1)
+                for ahead in range(frame + 1, last):
+                    self._get(store, key, ahead)
+        return out
+
+    def _get(self, store, key, frame):
+        item = (key, frame)
+        with self.lock:
+            if item in self.images:
+                self.images.move_to_end(item)
+                return self.images[item]
+            if item in self.asked:
+                return None
+            self.asked.add(item)
+        self.pool.submit(self._read, store, key, frame)
+        return None
+
+    def _read(self, store, key, frame):
+        if self.closed:
+            return
+        found = None
+        try:
+            render = store.render(key)
+            patch = store.patch(key, frame) if render and render['state'] == video_layer_store.READY else None
+            if patch is not None and render['width'] > 0 and render['height'] > 0:
+                x, y, w, h, codec, data = patch
+                image = QImage.fromData(data, codec.upper())
+                if not image.isNull():
+                    image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+                    found = (QRectF(x / render['width'], y / render['height'],
+                                    w / render['width'], h / render['height']), image)
+        except Exception as error:  # a store that went away under it, a bad image
+            log.warning('video layers: patch %s/%s not read: %s', key, frame, error)
+        with self.lock:
+            self.asked.discard((key, frame))
+            self.images[(key, frame)] = found
+            while len(self.images) > PATCHES_KEPT:
+                self.images.popitem(last=False)
+        if found is not None and not self.closed:
+            self.ready.emit()

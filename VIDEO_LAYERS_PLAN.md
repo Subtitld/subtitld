@@ -69,8 +69,9 @@ invalidate them.
 
 ## Patch store (modules/video_layer_store.py, Qt-free)
 
-One SQLite file per media file in the user cache folder, separate from the
-subtitle cache and **never evicted automatically**: a render can take
+One SQLite file per media file (named by its content fingerprint, so the
+same file anywhere is the same store) in the user **data** folder, separate
+from the subtitle cache and **never evicted automatically**: a render can take
 minutes of GPU time. The Video layers panel shows its size, with Clear.
 
     renders (key, effect, state, fps, made_at)
@@ -87,9 +88,15 @@ WebP plugin. Identical patches are stored once, as in the subtitle cache.
   prefetch the next second's patches.
 - A layer not made yet draws nothing and shows as "not made" on its lane;
   one out of date keeps showing its last render with a warning.
-- Qt and FFmpeg may convert YUV to RGB slightly differently and leave an
-  edge around a patch; the soft mask hides most of it. Checked on real
-  footage in M3, before effects are built on it.
+- Colours (checked on the real window, M3, 2026-12-12): Qt's FFmpeg backend
+  turns YUV into RGB by the stream's tags; untagged, BT.709 above 576 lines
+  and BT.601 up to them, limited range. A patch cut by FFmpeg's default
+  (BT.601) showed as a brighter box on untagged HD; cut by that rule it did
+  not show, on HD and SD. So Subtitld makes the frames it hands an effect
+  (and lays patches over in export) by `video_layers.rgb_filter()`, and an
+  add-on never decodes the video itself for its colours.
+- Patches land on their frame: the video's own frame counter and a patch's
+  number matched paused and while playing.
 
 ## Timeline and panel
 
@@ -104,7 +111,7 @@ WebP plugin. Identical patches are stored once, as in the subtitle cache.
 
 ## Add-on task: `video.patch`
 
-    request:  {video_path, frames_path, start_frame, end_frame, fps,
+    request:  {video_path, frames_path, start_frame, end_frame, fps, colors,
                region, audio_path, output_dir, effect, options}
     progress: {value, message}
     result:   {manifest: <output_dir>/patches.json}

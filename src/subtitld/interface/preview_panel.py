@@ -10,6 +10,7 @@ from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 from subtitld.interface import canvas_picture
 from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
+from subtitld.interface import video_layer_patches
 from subtitld.interface import video_layer_region
 from subtitld.interface.translation import _
 
@@ -148,6 +149,20 @@ class PlayerWidget(QWidget):
                 else:
                     video_rect = QRectF(item_rect)
 
+                # The video layers' patches for the very frame painted, lowest
+                # layer first, under the titles and subtitles.
+                patches = outer._video_layer_patches.layers(
+                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState)
+                if patches:
+                    painter.save()
+                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                    for area, image in patches:
+                        painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),
+                                                 video_rect.y() + area.y() * video_rect.height(),
+                                                 area.width() * video_rect.width(),
+                                                 area.height() * video_rect.height()), image)
+                    painter.restore()
+
                 # The subtitle of the very frame painted, as its style renders it.
                 renderer = outer._subtitle_renderer
                 if renderer is not None:
@@ -248,6 +263,9 @@ class PlayerWidget(QWidget):
         widget._subtitle_drag = None
         widget._subtitle_moved = None
         widget._region_editor = video_layer_region.RegionEditor(widget)
+        widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
+        widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
+        QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
