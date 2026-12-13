@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from subtitld.interface import theme
 from subtitld.interface.account_header import AccountHeader
 from subtitld.interface.translation import _
-from subtitld.modules import collab_service, collab_state, session
+from subtitld.modules import collab_service, collab_state, glossary, session
 from subtitld.modules import subtitldcc_service as service
 
 
@@ -519,6 +519,11 @@ class LiveCard(QWidget):
             left_panel_review.refresh(window)
         if kind in ('document', 'dubs') and not self._editor_refresh.isActive():
             self._editor_refresh.start()
+        if kind == 'document' and glossary.revision() != getattr(self, '_glossary_revision', None):
+            # A collaborator changed the project's glossaries: their terms underlined and listed here too.
+            from subtitld.interface import glossary_ui
+            glossary_ui.changed(window)
+            self._glossary_revision = glossary.revision()
         if kind == 'stems':
             self._take_stems()
         if kind in ('shared', 'failed'):

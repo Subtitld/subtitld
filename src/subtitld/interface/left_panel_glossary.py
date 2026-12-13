@@ -7,7 +7,7 @@ its settings, filling the exact matches, and taking a project or everything
 out of it.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QFrame, QMenu, QScrollArea, QSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
@@ -174,7 +174,9 @@ def _entries():
     """(glossary, in the library, used by the project) for each one to list."""
     library = glossary.library()
     used = {item['id']: item for item in glossary.project_glossaries()}
-    found = [(item, True, item['id'] in used) for item in sorted(library.values(), key=lambda g: g['name'].lower())]
+    # One the project uses is shown as the project has it: a collaborator may have changed it.
+    found = [(used.get(item['id'], item), True, item['id'] in used)
+             for item in sorted(library.values(), key=lambda g: g['name'].lower())]
     found += [(item, False, True) for item_id, item in used.items() if item_id not in library]
     return found
 
@@ -186,7 +188,7 @@ def selected(self):
         return None, False
     glossary_id, mine = item.data(Qt.UserRole)
     if mine:
-        return glossary.get(glossary_id), True
+        return glossary.editable(glossary_id), True
     return next((g for g in glossary.project_glossaries() if g['id'] == glossary_id), None), False
 
 
@@ -244,6 +246,8 @@ def refresh_terms(self):
 def _buttons(self):
     item, mine = selected(self)
     term = _current_term_id(self)
+    # In a shared project, a reviewer's or viewer's glossaries are the project's as they are.
+    mine = mine and (glossary_ui.can_edit() or not glossary.uses(item['id']))
     self.glossary_edit.setEnabled(bool(item) and mine)
     self.glossary_export.setEnabled(bool(item))
     self.glossary_delete.setEnabled(bool(item) and mine)
@@ -280,6 +284,9 @@ def _changed(self, unsaved=False):
 
 def _ticked(self, row):
     glossary_id, mine = row.data(Qt.UserRole)
+    if not glossary_ui.can_edit():
+        QTimer.singleShot(0, lambda: refresh(self))
+        return
     if row.checkState() == Qt.Checked:
         changed = glossary.attach(glossary_id) if mine else False
     else:

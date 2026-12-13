@@ -55,6 +55,11 @@ _replaying = False
 def _on_changes(ops, undo):
     if _replaying:
         return
+    # A glossary is changed in the library and the project together (modules.glossary): undo would take it
+    # back in the project only, so it does not.
+    undo = [op for op in undo if not (str(op.get('op', '')).startswith('meta.') and op.get('field') == 'glossaries')]
+    if not undo:
+        return
     step = _target if _target is not None else (ALL_HISTORY[-1] if ALL_HISTORY else None)
     if step is None or step is _NOWHERE:
         return

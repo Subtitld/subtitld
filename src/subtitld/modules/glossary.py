@@ -55,6 +55,9 @@ _APOSTROPHES = "'’ʼ"
 _lock = threading.RLock()
 _library = None
 _revision = 0
+# In live co-editing, the project's glossaries are the shared document's field of this name, sent only to a
+# server that says it takes them (modules.docops FEATURES).
+FEATURE = 'glossaries'
 
 
 class GlossaryError(ValueError):
@@ -400,6 +403,29 @@ def adopt(glossaries):
             glossaries[index] = copy.deepcopy(mine)
             newer = True
     return glossaries or None, newer
+
+
+def editable(glossary_id):
+    """The glossary `glossary_id` to change: the project's copy when the
+    project uses it (in a shared project a collaborator may have changed it
+    since the library's), else the library's. A copy; save() writes it to
+    both."""
+    used = next((item for item in project_glossaries() if item['id'] == glossary_id), None)
+    found = used if used is not None else get(glossary_id)
+    return copy.deepcopy(found) if found is not None else None
+
+
+def take_project_copies():
+    """After a collaborator changed the project's glossaries: each one the
+    library has too, and has at an older or the same version, becomes the
+    project's in the library. Whether any did."""
+    took = False
+    for used in project_glossaries():
+        mine = library().get(used['id'])
+        if mine is not None and mine != used and used['version'] >= mine['version']:
+            _write(copy.deepcopy(used))
+            took = True
+    return took
 
 
 def not_in_library():

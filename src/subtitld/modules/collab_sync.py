@@ -249,10 +249,31 @@ class Engine:
         # What the server takes beyond the first version of the changes (docops.FEATURES): a server that
         # says nothing takes none of them.
         features = message.get('features')
+        before = list(self.store.get('features') or [])
         self.store['features'] = [name for name in features if isinstance(name, str)] if isinstance(features, list) else []
+        self._catch_up_fields(before)
         # The person's role (docops ROLES); a server without roles says none, and everything goes.
         self._set_role(message.get('role'))
         self.store['handle'] = str((self.you or {}).get('handle') or '')
+
+    def _catch_up_fields(self, before):
+        """A document field the server takes for the first time (collab_state.META_FEATURES): this project's
+        value of it goes as a change, for a project shared before the server took it has none there, and
+        bringing the screen in line with the server would take this person's away."""
+        base = self.store.get('base')
+        if base is None:
+            return
+        live = None
+        for field, feature in collab_state.META_FEATURES.items():
+            if feature in before or feature not in self.store['features'] or field in (base.get('meta') or {}):
+                continue
+            if any(op.get('field') == field and str(op.get('op', '')).startswith('meta.')
+                   for batch in self.store['pending'] for op in batch['ops']):
+                continue
+            live = live if live is not None else self.live.snapshot()
+            value = (live.get('meta') or {}).get(field)
+            if value:
+                collab_state.queue([{'op': 'meta.set', 'field': field, 'value': copy.deepcopy(value)}], self.store)
 
     def _on_role(self, message):
         """The owner gave this person another role while connected."""

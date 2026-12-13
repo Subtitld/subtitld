@@ -156,11 +156,20 @@ class GlossaryDialog(utils.SimpleDialog):
                 'source_language': self.source.currentData(), 'target_language': self.target.currentData()}
 
 
+def can_edit():
+    """Whether this person may change the project's glossaries: always,
+    unless the project is shared and their role there does not edit
+    (a reviewer, a viewer)."""
+    from subtitld.modules import collab_state, docops
+    role = collab_state.role() if collab_state.shared() else None
+    return role is None or docops.may(role, 'edit')
+
+
 def _writable():
     """The project's glossaries the user has in their library, for the
-    subtitles' and the translation's languages."""
+    subtitles' and the translation's languages, as the project has them."""
     library = glossary.library()
-    return [library[item['id']] for item in glossary.project_glossaries() if item['id'] in library
+    return [item for item in glossary.project_glossaries() if item['id'] in library
             and glossary.languages_match(item['source_language'], spelling.subtitle_language())
             and glossary.languages_match(item['target_language'], spelling.translation_language())]
 
@@ -183,6 +192,8 @@ def add_term(window, words=''):
     """Write a new term (its words `words`) into one of the project's
     glossaries; one is made first when the project has none to write in.
     Whether a term was added."""
+    if not can_edit():
+        return False
     choices = _writable()
     if not choices:
         if new_glossary(window) is None:
@@ -194,7 +205,7 @@ def add_term(window, words=''):
                         title=_('glossary.add_title'))
     if not dialog.exec():
         return False
-    item = glossary.get(dialog.chosen())
+    item = glossary.editable(dialog.chosen())
     if item is None or glossary.set_term(item, dialog.value()) is None:
         return False
     glossary.save(item)
