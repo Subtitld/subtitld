@@ -577,7 +577,7 @@ def _write_seconds_frames(segments, fps):
 
 
 register(Layout(
-    id='SECONDSFRAMES', name='Seconds and frames, "0004:00 - 0006:06 Text"', extensions=('txt',),
+    id='SECONDSFRAMESSPAN', name='Seconds and frames, "0004:00 - 0006:06 Text"', extensions=('txt',),
     sniff=_sniff_seconds_frames, read=_read_seconds_frames, write=_write_seconds_frames,
     se_class=('UnknownSubtitle96',), family='lines', stage='first', frames=True))
 
@@ -595,8 +595,10 @@ def _sniff_running_starts(text, _extension):
     found = list(_RUNNING_START.finditer(text))
     if len(found) < 2 or text.strip()[:1] != '[' or not text.strip().startswith(found[0].group(0)):
         return False
-    # A start after words on the same line, which DKS never has.
-    return any(text[text.rfind('\n', 0, match.start()) + 1:match.start()].strip() for match in found[1:])
+    # A start after words on the same line, which DKS never has (two times
+    # side by side, "[00:00:01] [00:00:03] Hello", are a start and an end).
+    return any(_RUNNING_START.sub('', text[text.rfind('\n', 0, match.start()) + 1:match.start()]).strip()
+               for match in found[1:])
 
 
 def _read_running_starts(text, _fps):
