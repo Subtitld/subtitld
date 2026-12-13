@@ -12,7 +12,9 @@ their own way when they do.
 
 Writing wraps text as Subtitle Edit's RTF writer does (a font table, then
 the lines with \\par), escaping \\, { and } and writing what is not ASCII
-as \\uN?.
+as \\uN?. `wrap` is that writer to the byte (Helvetica, one \\pard, a \\par
+at each line end), which the RTF layouts are written with, so a file saved
+here is the file Subtitle Edit saves.
 """
 import re
 
@@ -96,7 +98,10 @@ def to_text(rtf):
             continue
         if text and not skip:
             out.append(text)
-    return ''.join(out).replace('\r', '')
+    text = ''.join(out).replace('\r', '')
+    # A character past the Basic Multilingual Plane is written as its two
+    # UTF-16 halves, each a \\uN: put them back together.
+    return text.encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'replace')
 
 
 def _escaped(text):
@@ -119,3 +124,25 @@ def from_text(text, font='Microsoft Sans Serif', size=17):
     body = '\\par\n'.join(_escaped(line) for line in text.split('\n'))
     return ('{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1033{\\fonttbl{\\f0\\fnil\\fcharset0 ' + font + ';}}\n'
             '\\viewkind4\\uc1\\pard\\f0\\fs' + str(size) + ' ' + body + '\\par\n}\n')
+
+
+def part(text):
+    """`text` as RTF body text, as Subtitle Edit escapes it: \\, { and }
+    escaped, "\\par" before each line end, each UTF-16 unit past ASCII as
+    \\uN? (unsigned, as it writes them; readers take either)."""
+    text = text.replace('\\', '\\\\').replace('{', '\\{').replace('}', '\\}').replace('\n', '\\par\n')
+    out = []
+    for char in text:
+        if ord(char) <= 0x7f:
+            out.append(char)
+            continue
+        units = char.encode('utf-16-le', 'surrogatepass')
+        for index in range(0, len(units), 2):
+            out.append(f'\\u{int.from_bytes(units[index:index + 2], "little")}?')
+    return ''.join(out)
+
+
+def wrap(text):
+    """`text` ("\\n" between lines) as the RTF document Subtitle Edit makes
+    of a text layout."""
+    return '{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\pard ' + part(text) + '\\par\n}'
