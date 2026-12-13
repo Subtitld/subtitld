@@ -1,6 +1,6 @@
 # Format parity with Subtitle Edit 5: inventory and plan
 
-Status: plan approved 2026-12-12 (all five recommendations). P0 done: layouts registry, SE oracle, fixtures, parity count.
+Status: done 2026-12-13. All of Subtitle Edit's 407 classes are read (355 written); with Subtitld's own 27, 434 formats (434 read, 382 written). P0 and batches A–G merged on claude/formats-408-327e81; 13 known failures in test_formats_se.py, each a deliberate difference from Subtitle Edit with its reason.
 Companion file: `FORMAT_PARITY_SE.tsv`, one row per Subtitle Edit format class, with
 Subtitld's match, read/write status, the batch it goes in and a note.
 
