@@ -1004,3 +1004,43 @@ def join(first_cue, second_cue, aspect=ASPECT):
                 key['t'] = round(key['t'] + offset, 6)
         joined[path] = head + tail
     return clean(joined)
+
+
+# -- What the interface asks ---------------------------------------------------
+
+def time_in(cue, seconds, fps=None):
+    """Seconds from `cue`'s start that the moment `seconds` of the video is,
+    kept inside the cue: on the cue's own grid of frames at `fps`, as the
+    preview draws it, so a key put at the playhead is reached on the frame
+    the playhead shows."""
+    into = float(seconds) - float(cue.get('start', 0))
+    if fps:
+        into = math.floor(into * float(fps) + 1e-6) / float(fps)
+    return round(min(max(into, 0.0), _duration(cue)), 6)
+
+
+def edit_value(cue, path, at, value):
+    """A property's field set to `value` with the playhead `at` seconds into
+    `cue`: a key there when the cue animates the property (a new key, or the
+    one there changed), else its base value. Returns the cue."""
+    if animates(cue, path):
+        found = of(cue)
+        key = key_at(cue, path, at)
+        from_end = bool(key and key.get('from') == FROM_END)
+        t = key['t'] if key else at
+        store(cue, set_key(found, path, t, value, from_end=from_end))
+    else:
+        set_path(cue, path, value)
+    return cue
+
+
+def adjacent_key(cue, into, path=None, backwards=False):
+    """Seconds from `cue`'s start of its next key after `into` (or, with
+    `backwards`, its last one before), of `path` or of any track; None when
+    there is none."""
+    times = key_times(cue, path)
+    if backwards:
+        before = [at for at in times if at < into - EPSILON]
+        return before[-1] if before else None
+    after = [at for at in times if at > into + EPSILON]
+    return after[0] if after else None

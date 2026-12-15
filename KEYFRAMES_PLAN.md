@@ -1,8 +1,9 @@
 # Keyframe animation
 
-Planned with the user (2026-12-15). Milestones 1 (the engine), 2 (cues) and 3 (drawing) are built:
-modules/keyframes.py with tests/test_keyframes.py, test_keyframes_cues.py and
-test_keyframes_render.py. The user's
+Planned with the user (2026-12-15). All four milestones are built: modules/keyframes.py and
+interface/keyframe_widgets.py, with tests/test_keyframes.py,
+test_keyframes_cues.py, test_keyframes_render.py and test_keyframe_widgets.py.
+No property is animatable yet: each use registers its own. The user's
 answers are under "Decisions"; all four milestones are in the foundation.
 
 Several things in Subtitld will need values that change over a cue's time:
@@ -181,6 +182,19 @@ took two before, and one undo left the first half cut short).
    field (add a key here, remove it, show whether the playhead sits on a
    key), key diamonds on a cue in the timeline, and jump to the previous or
    next key.
+
+   Built: `keyframe_widgets.KeyframeButton(path, cue, value=None)`, for
+   a panel to put beside a property's field: off (dim hollow diamond),
+   between keys (amber outline), on a key (filled); a click puts a key at
+   the playhead (the first holds the value there, or the panel's `value()`
+   when the cue holds none) or takes the one there away, one undo step
+   each; its menu removes the animation, the base value kept. A field's
+   edit goes through `keyframes.edit_value` (a key while animated, the base
+   value otherwise). Keys go on the cue's grid of frames
+   (`keyframes.time_in`). The timeline draws a diamond per key along an
+   animated cue's bottom, filled on the selected one. Alt+Right and
+   Alt+Left go to the next and previous key: the selected cue's when it
+   animates anything, else any cue's. Words in all 17 languages.
 
 After this, each use is its own change: subtitle placement (register
 `position.h`, `position.v`, the rotations, and the drag in the preview sets

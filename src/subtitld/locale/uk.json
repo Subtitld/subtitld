@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Ділитися рендерами відеошарів",
     "collab.renders_share_tip": "Відеошар, створений на одному комп'ютері, надсилається іншим учасникам проєкту напряму й зашифровано, щоб нікому не довелося створювати його знову. Вимкнено: цей комп'ютер не надсилає й не отримує їх, а створює власні.",
     "export_dialog.project_track_video_layer": "Відеошар {number}",
-    "export_dialog.project_layer_clips": "Кліпи відеошарів із прозорістю: {count}"
+    "export_dialog.project_layer_clips": "Кліпи відеошарів із прозорістю: {count}",
+    "keyframes.animate": "Анімувати: поставити ключовий кадр біля вказівника",
+    "keyframes.add_key": "Поставити ключовий кадр біля вказівника",
+    "keyframes.remove_key": "Прибрати ключовий кадр біля вказівника",
+    "keyframes.remove_animation": "Видалити анімацію",
+    "shortcuts.next_keyframe": "До наступного ключового кадру",
+    "shortcuts.previous_keyframe": "До попереднього ключового кадру"
 }

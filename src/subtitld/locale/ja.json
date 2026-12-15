@@ -1667,5 +1667,11 @@
     "collab.renders_share": "ビデオレイヤーのレンダーを共有",
     "collab.renders_share_tip": "あるコンピューターで生成したビデオレイヤーを、プロジェクトの他のメンバーへ暗号化して直接送るので、誰も作り直す必要がありません。オフにすると、このコンピューターは送受信せず、自分で生成します。",
     "export_dialog.project_track_video_layer": "ビデオレイヤー {number}",
-    "export_dialog.project_layer_clips": "透過付きのビデオレイヤークリップ: {count}"
+    "export_dialog.project_layer_clips": "透過付きのビデオレイヤークリップ: {count}",
+    "keyframes.animate": "アニメーション化：再生ヘッドにキーフレームを置く",
+    "keyframes.add_key": "再生ヘッドにキーフレームを置く",
+    "keyframes.remove_key": "再生ヘッドのキーフレームを削除",
+    "keyframes.remove_animation": "アニメーションを削除",
+    "shortcuts.next_keyframe": "次のキーフレームへ移動",
+    "shortcuts.previous_keyframe": "前のキーフレームへ移動"
 }

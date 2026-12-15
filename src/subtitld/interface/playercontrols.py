@@ -2305,6 +2305,24 @@ def playercontrols_play_from_next_start_button_clicked(self):
     update_playercontrols_playpause_button(self)
 
 
+@shortcut('next_keyframe', 'shortcuts.next_keyframe', ['Alt+Right'])
+def next_keyframe_command(self):
+    """The playhead to the next key (interface.keyframe_widgets): of the
+    selected cue when it animates anything, else of any cue."""
+    if _focus_is_text_widget(self):
+        return
+    from subtitld.interface import keyframe_widgets
+    keyframe_widgets.go_to_key(self)
+
+
+@shortcut('previous_keyframe', 'shortcuts.previous_keyframe', ['Alt+Left'])
+def previous_keyframe_command(self):
+    if _focus_is_text_widget(self):
+        return
+    from subtitld.interface import keyframe_widgets
+    keyframe_widgets.go_to_key(self, backwards=True)
+
+
 @shortcut('add_mark_to_current_position', 'shortcuts.add_mark_to_current_position', ['M'])
 def add_mark_command(self):
     if self.focusWidget() is not self.timeline_widget:

@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Renders van videolagen delen",
     "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf.",
     "export_dialog.project_track_video_layer": "Videolaag {number}",
-    "export_dialog.project_layer_clips": "Clips van videolagen, met transparantie: {count}"
+    "export_dialog.project_layer_clips": "Clips van videolagen, met transparantie: {count}",
+    "keyframes.animate": "Animeren: zet een keyframe bij de afspeelkop",
+    "keyframes.add_key": "Zet een keyframe bij de afspeelkop",
+    "keyframes.remove_key": "Haal de keyframe bij de afspeelkop weg",
+    "keyframes.remove_animation": "Animatie verwijderen",
+    "shortcuts.next_keyframe": "Naar de volgende keyframe",
+    "shortcuts.previous_keyframe": "Naar de vorige keyframe"
 }

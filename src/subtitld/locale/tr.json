@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Video katmanı render'larını paylaş",
     "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur.",
     "export_dialog.project_track_video_layer": "Video katmanı {number}",
-    "export_dialog.project_layer_clips": "Şeffaf video katmanı klipleri: {count}"
+    "export_dialog.project_layer_clips": "Şeffaf video katmanı klipleri: {count}",
+    "keyframes.animate": "Canlandır: oynatma kafasına anahtar kare koy",
+    "keyframes.add_key": "Oynatma kafasına anahtar kare koy",
+    "keyframes.remove_key": "Oynatma kafasındaki anahtar kareyi kaldır",
+    "keyframes.remove_animation": "Animasyonu kaldır",
+    "shortcuts.next_keyframe": "Sonraki anahtar kareye git",
+    "shortcuts.previous_keyframe": "Önceki anahtar kareye git"
 }

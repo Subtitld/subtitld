@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Renderings der Videoebenen teilen",
     "collab.renders_share_tip": "Eine auf einem Computer erstellte Videoebene wird direkt und verschlüsselt an die anderen im Projekt gesendet, damit sie niemand erneut erstellen muss. Aus: Dieser Computer sendet und empfängt keine, er erstellt seine eigenen.",
     "export_dialog.project_track_video_layer": "Videoebene {number}",
-    "export_dialog.project_layer_clips": "Videoebenen-Clips mit Transparenz: {count}"
+    "export_dialog.project_layer_clips": "Videoebenen-Clips mit Transparenz: {count}",
+    "keyframes.animate": "Animieren: Keyframe am Abspielkopf setzen",
+    "keyframes.add_key": "Keyframe am Abspielkopf setzen",
+    "keyframes.remove_key": "Keyframe am Abspielkopf entfernen",
+    "keyframes.remove_animation": "Animation entfernen",
+    "shortcuts.next_keyframe": "Zum nächsten Keyframe",
+    "shortcuts.previous_keyframe": "Zum vorigen Keyframe"
 }
