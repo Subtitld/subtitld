@@ -393,7 +393,10 @@ one effect.
   stop, a drag moves one, dragging it off the bar removes it, and a
   double-click picks its colour. The whole-picture button, the shape
   picker, the make button and the settings dialog are gone. The region
-  stays the app's own.
+  stays the app's own. A picture layer's Invert and Feather sit beside
+  its mask choice on the bottom line, shown only once a mask is picked.
+  The renders' disk use, and clearing the unused ones, are on the Proxy
+  tab of the video's properties.
 - **Renders are made by themselves** (`Automatic`): low-resolution
   renders (at most 360 lines, `PREVIEW_HEIGHT`) for the preview, one at
   a time, masks first, then lowest layer first. A render that failed is

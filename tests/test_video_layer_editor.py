@@ -1,8 +1,7 @@
 """The subtitles panel's editor with a video layer selected, in the window.
 
-- A video layer has no text box: its choices (a row with its mask's invert
-  and feather, over its pile of effects) take the text box's place, from its
-  top left.
+- A video layer has no text box: its pile of effects takes the text box's
+  place, from its top left.
 - The line under it has, at its right, the layer's type (picture or mask)
   and then its layer; at its left a picture layer's mask, not a mask's; and
   no subtitle's theme, speaker or formatting.
@@ -80,15 +79,14 @@ select(video)
 check('no text box; its choices in its place',
       (shows(text_box), shows(panel), window.left_panel_subtitleslist_bottom_panel.layout().indexOf(panel)
        - window.left_panel_subtitleslist_bottom_panel.layout().indexOf(text_box)), (False, True, 1))
-check('its choices start at the top left, the pile under them',
-      (panel.row.pos().x() <= 8, panel.row.pos().y() <= 8, panel.invert_button.pos().x() <= 8,
-       panel.pile_scroll.y() >= panel.row.y() + panel.row.height()), (True, True, True, True))
+check('its pile starts at the top left', (panel.pile_scroll.x() <= 8, panel.pile_scroll.y() <= 8), (True, True))
+check('no invert or feather until a mask is picked', (shows(panel.invert_button), shows(panel.feather_selector)),
+      (False, False))
 check('the pile: its button that adds an effect shown', shows(panel.pile.add_button), True)
 check('the line under it: its mask at the left; its type, then its layer at the right; nothing else',
       shown_on_line(), [panel.mask_box, panel.strip])
 check('with room round it', panel.mask_box.layout().contentsMargins().left() > 0, True)
-check('the mask is not among the choices above', (panel.layout().indexOf(panel.mask_box), panel.row.layout().indexOf(
-    panel.mask_box)), (-1, -1))
+check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_box), -1)
 check('in that order', [panel.strip.layout().itemAt(i).widget() for i in range(2)],
       [panel.type_selector, panel.layer_selector])
 right_edge = panel.strip.mapTo(window, panel.strip.rect().topRight()).x()

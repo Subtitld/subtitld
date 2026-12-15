@@ -1,14 +1,15 @@
 """The selected video layer's choices (VIDEO_LAYERS_PLAN.md), in the
 subtitles panel's editor. A video layer has no text box: where a subtitle's
-text is typed, its choices: a row (a picture layer's mask's Invert and
-Feather, where its render is, its renders) over its pile of effects
-(interface.video_layer_pile), run first to last. At the right of the line
-under them, where a subtitle has its speaker, its strip (`strip`): its type
-(a picture layer or a mask) and the layer it is on; at its left, a picture
-layer's mask.
+text is typed, its pile of effects (interface.video_layer_pile), run
+first to last. At the right of the line under it, where a subtitle has its
+speaker, its strip (`strip`): its type (a picture layer or a mask) and the
+layer it is on; at its left, a picture layer's mask, and once one is
+picked its Invert and Feather.
 
-Renders are made by themselves (modules.video_layer_render.Automatic): the
-row says so only while one is made, or when one cannot be.
+Renders are made by themselves (modules.video_layer_render.Automatic): a
+line over the pile says so only while one is made, or when one cannot be.
+What they take on disk, and clearing those not used, is in the video's
+properties (Proxy).
 
 The layers offered are those the project has and one more above them. The
 effects are those Subtitld and the add-ons installed offer
@@ -21,15 +22,14 @@ masks), Invert and Feather. A layer's region, and the whole picture when
 it has none, stay the app's own (no choice of them here).
 """
 
-from PySide6.QtCore import QPoint, QRect, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from subtitld.interface import theme, utils
 from subtitld.interface.editor_selector import EditorSelector
-from subtitld.interface.flow_layout import FlowLayout
 from subtitld.interface.translation import _
 from subtitld.modules import (cue_kinds, history, session, video_layer_chain, video_layer_effects, video_layer_masks,
-                              video_layer_render, video_layer_store, video_layers)
+                              video_layer_render)
 
 
 class _Choice(utils.LabeledComboBox):
@@ -43,43 +43,10 @@ class _Choice(utils.LabeledComboBox):
         self.combobox.setMinimumWidth(widest + 40)
 
 
-class _Flow(FlowLayout):
-    """Left to right from the top left, wrapping when the panel is narrow;
-    on each line its items stand on one floor (a button beside a labelled
-    selector is level with its box)."""
-
-    def _arrange(self, rect, apply):
-        m = self.contentsMargins()
-        area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        lines, line, width = [], [], 0
-        for item in self._items:
-            if item.isEmpty():
-                continue
-            hint = item.sizeHint()
-            if line and width + hint.width() > area.width():
-                lines.append(line)
-                line, width = [], 0
-            line.append((item, hint))
-            width += hint.width() + self._spacing
-        if line:
-            lines.append(line)
-        y = area.y()
-        for line in lines:
-            height = max(hint.height() for _item, hint in line)
-            x = area.x()
-            for item, hint in line:
-                if apply:
-                    item.setGeometry(QRect(QPoint(x, y + height - hint.height()), hint))
-                x += hint.width() + self._spacing
-            y += height + self._spacing
-        return max(0, y - self._spacing - rect.y()) + m.bottom()
-
-
 class VideoLayerPanel(QWidget):
     """`layer` gives the video layer shown (the selected cue); `changed`
     after a change to it. The panel is the layer's choices in the text box's
-    place: a row (a picture layer's mask's Invert and Feather, where its
-    render is, its renders) over its pile of effects
+    place: its pile of effects
     (interface.video_layer_pile). `strip` (its type and layer) goes on the
     line under it, at its right, and a picture layer's mask (`mask_box`,
     padded round `mask_selector`) at its left; both shown and hidden with
@@ -95,11 +62,6 @@ class VideoLayerPanel(QWidget):
         self.setLayout(QVBoxLayout())
         self.layout().setContentsMargins(4, 4, 4, 4)
         self.layout().setSpacing(4)
-
-        self.row = QWidget()
-        self.row.setObjectName('video_layer_row')
-        self.row.setLayout(_Flow(spacing=4))
-        self.layout().addWidget(self.row)
 
         self.strip = QWidget()
         self.strip.setObjectName('video_layer_strip')
@@ -128,19 +90,20 @@ class VideoLayerPanel(QWidget):
         self.mask_box.setVisible(False)
         self.mask_box.setLayout(QHBoxLayout())
         self.mask_box.layout().setContentsMargins(4, 4, 4, 4)
+        self.mask_box.layout().setSpacing(4)
         self.mask_selector = _Choice()
         self.mask_selector.setObjectName('video_layer_mask')
         self.mask_box.layout().addWidget(self.mask_selector)
         self.mask_selector.combobox.activated.connect(self._mask_picked)
 
-        # Its mask's Invert and Feather.
+        # Its mask's Invert and Feather, beside it, shown once a mask is picked.
         self.invert_button = QPushButton()
         self.invert_button.setObjectName('video_layer_mask_invert_button')
         self.invert_button.setProperty('class', 'subtitle_formatting_button')
         self.invert_button.setCheckable(True)
         self.invert_button.setIcon(theme.icon('video_layer_mask_invert.svg'))
         self.invert_button.clicked.connect(self._invert_clicked)
-        self.row.layout().addWidget(self.invert_button)
+        self.mask_box.layout().addWidget(self.invert_button)
 
         self.feather_selector = utils.LabeledDoubleSpinBox()
         self.feather_selector.setObjectName('video_layer_mask_feather')
@@ -151,22 +114,16 @@ class VideoLayerPanel(QWidget):
         self.feather_spin.setSuffix(' px')
         self.feather_spin.setKeyboardTracking(False)
         self.feather_spin.valueChanged.connect(self._feather_changed)
-        self.row.layout().addWidget(self.feather_selector)
+        # Narrow, its name on hover: the line also has the layer's type and layer.
+        self.feather_selector.label.setVisible(False)
+        self.feather_spin.setFixedWidth(64)
+        self.mask_box.layout().addWidget(self.feather_selector)
 
         # Where its render is: said only while it is made, or when it could not be.
         self.state_label = QLabel()
         self.state_label.setObjectName('video_layer_state')
-        self.row.layout().addWidget(self.state_label)
-
-        # The renders as files of their own (modules.video_layer_bundles), and what they take on disk.
-        self.renders_button = QPushButton()
-        self.renders_button.setObjectName('video_layer_renders_button')
-        self.renders_button.setProperty('class', 'subtitle_formatting_button')
-        self.renders_button.setIcon(theme.icon('video_layer_renders.svg'))
-        self.renders_menu = QMenu(self.renders_button)
-        self.renders_menu.aboutToShow.connect(self._fill_renders_menu)
-        self.renders_button.setMenu(self.renders_menu)
-        self.row.layout().addWidget(self.renders_button)
+        self.state_label.setVisible(False)
+        self.layout().addWidget(self.state_label)
 
         # Its effects, first to last.
         from subtitld.interface.video_layer_pile import EffectPile
@@ -232,8 +189,6 @@ class VideoLayerPanel(QWidget):
         self.type_selector.fit()
         if not mask:
             self._fill_masks(cue)
-        for widget in (self.invert_button, self.feather_selector):
-            widget.setVisible(not mask)
         self.mask_box.setVisible(not mask and not self.isHidden())
         self.pile.refresh()
         self.refresh_state()
@@ -257,20 +212,22 @@ class VideoLayerPanel(QWidget):
         combo.setCurrentIndex(max(0, combo.findData(current)))
         combo.setToolTip(_('video_layer.mask_missing') if video_layer_masks.missing_mask(cue, segments) else '')
         combo.blockSignals(False)
-        self.mask_selector.fit()
+        # Shrinks (its text cut short) before the line runs out of room.
+        combo.setMinimumWidth(70)
+        combo.setMinimumContentsLength(6)
+        combo.setSizeAdjustPolicy(combo.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         linked = bool(current)
+        self.invert_button.setVisible(linked)
+        self.feather_selector.setVisible(linked)
         self.invert_button.blockSignals(True)
         self.invert_button.setChecked(bool(link.get('invert')))
         self.invert_button.blockSignals(False)
-        self.invert_button.setEnabled(linked)
         self.invert_button.setToolTip(_('video_layer.invert_mask'))
         self.invert_button.setAccessibleName(_('video_layer.invert_mask'))
-        self.feather_selector.setLabel(_('video_layer.feather'))
         self.feather_spin.blockSignals(True)
         self.feather_spin.setValue(int(round(float(link.get('feather') or 0))))
         self.feather_spin.blockSignals(False)
-        self.feather_spin.setEnabled(linked)
-        self.feather_spin.setToolTip(_('video_layer.feather_tip'))
+        self.feather_spin.setToolTip(_('video_layer.feather') + ': ' + _('video_layer.feather_tip'))
         self.feather_spin.setAccessibleName(_('video_layer.feather'))
 
     def refresh_state(self):
@@ -279,8 +236,6 @@ class VideoLayerPanel(QWidget):
         cue = self._current()
         if cue is None:
             return
-        self.renders_button.setToolTip(_('video_layer.renders'))
-        self.renders_button.setAccessibleName(_('video_layer.renders'))
         state = video_layer_render.state(cue)
         job = video_layer_render.job_for(cue)
         text, tip = '', ''
@@ -305,52 +260,6 @@ class VideoLayerPanel(QWidget):
         video_layer_render.forget_states()
         self.refresh_state()
         self.changed.emit()
-
-    # --------------------------------------------------------------- renders
-    def _media(self):
-        """(video path, fingerprint, store) of the video open, or Nones."""
-        path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
-        fingerprint = video_layers.media_fingerprint(path) if path else ''
-        return path, fingerprint, video_layer_store.for_media(fingerprint)
-
-    def _made_keys(self):
-        """{render key: label} of the project's layers made for the video open."""
-        _path, fingerprint, store = self._media()
-        if store is None:
-            return {}
-        segments = session.SUBTITLE.segments
-        out = {}
-        for cue in cue_kinds.video_layers(segments):
-            if video_layer_chain.has_effects(cue):
-                key = video_layers.render_key(cue, segments, fingerprint)
-                if store.ready(key):
-                    out.setdefault(key, cue.get('text') or '')
-        return out
-
-    def _fill_renders_menu(self):
-        menu = self.renders_menu
-        menu.clear()
-        _path, _fingerprint, store = self._media()
-        made = self._made_keys()
-        size = video_layer_store.total_size()
-        kept = menu.addAction(_('video_layer.renders_size').format(size=_size_text(size)))
-        kept.setEnabled(False)
-        clear = menu.addAction(_('video_layer.clear_renders'))
-        clear.setEnabled(store is not None and len(store.keys()) > len(made))
-        clear.triggered.connect(self._clear)
-
-    def _clear(self):
-        _path, _fingerprint, store = self._media()
-        if store is None:
-            return
-        dialog = utils.SimpleDialog(self.window(), title=_('video_layer.clear_renders'))
-        text = QLabel(_('video_layer.clear_renders_text'))
-        text.setWordWrap(True)
-        dialog.content.layout().addWidget(text)
-        dialog.accept_button.setText(_('video_layer.clear'))
-        if dialog.exec():
-            store.clear(keep=set(self._made_keys()))
-            video_layer_render.came('')
 
     # --------------------------------------------------------------- changes
     def _layer_picked(self, index):
@@ -415,11 +324,3 @@ class VideoLayerPanel(QWidget):
 
     def _feather_changed(self, value):
         self._set_link(lambda link: link.update(feather=float(value)))
-
-
-def _size_text(size):
-    if size >= 1024 ** 3:
-        return f'{size / 1024 ** 3:.1f} GB'
-    if size >= 1024 ** 2:
-        return f'{size / 1024 ** 2:.1f} MB'
-    return f'{max(0, round(size / 1024))} KB'
