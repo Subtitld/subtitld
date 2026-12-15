@@ -97,7 +97,7 @@ one picker; a tracker is named `<add-on id>/<tracker id>`.
 screen, a logo: flat and rigid; an object is a person, a face, a thing);
 `speed` lets it warn before a slow one.
 
-    request:  {tracker, frames_path, frames_rect: [x, y, w, h],
+    request:  {tracker, frames_path, frames_format, frames_size: [w, h], frames_rect: [x, y, w, h],
                start_frame, end_frame, reference_frame, fps, width, height,
                box: [x, y, w, h], options}
     partial:  {samples: [[frame, x, y, w, h, confidence], ...]}   # as they come

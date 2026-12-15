@@ -507,9 +507,9 @@ class VideoTrackProvider(Provider):
     picture and a box on one of its frames, follow what the box holds
     through the stretch, both ways from that frame.
 
-    The trackers it offers are in ``trackers``: ``[{id, name, kind, speed}]``,
-    ``kind`` 'surface' (flat, rigid things) or 'object', ``speed`` 'fast' or
-    'slow'.
+    The trackers it offers are in ``trackers``: ``[{id, name, kind, speed,
+    frames}]``, ``kind`` 'surface' (flat, rigid things) or 'object', ``speed``
+    'fast' or 'slow', ``frames`` 'ffv1' or 'gray' (how it reads them).
 
     Signals
     -------

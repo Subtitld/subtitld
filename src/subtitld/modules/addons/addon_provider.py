@@ -1096,11 +1096,14 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
 
 TRACKER_KINDS = ('surface', 'object')
 TRACKER_SPEEDS = ('fast', 'slow')
+# How a tracker reads the frames: a lossless RGB video (FFV1), or every
+# frame's grey levels one after another, a byte a pixel (raw 8-bit grey).
+TRACKER_FRAMES = ('ffv1', 'gray')
 
 
 def _trackers_of(manifest: dict) -> list[dict]:
     """The trackers a `video.track` manifest declares, cleaned: each with an
-    id (no slash), a name, a kind and a speed."""
+    id (no slash), a name, a kind, a speed and the frames it reads."""
     out, seen = [], set()
     for tracker in manifest.get('trackers') or []:
         if not isinstance(tracker, dict):
@@ -1111,7 +1114,8 @@ def _trackers_of(manifest: dict) -> list[dict]:
         seen.add(tracker_id)
         out.append({'id': tracker_id, 'name': str(tracker.get('name') or tracker_id),
                     'kind': tracker.get('kind') if tracker.get('kind') in TRACKER_KINDS else 'object',
-                    'speed': tracker.get('speed') if tracker.get('speed') in TRACKER_SPEEDS else 'fast'})
+                    'speed': tracker.get('speed') if tracker.get('speed') in TRACKER_SPEEDS else 'fast',
+                    'frames': tracker.get('frames') if tracker.get('frames') in TRACKER_FRAMES else 'ffv1'})
     return out
 
 
@@ -1133,18 +1137,20 @@ class AddonVideoTrackProvider(_AddonProviderMixin, VideoTrackProvider):
 
     Protocol for ``video.track`` (MOTION_TRACKING_PLAN.md)::
 
-        request:  {tracker, frames_path, frames_rect: [x, y, w, h],
-                   start_frame, end_frame, reference_frame, fps,
+        request:  {tracker, frames_path, frames_format, frames_size: [w, h],
+                   frames_rect: [x, y, w, h], start_frame, end_frame, reference_frame, fps,
                    width, height, box: [x, y, w, h], options}
         partial:  {samples: [[frame, x, y, w, h, confidence], ...]}
         progress: {value, message}                  # 0..1
         result:   {samples: [[frame, x, y, w, h, confidence], ...]}
 
-    ``frames_path`` is a lossless RGB video (FFV1) of frames start_frame up
-    to end_frame (not included), in the colours the preview shows, of the
-    area ``frames_rect`` of the picture (``width`` x ``height``), possibly
-    scaled down: read the frames' size from the file, and take them to cover
-    ``frames_rect``. ``reference_frame`` is one of them: ``box`` is on it, and the tracker
+    ``frames_path`` holds frames start_frame up to end_frame (not
+    included), in the colours the preview shows, of the area
+    ``frames_rect`` of the picture (``width`` x ``height``), scaled down to
+    ``frames_size`` ([w, h]): they cover ``frames_rect``. As the tracker's
+    ``frames`` in the manifest says, and the request's ``frames_format``:
+    'ffv1', a lossless RGB video (FFV1), or 'gray', every frame's grey
+    levels one after another, w x h bytes a frame, rows top to bottom. ``reference_frame`` is one of them: ``box`` is on it, and the tracker
     goes forward to the end and back to the start from it. ``box`` and
     every sample are fractions of the whole picture: x, y the box's top
     left in the request, the centre in a sample; w, h its size. A

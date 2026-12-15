@@ -25,6 +25,7 @@ from pathlib import Path
 ADDON_ID = 'mock-track'
 TRACKERS = [
     {'id': 'steady', 'name': 'Steady', 'kind': 'surface', 'speed': 'fast'},
+    {'id': 'grey', 'name': 'Grey', 'kind': 'surface', 'speed': 'fast', 'frames': 'gray'},
     {'id': 'slow', 'name': 'Slow', 'kind': 'object', 'speed': 'slow'},
     {'id': 'fail', 'name': 'Fail', 'kind': 'weird', 'speed': 'weird'},
     {'id': 'bad/id', 'name': 'Not one'},
@@ -58,7 +59,10 @@ def emit(frame):
         sys.stdout.flush()
 
 
-def frames_read(path):
+def frames_read(path, params=None):
+    if params and params.get('frames_format') == 'gray':
+        width, height = params['frames_size']
+        return os.path.getsize(path) // (width * height), width, height
     probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries',
                             'stream=width,height,nb_read_frames', '-of', 'json', path], capture_output=True, text=True)
     stream = json.loads(probe.stdout)['streams'][0]
@@ -66,7 +70,7 @@ def frames_read(path):
 
 
 def steady(req_id, params):
-    count, width, height = frames_read(params['frames_path'])
+    count, width, height = frames_read(params['frames_path'], params)
     with open(os.path.join(os.environ['MOCK_TRACK_ROOT'], 'last_request.json'), 'w') as handle:
         json.dump({'params': params, 'frames': count, 'size': [width, height]}, handle)
     x, y, w, h = params['box']
@@ -110,7 +114,7 @@ def main():
             continue
         if kind == 'video.track':
             params = frame.get('params') or {}
-            work = {'steady': steady, 'slow': slow}.get(params.get('tracker'), fail)
+            work = {'steady': steady, 'grey': steady, 'slow': slow}.get(params.get('tracker'), fail)
             threading.Thread(target=work, args=(frame['id'], params), daemon=True).start()
 
 

@@ -2,10 +2,11 @@
 add-ons offer, the stretch of the cue a tracker can follow (cut at the shot
 changes around the reference frame), the frames it reads, and the request.
 
-1. Subtitld writes the cue's stretch of picture as a lossless RGB video
-   (FFV1, video_layer_render.write_frames), in the colours the preview
-   shows, scaled down to at most TRACK_WIDTH across: a tracker never decodes
-   the video itself.
+1. Subtitld writes the cue's stretch of picture in the colours the preview
+   shows, scaled down to fit TRACK_WIDTH x TRACK_HEIGHT: as a lossless RGB
+   video (FFV1, video_layer_render.write_frames), or, for a tracker that
+   asks for it ('frames': 'gray'), as raw grey levels, which it reads with
+   nothing but numpy. A tracker never decodes the video itself.
 2. The add-on is asked (`video.track`) with the box the user drew on the
    reference frame, and follows it both ways from there. The samples it
    finds come in parts, for the preview to draw the path as it grows.
@@ -39,6 +40,7 @@ class Tracker(NamedTuple):
     name: str
     kind: str = 'object'    # 'surface' or 'object'
     speed: str = 'fast'     # 'fast' or 'slow'
+    frames: str = 'ffv1'    # 'ffv1' or 'gray': how it reads the frames
 
     @property
     def addon(self):
@@ -62,7 +64,8 @@ def available():
     for provider in sorted(_providers(), key=lambda p: p.id):
         for found in getattr(provider, 'trackers', []) or []:
             out.append(Tracker(id=f'{provider.id}/{found["id"]}', name=found.get('name') or found['id'],
-                               kind=found.get('kind') or 'object', speed=found.get('speed') or 'fast'))
+                               kind=found.get('kind') or 'object', speed=found.get('speed') or 'fast',
+                               frames=found.get('frames') or 'ffv1'))
     return out
 
 
@@ -108,6 +111,45 @@ def cuts_for(path):
         return shot_changes.cached_shot_changes(path) or []
     except Exception:
         return []
+
+
+def write_gray_frames(video_path, out_path, first, end, rate, colors, size, cancelled=lambda: False,
+                      progress=lambda value: None, processes=None):
+    """Frames `first` up to `end` of `video_path` as raw grey levels at
+    `out_path`, scaled to `size` (width, height): a byte a pixel, one frame
+    after another. The number of frames written (fewer than asked where the
+    video ends)."""
+    import subprocess
+    width, height = int(size[0]), int(size[1])
+    count = max(1, end - first)
+    seek = max(0.0, (first - 0.5) / rate)
+    command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-ss', f'{seek:.6f}', '-i', str(video_path),
+               '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count),
+               '-vf', f'{video_layers.rgb_filter(colors)},scale={width}:{height}:flags=area,format=gray',
+               '-f', 'rawvideo', '-pix_fmt', 'gray', '-']
+    processes = processes if processes is not None else []
+    frame_bytes = width * height
+    written = 0
+    decode = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    processes.append(decode)
+    try:
+        with open(out_path, 'wb') as handle:
+            while written < count:
+                if cancelled():
+                    raise video_layer_render.Cancelled()
+                data = decode.stdout.read(frame_bytes)
+                if len(data) < frame_bytes:
+                    break
+                handle.write(data)
+                written += 1
+                progress(written / count)
+        decode.stdout.close()
+        decode.wait(timeout=30)
+    finally:
+        video_layer_render._kill(decode)
+    if written == 0:
+        raise RuntimeError('The video has no picture there')
+    return written
 
 
 # --------------------------------------------------------------------------- #
@@ -164,16 +206,24 @@ class TrackJob(QObject):
                 raise RuntimeError('The video has no picture')
             self.folder = tempfile.mkdtemp(prefix='track-', dir=_folder())
             colors = video_layers.picture_colors(self.video_path)
-            frames_path = os.path.join(self.folder, 'frames.mkv')
-            written = video_layer_render.write_frames(
-                self.video_path, frames_path, self.first, self.end, self.rate, colors, [0, 0, width, height],
-                cancelled=lambda: self.stopped, progress=lambda value: self._report(0.1 * value, self.PREPARING),
-                processes=self.processes, scaled=scaled_size(width, height))
+            size = scaled_size(width, height)
+            progress = lambda value: self._report(0.1 * value, self.PREPARING)
+            if self.tracker.frames == 'gray':
+                frames_path = os.path.join(self.folder, 'frames.gray')
+                written = write_gray_frames(self.video_path, frames_path, self.first, self.end, self.rate, colors,
+                                            size, cancelled=lambda: self.stopped, progress=progress,
+                                            processes=self.processes)
+            else:
+                frames_path = os.path.join(self.folder, 'frames.mkv')
+                written = video_layer_render.write_frames(
+                    self.video_path, frames_path, self.first, self.end, self.rate, colors, [0, 0, width, height],
+                    cancelled=lambda: self.stopped, progress=progress, processes=self.processes, scaled=size)
             if self.stopped:
                 raise video_layer_render.Cancelled()
             self.end = self.first + written
             self.reference = min(self.reference, self.end - 1)
             self._prepared.emit({'tracker': self.tracker.tracker, 'frames_path': frames_path,
+                                 'frames_format': self.tracker.frames, 'frames_size': list(size),
                                  'frames_rect': [0, 0, width, height], 'start_frame': self.first,
                                  'end_frame': self.end, 'reference_frame': self.reference, 'fps': self.rate,
                                  'width': width, 'height': height, 'box': self.box, 'options': {}})

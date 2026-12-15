@@ -67,8 +67,8 @@ print('trackers from add-ons')
 mock_track_addon.install(session.PATH_SUBTITLD_ADDONS)
 get_manager().discover()
 check('declared in the manifest', [tuple(found) for found in tracking_job.available()],
-      [('mock-track/steady', 'Steady', 'surface', 'fast'), ('mock-track/slow', 'Slow', 'object', 'slow'),
-       ('mock-track/fail', 'Fail', 'object', 'fast')])
+      [('mock-track/steady', 'Steady', 'surface', 'fast', 'ffv1'), ('mock-track/grey', 'Grey', 'surface', 'fast', 'gray'),
+       ('mock-track/slow', 'Slow', 'object', 'slow', 'ffv1'), ('mock-track/fail', 'Fail', 'object', 'fast', 'ffv1')])
 check('not one here', tracking_job.get('nobody/nothing'), None)
 
 session.CONFIG = {}
@@ -105,6 +105,18 @@ check('keys made', keyframes.animates(cue, 'position.h'), True)
 check('it moves right with the box', round(position.as_percent(position.at(cue, 0.6).h), 1), 5.0)
 check('and held where it was lost', position.as_percent(position.at(cue, 1.5).h), 10.0)
 check('left before it', position.as_percent(position.at(cue, 0.0).h), -10.0)
+
+print('grey frames')
+job = tracking_job.track(dict(cue), 'mock-track/grey', 0.4, [0.4, 0.4, 0.2, 0.2])
+result = []
+job.finished.connect(lambda made, message: result.append((made, message)))
+wait(lambda: result)
+request = json.loads((Path(session.PATH_SUBTITLD_ADDONS) / 'mock-track' / 'last_request.json').read_text())
+check('asked for grey frames', (request['params']['frames_format'], request['params']['frames_size']),
+      ('gray', [1280, 720]))
+check('every frame written, a byte a pixel', request['frames'], 40)
+check('the same track', len(result[0][0]['samples']), 40)
+check('ffv1 by default', params['frames_format'], 'ffv1')
 
 print('stopping and failing')
 job = tracking_job.track(dict(cue), 'mock-track/slow', 0.4, [0.4, 0.4, 0.2, 0.2])
