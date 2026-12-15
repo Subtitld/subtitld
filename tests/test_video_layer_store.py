@@ -56,9 +56,28 @@ key = video_layers.render_key(base, [base], 'media', 25)
 check('the same for the same', video_layers.render_key(dict(base), [base], 'media', 25), key)
 moved = dict(base, text='Other', id='y', layer=4)
 check('not by its label, id or layer (nothing below)', video_layers.render_key(moved, [moved], 'media', 25), key)
-for name, change in (('effect', {'effect': 'a/c'}), ('settings', {'effect_settings': {'s': 2}}),
+def pile(*entries):
+    return [{'uid': f'u{number}', 'id': effect, 'settings': settings} for number, (effect, settings) in enumerate(entries)]
+
+
+for name, change in (('effect', {'effects': pile(('a/c', {'s': 1}))}), ('settings', {'effects': pile(('a/b', {'s': 2}))}),
                      ('region', {'region': {'x': .2, 'y': .1, 'w': .2, 'h': .2}}), ('frames', {'end': 3.1})):
     check(f'changed by its {name}', video_layers.render_key(dict(base, **change), [base], 'media', 25) != key, True)
+check('changed by another effect on its pile',
+      video_layers.render_key(dict(base, effects=pile(('a/b', {'s': 1}), ('a/c', {}))), [base], 'media', 25) != key, True)
+two = dict(base, effects=pile(('a/b', {'s': 1}), ('a/c', {})))
+check('changed by the order of its pile',
+      video_layers.render_key(two, [two], 'media', 25)
+      != video_layers.render_key(dict(base, effects=pile(('a/c', {}), ('a/b', {'s': 1}))), [base], 'media', 25), True)
+switched_off = dict(base, effects=pile(('a/b', {'s': 1})) + [{'uid': 'off', 'id': 'a/c', 'settings': {}, 'enabled': False}])
+check('not by an effect switched off', video_layers.render_key(switched_off, [switched_off], 'media', 25), key)
+check('nor by the uids of its effects',
+      video_layers.render_key(dict(base, effects=[dict(base['effects'][0], uid='other')]), [base], 'media', 25), key)
+check('the video\'s own size is another render', video_layers.render_key(base, [base], 'media', 25, full=True) != key,
+      True)
+check('the preview\'s size: at most 360 lines, even', (video_layers.render_size(1920, 1080), video_layers.render_size(
+    640, 360), video_layers.render_size(1000, 1001), video_layers.render_size(1920, 1080, full=True)),
+      ((640, 360), (640, 360), (360, 360), (1920, 1080)))
 check('changed by the media', video_layers.render_key(base, [base], 'other', 25) != key, True)
 check('changed by the frame rate', video_layers.render_key(base, [base], 'media', 30) != key, True)
 under = dict(cue_kinds.new_video_layer(0, 5, layer=1, effect='a/u'), id='u')
@@ -66,7 +85,7 @@ over = dict(base, layer=2)
 with_under = video_layers.render_key(over, [under, over], 'media', 25)
 check('a layer below changes it', with_under != video_layers.render_key(over, [over], 'media', 25), True)
 check('and a change to the one below changes it again',
-      video_layers.render_key(over, [dict(under, effect='a/v'), over], 'media', 25) != with_under, True)
+      video_layers.render_key(over, [dict(under, effects=pile(('a/v', {}))), over], 'media', 25) != with_under, True)
 apart = dict(under, region={'x': .7, 'y': .7, 'w': .2, 'h': .2})
 check('one below elsewhere in the picture does not',
       video_layers.render_key(over, [apart, over], 'media', 25), video_layers.render_key(over, [over], 'media', 25))
@@ -167,9 +186,10 @@ check('where, of the picture', (area.x(), area.y(), round(area.width(), 5), roun
 check('decoded', (image.width(), image.height(), image.pixelColor(1, 1).name()), (8, 4, '#ff0000'))
 check('a frame with no patch: nothing', wait(lambda: painter.layers(1.6), 0.5), False)
 check('outside the layer: nothing', painter.layers(5.0), [])
-layer['effect'] = 'a/other'
+kept = layer['effects']
+layer['effects'] = pile(('a/other', {}))
 check('changed, out of date: not drawn', wait(lambda: painter.layers(1.52), 0.5), False)
-layer['effect'] = 'a/b'
+layer['effects'] = kept
 check('back as it was: drawn again', wait(lambda: painter.layers(1.52)), True)
 painter.close()
 

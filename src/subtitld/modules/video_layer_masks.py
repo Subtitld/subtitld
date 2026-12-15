@@ -4,9 +4,10 @@ A mask is a video layer whose 'role' is 'mask' (cue_kinds.is_mask). It is
 never drawn as picture. It is either **drawn**, a 'mask_shape' ('rect',
 'ellipse' or 'polygon') filling its region, whose 'mask_points' (for a
 polygon) are in 0..1 of that region and whose region may be keyframed; or
-**generated**, an 'effect' that makes a mask (an add-on effect declaring
-"makes": "mask"), made and stored like any render, of which only the alpha
-is used. A mask with neither covers nothing.
+**generated**, by its pile of effects (modules.video_layer_chain), made
+and stored like any render, of which only the alpha is used. A mask with
+neither covers nothing. (New masks are generated: drawn shapes are kept for
+the projects that have them, and are to come back as an effect.)
 
 A picture layer uses one with its 'mask' dict, {'id', 'invert', 'feather'}:
 the mask's cue id, whether the layer shows everywhere but the mask, and how
@@ -133,8 +134,9 @@ def masked_by(mask, segments):
 
 
 def generated(mask):
-    """Whether a mask is made by an effect (its shape is then not used)."""
-    return bool(is_mask(mask) and mask.get('effect'))
+    """Whether a mask is made by its effects (its shape is then not used)."""
+    from subtitld.modules import video_layer_chain
+    return bool(is_mask(mask) and video_layer_chain.has_effects(mask))
 
 
 def shape_of(mask):
@@ -156,7 +158,7 @@ def region_at(mask, seconds):
     return cue_kinds.clean_region(keyframes.value_at(mask, 'region', into))
 
 
-def signature(cue, segments, fingerprint, rate=None):
+def signature(cue, segments, fingerprint, rate=None, full=False):
     """What decides the matte picture layer `cue` is laid through, for the
     render keys of the layers above it; None when it has no mask."""
     mask = mask_of(cue, segments)
@@ -168,7 +170,7 @@ def signature(cue, segments, fingerprint, rate=None):
     link.pop('id', None)
     what = {'link': link, 'frames': list(video_layers.frame_range(mask, rate))}
     if generated(mask):
-        what['render'] = video_layers.render_key(mask, segments, fingerprint, rate)
+        what['render'] = video_layers.render_key(mask, segments, fingerprint, rate, full=full)
     else:
         what['shape'] = shape_of(mask) or ''
         what['region'] = cue_kinds.clean_region(mask.get('region'))
@@ -190,7 +192,7 @@ class Matte:
     Draws and keeps the last MATTES_KEPT mattes; safe to share between
     threads."""
 
-    def __init__(self, cue, segments, rate, store=None, fingerprint=None):
+    def __init__(self, cue, segments, rate, store=None, fingerprint=None, full=False):
         from subtitld.modules import video_layers
         mask = mask_of(cue, segments)
         self.link = dict(link_of(cue) or {})
@@ -198,7 +200,7 @@ class Matte:
         self.rate = float(rate)
         self.first, self.end = video_layers.frame_range(mask, rate) if mask else (0, 0)
         self.store = store
-        self.key = video_layers.render_key(mask, segments, fingerprint, rate) \
+        self.key = video_layers.render_key(mask, segments, fingerprint, rate, full=full) \
             if mask is not None and generated(mask) else None
         self.lock = threading.Lock()
         self.kept = OrderedDict()
@@ -307,12 +309,12 @@ class Matte:
         return out
 
 
-def matte_for(cue, segments, rate, store=None, fingerprint=None):
+def matte_for(cue, segments, rate, store=None, fingerprint=None, full=False):
     """A Matte for picture layer `cue`, or None when it has no mask (or its
     mask is gone)."""
     if mask_of(cue, segments) is None:
         return None
-    return Matte(cue, segments, rate, store=store, fingerprint=fingerprint)
+    return Matte(cue, segments, rate, store=store, fingerprint=fingerprint, full=full)
 
 
 def soften(image, radius):

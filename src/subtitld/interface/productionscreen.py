@@ -47,6 +47,8 @@ def load(self):
         lambda cue_id: getattr(self, 'timeline_widget', None) is not None and self.timeline_widget.update())
     video_layer_render.hub.made.connect(self.preview_panel_player._video_layer_patches.forget)
     QApplication.instance().aboutToQuit.connect(video_layer_render.cancel_all)
+    # The preview's renders are made by themselves (modules.video_layer_render.Automatic).
+    video_layer_render.automatic.start()
     
     self.main_horizontal_splitter.setSizes(session.CONFIG['interface_splitters'].get('main_horizontal', [25, 75]))
 

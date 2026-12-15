@@ -61,8 +61,8 @@ check('a link keeps only what is not the default',
        {'id': 'm1', 'feather': video_layer_masks.MAX_FEATHER}, None, None])
 
 
-def layer(cue_id, start, end, number, **fields):
-    cue = dict(cue_kinds.new_video_layer(start, end, layer=number), id=cue_id)
+def layer(cue_id, start, end, number, effect='', **fields):
+    cue = dict(cue_kinds.new_video_layer(start, end, layer=number, effect=effect), id=cue_id)
     cue.update(fields)
     return cue
 
@@ -147,7 +147,7 @@ check('both halves are masks with the shape and points',
 check('the points are copies', halves[0]['mask_points'] is halves[1]['mask_points'], False)
 subtitles.slice_subtitle(selected_subtitle=cut_layer, position=1.0)
 check('both halves of a masked layer keep the link',
-      [c.get('mask') for c in session.SUBTITLE.segments if c.get('effect') == 'mock/e'],
+      [c.get('mask') for c in session.SUBTITLE.segments if [e['id'] for e in c['effects']] == ['mock/e']],
       [{'id': 'm2', 'invert': True, 'feather': 12.5}] * 2)
 
 print('mattes')
@@ -349,7 +349,8 @@ check('frames before the mask starts are left out of the track', (min(kept), len
 
 print('the panel')
 from subtitld.interface.translation import _
-from subtitld.interface.video_layer_panel import SHAPE, VideoLayerPanel
+from subtitld.interface.video_layer_panel import VideoLayerPanel
+from subtitld.modules import video_layer_builtin, video_layer_chain
 from subtitld.modules import cue_ids, history
 picture_one = layer('q1', 0, 2, 1, effect='mock/a', text='Blur')
 to_mask = layer('q2', 0, 2, 2, text='Face')
@@ -360,10 +361,9 @@ shown = {'cue': to_mask}
 panel = VideoLayerPanel(lambda: shown['cue'])
 panel.show()
 panel.refresh()
-check('a picture layer: mask picker, invert and feather; no key button',
+check('a picture layer: mask picker, invert and feather',
       (panel.mask_selector.isVisible(), panel.invert_button.isVisible(), panel.feather_selector.isVisible(),
-       panel.region_key.isVisible(), panel.type_selector.combobox.currentText()),
-      (True, True, True, False, _('video_layer.type.picture')))
+       panel.type_selector.combobox.currentText()), (True, True, True, _('video_layer.type.picture')))
 check('its type and layer are the strip, shown with it',
       ([panel.strip.layout().itemAt(i).widget() for i in range(panel.strip.layout().count())],
        panel.strip.isVisible()), ([panel.type_selector, panel.layer_selector], True))
@@ -380,15 +380,12 @@ check('nothing to pick yet: no mask, invert and feather off',
       ([panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())],
        panel.invert_button.isEnabled(), panel.feather_spin.isEnabled()), ([_('video_layer.no_mask')], False, False))
 pick_type(True)
-check('made a mask: a rectangle, the shape picker and the key button',
-      (to_mask.get('role'), to_mask.get('mask_shape'), panel.effect_selector.label.text(), panel.region_key.isVisible(),
-       panel.mask_selector.isVisible()), ('mask', 'rect', _('video_layer.mask_shape'), True, False))
-check('shapes offered', [panel.effect_selector.combobox.itemData(i) for i in range(panel.effect_selector.combobox.count())],
-      [SHAPE, SHAPE + 'rect', SHAPE + 'ellipse', SHAPE + 'polygon'])
-combo = panel.effect_selector.combobox
-combo.setCurrentIndex(combo.findData(SHAPE + 'polygon'))
-combo.activated.emit(combo.currentIndex())
-check('a polygon, with the hint', (to_mask.get('mask_shape'), bool(combo.toolTip())), ('polygon', True))
+check('made a mask: no shape (a mask is its pile\'s alpha), no mask picker',
+      (to_mask.get('role'), 'mask_shape' in to_mask, panel.mask_selector.isVisible(), panel.pile.isVisible()),
+      ('mask', False, False, True))
+panel.pile.add(video_layer_builtin.FILL)
+check('a mask piles effects too: a Fill on it', [e['id'] for e in to_mask['effects']], [video_layer_builtin.FILL])
+check('a mask with a pile is made like a layer', video_layer_masks.generated(to_mask), True)
 shown['cue'] = picture_one
 panel.refresh()
 masks_offered = [panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())]
@@ -407,7 +404,10 @@ check('one undo takes the feather back', picture_one.get('mask'), {'id': to_mask
 shown['cue'] = to_mask
 panel.refresh()
 pick_type(False)
-check('a picture layer again: its shape goes', ('role' in to_mask, 'mask_shape' in to_mask), (False, False))
+check('a picture layer again: its pile stays', ('role' in to_mask, [e['id'] for e in to_mask['effects']]),
+      (False, [video_layer_builtin.FILL]))
+shown['cue'] = to_mask
+panel.refresh()
 shown['cue'] = picture_one
 panel.refresh()
 check('the layer that used it says its mask is gone',
@@ -423,6 +423,13 @@ mock_patch_addon.install(session.PATH_SUBTITLD_ADDONS)
 get_manager().discover()
 check('offered to masks only', [(e.id, e.makes_mask) for e in video_layer_effects.available() if e.addon == 'mock-patch'],
       [('mock-patch/invert', False), ('mock-patch/listen', False), ('mock-patch/bright', True)])
+video_layer_chain.set_effects(to_mask, [video_layer_chain.new_entry('mock-patch/bright'),
+                                      video_layer_chain.new_entry(video_layer_builtin.FILL)])
+shown['cue'] = to_mask
+pick_type(True)
+pick_type(False)
+check('a picture layer again: the effects only a mask has go', [e['id'] for e in to_mask['effects']],
+      [video_layer_builtin.FILL])
 halves = os.path.join(folder, 'halves.mp4')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
                 'color=c=white:size=64x32:rate=25:duration=1,drawbox=x=32:y=0:w=32:h=32:color=black:t=fill',
@@ -460,7 +467,7 @@ check('the red layer shows on the bright half only', (alpha(shown_through, 10, 1
 check('the mask is no picture layer', [c['id'] for c in cue_kinds.picture_layers(session.SUBTITLE.segments)],
       ['gp', 'go'])
 before_key = video_layers.render_key(over, session.SUBTITLE.segments, halves_print, RATE)
-made_mask['effect_settings'] = {'threshold': 250}
+made_mask['effects'][0]['settings'] = {'threshold': 250}
 check('another threshold: the layers above it are out of date',
       video_layers.render_key(over, session.SUBTITLE.segments, halves_print, RATE) != before_key, True)
 

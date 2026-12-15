@@ -39,6 +39,7 @@ from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
 from subtitld.modules import review
+from subtitld.modules import video_layer_chain
 from subtitld.modules import video_layer_masks
 from subtitld.modules import xmltree
 from subtitld.modules.video_link import web_link
@@ -866,13 +867,12 @@ def _video_layer_element(layer):
         attributes['id'] = str(layer['id'])
     attributes.update({'start': format_time(float(layer['start'])), 'stop': format_time(float(layer['end'])),
                        'layer': str(cue_kinds.layer_of(layer))})
-    if layer.get('effect'):
-        attributes['effect'] = str(layer['effect'])
     body = {}
     if str(layer.get('text') or '').strip():
         body['label'] = str(layer['text']).strip()
-    if layer.get('effect_settings'):
-        body['settings'] = layer['effect_settings']
+    effects = video_layer_chain.clean(video_layer_chain.effects_of(layer))
+    if effects:
+        body['effects'] = effects
     region = cue_kinds.clean_region(layer.get('region'))
     if region:
         body['region'] = region
@@ -908,9 +908,11 @@ def _read_video_layer(element):
         body = {}
     body = body if isinstance(body, dict) else {}
     settings = body.get('settings')
+    # A layer written before piles has one 'effect' (an attribute) and its 'settings'.
     layer = cue_kinds.new_video_layer(start, max(start, end), layer=element.attrs.get('layer'),
                                       effect=element.attrs.get('effect') or '',
                                       settings=settings if isinstance(settings, dict) else None,
+                                      effects=body.get('effects') if isinstance(body.get('effects'), list) else None,
                                       region=body.get('region'),
                                       text=body.get('label') if isinstance(body.get('label'), str) else '')
     if element.attrs.get('id'):

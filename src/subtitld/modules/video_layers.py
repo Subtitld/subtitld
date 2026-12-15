@@ -3,8 +3,9 @@ covers and the key it is stored and shared by. Qt-free.
 
 A render is addressed by its **render key**, worked out the same way on
 every computer from what decides its pixels: the media (by its content's
-fingerprint, not its path), the frame rate, the effect and its settings,
-the region, the frames, and the render keys of the layers below it that it
+fingerprint, not its path), the frame rate, the pile of effects and their
+settings (modules.video_layer_chain), its size (`full`: the video's own,
+for an export; else the preview's, at most PREVIEW_HEIGHT lines), the region, the frames, and the render keys of the layers below it that it
 is applied over (cue_kinds.below), with their masks when they have one
 (modules.video_layer_masks). The layer's label, id and number are
 not in it: moved to another layer over the same ones, it is the same render.
@@ -24,8 +25,11 @@ import threading
 
 from subtitld.modules import cue_kinds, session
 
-KEY_VERSION = 1
+KEY_VERSION = 2
 DEFAULT_FPS = 25.0
+# The preview's renders are made this many lines high at most (fewer pixels
+# to make and keep); an export makes them at the video's own size.
+PREVIEW_HEIGHT = 360
 
 _fingerprints = {}
 _fingerprints_lock = threading.Lock()
@@ -92,34 +96,47 @@ def current_fingerprint():
     return media_fingerprint(video.get('filepath'))
 
 
-def render_key(cue, segments, fingerprint, rate=None, _seen=None):
-    """The render key of video layer `cue` among `segments` (see above)."""
+def render_size(width, height, full=False):
+    """(width, height) a render of a `width` x `height` video is made at:
+    its own for `full`, else at most PREVIEW_HEIGHT lines, in even numbers."""
+    width, height = int(width), int(height)
+    if full or height <= PREVIEW_HEIGHT or width <= 0 or height <= 0:
+        return width, height
+    scaled = max(2, int(round(width * PREVIEW_HEIGHT / height / 2)) * 2)
+    return scaled, PREVIEW_HEIGHT
+
+
+def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
+    """The render key of video layer `cue` among `segments` (see above);
+    `full` for the video's own size."""
+    from subtitld.modules import video_layer_chain
     rate = rate or fps()
     seen = set(_seen or ())
     seen.add(id(cue))
-    below = [_below_entry(other, segments, fingerprint, rate, seen)
+    below = [_below_entry(other, segments, fingerprint, rate, seen, full)
              for other in cue_kinds.below(cue, segments) if id(other) not in seen]
     first, end = frame_range(cue, rate)
     what = {'v': KEY_VERSION, 'media': fingerprint or '', 'fps': round(float(rate), 3),
-            'effect': cue.get('effect') or '', 'settings': cue.get('effect_settings') or {},
+            'effects': video_layer_chain.key_part(cue), 'size': 'full' if full else PREVIEW_HEIGHT,
             'region': cue_kinds.clean_region(cue.get('region')), 'frames': [first, end], 'below': below}
     text = json.dumps(what, sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:40]
 
 
-def _below_entry(other, segments, fingerprint, rate, seen):
+def _below_entry(other, segments, fingerprint, rate, seen, full=False):
     """A layer below as a render key takes it in: its own key, and what decides
     its mask when it has one (modules.video_layer_masks: it is laid through it)."""
     from subtitld.modules import video_layer_masks
-    key = render_key(other, segments, fingerprint, rate, seen)
-    masked = video_layer_masks.signature(other, segments, fingerprint, rate)
+    key = render_key(other, segments, fingerprint, rate, seen, full=full)
+    masked = video_layer_masks.signature(other, segments, fingerprint, rate, full=full)
     return key if masked is None else {'key': key, 'mask': masked}
 
 
-def keys(segments, fingerprint, rate=None):
+def keys(segments, fingerprint, rate=None, full=False):
     """{id(cue): render key} of every video layer of `segments`."""
     rate = rate or fps()
-    return {id(cue): render_key(cue, segments, fingerprint, rate) for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO)}
+    return {id(cue): render_key(cue, segments, fingerprint, rate, full=full)
+            for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO)}
 
 
 def showing(segments, seconds):
@@ -194,10 +211,11 @@ def picture_size(path):
         return 0, 0
 
 
-def rgb_filter(colors):
+def rgb_filter(colors, size=None):
     """The FFmpeg filter that turns frames into RGBA as the preview shows
-    them (colors: picture_colors())."""
-    return (f"scale=in_color_matrix={colors['matrix']}:in_range={colors['range']}:out_range=pc,"
+    them (colors: picture_colors()), at `size` (width, height) when given."""
+    scale = f'w={int(size[0])}:h={int(size[1])}:' if size else ''
+    return (f"scale={scale}in_color_matrix={colors['matrix']}:in_range={colors['range']}:out_range=pc,"
             f"format=rgba")
 
 

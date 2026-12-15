@@ -360,7 +360,49 @@ points and frames, or a generated mask's render key).
 The mask is baked into the layer clip's transparency, so every editor
 shows the clip right without track mattes of its own.
 
-### Milestones
+### Effect piles (2026-12-15)
+
+A video layer has a pile of effects, run first to last, in place of its
+one effect.
+
+- **Model**: `cue['effects']` is a list of `{'uid', 'id', 'settings'}`,
+  with `'enabled': False` on an effect switched off
+  (`modules/video_layer_chain.py`). A layer from before piles (`effect`,
+  `effect_settings`; in USF the `effect` attribute and `settings` in the
+  body) reads as a pile of its one effect. USF writes `effects` in the
+  layer's JSON body. The render key holds the active effects' ids and
+  settings in order: switching one off, or the uids, change nothing.
+- **Built-in effects** (`subtitld/…`, `modules/video_layer_builtin.py`)
+  run in the app, not in an add-on. The first is **Fill**: a colour, a
+  linear gradient (its angle) or a radial one (its centre and size), with
+  any number of stops, over the whole frame. It reads no picture, so a
+  pile of Fill alone decodes no video.
+- **Running a pile** (`modules/video_layer_render.py`): the frames are
+  decoded once, only if a step reads the picture. Each step reads the
+  picture with the earlier steps' patches laid over it. The steps'
+  patches are merged into one a frame, and that is what is stored.
+- **Masks**: a mask is the alpha of its pile's picture (a Fill radial
+  gradient from white to clear is a soft spot). The drawn shapes are no
+  longer offered in the panel. Older drawn masks still work. A
+  "Shapes" effect for masks comes later.
+- **Interface** (`interface/video_layer_pile.py`): each effect is a
+  section that opens to its settings, as a speaker's options do. Its
+  header holds on/off, up, down and remove, as the audio effects have
+  them. An "Add effect" slot sits under them. Fill has its own editor
+  (`interface/video_layer_fill.py`): a gradient bar where a click adds a
+  stop, a drag moves one, dragging it off the bar removes it, and a
+  double-click picks its colour. The whole-picture button, the shape
+  picker, the make button and the settings dialog are gone. The region
+  stays the app's own.
+- **Renders are made by themselves** (`Automatic`): low-resolution
+  renders (at most 360 lines, `PREVIEW_HEIGHT`) for the preview, one at
+  a time, masks first, then lowest layer first. A render that failed is
+  not retried until the layer changes. An export makes renders at the
+  video's own size first (`make_full`, from the export's thread). The
+  export dialog's still uses the preview renders, or the full ones when
+  only those are made.
+
+## Milestones
 
 1. **Model**: `role`, `mask_shape`, `mask_points`, `mask`; cleaning and
    lookups; render keys of the layers above; masks left out of the picture

@@ -30,17 +30,17 @@ moved, turned and sized on top of what the theme draws.
 
 A video layer is a stretch of the video an effect changes (VIDEO_LAYERS_
 PLAN.md): its 'layer' (1 the lowest; layers are applied bottom to top,
-under the titles and subtitles), its 'effect' ('<add-on id>/<effect>', or
-'subtitld/<effect>' for one of Subtitld's own; '' while none is chosen) with
-the 'effect_settings' the effect declares, and the 'region' of the picture
-it may change ({'x', 'y', 'w', 'h'}, 0..1 of the picture; None when the
-effect finds its own). Its 'text' is a plain label the user gives it. It
+under the titles and subtitles), its 'effects', a pile run first to last
+(modules.video_layer_chain: each '<add-on id>/<effect>', or
+'subtitld/<effect>' for one of Subtitld's own, with the settings it
+declares), and the 'region' of the picture it may change ({'x', 'y', 'w',
+'h'}, 0..1 of the picture; None for the whole picture, as a new one has). Its 'text' is a plain label the user gives it. It
 draws no text: `draws_text()` is false for it, as for a mark. One whose
 'role' is 'mask' is a mask: it changes nothing itself and says where the
 layers that use it show (modules.video_layer_masks).
 
     {'kind': 'video', 'start': 12.0, 'end': 15.4, 'text': 'Logo', 'layer': 1,
-     'effect': '', 'effect_settings': {},
+     'effects': [{'uid': 'a1b2c3d4', 'id': 'subtitld/fill', 'settings': {}}],
      'region': {'x': 0.8, 'y': 0.05, 'w': 0.15, 'h': 0.1}}
 
 Mark categories are the app's (CONFIG['marks']['categories']): four built
@@ -129,11 +129,15 @@ def new_title(start, end, text='', theme=None):
             'title_theme': theme, 'title_settings': {}}
 
 
-def new_video_layer(start, end, layer=1, effect='', settings=None, region=None, text=''):
-    """A video layer from `start` to `end` on `layer`."""
+def new_video_layer(start, end, layer=1, effect='', settings=None, region=None, text='', effects=None):
+    """A video layer from `start` to `end` on `layer`; `effect` (with its
+    `settings`) its pile's one effect, or `effects` a whole pile."""
+    from subtitld.modules import video_layer_chain
+    if effects is None:
+        effects = [video_layer_chain.new_entry(effect, settings if isinstance(settings, dict) else None)] \
+            if effect else []
     return {'kind': VIDEO, 'start': round(float(start), 3), 'end': round(float(end), 3), 'text': str(text or ''),
-            'layer': layer_number(layer), 'effect': str(effect or ''),
-            'effect_settings': dict(settings) if isinstance(settings, dict) else {},
+            'layer': layer_number(layer), 'effects': video_layer_chain.clean(effects),
             'region': clean_region(region)}
 
 

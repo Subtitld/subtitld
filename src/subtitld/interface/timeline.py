@@ -4971,7 +4971,7 @@ def update(self):
 
 
 _VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
-                       'receiving': '#ff7fd3c9'}
+                       'receiving': '#ff7fd3c9', 'failed': '#ffe05050'}
 
 
 MASK_COLOR = QColor('#3fa6a0')
@@ -5022,8 +5022,8 @@ def _paint_mask(painter, rect, radius, cue, selected):
 def _paint_video_state(painter, rect, cue):
     """A line along the bottom of a video layer's box: how far its render
     has come while it is made, amber when it is out of date, dotted when it
-    has an effect but was never made, dashed while a co-editor sends it;
-    none once made."""
+    has an effect but was never made, dashed while a co-editor sends it,
+    red when it could not be made; none once made."""
     state = video_layer_render.state(cue)
     color = _VIDEO_STATE_COLORS.get(state)
     if color is None or rect.width() < 4:
@@ -5035,7 +5035,7 @@ def _paint_video_state(painter, rect, cue):
         painter.fillRect(bar, QColor('#40000000'))
         bar.setWidth(bar.width() * (job.value if job is not None else 0))
         painter.fillRect(bar, QColor(color))
-    elif state == video_layer_render.OUT_OF_DATE:
+    elif state in (video_layer_render.OUT_OF_DATE, video_layer_render.FAILED):
         painter.fillRect(bar, QColor(color))
     elif state == video_layer_render.RECEIVING:
         painter.setPen(QPen(QColor(color), 2, Qt.DashLine))

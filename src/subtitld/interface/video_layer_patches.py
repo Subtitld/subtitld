@@ -28,7 +28,7 @@ import threading
 from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QImage
 
-from subtitld.modules import cue_kinds, session, video_layer_masks, video_layer_store, video_layers
+from subtitld.modules import cue_kinds, session, video_layer_chain, video_layer_masks, video_layer_store, video_layers
 
 log = logging.getLogger(__name__)
 
@@ -38,8 +38,8 @@ AHEAD_SECONDS = 0.5
 
 def _signature(segments):
     """What the video layers' render keys and masks depend on, cheaply compared."""
-    return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'), cue.get('effect') or '',
-                  repr(cue.get('effect_settings') or {}), repr(cue_kinds.clean_region(cue.get('region'))),
+    return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'),
+                  repr(video_layer_chain.key_part(cue)), repr(cue_kinds.clean_region(cue.get('region'))),
                   cue.get('id'), cue.get('role'), cue.get('mask_shape'), repr(cue.get('mask_points')),
                   repr(cue.get('mask')), repr(cue.get('animation')))
                  for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO))
