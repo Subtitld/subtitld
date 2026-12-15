@@ -667,6 +667,60 @@ def resolved(cue, at, aspect=ASPECT):
     return held
 
 
+def base(cue):
+    """A copy of `cue` without its animation: its base values, what a picture
+    that cannot move (or a format with no animation) shows."""
+    held = copy.deepcopy(cue)
+    held.pop('animation', None)
+    return held
+
+
+def motion(cue):
+    """(jumps, spans) of what the registered properties of `cue` do, in
+    seconds from its start and inside it: the times a value changes at
+    once (a hold or a discrete value reaching its next key), and the spans
+    it changes through (merged, in order). What a renderer needs to draw a
+    picture a frame only while something moves, and one picture between."""
+    found = of(cue)
+    if not found:
+        return [], []
+    duration = _duration(cue)
+    jumps, spans = set(), []
+    for path, track in found.items():
+        kind = _type_of(path)
+        if kind is None:
+            continue
+        timed = _timed(track, duration)
+        for (first_time, first), (second_time, second) in zip(timed, timed[1:]):
+            changes = first['value'] != second['value']
+            curved = kind in _COORDS and (first.get('out') or second.get('in'))
+            if second_time - first_time <= EPSILON:
+                if changes and 0 < first_time < duration:
+                    jumps.add(round(second_time, 6))
+                continue
+            if kind == DISCRETE or first.get('ease') == HOLD:
+                if changes and 0 < second_time < duration:
+                    jumps.add(round(second_time, 6))
+            elif changes or curved:
+                begin, end = max(0.0, first_time), min(duration, second_time)
+                if end > begin + EPSILON:
+                    spans.append((round(begin, 6), round(end, 6)))
+    merged = []
+    for begin, end in sorted(spans):
+        if merged and begin <= merged[-1][1] + EPSILON:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((begin, end))
+    return sorted(jumps), merged
+
+
+def moves(cue):
+    """Whether what `cue` shows changes while it shows: a registered property
+    of it that moves or jumps inside it."""
+    jumps, spans = motion(cue)
+    return bool(jumps or spans)
+
+
 def key_times(cue, path=None):
     """The seconds from the cue's start its keys fall at, of `path` or of
     every track, in order, each once: where the timeline draws diamonds and

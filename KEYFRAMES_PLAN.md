@@ -1,7 +1,8 @@
 # Keyframe animation
 
-Planned with the user (2026-12-15). Milestones 1 (the engine) and 2 (cues) are built:
-modules/keyframes.py with tests/test_keyframes.py and tests/test_keyframes_cues.py. The user's
+Planned with the user (2026-12-15). Milestones 1 (the engine), 2 (cues) and 3 (drawing) are built:
+modules/keyframes.py with tests/test_keyframes.py, test_keyframes_cues.py and
+test_keyframes_render.py. The user's
 answers are under "Decisions"; all four milestones are in the foundation.
 
 Several things in Subtitld will need values that change over a cue's time:
@@ -165,6 +166,17 @@ took two before, and one undo left the first half cut short).
 3. **Renderer bridge** (decision 3): how an animated value reaches the
    preview and burned-in export per frame, and how the preview cache treats
    a cue whose look changes over time.
+   Built: the renderer's jobs are made from the cue as it stands at the
+   moment (`SubtitleRenderer.keyframes`): the preview on the cue's own
+   grid of frames, as for an animated style, so frames rendered ahead are
+   the frames asked for, and a held value is one layer; a video export at
+   the moment itself; pictures for a file (and the export dialog's preview
+   of them) with the base values. `keyframes.motion` gives the jumps and
+   the spans that move: a video export is a picture a frame through those
+   spans, one held from each jump, as for words timed one by one. A cue
+   whose keys move is rendered ahead a frame at a time, not in the
+   whole-project pass. A video layer's region is not drawn by this path:
+   animating it needs the `video.patch` protocol to take a region a frame.
 4. **Shared interface pieces** (decision 1): a key button for any property
    field (add a key here, remove it, show whether the playhead sits on a
    key), key diamonds on a cue in the timeline, and jump to the previous or

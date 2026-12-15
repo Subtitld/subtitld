@@ -220,6 +220,26 @@ check('animates', (kf.animates(animated), kf.animates(animated, 'test.length'), 
 check('key at', kf.key_at(animated, 'test.length', 2), {'t': 2.0, 'value': '10%'})
 check('key times of one path', kf.key_times(animated, 'test.length'), [0.0, 2.0])
 
+print('What moves, for a renderer')
+still_cue = cue({'test.number': [{'t': 1, 'value': 4}, {'t': 2, 'value': 4}]}, 0, 4)
+check('keys of one value: nothing moves', (kf.motion(still_cue), kf.moves(still_cue)), (([], []), False))
+check('one key: nothing moves', kf.moves(cue({'test.number': [{'t': 1, 'value': 4}]}, 0, 4)), False)
+busy = cue({'test.number': [{'t': 0, 'value': 0}, {'t': 1, 'value': 4, 'ease': 'hold'}, {'t': 2.5, 'value': 0},
+                            {'t': 3, 'value': 2}],
+            'test.discrete': [{'t': 0, 'value': 'a'}, {'t': 1.5, 'value': 'b'}],
+            'test.color': [{'t': 0.5, 'value': '#ff000000'}, {'t': 1.2, 'value': '#ffffffff'}],
+            'newer.thing': [{'t': 0, 'value': 1}, {'t': 3.5, 'value': 2}]}, 0, 4)
+check('jumps and merged spans; a path nobody registered moves nothing', kf.motion(busy),
+      ([1.5, 2.5], [(0.0, 1.2), (2.5, 3.0)]))
+check('moves', kf.moves(busy), True)
+looping = cue({'test.point': [{'t': 0, 'value': {'x': 0, 'y': 0}, 'out': {'x': 0.2, 'y': 0}},
+                              {'t': 1, 'value': {'x': 0, 'y': 0}, 'in': {'x': 0, 'y': 0.2}}]}, 0, 2)
+check('a curve back to where it began moves', kf.motion(looping), ([], [(0.0, 1.0)]))
+outside = cue({'test.number': [{'t': 0, 'value': 0}, {'t': 1, 'value': 5, 'ease': 'hold'}, {'t': 6, 'value': 9}]}, 0, 4)
+check('clipped to the cue; a jump past its end is not one', kf.motion(outside), ([], [(0.0, 1.0)]))
+check('base drops the animation, keeps the rest', kf.base(cue({'test.number': [{'t': 0, 'value': 1}]}, test={'number': 3})),
+      {'start': 10.0, 'end': 14.0, 'text': 'Hi', 'test': {'number': 3}})
+
 print('Editing')
 start = {'test.number': [{'t': 0, 'value': 0, 'ease': 'ease-in'}]}
 kept = copy.deepcopy(start)
