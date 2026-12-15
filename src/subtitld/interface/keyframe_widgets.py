@@ -1,6 +1,9 @@
 """What the interface shares for keyframes (modules.keyframes): the key
-button any property's field puts beside it, the diamonds the timeline draws
-on an animated cue, and going to the previous or next key.
+button any property's field puts beside it, the keys the timeline draws on
+an animated cue, and going to the previous or next key.
+
+The timeline draws keys as its look says (paint_keys): a timeline theme
+sets their shape, size, place and colours, or leaves Subtitld's defaults.
 
 The key button (KeyframeButton) is for one property of the cue a panel
 shows. It says where the playhead stands: a hollow diamond, dim, while the
@@ -25,7 +28,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPen,
 from PySide6.QtWidgets import QMenu, QToolButton
 
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, session
+from subtitld.modules import history, keyframes, session, timeline_svg
 
 # The colour of a key: as editors draw them, amber, on dark and light alike.
 KEY_COLOR = QColor('#e5a823')
@@ -183,44 +186,104 @@ class KeyframeButton(QToolButton):
 
 
 # -- The timeline --------------------------------------------------------------
+#
+# How keys look on the timeline is the look's (modules.timeline_style, the
+# box look's "keyframes" settings), so every timeline theme draws them, its
+# own way where it says one.
 
-def paint_diamonds(painter, rect, cue, selected=False, size=9.0):
-    """The keys of `cue` (each time once) as diamonds along the bottom of its
-    box `rect`, which spans its time: amber with a dark rim, so they read on
-    a light box and a dark one; filled on the selected cue."""
+# Room kept under keys along a box's bottom: the review state's bar
+# (interface.review_marks) is drawn there.
+UNDER_KEYS = 3 + 2
+SHAPES = ('diamond', 'circle', 'square', 'tick')
+
+
+def key_shape(shape, center, size):
+    """The path of a key drawn as `shape` (SHAPES), `size` across, around
+    `center`."""
+    half = size / 2.0
+    if shape == 'circle':
+        path = QPainterPath()
+        path.addEllipse(center, half, half)
+        return path
+    if shape == 'square':
+        path = QPainterPath()
+        side = size * 0.8
+        path.addRect(QRectF(center.x() - side / 2, center.y() - side / 2, side, side))
+        return path
+    if shape == 'tick':
+        path = QPainterPath()
+        path.addRect(QRectF(center.x() - 1.0, center.y() - half, 2.0, size))
+        return path
+    return diamond(center, size)
+
+
+def key_colors(box):
+    """(colour, colour on the selected box) keys are drawn in, as the box
+    look `box` says."""
+    if box['key_color_from'] == 'own':
+        return box.color('key_color'), box.color('selected_key_color')
+    return box.color('text_color'), box.color('selected_text_color')
+
+
+def key_center_y(box, rect):
+    """Where keys sit across `rect`, a box, as the look `box` says."""
+    size = box['key_size']
+    if box['key_position'] == 'top':
+        return rect.top() + size / 2.0 + 2
+    if box['key_position'] == 'middle':
+        return rect.center().y()
+    return rect.bottom() - size / 2.0 - UNDER_KEYS
+
+
+def paint_keys(painter, rect, cue, box, selected=False, scale=1.0):
+    """The keys of `cue` (each time once) on its box `rect`, which spans its
+    time, as the box look `box` draws them: hollow, filled on the selected
+    box; its SVG, when it has one, in place of the shape."""
+    if not box['show_keys']:
+        return
     times = keyframes.key_times(cue)
-    if not times:
-        return
     length = float(cue['end']) - float(cue['start'])
-    inset = size / 2.0 + 2
-    if length <= 0 or rect.width() < inset * 2:
+    size = float(box['key_size'])
+    if not times or length <= 0 or rect.width() < size + 4 or rect.height() < size + 2:
         return
+    color = key_colors(box)[1 if selected else 0]
+    y = key_center_y(box, rect)
+    image = None
+    if box['key_svg']:
+        width = size * timeline_svg.aspect(box['key_svg'])
+        image = timeline_svg.image(box['key_svg'], width, size, color.name(QColor.HexRgb), scale)
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setClipRect(rect)
-    rim = QPen(QColor(0, 0, 0, 150), 3.2)
-    rim.setJoinStyle(Qt.MiterJoin)
-    line = QPen(KEY_COLOR, 1.6)
+    line = QPen(color, 1.6)
     line.setJoinStyle(Qt.MiterJoin)
-    y = rect.bottom() - inset
+    inset = (image.width() / image.devicePixelRatio() if image is not None else size) / 2.0 + 2
     for at in times:
         if at > length + keyframes.EPSILON:
             continue                    # past the end: kept, never reached
         x = rect.left() + rect.width() * min(max(at / length, 0.0), 1.0)
         x = min(max(x, rect.left() + inset), rect.right() - inset)
-        shape = diamond(QPointF(x, y), size)
-        painter.setPen(rim)
-        painter.setBrush(Qt.NoBrush)
-        painter.drawPath(shape)
-        painter.setPen(line)
-        painter.setBrush(KEY_COLOR if selected else Qt.NoBrush)
+        if image is not None:
+            if timeline_svg.takes_color(box['key_svg']):
+                painter.setOpacity(color.alphaF())
+            painter.drawPixmap(QPointF(x - (inset - 2), y - size / 2.0), image)
+            continue
+        shape = key_shape(box['key_shape'], QPointF(x, y), size)
+        if box['key_shape'] == 'tick' or selected:
+            painter.setPen(Qt.NoPen if box['key_shape'] == 'tick' else line)
+            painter.setBrush(color)
+        else:
+            painter.setPen(line)
+            painter.setBrush(Qt.NoBrush)
         painter.drawPath(shape)
     painter.restore()
 
 
-def diamonds_rect(rect, size=9.0):
-    """Where paint_diamonds draws in `rect`, to repaint it."""
-    return QRectF(rect.left(), rect.bottom() - size - 4, rect.width(), size + 4)
+def keys_rect(box, rect):
+    """Where paint_keys draws on `rect`, to repaint it."""
+    size = float(box['key_size'])
+    y = key_center_y(box, rect)
+    return QRectF(rect.left(), y - size / 2.0 - 2, rect.width(), size + 4)
 
 
 # -- Going to a key ------------------------------------------------------------

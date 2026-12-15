@@ -191,8 +191,13 @@ took two before, and one undo left the first half cut short).
    each; its menu removes the animation, the base value kept. A field's
    edit goes through `keyframes.edit_value` (a key while animated, the base
    value otherwise). Keys go on the cue's grid of frames
-   (`keyframes.time_in`). The timeline draws a diamond per key along an
-   animated cue's bottom, filled on the selected one. Alt+Right and
+   (`keyframes.time_in`). The timeline draws a mark per key on an
+   animated cue, hollow, filled on the selected one, as the look says
+   (`timeline_style`'s "keyframes" box settings, so every timeline theme
+   has them: `show_keys`, `key_shape` diamond/circle/square/tick,
+   `key_svg`, `key_size`, `key_position` bottom/middle/top, and the box's
+   text colours unless `key_color_from` is `own`); along the bottom they
+   sit clear of the review state's bar. Alt+Right and
    Alt+Left go to the next and previous key: the selected cue's when it
    animates anything, else any cue's. Words in all 17 languages.
 

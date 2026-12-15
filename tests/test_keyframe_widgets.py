@@ -115,25 +115,79 @@ shown['cue'] = None
 button.refresh()
 check('no cue: off, and cannot be clicked', (button.state, button.isEnabled()), (kw.OFF, False))
 
-print('Diamonds on the timeline')
-image = QImage(400, 40, QImage.Format_ARGB32)
-image.fill(QColor('#202020'))
-painter = QPainter(image)
+print('Keys on the timeline, as the look draws them')
+from subtitld.modules import timeline_style, timeline_svg
+
+
+def box(**settings):
+    return timeline_style.BoxLook(dict(timeline_style.BOX_DEFAULTS, **settings))
+
+
 animated = {'start': 0.0, 'end': 4.0, 'animation': {'test.number': [{'t': 1, 'value': 0}, {'t': 3, 'value': 1},
                                                                     {'t': 6, 'value': 2}]}}
-kw.paint_diamonds(painter, QRectF(0, 0, 400, 40), animated, selected=True)
-painter.end()
-y = int(40 - (9 / 2 + 2))
 
 
-def amber(x):
-    colour = image.pixelColor(x, y)
-    return colour.red() > 180 and colour.green() > 120 and colour.blue() < 90
+def painted(look, selected=False, background='#202020', height=40):
+    image = QImage(400, height, QImage.Format_ARGB32)
+    image.fill(QColor(background))
+    painter = QPainter(image)
+    kw.paint_keys(painter, QRectF(0, 0, 400, height), animated, look, selected)
+    painter.end()
+    return image
 
 
-check('a diamond at each key', (amber(100), amber(300)), (True, True))
-check('none between them', amber(200), False)
-check('none for a key past the end', any(amber(x) for x in range(390, 400)), False)
+def near(image, x, y, colour, spread=2):
+    want = QColor(colour)
+    return any(abs(image.pixelColor(x + dx, y + dy).red() - want.red()) < 40 and
+               abs(image.pixelColor(x + dx, y + dy).green() - want.green()) < 40 and
+               abs(image.pixelColor(x + dx, y + dy).blue() - want.blue()) < 40
+               for dx in range(-spread, spread + 1) for dy in range(-spread, spread + 1))
+
+
+defaults = box()
+check('every look has them: shown, diamonds, 9 px, along the bottom, in the text colours',
+      tuple(defaults[k] for k in ('show_keys', 'key_shape', 'key_size', 'key_position', 'key_color_from')),
+      (True, 'diamond', 9, 'bottom', 'text'))
+check('the colours are the box text\'s', [c.name() for c in kw.key_colors(defaults)],
+      [defaults.color('text_color').name(), defaults.color('selected_text_color').name()])
+y = int(kw.key_center_y(defaults, QRectF(0, 0, 400, 40)))
+check('clear of the review bar along the bottom', 40 - (y + 9 / 2.0) >= 3, True)
+selected = painted(defaults, selected=True, background='#3e5363')
+check('a key at each key\'s time, filled on the selected box', (near(selected, 100, y, '#b8cee0', 0),
+                                                                 near(selected, 300, y, '#b8cee0', 0)), (True, True))
+check('none between them', near(selected, 200, y, '#b8cee0'), False)
+check('none for a key past the end', any(near(selected, x, y, '#b8cee0', 0) for x in range(390, 400)), False)
+hollow = painted(defaults, background='#c8dbe9')
+check('hollow on another box: its middle is the box', (near(hollow, 100, y, '#c8dbe9', 0),
+                                                        near(hollow, 100 - 4, y, '#304251', 1)), (True, True))
+own = box(key_color_from='own', key_color='#ffff00ff', selected_key_color='#ff00ff00')
+check('a look\'s own colours', (near(painted(own), 100 - 4, y, '#ff00ff', 1), near(painted(own, True), 100, y, '#00ff00', 0)),
+      (True, True))
+check('hidden when the look says so', near(painted(box(show_keys=False), True, '#3e5363'), 100, y, '#b8cee0', 3), False)
+top = box(key_position='top', key_size=12)
+check('at the top', near(painted(top, True, '#3e5363'), 100, int(kw.key_center_y(top, QRectF(0, 0, 400, 40))),
+                         '#b8cee0', 0), True)
+middle = box(key_position='middle')
+check('in the middle', near(painted(middle, True, '#3e5363'), 100, 20, '#b8cee0', 0), True)
+for shape in kw.SHAPES:
+    image = painted(box(key_shape=shape), True, '#3e5363')
+    check(f'{shape}: drawn at the key', near(image, 100, y, '#b8cee0', 0), True)
+# A point 11 px across and up from the middle: inside a square 24 px wide
+# (30 x 0.8), outside a circle 30 px across (15.6 px from its middle).
+circle, square = painted(box(key_shape='circle', key_size=30), True, '#3e5363', 80), \
+    painted(box(key_shape='square', key_size=30), True, '#3e5363', 80)
+centre = int(kw.key_center_y(box(key_size=30), QRectF(0, 0, 400, 80)))
+check('a circle is round, a square is not', (near(circle, 100 + 11, centre - 11, '#b8cee0', 0),
+                                             near(square, 100 + 11, centre - 11, '#b8cee0', 0)), (False, True))
+star = timeline_svg.keep(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                         b'<rect width="10" height="10" fill="currentColor"/></svg>')
+drawn = painted(box(key_svg=star, key_size=10), True, '#3e5363')
+check('a look\'s own SVG, in the key colour', near(drawn, 100, int(kw.key_center_y(box(key_size=10),
+                                                                                    QRectF(0, 0, 400, 40))),
+                                                    '#b8cee0', 0), True)
+check('too small a box: none', near(painted(defaults, True, '#3e5363', height=8), 100, 4, '#b8cee0', 3), False)
+check('what is drawn is inside keys_rect', kw.keys_rect(defaults, QRectF(0, 0, 400, 40)).contains(QRectF(95, y - 4.5, 10, 9)),
+      True)
 
 print('Going to a key')
 early = {'start': 0.0, 'end': 4.0, 'animation': {'test.number': [{'t': 1, 'value': 0}, {'t': 3, 'value': 1}]}}
