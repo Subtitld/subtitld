@@ -586,6 +586,8 @@ class FormattingBar(QWidget):
             label.setText(_(f'formatting.position_{key}'))
             self.place_spins[key].setToolTip(_(f'formatting.position_{key}_tip'))
         self.place_reset_action.setText(_('formatting.position_reset'))
+        for button in self.place_keys.values():
+            button.refresh()                # its words too
         self.subtitle_button.setToolTip(_('formatting.subtitle'))
         self.forced_action.setText(_('formatting.forced'))
         self.hidden_action.setText(_('formatting.hidden'))

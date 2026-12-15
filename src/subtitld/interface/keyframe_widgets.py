@@ -11,8 +11,10 @@ cue does not animate the property; outlined in the key colour when it does
 but no key is under the playhead; filled when one is. Clicked, it puts a
 key at the playhead, holding the value the property has there (its base
 value, for the first key, which starts the animation), or takes away the
-key that is there. Its menu takes the whole animation away, the base value
-kept. Each click is one step to undo.
+key that is there. Its menu opens the animation dialog
+(interface.animation_dialog) on the property, or takes the whole animation
+away, the base value kept. Each click is one step to undo. A double-click
+on a key the timeline draws opens the dialog on that key (key_under).
 
 A field that edits a property starts a step to undo (history.history_append)
 and calls keyframes.edit_value with the playhead's time
@@ -177,12 +179,43 @@ class KeyframeButton(QToolButton):
         self.refresh()
         self.changed.emit()
 
+    def edit(self):
+        """The animation dialog on this property, the key at the playhead
+        selected."""
+        cue = self.cue()
+        if cue is None or not keyframes.animates(cue, self.path):
+            return
+        edit_animation(self.window(), cue, self.path, self.time_in(cue))
+        self.refresh()
+        self.changed.emit()
+
     def _menu(self, point):
         menu = QMenu(self)
+        action = menu.addAction(_('keyframes.edit_animation'))
+        action.setEnabled(self.state != OFF)
+        action.triggered.connect(self.edit)
         action = menu.addAction(_('keyframes.remove_animation'))
         action.setEnabled(self.state != OFF)
         action.triggered.connect(self.remove_animation)
         menu.exec(self.mapToGlobal(point))
+
+
+def edit_animation(window, cue, path=None, at=None):
+    """The animation dialog (interface.animation_dialog) on `cue`, `path`
+    chosen and its key `at` seconds in selected. Whether OK kept changes."""
+    from subtitld.interface import animation_dialog
+    return animation_dialog.edit(cue, main_window(window), path, at)
+
+
+def main_window(widget):
+    """The window with the timeline and the preview `widget` is in (a key
+    button sits in a menu, a window of its own), or None."""
+    while widget is not None:
+        if hasattr(widget, 'timeline_widget'):
+            return widget
+        widget = widget.parentWidget()
+    from PySide6.QtWidgets import QApplication
+    return next((top for top in QApplication.topLevelWidgets() if hasattr(top, 'timeline_widget')), None)
 
 
 # -- The timeline --------------------------------------------------------------
@@ -277,6 +310,33 @@ def paint_keys(painter, rect, cue, box, selected=False, scale=1.0):
             painter.setBrush(Qt.NoBrush)
         painter.drawPath(shape)
     painter.restore()
+
+
+def key_under(widget, point):
+    """(cue, seconds into it) of the key the timeline `widget` draws under
+    `point`, or None."""
+    from subtitld.modules import timeline_style
+    look = timeline_style.current()
+    for cue in session.SUBTITLE.segments:
+        if not cue.get('animation'):
+            continue
+        rect = widget.box_rect(cue)
+        box = look.box(timeline_style.kind_of(cue))
+        if not box['show_keys'] or not rect.adjusted(-6, -6, 6, 6).contains(point):
+            continue
+        size = float(box['key_size'])
+        if abs(point.y() - key_center_y(box, rect)) > size / 2.0 + 3:
+            continue
+        length = float(cue['end']) - float(cue['start'])
+        inset = size / 2.0 + 2
+        for at in keyframes.key_times(cue):
+            if length <= 0 or at > length + keyframes.EPSILON:
+                continue
+            x = rect.left() + rect.width() * min(max(at / length, 0.0), 1.0)
+            x = min(max(x, rect.left() + inset), rect.right() - inset)
+            if abs(point.x() - x) <= size / 2.0 + 3:
+                return cue, at
+    return None
 
 
 def keys_rect(box, rect):

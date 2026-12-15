@@ -3482,6 +3482,15 @@ class Timeline(QWidget):
             widget.update()
 
     def mouseDoubleClickEvent(widget, event):
+        # A key of an animated cue: its animation, fine-tuned.
+        found = keyframe_widgets.key_under(widget, event.position()) if event.button() == Qt.LeftButton else None
+        if found is not None:
+            event.accept()
+            cue, at = found
+            session.SUBTITLE.selected = cue
+            keyframe_widgets.edit_animation(widget.window(), cue, None, at)
+            widget.update()
+            return
         if timeline_pieces.double_click(widget, event):
             return
         widget.update()
