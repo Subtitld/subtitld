@@ -954,4 +954,4 @@ def hide(self):
 
 
 def translate(self):
-    pass
+    self.preview_panel_player._track_overlay.bar.retranslate()

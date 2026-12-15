@@ -172,15 +172,30 @@ class TrackBar(QFrame):
         self.progress.setTextVisible(False)
         self.progress.setFixedWidth(160)
         row.addWidget(self.progress)
-        self.track_button = QPushButton(_('tracking.track'))
+        self.track_button = QPushButton()
         self.track_button.setObjectName('tracking_track')
         self.track_button.clicked.connect(overlay.track)
         row.addWidget(self.track_button)
-        self.cancel_button = QPushButton(_('tracking.cancel'))
+        self.cancel_button = QPushButton()
         self.cancel_button.setObjectName('tracking_cancel')
         self.cancel_button.clicked.connect(overlay.cancel)
         row.addWidget(self.cancel_button)
+        self.retranslate()
         self.hide()
+
+    def retranslate(self):
+        """Its words in the interface language, also when it changes live."""
+        self.track_button.setText(_('tracking.track'))
+        self.cancel_button.setText(_('tracking.cancel'))
+        if self.progress.isVisible():
+            self.hint.setText(_('tracking.tracking'))
+        elif self.isVisible():
+            self.hint.setText(_('tracking.draw_hint'))
+            for index in range(self.trackers.count()):
+                found = tracking_job.get(self.trackers.itemData(index))
+                if found is not None:
+                    self.trackers.setItemData(index, _('tracking.kind_surface' if found.kind == 'surface'
+                                                       else 'tracking.kind_object'), Qt.ToolTipRole)
 
     def asking(self, trackers, chosen=None, ready=False):
         self.hint.setText(_('tracking.draw_hint'))
