@@ -5346,3 +5346,26 @@ QFrame#review_thread {
     border-left: 2px solid #566f84;
     padding-left: 6px;
 }
+
+/* ---- The animation dialog (interface/animation_dialog.py): the graph paints
+   itself in the timeline's look; the lists and fields around it are Subtitld's. */
+#animation_channels::item {
+    padding: 5px 6px;
+    border-radius: 3px;
+    color: #ffffff;
+}
+
+#animation_channels::item:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+#animation_channels::item:selected {
+    background-color: rgba(184, 206, 224, 0.14);
+}
+
+#animation_key_title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    padding: 0 0 2px 0;
+}

@@ -819,13 +819,18 @@ class PlayerWidget(QWidget):
                 return True
             player = session.CONFIG.get('videoplayer', {})
             safe = (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
-            place = subtitle_position.dragged(subtitle_position.of(segment), markup.alignment(text_of(segment)),
+            # From where it stands at the playhead: a margin that moves gets
+            # a key there (modules.keyframes), one that does not its place.
+            from subtitld.interface import keyframe_widgets
+            from subtitld.modules import keyframes
+            into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
+            place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
                                               delta.x() / video.width(), delta.y() / video.height(), safe)
             widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'delta': delta}
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()
-            subtitle_position.store(segment, place)
+            subtitle_position.set_margins(segment, place, into)
             session.set_unsaved(True)
             return True
         return False

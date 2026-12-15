@@ -16,8 +16,9 @@ Reading:
   strikeout, a colour other than white and a place on the screen; the
   override codes in the text change them as it goes ({\\i1}, {\\b1},
   {\\u1}, {\\s1}, {\\c&H...&}, {\\r} back to the style), and {\\anN} (or
-  SSA's {\\aN}) places it. What Subtitld has no place for ({\\pos},
-  {\\fad} ...) goes; karaoke codes time it syllable by syllable
+  SSA's {\\aN}) places it. A {\\move} slides it: two keys on each
+  margin that moves (modules.keyframes, modules.position). What Subtitld
+  has no place for ({\\pos}, {\\fad} ...) goes; karaoke codes time it syllable by syllable
   (modules.karaoke);
 - the look a line's style gives it beyond the file's own baseline — the
   style named Default, else the one most lines use — is the subtitle's
@@ -59,7 +60,7 @@ in [Graphics]. modules.substation keeps the lines as they stand.
 import json
 import re
 
-from subtitld.modules import karaoke, look as subtitld_look, markup, position, substation
+from subtitld.modules import karaoke, keyframes, look as subtitld_look, markup, position, substation
 from subtitld.modules.srt import decode
 from subtitld.modules.video_link import web_link
 
@@ -273,6 +274,112 @@ def _as_percent(pixels, size):
     return f'{int(percent)}%' if float(percent).is_integer() else f'{percent}%'
 
 
+# -- Sliding: {\\move} --------------------------------------------------------
+#
+# A subtitle whose margins move (modules.position, modules.keyframes) is
+# written with a {\\move(x1,y1,x2,y2,t1,t2)}: the point its alignment pins,
+# from one place to another in a straight line at an even speed, t1 to t2
+# milliseconds from its start, standing at the first before and at the
+# second after. That is all of it a player can show: of a motion in more
+# stretches (in, a pause, out) the first one, eases and middle keys left
+# out. Read back, it is two keys on each margin it moves.
+
+_MOVE = re.compile(r'\\move\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*'
+                   r'(?:,\s*(-?\d+)\s*,\s*(-?\d+)\s*)?\)')
+
+
+def _anchor(across, down, keypad, width, height):
+    """The point a line aligned to `keypad` is pinned at, in pixels, for
+    margins `across` and `down` (percent of the picture, as modules.position
+    counts them)."""
+    column, row = (keypad - 1) % 3, (keypad - 1) // 3
+    x = (across if column == 0 else 50 + across if column == 1 else 100 - across) * width / 100.0
+    y = (100 - down if row == 0 else 50 + down if row == 1 else down) * height / 100.0
+    return x, y
+
+
+def _margins_of(x, y, keypad, width, height):
+    """(across, down) percent for the point `x`, `y`: _anchor turned round."""
+    column, row = (keypad - 1) % 3, (keypad - 1) // 3
+    across, down = x * 100.0 / width, y * 100.0 / height
+    across = across if column == 0 else across - 50 if column == 1 else 100 - across
+    down = 100 - down if row == 0 else down - 50 if row == 1 else down
+    return across, down
+
+
+def _style_margins(style, keypad, width, height):
+    """(across, down) percent where a line with no margins of its own sits:
+    its style's, 0 on a centred axis."""
+    column, row = (keypad - 1) % 3, (keypad - 1) // 3
+    across = 0.0 if column == 1 else (style.marginl if column == 0 else style.marginr) * 100.0 / width
+    down = 0.0 if row == 1 else style.marginv * 100.0 / height
+    return across, down
+
+
+def _move(segment, keypad, width, height, style):
+    """The {\\move(...)} for a subtitle whose margins move, or ''."""
+    if not position.moves(segment):
+        return ''
+    duration = max(0.0, float(segment.get('end', 0)) - float(segment.get('start', 0)))
+    times = sorted({min(max(at, 0.0), duration) for path in position.MARGIN_PATHS.values()
+                    for at in keyframes.key_times(segment, path)})
+    default = _style_margins(style, keypad, width, height)
+
+    def point(at):
+        place = position.at(segment, at)
+        found = [position.as_percent(place.h), position.as_percent(place.v)]
+        return _anchor(*(default[index] if value is None else value for index, value in enumerate(found)),
+                       keypad, width, height)
+
+    points = [point(at) for at in times]
+    moving = [index for index in range(len(times) - 1)
+              if max(abs(points[index][0] - points[index + 1][0]), abs(points[index][1] - points[index + 1][1])) >= 0.5]
+    if not moving:
+        return ''
+    first = last = moving[0]
+    while last + 1 in moving:
+        last += 1
+    (x1, y1), (x2, y2) = points[first], points[last + 1]
+    return '\\move({},{},{},{},{},{})'.format(*(int(round(value)) for value in (x1, y1, x2, y2)),
+                                             int(round(times[first] * 1000)), int(round(times[last + 1] * 1000)))
+
+
+def _read_move(segment, event, keypad, width, height, style):
+    """An event's {\\move} as keys on the margins it moves."""
+    found = None
+    for block in _BLOCK.finditer(event.text or ''):
+        found = _MOVE.search(block.group(1)) or found
+        if found:
+            break
+    if found is None or style is None:
+        return
+    x1, y1, x2, y2 = (float(found.group(index)) for index in range(1, 5))
+    duration = max(0.0, (event.end - event.start) / 1000.0)
+    t1, t2 = (0.0, duration) if found.group(5) is None else (int(found.group(5)) / 1000.0, int(found.group(6)) / 1000.0)
+    if t2 < t1:
+        t1, t2 = t2, t1
+    start, end = _margins_of(x1, y1, keypad, width, height), _margins_of(x2, y2, keypad, width, height)
+    animation = keyframes.of(segment) or {}
+    place = position.of(segment)
+    for index, (axis, path) in enumerate(position.MARGIN_PATHS.items()):
+        first, second = _percent(start[index]), _percent(end[index])
+        if first == second:
+            # Still along this axis: that is its margin.
+            place = place._replace(**{axis: first})
+            continue
+        place = place._replace(**{axis: first})
+        animation = keyframes.set_key(animation, path, round(t1, 3), first)
+        animation = keyframes.set_key(animation, path, round(t2, 3), second)
+    position.store(segment, place)
+    keyframes.store(segment, animation)
+
+
+def _percent(value):
+    """A margin read from a script, as USF writes it: '12.5%', '0%'."""
+    value = round(float(value), 3)
+    return (str(int(value)) if value.is_integer() else str(value)) + '%'
+
+
 def segments_of(subfile):
     """Subtitld's subtitles for a script (modules.substation), sorted by start."""
     try:
@@ -313,6 +420,8 @@ def segments_of(subfile):
             rotate=tuple(float(turns.get(axis) or 0) for axis in position.AXES))
         if placed.any():
             position.store(segment, placed)
+        _read_move(segment, event, keypad, width, height, subfile.styles.get(event.style) or
+                   subfile.styles.get('Default'))
         # Its look: what its style and its opening codes say beyond the
         # file's baseline, so a file of Default lines brings none.
         style_name = _opening_style(event, subfile.styles)
@@ -619,6 +728,9 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
         placed = position.of(segment)
         turned = ''.join(f'\\fr{axis}{_turn(degrees)}'
                          for axis, degrees in zip(position.AXES, placed.rotate) if degrees)
+        # Margins that move: the first stretch of the motion, as a player
+        # can show it.
+        turned += _move(segment, markup.alignment(lead), width, height, subfile.styles['Default'])
         if turned:
             text = '{' + turned + '}' + text
         start = float(segment.get('start', 0))

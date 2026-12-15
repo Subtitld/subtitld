@@ -201,6 +201,32 @@ took two before, and one undo left the first half cut short).
    Alt+Left go to the next and previous key: the selected cue's when it
    animates anything, else any cue's. Words in all 17 languages.
 
+**First use, a subtitle's margins** (branch keyframe-margins, the user's
+decisions 2026-12-15): `position.h` (across) and `position.v` (up or
+down) are registered as lengths, each with keys of its own, not one point.
+`position.at` is where a subtitle stands at a moment; `set_margins` keys a
+margin that moves and places one that does not. The margins menu shows
+the numbers at the playhead with a key button beside each; a drag on the
+preview starts from where the subtitle stands and keys a margin that
+moves. Picking one of the nine places, the reset and clearing take the
+margin keys away, as they would be counted from another edge. ASS writes
+the first stretch of the motion as `{\move(x1,y1,x2,y2,t1,t2)}`, linear
+and straight, eases and middle keys left out, and reads a `\move` back as
+two keys on each margin it moves; other formats write the base place.
+
+**The animation dialog and free handles** (the user's decisions
+2026-12-15): a graph editor after Blender's (`interface/animation_dialog.py`),
+opened by a double-click on a key in the timeline or "Edit the animation…"
+in a key button's menu. Live in the preview, OK keeps it as one step to
+undo, Cancel puts the animation back with no step. The user chose free
+handles over CSS eases alone, so the key format grew: a number, angle or
+length eased `free` travels along the bezier of its keys' `hout` and `hin`
+handles, in seconds and value (a length's in percent), and a hold can
+wander. A CSS ease turns into the handles that draw the same curve
+(`css_handles`); a cut splits a free curve exactly; joining a cut cue keeps
+the in-handle at the joint (a point's spatial one too, which was lost
+before). An older Subtitld reads `free` as linear.
+
 After this, each use is its own change: subtitle placement (register
 `position.h`, `position.v`, the rotations, and the drag in the preview sets
 keys), a video layer's region, title transforms, the opacity of a look.

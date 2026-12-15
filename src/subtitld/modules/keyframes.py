@@ -29,6 +29,17 @@ A key says:
     out, in  handles for a point or a rect: the path leaves this key toward
              its point plus 'out', and reaches it from its point plus 'in',
              so a point can travel along a curve and not only in a line.
+    hout, hin
+             handles of a number, an angle or a length in time and value,
+             as a graph editor draws them ({'t': seconds, 'v': amount};
+             a length's amount in percent of the picture): with the ease
+             'free', the value travels from this key to the next along the
+             bezier from this key, toward it plus this key's 'hout', from
+             the next key plus its 'hin', to the next key. Unlike a CSS
+             ease, which is scaled between the two keys' values, they can
+             make a value wander between two keys that hold the same one.
+             'hout' goes forward in time and 'hin' back, never past the
+             other key; one not said is a third of the way, level.
 
 Before the first key the property holds the first key's value, after the
 last the last key's; a track of one key is a constant. The property's own
@@ -76,6 +87,7 @@ FROM_START = 'start'
 FROM_END = 'end'
 
 _COORDS = {POINT: ('x', 'y'), RECT: ('x', 'y', 'w', 'h')}
+_SCALAR = (NUMBER, ANGLE, LENGTH)       # the types with handles in time and value
 _LENGTH = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$')
 _COLOR = re.compile(r'^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$')
 # Times closer than this are the same time.
@@ -132,6 +144,7 @@ def properties(cue_kind=None):
 
 LINEAR = 'linear'
 HOLD = 'hold'
+FREE = 'free'           # the handles of the two keys shape it (hout, hin)
 _NAMED_BEZIERS = {
     'ease': (0.25, 0.1, 0.25, 1.0),
     'ease-in': (0.42, 0.0, 1.0, 1.0),
@@ -140,7 +153,7 @@ _NAMED_BEZIERS = {
 }
 _NAMED_STEPS = {'step-start': (1, 'jump-start'), 'step-end': (1, 'jump-end')}
 STEP_POSITIONS = ('jump-start', 'jump-end', 'jump-none', 'jump-both', 'start', 'end')
-EASES = (LINEAR, HOLD) + tuple(_NAMED_BEZIERS) + tuple(_NAMED_STEPS)   # and cubic-bezier(...), steps(...)
+EASES = (LINEAR, HOLD, FREE) + tuple(_NAMED_BEZIERS) + tuple(_NAMED_STEPS)   # and cubic-bezier(...), steps(...)
 
 _NUMBER = r'\s*(-?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*'
 _BEZIER = re.compile(r'^cubic-bezier\(' + ','.join([_NUMBER] * 4) + r'\)$')
@@ -249,6 +262,8 @@ def ease_function(text):
         return _linear
     if text == HOLD:
         return _hold
+    if text == FREE:
+        return _linear              # its handles shape it, where a type has them
     if text in _NAMED_BEZIERS:
         return _bezier(*_NAMED_BEZIERS[text])
     if text in _NAMED_STEPS:
@@ -385,6 +400,88 @@ def _handle(value):
     return {'x': round(x, 6), 'y': round(y, 6)}
 
 
+def _time_handle(value, sign):
+    """{'t', 'v'} of a handle in time and value, its time forward (`sign` 1)
+    or back (-1), or None for none."""
+    if not isinstance(value, dict):
+        return None
+    t, v = _finite(value.get('t')), _finite(value.get('v'))
+    if t is None or v is None:
+        return None
+    t = max(t, 0.0) if sign > 0 else min(t, 0.0)
+    return {'t': round(t, 6), 'v': round(v, 6)}
+
+
+def scalar(kind, value):
+    """A number, angle or length as one number: a length in percent of the
+    picture (pixels of a 1080-tall one). None for anything else."""
+    if kind == LENGTH:
+        found = _length(value)
+        if found is None:
+            return None
+        amount, unit = found
+        return amount * 100.0 / PICTURE_HEIGHT if unit == 'px' else amount
+    if kind in (NUMBER, ANGLE) and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def from_scalar(kind, amount, like=()):
+    """`amount` as a value of `kind`, scalar() turned round: a length in
+    percent, or in pixels when every value in `like` is in pixels."""
+    if kind == LENGTH:
+        units = [(_length(value) or (0, '%'))[1] for value in like]
+        if units and all(unit == 'px' for unit in units):
+            return _write_length(round(amount * PICTURE_HEIGHT / 100.0, 4), 'px')
+        return _write_length(round(amount, 4), '%')
+    return round(amount, 6)
+
+
+def free_controls(kind, first, second, first_time, second_time):
+    """The four points (seconds, scalar) of the bezier a free ease draws
+    from `first` (at `first_time`) to `second`: its handles kept inside the
+    span, as the curve must go forward in time."""
+    span = max(second_time - first_time, EPSILON)
+    a, b = scalar(kind, first['value']), scalar(kind, second['value'])
+    out = first.get('hout') or {'t': span / 3.0, 'v': 0.0}
+    into = second.get('hin') or {'t': -span / 3.0, 'v': 0.0}
+    out_t = min(max(out['t'], 0.0), span)
+    in_t = min(max(into['t'], -span), 0.0)
+    return ((first_time, a), (first_time + out_t, a + out['v']),
+            (second_time + in_t, b + into['v']), (second_time, b))
+
+
+def _free_at(points, at):
+    """The value of the bezier `points` (seconds, scalar) at `at` seconds."""
+    (t0, v0), (t1, v1), (t2, v2), (t3, v3) = points
+    span = t3 - t0
+    if span <= EPSILON:
+        return v3
+    u = _solve((at - t0) / span, (t1 - t0) / span, (t2 - t0) / span)
+    w = 1 - u
+    return w * w * w * v0 + 3 * w * w * u * v1 + 3 * w * u * u * v2 + u * u * u * v3
+
+
+def css_handles(kind, first, second, first_time, second_time):
+    """(first's 'hout', second's 'hin') that draw the curve `first`'s ease
+    draws now, for a graph editor turning it into a free one; level thirds
+    for an ease no bezier draws (a hold, steps)."""
+    span = second_time - first_time
+    a, b = scalar(kind, first['value']), scalar(kind, second['value'])
+    ease = clean_ease(first.get('ease'))
+    if ease == FREE:
+        points = free_controls(kind, first, second, first_time, second_time)
+        return ({'t': round(points[1][0] - first_time, 6), 'v': round(points[1][1] - a, 6)},
+                {'t': round(points[2][0] - second_time, 6), 'v': round(points[2][1] - b, 6)})
+    controls = (1 / 3, 1 / 3, 2 / 3, 2 / 3) if not ease else _bezier_of(ease)
+    if controls is None:
+        return {'t': round(span / 3, 6), 'v': 0.0}, {'t': round(-span / 3, 6), 'v': 0.0}
+    x1, y1, x2, y2 = controls
+    change = b - a
+    return ({'t': round(x1 * span, 6), 'v': round(y1 * change, 6)},
+            {'t': round((x2 - 1) * span, 6), 'v': round((y2 - 1) * change, 6)})
+
+
 _PATH_SAMPLES = 48
 
 
@@ -486,6 +583,11 @@ def _clean_key(key, kind):
     if kind in _COORDS:
         for name in ('out', 'in'):
             found = _handle(key.get(name))
+            if found:
+                held[name] = found
+    if kind in _SCALAR:
+        for name, sign in (('hout', 1), ('hin', -1)):
+            found = _time_handle(key.get(name), sign)
             if found:
                 held[name] = found
     return held
@@ -616,6 +718,9 @@ def track_value(track, kind, at, duration, aspect=ASPECT):
         # Held until the next key, whatever the ease: a bouncing ease would
         # otherwise switch it early.
         return copy.deepcopy(first['value'])
+    if kind in _SCALAR and first.get('ease') == FREE:
+        points = free_controls(kind, first, second, first_time, second_time)
+        return from_scalar(kind, _free_at(points, at), (first['value'], second['value']))
     span = second_time - first_time
     progress = (at - first_time) / span if span > 0 else 1.0
     share = ease_function(first.get('ease'))(progress)
@@ -693,7 +798,9 @@ def motion(cue):
         timed = _timed(track, duration)
         for (first_time, first), (second_time, second) in zip(timed, timed[1:]):
             changes = first['value'] != second['value']
-            curved = kind in _COORDS and (first.get('out') or second.get('in'))
+            curved = (kind in _COORDS and (first.get('out') or second.get('in'))) or \
+                (kind in _SCALAR and first.get('ease') == FREE and
+                 any((handle or {}).get('v') for handle in (first.get('hout'), second.get('hin'))))
             if second_time - first_time <= EPSILON:
                 if changes and 0 < first_time < duration:
                     jumps.add(round(second_time, 6))
@@ -770,13 +877,13 @@ def set_key(animation, path, t, value, ease=None, from_end=False, handles=None):
         key['from'] = FROM_END
     existing = next((other for other in track if _same_time(other, _clean_key(key, None) or key)), None)
     if existing:
-        for name in ('ease', 'out', 'in'):
+        for name in ('ease', 'out', 'in', 'hout', 'hin'):
             if name in existing:
                 key[name] = existing[name]
     if ease is not None:
         key['ease'] = ease
     for name, handle in (handles or {}).items():
-        if name in ('out', 'in'):
+        if name in ('out', 'in', 'hout', 'hin'):
             key[name] = handle
     if _clean_key(key, _type_of(path)) is None:
         raise ValueError(f'not a key of {path!r}: {key!r}')
@@ -814,6 +921,16 @@ def move_key(animation, path, t, new_t, from_end=False, new_from_end=None):
         if new_from_end:
             moved['from'] = FROM_END
     held[path] = rest + [moved]
+    return clean(held)
+
+
+def set_track(animation, path, keys):
+    """`animation` with the track of `path` made of `keys` (none: taken
+    away): what a graph editor writes, every key at once."""
+    held = clean(animation) or {}
+    held[path] = copy.deepcopy(list(keys or []))
+    if not held[path]:
+        held.pop(path)
     return clean(held)
 
 
@@ -888,6 +1005,24 @@ def _handle_of(point, key_point):
     return found
 
 
+def _cut_free(kind, before, after, before_time, after_time, at, closing, opening):
+    """A free ease from `before` to `after` cut `at` seconds in: the curve cut
+    in two exactly (de Casteljau), the keys either side and the two at the
+    cut (`closing`, `opening`, changed in place) given its handles."""
+    points = free_controls(kind, before, after, before_time, after_time)
+    span = points[3][0] - points[0][0]
+    u = _solve((at - points[0][0]) / span, (points[1][0] - points[0][0]) / span,
+               (points[2][0] - points[0][0]) / span) if span > EPSILON else 1.0
+    left, right = _casteljau(points, u)
+    cut = left[3]
+    value = from_scalar(kind, cut[1], (before['value'], after['value']))
+    closing['value'], opening['value'] = value, copy.deepcopy(value)
+    opening['ease'] = FREE
+    for key, name, handle, origin in ((before, 'hout', left[1], left[0]), (closing, 'hin', left[2], cut),
+                                      (opening, 'hout', right[1], cut), (after, 'hin', right[2], right[3])):
+        key[name] = {'t': round(handle[0] - origin[0], 6), 'v': round(handle[1] - origin[1], 6)}
+
+
 def _split_track(track, kind, at, duration, aspect=ASPECT):
     """(the keys before `at`, the keys from it) of a clean track, for a cue
     lasting `duration` cut `at` seconds in: the first counted from the
@@ -909,8 +1044,8 @@ def _split_track(track, kind, at, duration, aspect=ASPECT):
         return first, second
     on = next((key for time, key in timed if abs(time - at) <= EPSILON), None)
     if on is not None:
-        closing = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'in')}
-        opening = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'ease', 'out')}
+        closing = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'in', 'hin')}
+        opening = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'ease', 'out', 'hout')}
     else:
         value = track_value(track, kind, at, duration, aspect)
         closing, opening = {'value': value}, {'value': copy.deepcopy(value)}
@@ -920,6 +1055,11 @@ def _split_track(track, kind, at, duration, aspect=ASPECT):
             after_time = key_time(after, duration - at) + at
             span = after_time - before_time
             progress = (at - before_time) / span if span > 0 else 1.0
+            if kind in _SCALAR and before.get('ease') == FREE:
+                _cut_free(kind, before, after, before_time, after_time, at, closing, opening)
+                first.append(dict(closing, t=round(at, 6)))
+                second.insert(0, dict(opening, t=0.0))
+                return first, second
             left, right, share = _cut_ease(before.get('ease', ''), progress)
             for key, ease in ((before, left), (opening, right)):
                 key.pop('ease', None)
@@ -996,12 +1136,22 @@ def join(first_cue, second_cue, aspect=ASPECT):
             if closing['t'] < first_duration - EPSILON:
                 closing = dict(closing, t=round(first_duration, 6))
                 closing.pop('in', None)
+                closing.pop('hin', None)
                 head.append(closing)
             closing['ease'] = HOLD
             closing.pop('out', None)
+            closing.pop('hout', None)
         for key in tail:
             if key.get('from') != FROM_END:
                 key['t'] = round(key['t'] + offset, 6)
+        if head and tail and kind not in (None, DISCRETE) and tail[0].get('from') != FROM_END \
+                and abs(tail[0]['t'] - closing['t']) < EPSILON:
+            # The two meet with no gap (a cut joined again): one key there,
+            # the second's, reached as the first part reached its end.
+            head.remove(closing)
+            for name in ('in', 'hin'):
+                if name in closing and name not in tail[0]:
+                    tail[0][name] = closing[name]
         joined[path] = head + tail
     return clean(joined)
 
