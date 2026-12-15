@@ -3,7 +3,8 @@
 - A video layer has no text box: its choices (effect, mask, feather, the
   whole-picture button…) take the text box's place, from its top left.
 - The line under it has, at its right, the layer's type (picture or mask)
-  and then its layer, and no subtitle's theme, speaker or formatting.
+  and then its layer; at its left a picture layer's mask, not a mask's; and
+  no subtitle's theme, speaker or formatting.
 - A subtitle selected again has its text box back, and none of it.
 
 Standalone script, like the other suites here. It puts this checkout's src/
@@ -81,7 +82,9 @@ check('no text box; its choices in its place',
 check('its choices start at the top left', (panel.effect_selector.y() <= panel.whole_button.y() + panel.whole_button.height(),
                                             panel.whole_button.x() < panel.effect_selector.x(),
                                             panel.whole_button.pos().x() <= 8), (True, True, True))
-check('the line under it: its type, then its layer, and nothing else', shown_on_line(), [panel.strip])
+check('the line under it: its mask at the left; its type, then its layer at the right; nothing else',
+      shown_on_line(), [panel.mask_selector, panel.strip])
+check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_selector), -1)
 check('in that order', [panel.strip.layout().itemAt(i).widget() for i in range(2)],
       [panel.type_selector, panel.layer_selector])
 right_edge = panel.strip.mapTo(window, panel.strip.rect().topRight()).x()
@@ -91,10 +94,24 @@ check('at the right of the line', line_edge - right_edge <= 12, True)
 check('the layer and type are not among its choices', (panel.layer_selector.parent() is panel.strip,
                                                         panel.type_selector.parent() is panel.strip), (True, True))
 
+row = window.left_panel_subtitleslist_formatting_row
+row.resize(10, row.height())
+row.relayout()
+check('no formatting, so no "…" however narrow the line', shows(row.more), False)
+
+print('a mask selected')
+mask = cue_kinds.new_video_layer(4.0, 5.0, layer=2)
+mask['role'] = cue_kinds.MASK_ROLE
+session.SUBTITLE.segments.append(mask)
+cue_ids.ensure_ids(session.SUBTITLE.segments)
+select(session.SUBTITLE.segments[-1])
+check('a mask has no mask to pick: its type and layer alone', shown_on_line(), [panel.strip])
+select(video)
+
 print('a subtitle selected again')
 select(subtitle)
 check('its text box back, the video layer\'s choices gone',
-      (shows(text_box), shows(panel), shows(panel.strip)), (True, False, False))
+      (shows(text_box), shows(panel), shows(panel.strip), shows(panel.mask_selector)), (True, False, False, False))
 
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')

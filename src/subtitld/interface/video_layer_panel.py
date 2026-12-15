@@ -3,7 +3,8 @@ subtitles panel's editor. A video layer has no text box: where a subtitle's
 text is typed, its choices wrap from the top left (its effect, and a button
 that lets its effect take the whole picture); at the right of the line
 under it, where a subtitle has its speaker, its strip (`strip`): its type
-(a picture layer or a mask) and the layer it is on. Its region is drawn on
+(a picture layer or a mask) and the layer it is on; at its left, a picture
+layer's mask. Its region is drawn on
 the preview (interface.video_layer_region).
 
 With an effect chosen, it also has the effect's settings, where the layer's
@@ -92,8 +93,9 @@ class _Flow(FlowLayout):
 class VideoLayerPanel(QWidget):
     """`layer` gives the video layer shown (the selected cue); `changed`
     after a change to it. The panel is the choices in the text box's place;
-    `strip` (its type and layer) goes on the line under it, shown and hidden
-    with it."""
+    `strip` (its type and layer) goes on the line under it, at its right, and
+    a picture layer's `mask_selector` at its left; both shown and hidden with
+    it."""
 
     changed = Signal()
 
@@ -141,10 +143,12 @@ class VideoLayerPanel(QWidget):
         self.key_timer.timeout.connect(self._refresh_key)
 
         # A picture layer's mask, Invert and Feather.
-        self.mask_selector = _Choice()
+        # A picture layer's mask: on the line under the choices, at its
+        # left, in that line's look (`mask_selector`, shown with the panel).
+        self.mask_selector = EditorSelector()
         self.mask_selector.setObjectName('video_layer_mask')
+        self.mask_selector.setVisible(False)
         self.mask_selector.combobox.activated.connect(self._mask_picked)
-        self.layout().addWidget(self.mask_selector)
 
         self.invert_button = QPushButton()
         self.invert_button.setObjectName('video_layer_mask_invert_button')
@@ -205,6 +209,8 @@ class VideoLayerPanel(QWidget):
     def setVisible(self, visible):
         super().setVisible(visible)
         self.strip.setVisible(visible)
+        self.mask_selector.setVisible(bool(visible) and self._current() is not None
+                                      and not cue_kinds.is_mask(self._current()))
 
     def _current(self):
         cue = self.layer()
@@ -267,8 +273,9 @@ class VideoLayerPanel(QWidget):
         else:
             self._fill_effects(cue)
             self._fill_masks(cue)
-        for widget in (self.mask_selector, self.invert_button, self.feather_selector):
+        for widget in (self.invert_button, self.feather_selector):
             widget.setVisible(not mask)
+        self.mask_selector.setVisible(not mask and not self.isHidden())
         self.region_key.setVisible(mask)
         if mask:
             self.region_key.refresh()

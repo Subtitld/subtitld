@@ -55,6 +55,10 @@ class OverflowBar(QWidget):
 
     def relayout(self):
         """As many buttons in the row as fit, the rest in the popup."""
+        if self.bar.isHidden():
+            # No buttons to show (a cue with no formatting): no "…" either.
+            self.more.setVisible(False)
+            return
         shown = [item for item in self.items if not item.isHidden()]
         spacing = self.bar.layout().spacing()
         margins = self.bar.layout().contentsMargins()
