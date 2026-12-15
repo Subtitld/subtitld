@@ -159,8 +159,8 @@ that never tracked is exactly as it is today:
         'box': [0.42, 0.31, 0.10, 0.22], # on the reference frame, fractions
         'rate': 29.97,
         'samples': [[0.0, 0.47, 0.42, 0.10, 0.22, 0.93], ...],   # t, x, y, w, h, confidence
-        'links': [{'channel': 'x', 'path': 'position.h'},
-                  {'channel': 'y', 'path': 'position.v'}],
+        'links': [{'channel': 'x', 'property': 'position.h'},
+                  {'channel': 'y', 'property': 'position.v'}],
         'smoothing': 0.3, 'tolerance': 0.002}}
 
 - Samples are in **seconds from the cue's start**, like keys, so moving the

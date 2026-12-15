@@ -12,8 +12,8 @@ ordinary keys (modules.keyframes) on the properties the user picked:
         'box': [0.42, 0.31, 0.10, 0.22],   # on the reference frame: x, y, w, h
         'rate': 29.97,                     # frames a second it was tracked at
         'samples': [[0.0, 0.47, 0.42, 0.10, 0.22, 0.93], ...],
-        'links': [{'channel': 'x', 'path': 'position.h'},
-                  {'channel': 'y', 'path': 'position.v'}],
+        'links': [{'channel': 'x', 'property': 'position.h'},
+                  {'channel': 'y', 'property': 'position.v'}],
         'anchor': {'h': '10%', 'v': '8%'}, # the margins on the reference frame
         'smoothing': 0.2, 'tolerance': 0.002}}
 
@@ -50,8 +50,8 @@ from subtitld.modules.segment import text_of
 CHANNELS = ('x', 'y')
 # The properties a channel may drive, for now: the two margins.
 TARGETS = tuple(position.MARGIN_PATHS.values())
-DEFAULT_LINKS = ({'channel': 'x', 'path': position.MARGIN_PATHS['h']},
-                 {'channel': 'y', 'path': position.MARGIN_PATHS['v']})
+DEFAULT_LINKS = ({'channel': 'x', 'property': position.MARGIN_PATHS['h']},
+                 {'channel': 'y', 'property': position.MARGIN_PATHS['v']})
 DEFAULT_SMOOTHING = 0.2
 DEFAULT_TOLERANCE = 0.002          # fractions of the picture: about 2 px across 1080p
 # A lost stretch shorter than this is bridged by a straight line; a longer
@@ -107,10 +107,10 @@ def clean_links(links):
     for link in links if isinstance(links, list) else []:
         if not isinstance(link, dict):
             continue
-        channel, path = link.get('channel'), link.get('path')
-        if channel in CHANNELS and path in TARGETS and channel not in seen:
+        channel, target = link.get('channel'), link.get('property')
+        if channel in CHANNELS and target in TARGETS and channel not in seen:
             seen.add(channel)
-            held.append({'channel': channel, 'path': path})
+            held.append({'channel': channel, 'property': target})
     return held
 
 
@@ -396,14 +396,14 @@ def values(tracking, cue, safe=(0.1, 0.1)):
     base = position.of(cue)._replace(h=anchor.get('h', ''), v=anchor.get('v', ''))
     times, dx, dy = movement(tracking)
     channel = {'x': dx, 'y': dy}
-    out = {link['path']: [] for link in links}
+    out = {link['property']: [] for link in links}
     for index in range(len(times)):
-        across = sum(channel[link['channel']][index] for link in links if link['path'] == position.MARGIN_PATHS['h'])
-        down = sum(channel[link['channel']][index] for link in links if link['path'] == position.MARGIN_PATHS['v'])
+        across = sum(channel[link['channel']][index] for link in links if link['property'] == position.MARGIN_PATHS['h'])
+        down = sum(channel[link['channel']][index] for link in links if link['property'] == position.MARGIN_PATHS['v'])
         place = position.dragged(base, keypad, across, down, safe)
         for link in links:
-            axis = 'h' if link['path'] == position.MARGIN_PATHS['h'] else 'v'
-            out[link['path']].append(position.as_percent(getattr(place, axis)))
+            axis = 'h' if link['property'] == position.MARGIN_PATHS['h'] else 'v'
+            out[link['property']].append(position.as_percent(getattr(place, axis)))
     return {target: (times, found) for target, found in out.items()}
 
 
@@ -532,7 +532,7 @@ def remove_keys(cue, tracking=None):
         return cue
     first, last = span(tracking)
     duration = _duration(cue)
-    for target in {link['path'] for link in tracking['links']}:
+    for target in {link['property'] for link in tracking['links']}:
         if target in animation:
             animation = keyframes.set_track(animation, target,
                                             _outside(animation[target], first, last, duration)) or {}

@@ -53,10 +53,10 @@ check('nothing is no tracking', tracking.clean({}), None)
 check('no samples is no tracking', tracking.clean({'reference': 0, 'samples': []}), None)
 found = tracking.clean({'reference': 0.5, 'samples': [[0.04, 0.5, 0.5, 0.1, 0.1, 2], 'bad', [0, 0.4, 0.5, -1, 0.1, 0.5],
                                                        [-1, 0, 0, 0, 0, 1]],
-                        'links': [{'channel': 'x', 'path': 'position.h'}, {'channel': 'x', 'path': 'position.v'},
-                                  {'channel': 'z', 'path': 'position.v'}, {'channel': 'y', 'path': 'region'}]})
+                        'links': [{'channel': 'x', 'property': 'position.h'}, {'channel': 'x', 'property': 'position.v'},
+                                  {'channel': 'z', 'property': 'position.v'}, {'channel': 'y', 'property': 'region'}]})
 check('samples sorted, bad ones dropped, clamped', found['samples'], [[0.0, 0.4, 0.5, 0.0, 0.1, 0.5], [0.04, 0.5, 0.5, 0.1, 0.1, 1.0]])
-check('one link a channel, to a margin', found['links'], [{'channel': 'x', 'path': 'position.h'}])
+check('one link a channel, to a margin', found['links'], [{'channel': 'x', 'property': 'position.h'}])
 check('defaults', (found['smoothing'], found['tolerance']), (tracking.DEFAULT_SMOOTHING, tracking.DEFAULT_TOLERANCE))
 subtitle = cue()
 tracking.store(subtitle, {'nonsense': 1})
@@ -130,7 +130,7 @@ check('the base place is not written', subtitle.get('position'), None)
 
 print('A link across')
 subtitle = cue(text='Bottom', position={'h': '0%', 'v': '20%'})
-found = track(xs, ys, links=[{'channel': 'x', 'path': 'position.v'}])
+found = track(xs, ys, links=[{'channel': 'x', 'property': 'position.v'}])
 tracking.apply(subtitle, found, free=False)
 # Right is taken as down, as a drag takes them: a bottom subtitle comes down.
 near('x moves the vertical margin', position.as_percent(position.at(subtitle, 1.96).v), 10.0, 0.15)
@@ -160,17 +160,17 @@ xs = [0.5] * 26
 ys = [0.5 + 0.004 * i for i in range(26)]      # 1 s from 1.0
 samples = [[1.0 + i / RATE, x, y, 0.1, 0.1, 0.9] for i, (x, y) in enumerate(zip(xs, ys))]
 found = tracking.make('test/fake', 1.0, [0.45, 0.45, 0.1, 0.1], RATE, samples, cue=subtitle,
-                      links=[{'channel': 'y', 'path': 'position.v'}], smoothing=0)
+                      links=[{'channel': 'y', 'property': 'position.v'}], smoothing=0)
 tracking.apply(subtitle, found, free=False)
 times = [key['t'] for key in keyframes.of(subtitle)['position.v']]
 check('the key before the span and the one after stay', (0.5 in times, 5.0 in times), (True, True))
 check('the key inside it goes', 1.5 in times, False)
 check('a margin no link drives is left alone', keyframes.of(subtitle)['position.h'], [{'t': 1.0, 'value': '5%'}])
-check('kept with the cue', tracking.of(subtitle)['links'], [{'channel': 'y', 'path': 'position.v'}])
+check('kept with the cue', tracking.of(subtitle)['links'], [{'channel': 'y', 'property': 'position.v'}])
 check('anchor: where it stood on the reference frame', tracking.of(subtitle)['anchor'], {'h': '5%', 'v': '20%'})
 
 print('Changing the links')
-relinked = dict(tracking.of(subtitle), links=[{'channel': 'y', 'path': 'position.h'}])
+relinked = dict(tracking.of(subtitle), links=[{'channel': 'y', 'property': 'position.h'}])
 tracking.apply(subtitle, relinked, free=False)
 times = [key['t'] for key in keyframes.of(subtitle)['position.v']]
 check('the old link\'s keys go', times, [0.5, 5.0])
