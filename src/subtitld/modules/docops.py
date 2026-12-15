@@ -61,7 +61,8 @@ import copy
 from bisect import bisect
 
 # The document's own fields. "review_settings": how review works in it (Subtitld's modules.review).
-META_FIELDS = ("language", "source_language", "translations", "review_settings")
+# "glossaries": copies of the glossaries the project uses, their terms and all (Subtitld's modules.glossary).
+META_FIELDS = ("language", "source_language", "translations", "review_settings", "glossaries")
 SPEAKER_RUNTIME = ("image", "image_bytes")
 LOCAL_KEYS = ("path", "raw_path")
 # A subtitle's fields changed one key at a time, as 'field.key'.
@@ -69,8 +70,9 @@ SPLIT_FIELDS = ("translations", "notes", "review")
 # What this module's changes can carry beyond the first version: the server says so to the apps that
 # connect (its welcome), and an app writes such changes only to a server that knows them. "review": notes
 # and review states one at a time (SPLIT_FIELDS); a server without it would keep 'notes.<id>' as a field
-# of that very name.
-FEATURES = ("review",)
+# of that very name. "glossaries": the document's field "glossaries" (META_FIELDS); a server without it keeps
+# changes to it but leaves it out of the document it gives a newcomer.
+FEATURES = ("review", "glossaries")
 # Split fields a subtitle has none of when the last key goes: a subtitle without notes has no 'notes'.
 # (Translations stay, emptied: the app reads them as a set that is there.)
 PRUNED_FIELDS = ("notes", "review")

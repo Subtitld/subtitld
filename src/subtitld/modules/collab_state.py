@@ -103,18 +103,32 @@ def may(action):
     return docops.may(role(), action)
 
 
-def queue(ops):
-    """Queue a batch of changes made here, to be sent."""
+def queue(ops, store=None):
+    """Queue a batch of changes made here, to be sent (into `store`, the
+    project's shared state; the session's when not given)."""
     global _counter
+    store = STATE if store is None else store
     _counter += 1
-    STATE['pending'].append({'client_op_id': f'{_RUN}-{_counter}', 'base_seq': STATE['seq'],
+    store['pending'].append({'client_op_id': f'{_RUN}-{_counter}', 'base_seq': store['seq'],
                              'ops': copy.deepcopy(ops)})
+
+
+# Fields of the document a server takes only when it says so in its welcome (docops.FEATURES): field -> feature.
+META_FEATURES = {'glossaries': 'glossaries'}
+
+
+def unsupported(op):
+    """Whether `op` changes a field the server has not said it takes: neither sent to it nor taken from it."""
+    feature = META_FEATURES.get(op.get('field')) if str(op.get('op', '')).startswith('meta.') else None
+    return feature is not None and not supports(feature)
 
 
 def _on_changes(ops, _undo):
     if _muted or not shared():
         return
-    queue(ops)
+    ops = [op for op in ops if not unsupported(op)]
+    if ops:
+        queue(ops)
 
 
 journal.add_listener(_on_changes)

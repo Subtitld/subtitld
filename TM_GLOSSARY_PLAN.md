@@ -190,8 +190,15 @@ Translate lists no features (README note, no release needed).
 - **M6** translate.text glossary/context params, exact matches skip the
   engine.
 - **M7** Co-editing: `glossaries` as a docops META field (subtitld.cc
-  server first, asked before).
-- **M8** subtitld.cc glossary library (asked before; maybe never).
+  server first). Done: the field and the feature "glossaries" in docops
+  (subtitld.cc packages/collab), sent only to a server that names the
+  feature; a project shared before sends its glossaries once when it first
+  meets such a server; a collaborator's change reaches the panel, the
+  underlines and the library (when it has that glossary at an older or the
+  same version); editing works on the project's copy; reviewers and viewers
+  do not edit glossaries; undo leaves them alone. Two people changing one
+  glossary at the same moment: the later change wins (the whole field).
+- ~~**M8** subtitld.cc glossary library~~: dropped (2026-12-13).
 
 ## Not in this
 
