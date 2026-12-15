@@ -36,17 +36,17 @@ import copy
 import math
 
 from PySide6.QtCore import QEventLoop, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGroupBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, session
+from subtitld.modules import history, keyframes, session, timeline_style
 
-# Curve colours, a property each in the order the cue animates them: as
-# Blender colours X, Y and Z, then more.
-CURVE_COLORS = ('#ef5d57', '#7ccf5a', '#5aa2ef', '#e5c23a', '#c77ae0', '#4fd1c5')
+# Curve colours, a property each in the order the cue animates them: the
+# amber of Subtitld's update badges, then calm tints that sit by its blue-grey.
+CURVE_COLORS = ('#f0c060', '#7cc4e8', '#9fd08a', '#e8939a', '#c3a6e6', '#7fd3c4')
 # The eases offered, as the menu names them; FREE first, as Blender's Bezier.
 EASES = (keyframes.FREE, keyframes.LINEAR, keyframes.HOLD, 'ease', 'ease-in', 'ease-out', 'ease-in-out')
 EASE_WORDS = {keyframes.FREE: 'keyframes.ease_free', keyframes.LINEAR: 'keyframes.ease_linear',
@@ -54,11 +54,12 @@ EASE_WORDS = {keyframes.FREE: 'keyframes.ease_free', keyframes.LINEAR: 'keyframe
               'ease-out': 'keyframes.ease_out', 'ease-in-out': 'keyframes.ease_in_out'}
 UNITS = {keyframes.LENGTH: ' %', keyframes.ANGLE: ' °', keyframes.NUMBER: ''}
 
-KEY_RADIUS = 4.5
-HANDLE_RADIUS = 3.5
+KEY_RADIUS = 5.5
+HANDLE_RADIUS = 3.0            # half a handle's square
 GRAB = 7.0                     # how near a key or handle the mouse takes it
-RULER = 22                     # the time ruler's height, along the bottom
-SCALE = 46                     # the value scale's width, along the left
+RULER = 22                     # the time ruler's height, where the timeline has it
+SCALE = 50                     # the value scale's width, along the left
+PANEL_RADIUS = 4.0             # as Subtitld's groups
 
 
 def graphable(path):
@@ -177,8 +178,20 @@ class GraphView(QWidget):
         return found
 
     # --- the view -------------------------------------------------------------
+    def _ruler_on_top(self):
+        return timeline_style.current()['ruler_position'] != 'bottom'
+
     def plot(self):
-        return QRectF(SCALE, 6, max(10, self.width() - SCALE - 6), max(10, self.height() - RULER - 6))
+        """Where the curves are drawn: beside the value scale, under (or
+        over) the time ruler, as the timeline has its ruler."""
+        top = RULER + 2 if self._ruler_on_top() else 8
+        return QRectF(SCALE, top, max(10, self.width() - SCALE - 10), max(10, self.height() - RULER - 10))
+
+    def ruler_rect(self):
+        """The time ruler: the plot's width, along its top (or bottom)."""
+        plot = self.plot()
+        top = 2 if self._ruler_on_top() else plot.bottom() + 2
+        return QRectF(plot.left(), top, plot.width(), RULER - 4)
 
     def to_screen(self, t, v):
         first, last, low, high = self.view
@@ -222,48 +235,76 @@ class GraphView(QWidget):
 
     # --- painting ---------------------------------------------------------------
     def paintEvent(self, event):
+        """Drawn in the timeline's look: its ruler, grid, playhead and keys
+        (the subtitles' key shape), on a sunken panel like Subtitld's groups."""
+        look = timeline_style.current()
+        box = look.box(timeline_style.kind_of(self.cue))
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        plot = self.plot()
-        ink = theme.ink(QColor('#c8d3dc'))
-        faint = QColor(ink)
-        faint.setAlpha(28)
-        painter.fillRect(self.rect(), theme.surface(QColor('#1b2329')))
-        painter.fillRect(plot, theme.surface(QColor('#222c33')))
+        plot, ruler = self.plot(), self.ruler_rect()
+        text_color = theme.ink(look.color('time_text_color'))
+        light = theme.is_light()
+        shade = 0.35 if light else 1.0       # black over a pale ground darkens it much more
         first, last, low, high = self.view
         duration = self.duration()
-        # Outside the cue: darker.
-        outside = theme.surface(QColor('#161c21'))
+
+        # The panel: sunken, a shadow along its top and a light along its bottom.
+        panel = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        sunken = QLinearGradient(panel.topLeft(), panel.bottomLeft())
+        sunken.setColorAt(0, QColor(0, 0, 0, int(72 * shade)))
+        sunken.setColorAt(1, QColor(0, 0, 0, int(40 * shade)))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(sunken)
+        painter.drawRoundedRect(panel, PANEL_RADIUS, PANEL_RADIUS)
+        painter.setPen(QPen(QColor(0, 0, 0, int(115 * shade)), 1))
+        painter.drawLine(QPointF(panel.left() + PANEL_RADIUS, panel.top()), QPointF(panel.right() - PANEL_RADIUS, panel.top()))
+        painter.setPen(QPen(QColor(255, 255, 255, 14), 1))
+        painter.drawLine(QPointF(panel.left() + PANEL_RADIUS, panel.bottom()),
+                         QPointF(panel.right() - PANEL_RADIUS, panel.bottom()))
+
+        # Outside the cue: darker still; the cue's own time is where its keys live.
         left, right = self.to_screen(0, 0).x(), self.to_screen(duration, 0).x()
-        painter.fillRect(QRectF(plot.left(), plot.top(), max(0, left - plot.left()), plot.height()), outside)
-        painter.fillRect(QRectF(right, plot.top(), max(0, plot.right() - right), plot.height()), outside)
-        font = QFont(self.font())
-        font.setPointSizeF(max(7.0, font.pointSizeF() - 1))
-        painter.setFont(font)
-        # The grid and its numbers.
-        step = _nice_step(last - first, plot.width(), 70)
+        outside = QColor(0, 0, 0, int(70 * shade))
+        for band in (QRectF(plot.left(), plot.top(), max(0.0, min(left, plot.right()) - plot.left()), plot.height()),
+                     QRectF(max(right, plot.left()), plot.top(), max(0.0, plot.right() - max(right, plot.left())),
+                            plot.height())):
+            painter.fillRect(band, outside)
+
+        # The grid: the timeline's, a line at each of the ruler's labels and values.
+        grid = QPen(theme.ink(look.color('grid_color')), look['grid_width'])
+        framerate = keyframe_widgets.frame_rate()
+        time_format = look['ruler_time_format']
+        painter.setFont(look.ruler_font)
+        metrics = QFontMetrics(look.ruler_font)
+        step = _nice_step(last - first, plot.width(), max(look['ruler_label_spacing'] * 0.8, 60))
+        precise = step < 1 and time_format in ('clock', 'seconds')
         t = math.ceil(first / step) * step
-        while t <= last:
+        while t <= last + 1e-9:
             x = self.to_screen(t, 0).x()
-            painter.setPen(QPen(faint, 1))
+            painter.setPen(grid)
             painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
-            painter.setPen(ink)
-            painter.drawText(QRectF(x - 40, plot.bottom() + 3, 80, RULER - 4), Qt.AlignCenter, _number(t) + ' s')
+            label = timeline_style.time_label(max(t, 0.0), time_format, framerate, precise)
+            if t >= -1e-9 and x + 3 + metrics.horizontalAdvance(label) <= ruler.right():
+                painter.setPen(text_color)
+                painter.drawText(QRectF(x + 3, ruler.top(), 120, ruler.height()), Qt.AlignLeft | Qt.AlignVCenter, label)
             t += step
-        step = _nice_step(high - low, plot.height(), 34)
+        unit = UNITS.get(self.kind(self.dialog.active), '') if self.dialog.active else ''
+        step = _nice_step(high - low, plot.height(), 30)
         v = math.ceil(low / step) * step
-        while v <= high:
+        while v <= high + 1e-9:
             y = self.to_screen(0, v).y()
-            painter.setPen(QPen(faint, 1))
+            painter.setPen(grid)
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
-            painter.setPen(ink)
-            painter.drawText(QRectF(0, y - 8, SCALE - 6, 16), Qt.AlignRight | Qt.AlignVCenter, _number(v))
+            painter.setPen(text_color)
+            painter.drawText(QRectF(2, y - metrics.height() / 2.0, SCALE - 8, metrics.height()),
+                             Qt.AlignRight | Qt.AlignVCenter, _number(v) + unit.strip())
             v += step
+
         painter.save()
         painter.setClipRect(plot)
         # The curves.
         for path in self.shown():
-            kind, color = self.kind(path), QColor(self.dialog.color(path))
+            kind, color = self.kind(path), self.dialog.color(path)
             curve = QPainterPath()
             columns = int(plot.width())
             for column in range(columns + 1):
@@ -271,32 +312,39 @@ class GraphView(QWidget):
                 value = keyframes.scalar(kind, keyframes.value_at(self.cue, path, min(max(at, 0.0), duration)))
                 point = self.to_screen(at, value)
                 curve.moveTo(point) if column == 0 else curve.lineTo(point)
-            painter.setPen(QPen(color, 2 if path == self.dialog.active else 1.4))
+            if path != self.dialog.active:
+                color.setAlphaF(color.alphaF() * 0.7)
+            painter.setPen(QPen(color, 2.0 if path == self.dialog.active else 1.4))
             painter.setBrush(Qt.NoBrush)
             painter.drawPath(curve)
-        # The handles of the selected keys.
+        # The handles of the selected keys: a line to a small square, filled when free.
+        ink = QColor(text_color)
+        ink.setAlpha(255)
         for path, index, _name, point, free in self.handles():
             key_point = self.to_screen(*self.key_point(path, index))
             handle = self.to_screen(*point)
-            pen = QPen(ink, 1, Qt.SolidLine if free else Qt.DashLine)
-            painter.setPen(pen)
+            line = QColor(ink)
+            line.setAlphaF(0.75 if free else 0.45)
+            painter.setPen(QPen(line, 1, Qt.SolidLine if free else Qt.DashLine))
             painter.drawLine(key_point, handle)
-            painter.setBrush(theme.ink(QColor('#ffffff')) if free else Qt.NoBrush)
-            painter.drawEllipse(handle, HANDLE_RADIUS, HANDLE_RADIUS)
-        # The keys.
+            painter.setPen(QPen(ink, 1.2))
+            painter.setBrush(ink if free else self._plot_color())
+            painter.drawRect(QRectF(handle.x() - HANDLE_RADIUS, handle.y() - HANDLE_RADIUS,
+                                    HANDLE_RADIUS * 2, HANDLE_RADIUS * 2))
+        # The keys, in the timeline's key shape: hollow, filled when selected.
+        shape_name = box['key_shape'] if box['key_shape'] != 'tick' else 'diamond'
+        size = max(9.0, float(box['key_size']) + 3)
         for path in self.shown():
-            color = QColor(self.dialog.color(path))
+            color = self.dialog.color(path)
             for index in range(len(self.track(path))):
-                point = self.to_screen(*self.key_point(path, index))
+                center = self.to_screen(*self.key_point(path, index))
                 chosen = (path, index) in self.selected
-                painter.setPen(QPen(QColor('#000000'), 1.2))
-                painter.setBrush(QColor('#ffb340') if chosen else color.darker(110))
-                painter.drawEllipse(point, KEY_RADIUS + (1 if chosen else 0), KEY_RADIUS + (1 if chosen else 0))
-        # The playhead.
-        if self._playhead is not None:
-            x = self.to_screen(self._playhead, 0).x()
-            painter.setPen(QPen(QColor('#4f8fe6'), 1.6))
-            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+                shape = keyframe_widgets.key_shape(shape_name, center, size + (2 if chosen else 0))
+                line = QPen(theme.ink(QColor('#ffffff')) if chosen else color, 1.6)
+                line.setJoinStyle(Qt.MiterJoin)
+                painter.setPen(line)
+                painter.setBrush(color if chosen else self._plot_color())
+                painter.drawPath(shape)
         if self._drag and self._drag['what'] == 'box':
             rect = QRectF(self._drag['origin'], self._drag['at']).normalized()
             painter.setPen(QPen(ink, 1, Qt.DashLine))
@@ -305,16 +353,29 @@ class GraphView(QWidget):
             painter.setBrush(fill)
             painter.drawRect(rect)
         painter.restore()
+
+        # The playhead: the timeline's, its line through the plot, its time on the ruler.
         if self._playhead is not None:
             x = self.to_screen(self._playhead, 0).x()
-            if plot.left() <= x <= plot.right():
+            if plot.left() - 1 <= x <= plot.right() + 1:
+                color = look.color('cursor_color')
+                painter.setPen(QPen(color, look['cursor_width'], Qt.SolidLine, Qt.FlatCap))
+                painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+                label = timeline_style.time_label(max(self._playhead, 0.0), time_format, framerate, True)
+                badge = QRectF(x - (metrics.horizontalAdvance(label) + 10) / 2.0, ruler.top() + 1,
+                               metrics.horizontalAdvance(label) + 10, ruler.height() - 2)
+                badge.moveLeft(min(max(badge.left(), plot.left()), plot.right() - badge.width()))
                 painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor('#4f8fe6'))
-                painter.drawRoundedRect(QRectF(x - 24, plot.bottom() + 2, 48, RULER - 4), 3, 3)
-                painter.setPen(QColor('#ffffff'))
-                painter.drawText(QRectF(x - 24, plot.bottom() + 2, 48, RULER - 4), Qt.AlignCenter,
-                                 _number(self._playhead))
+                painter.setBrush(color)
+                painter.drawRoundedRect(badge, 2.0, 2.0)
+                painter.setPen(look.color('cursor_time_text_color'))
+                painter.drawText(badge, Qt.AlignCenter, label)
         painter.end()
+
+    def _plot_color(self):
+        """What a hollow key is filled with: the panel under it, so a curve
+        does not run through it."""
+        return theme.surface(QColor('#1d262d'))
 
     # --- finding what is under the mouse -------------------------------------
     def handle_at(self, point):
@@ -369,7 +430,7 @@ class GraphView(QWidget):
             return
         if event.button() != Qt.LeftButton:
             return
-        if point.y() > self.plot().bottom():
+        if self.ruler_rect().adjusted(0, -2, 0, 2).contains(point):
             self._drag = {'what': 'scrub'}
             self._scrub(point)
             return
@@ -573,13 +634,14 @@ class AnimationDialog(utils.SimpleDialog):
         row.setSpacing(10)
         self.channels = QListWidget()
         self.channels.setObjectName('animation_channels')
-        self.channels.setFixedWidth(170)
+        self.channels.setFixedWidth(180)
+        self.channels.setFrameShape(QListWidget.NoFrame)
         for name in paths:
             item = QListWidgetItem(label_of(name))
             item.setData(Qt.UserRole, name)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked)
-            item.setForeground(QColor(self.color(name)))
+            item.setIcon(self._swatch(name))
             self.channels.addItem(item)
         self.channels.itemChanged.connect(self._channel_shown)
         self.channels.currentItemChanged.connect(self._channel_chosen)
@@ -591,6 +653,7 @@ class AnimationDialog(utils.SimpleDialog):
         self.graph.selection_changed.connect(self._show_key)
         middle.addWidget(self.graph, 1)
         tools = QHBoxLayout()
+        tools.setSpacing(10)
         self.frame_button = QPushButton(_('keyframes.frame_all'))
         self.frame_button.setObjectName('animation_frame_all')
         self.frame_button.clicked.connect(self.graph.frame_all)
@@ -598,44 +661,52 @@ class AnimationDialog(utils.SimpleDialog):
         hint = QLabel(_('keyframes.graph_help'))
         hint.setWordWrap(True)
         hint.setObjectName('animation_hint')
+        hint.setProperty('class', 'units_label')
         tools.addWidget(hint, 1)
         middle.addLayout(tools)
         row.addLayout(middle, 1)
 
         side = QWidget()
         side.setObjectName('animation_key')
-        side.setFixedWidth(230)
-        form = QFormLayout(side)
+        side.setFixedWidth(240)
+        form = QVBoxLayout(side)
         form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(8)
         self.key_title = QLabel()
+        self.key_title.setObjectName('animation_key_title')
         self.key_title.setWordWrap(True)
-        form.addRow(self.key_title)
+        form.addWidget(self.key_title)
         self.time_spin = self._spin(' s', 3)
         self.time_spin.setRange(0, 100000)
         self.time_spin.valueChanged.connect(self._set_time)
-        form.addRow(_('keyframes.time'), self.time_spin)
-        self.from_end = QCheckBox(_('keyframes.from_end'))
-        self.from_end.toggled.connect(self._set_from_end)
-        form.addRow(self.from_end)
         self.value_spin = self._spin('', 2)
         self.value_spin.setRange(-100000, 100000)
         self.value_spin.valueChanged.connect(self._set_value)
-        form.addRow(_('keyframes.value'), self.value_spin)
+        form.addLayout(self._pair(('keyframes.time', self.time_spin), ('keyframes.value', self.value_spin)))
+        self.from_end = QCheckBox(_('keyframes.from_end'))
+        self.from_end.toggled.connect(self._set_from_end)
+        form.addWidget(self.from_end)
         self.ease_box = QComboBox()
         self.ease_box.setObjectName('animation_ease')
         for ease in EASES:
             self.ease_box.addItem(_(EASE_WORDS[ease]), ease)
         self.ease_box.activated.connect(lambda _index: self.set_ease(self.ease_box.currentData()))
-        form.addRow(_('keyframes.ease'), self.ease_box)
+        form.addWidget(self._field('keyframes.ease', self.ease_box))
         self.handle_spins = {}
         for name, word in (('hin', 'keyframes.handle_in'), ('hout', 'keyframes.handle_out')):
-            form.addRow(QLabel(_(word)))
+            group = QGroupBox(_(word))
+            group.setObjectName('animation_handle_group')
+            inside = QVBoxLayout(group)
+            inside.setContentsMargins(0, 0, 0, 0)
             for part, suffix in (('t', ' s'), ('v', '')):
                 spin = self._spin(suffix, 3)
                 spin.setRange(-100000, 100000)
                 spin.valueChanged.connect(lambda _value, n=name, p=part: self._set_handle(n, p))
                 self.handle_spins[(name, part)] = spin
-                form.addRow(_('keyframes.time') if part == 't' else _('keyframes.value'), spin)
+            inside.addLayout(self._pair(('keyframes.time', self.handle_spins[(name, 't')]),
+                                        ('keyframes.value', self.handle_spins[(name, 'v')])))
+            form.addWidget(group)
+        form.addStretch(1)
         row.addWidget(side)
         self.content.layout().addWidget(body)
         self.resize(1040, 520)
@@ -650,6 +721,26 @@ class AnimationDialog(utils.SimpleDialog):
                 self.channels.setCurrentRow(index)
         self.graph.frame_all()
         self._show_key()
+
+    @staticmethod
+    def _field(word, widget):
+        """`widget` under its label, as Subtitld labels a field."""
+        field = QWidget()
+        column = QVBoxLayout(field)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(2)
+        label = QLabel(_(word))
+        label.setProperty('class', 'widget_label')
+        column.addWidget(label)
+        column.addWidget(widget)
+        return field
+
+    def _pair(self, *fields):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        for word, widget in fields:
+            row.addWidget(self._field(word, widget), 1)
+        return row
 
     @staticmethod
     def _spin(suffix, decimals):
@@ -668,7 +759,22 @@ class AnimationDialog(utils.SimpleDialog):
         dialog opened, so it keeps it while keys come and go."""
         if path not in self._colors:
             self._colors[path] = CURVE_COLORS[len(self._colors) % len(CURVE_COLORS)]
-        return self._colors[path]
+        color = QColor(self._colors[path])
+        return color.darker(150) if theme.is_light() else color
+
+    def _swatch(self, path):
+        """The channel's mark in the list: a key of its colour."""
+        ratio = self.devicePixelRatioF()
+        image = QPixmap(int(14 * ratio), int(14 * ratio))
+        image.setDevicePixelRatio(ratio)
+        image.fill(Qt.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self.color(path))
+        painter.drawPath(keyframe_widgets.diamond(QPointF(7, 7), 11))
+        painter.end()
+        return QIcon(image)
 
     def write_track(self, path, keys):
         """The cue's track of `path` made `keys`, live: the first change of
