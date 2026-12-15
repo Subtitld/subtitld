@@ -245,7 +245,7 @@ class RegionEditor:
         if etype == QEvent.MouseMove:
             if drag is None:
                 what = self._what_at(layer, point)
-                if what == 'move' or what.startswith('point'):
+                if what == 'move' or (what or '').startswith('point'):
                     viewport.setCursor(Qt.SizeAllCursor)
                 elif what in _CURSORS:
                     viewport.setCursor(_CURSORS[what])

@@ -304,6 +304,25 @@ check('keyframed: a key at the frame on screen, the base kept',
       ([key['t'] for key in keyframes.of(keyed)['region']], keyed['region']['x'],
        video_layer_masks.region_at(keyed, 2.0)['x']), ([0.0, 2.0], 0.0, 0.4))
 
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QWidget
+editing = layer('me', 0, 4, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
+viewport = QWidget()
+editor = video_layer_region.RegionEditor(type('Preview', (), {'_point_on_item': staticmethod(QPointF)})())
+editor.video = QRectF(0, 0, 100, 100)
+editor.active = lambda: editing
+
+
+def hover(x, y):
+    event = QMouseEvent(QEvent.MouseMove, QPointF(x, y), QPointF(x, y), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+    return editor.event(viewport, event), viewport.cursor().shape()
+
+
+check('hovering: the region moves, the picture draws, outside the picture is not the region\'s',
+      (hover(25, 25), hover(80, 80), hover(150, 150)),
+      ((True, Qt.SizeAllCursor), (True, Qt.CrossCursor), (False, Qt.ArrowCursor)))
+
 print('exports')
 session.SUBTITLE = Subtitle(segments=[dict(left), dict(white)])
 ready = video_layer_export.ready_layers(session.SUBTITLE.segments, grey, RATE)
