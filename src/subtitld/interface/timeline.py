@@ -1697,6 +1697,8 @@ class Timeline(QWidget):
                 if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
                     # Where the layer's render is (modules.video_layer_render).
                     _paint_video_state(painter, box_rect, subtitle)
+                    # Masks hatched; a layer and its mask marked while either is selected.
+                    _paint_mask(painter, box_rect, box_radius, subtitle, current_selected)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
@@ -4970,6 +4972,51 @@ def update(self):
 
 _VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
                        'receiving': '#ff7fd3c9'}
+
+
+MASK_COLOR = QColor('#3fa6a0')
+
+
+def _paint_mask(painter, rect, radius, cue, selected):
+    """Masks (modules.video_layer_masks) hatched across their box; a picture
+    layer that uses one has a small mask in its corner. While a mask or a
+    layer that uses it is selected, the other is outlined too."""
+    from subtitld.modules import video_layer_masks
+    if rect.width() < 3:
+        return
+    segments = session.SUBTITLE.segments
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    if cue_kinds.is_mask(cue):
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        painter.setClipPath(clip)
+        hatch = QColor(MASK_COLOR)
+        hatch.setAlpha(110)
+        painter.setPen(QPen(hatch, 1.2))
+        step = 6.0
+        x = rect.left() - rect.height()
+        while x < rect.right():
+            painter.drawLine(QPointF(x, rect.bottom()), QPointF(x + rect.height(), rect.top()))
+            x += step
+        painter.setClipping(False)
+        linked = isinstance(selected, dict) and selected is not cue and \
+            video_layer_masks.mask_of(selected, segments) is cue
+    else:
+        mask = video_layer_masks.mask_of(cue, segments)
+        if mask is not None and rect.width() > 18 and rect.height() > 10:
+            glyph = QRectF(rect.right() - 13, rect.top() + 3, 10, 7)
+            path = QPainterPath()
+            path.addRect(glyph)
+            path.addEllipse(glyph.adjusted(2, 1, -2, -1))
+            path.setFillRule(Qt.OddEvenFill)
+            painter.fillPath(path, MASK_COLOR)
+        linked = mask is not None and selected is mask
+    if linked:
+        painter.setPen(QPen(MASK_COLOR, 2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
+    painter.restore()
 
 
 def _paint_video_state(painter, rect, cue):

@@ -39,6 +39,7 @@ from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
 from subtitld.modules import review
+from subtitld.modules import video_layer_masks
 from subtitld.modules import xmltree
 from subtitld.modules.video_link import web_link
 from subtitld.modules.segment import EFFECTS, LEVELS, text_of, timed_pieces
@@ -119,7 +120,9 @@ SUBTITLDCC_MARK_CATEGORIES = 'mark-categories'
 # <subtitldcc:video-layers><subtitldcc:video-layer id="…" start="00:00:12.000"
 # stop="00:00:15.400" layer="1" effect="…">{"label": "Logo", "settings": {…},
 # "region": {"x": …, "y": …, "w": …, "h": …}}</subtitldcc:video-layer>
-# </subtitldcc:video-layers>.
+# </subtitldcc:video-layers>. A mask adds "role": "mask" and its "shape"
+# and "points"; a layer that uses one, its "mask" ({"id", "invert",
+# "feather"}).
 SUBTITLDCC_VIDEO_LAYERS = 'video-layers'
 SUBTITLDCC_VIDEO_LAYER = 'video-layer'
 # The subtitle theme the project is drawn with, and what was set of it
@@ -875,6 +878,19 @@ def _video_layer_element(layer):
         body['region'] = region
     if keyframes.of(layer):
         body['animation'] = keyframes.of(layer)
+    # Masks (VIDEO_LAYERS_PLAN.md, Masks): an older app reads a drawn mask as a layer with no effect.
+    if cue_kinds.is_mask(layer):
+        body['role'] = cue_kinds.MASK_ROLE
+        shape = video_layer_masks.clean_shape(layer.get('mask_shape'))
+        if shape:
+            body['shape'] = shape
+        points = video_layer_masks.clean_points(layer.get('mask_points'))
+        if points:
+            body['points'] = points
+    else:
+        link = video_layer_masks.clean_link(layer.get('mask'))
+        if link:
+            body['mask'] = link
     return _own(SUBTITLDCC_VIDEO_LAYER, attributes,
                 text=json.dumps(body, ensure_ascii=False, separators=(',', ':'), sort_keys=True) if body else None)
 
@@ -900,6 +916,18 @@ def _read_video_layer(element):
     if element.attrs.get('id'):
         layer['id'] = element.attrs['id']
     keyframes.store(layer, body.get('animation'))
+    if body.get('role') == cue_kinds.MASK_ROLE:
+        layer['role'] = cue_kinds.MASK_ROLE
+        shape = video_layer_masks.clean_shape(body.get('shape'))
+        if shape:
+            layer['mask_shape'] = shape
+        points = video_layer_masks.clean_points(body.get('points'))
+        if points:
+            layer['mask_points'] = points
+    else:
+        link = video_layer_masks.clean_link(body.get('mask'))
+        if link:
+            layer['mask'] = link
     return layer
 
 

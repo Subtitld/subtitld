@@ -5,7 +5,8 @@ A render is addressed by its **render key**, worked out the same way on
 every computer from what decides its pixels: the media (by its content's
 fingerprint, not its path), the frame rate, the effect and its settings,
 the region, the frames, and the render keys of the layers below it that it
-is applied over (cue_kinds.below). The layer's label, id and number are
+is applied over (cue_kinds.below), with their masks when they have one
+(modules.video_layer_masks). The layer's label, id and number are
 not in it: moved to another layer over the same ones, it is the same render.
 So two co-editors with the same project and media look for the same key,
 and a change to a lower layer changes the keys of those above it: they are
@@ -96,7 +97,7 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None):
     rate = rate or fps()
     seen = set(_seen or ())
     seen.add(id(cue))
-    below = [render_key(other, segments, fingerprint, rate, seen)
+    below = [_below_entry(other, segments, fingerprint, rate, seen)
              for other in cue_kinds.below(cue, segments) if id(other) not in seen]
     first, end = frame_range(cue, rate)
     what = {'v': KEY_VERSION, 'media': fingerprint or '', 'fps': round(float(rate), 3),
@@ -106,6 +107,15 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:40]
 
 
+def _below_entry(other, segments, fingerprint, rate, seen):
+    """A layer below as a render key takes it in: its own key, and what decides
+    its mask when it has one (modules.video_layer_masks: it is laid through it)."""
+    from subtitld.modules import video_layer_masks
+    key = render_key(other, segments, fingerprint, rate, seen)
+    masked = video_layer_masks.signature(other, segments, fingerprint, rate)
+    return key if masked is None else {'key': key, 'mask': masked}
+
+
 def keys(segments, fingerprint, rate=None):
     """{id(cue): render key} of every video layer of `segments`."""
     rate = rate or fps()
@@ -113,8 +123,8 @@ def keys(segments, fingerprint, rate=None):
 
 
 def showing(segments, seconds):
-    """The video layers showing at `seconds`, lowest layer first."""
-    return [cue for cue in cue_kinds.video_layers(segments) if cue['start'] <= seconds < cue['end']]
+    """The picture layers (not masks) showing at `seconds`, lowest layer first."""
+    return [cue for cue in cue_kinds.picture_layers(segments) if cue['start'] <= seconds < cue['end']]
 
 
 # --------------------------------------------------------------------------- #

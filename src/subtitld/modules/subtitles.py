@@ -125,10 +125,13 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect') if key in cue}
-    for key in ('title_settings', 'title_transform', 'effect_settings', 'region'):
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect', 'role', 'mask_shape')
+              if key in cue}
+    for key in ('title_settings', 'title_transform', 'effect_settings', 'region', 'mask'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
+    if isinstance(cue.get('mask_points'), list):
+        fields['mask_points'] = [list(point) for point in cue['mask_points']]
     return fields
 
 

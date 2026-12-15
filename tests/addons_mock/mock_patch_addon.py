@@ -6,6 +6,8 @@ Effects:
           Settings: `every` (a patch every n frames), `slow` (waits for a cancel), `fail` (an error),
           `outside` (a patch outside the picture), `escape` (a file outside output_dir).
   listen  needs sound: one white patch on the first frame when an audio_path came, none without.
+  bright  makes a mask ("makes": "mask"): opaque where the region's picture is at least `threshold` bright,
+          clear elsewhere.
 
 Tests that go through discovery call `install(session.PATH_SUBTITLD_ADDONS)` first.
 """
@@ -32,6 +34,8 @@ EFFECTS = [
         {'key': 'outside', 'label': 'Outside', 'type': 'bool', 'default': False},
         {'key': 'escape', 'label': 'Escape', 'type': 'bool', 'default': False}]},
     {'id': 'listen', 'name': 'Listen', 'needs_region': False, 'needs_audio': True, 'settings': []},
+    {'id': 'bright', 'name': 'Bright parts', 'needs_region': True, 'makes': 'mask', 'settings': [
+        {'key': 'threshold', 'label': 'Threshold', 'type': 'int', 'default': 128, 'min': 0, 'max': 255}]},
 ]
 
 
@@ -119,6 +123,38 @@ def invert(req_id, params):
     emit({'id': req_id, 'type': 'result', 'data': {'manifest': manifest}})
 
 
+def bright(req_id, params):
+    fx, fy, fw, fh = params['frames_rect']
+    rx, ry, rw, rh = params.get('region') or [fx, fy, fw, fh]
+    threshold = int((params.get('options') or {}).get('threshold', 128))
+    first, end = params['start_frame'], params['end_frame']
+    out = params['output_dir']
+    decoder = subprocess.Popen(['ffmpeg', '-v', 'error', '-nostdin', '-i', params['frames_path'], '-f', 'rawvideo',
+                                '-pix_fmt', 'rgba', '-'], stdout=subprocess.PIPE)
+    patches = []
+    for index in range(end - first):
+        data = decoder.stdout.read(fw * fh * 4)
+        if len(data) < fw * fh * 4:
+            break
+        rows = []
+        for y in range(ry - fy, ry - fy + rh):
+            row = bytearray()
+            for x in range(rx - fx, rx - fx + rw):
+                r, g, b = data[(y * fw + x) * 4:(y * fw + x) * 4 + 3]
+                row += b'\xff\xff\xff' + (b'\xff' if (r + g + b) / 3 >= threshold else b'\x00')
+            rows.append(bytes(row))
+        name = f'{first + index}.png'
+        with open(os.path.join(out, name), 'wb') as handle:
+            handle.write(png(rw, rh, rows))
+        patches.append({'frame': first + index, 'x': rx, 'y': ry, 'w': rw, 'h': rh, 'file': name})
+    decoder.stdout.close()
+    decoder.wait()
+    manifest = os.path.join(out, 'patches.json')
+    with open(manifest, 'w') as handle:
+        json.dump({'patches': patches}, handle)
+    emit({'id': req_id, 'type': 'result', 'data': {'manifest': manifest}})
+
+
 def listen(req_id, params):
     out = params['output_dir']
     patches = []
@@ -145,7 +181,7 @@ def main():
             continue
         if kind == 'video.patch':
             params = frame.get('params') or {}
-            work = invert if params.get('effect') == 'invert' else listen
+            work = {'invert': invert, 'bright': bright}.get(params.get('effect'), listen)
             threading.Thread(target=work, args=(frame['id'], params), daemon=True).start()
 
 

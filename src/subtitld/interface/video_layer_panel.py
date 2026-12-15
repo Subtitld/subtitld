@@ -11,17 +11,28 @@ makes it, or stops it being made (modules.video_layer_render).
 The layers offered are those the project has and one more above them. The
 effects are those Subtitld and the add-ons installed offer
 (modules.video_layer_effects); none chosen ('') until one is.
+
+Masks (modules.video_layer_masks): the mask button makes the layer a mask,
+or a picture layer again. A mask has its shape in place of an effect
+(rectangle, ellipse or polygon, or an effect that makes a mask) and the key
+button of its region. A picture layer has the mask it is laid through
+(none, or one of the project's masks), Invert and Feather.
 """
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSpinBox, QWidget)
 
 from subtitld.interface import theme, utils
 from subtitld.interface.editor_selector import EditorSelector
+from subtitld.interface.keyframe_widgets import KeyframeButton
 from subtitld.interface.translation import _
-from subtitld.modules import (cue_kinds, history, session, video_layer_effects, video_layer_render,
+from subtitld.modules import (cue_kinds, history, session, video_layer_effects, video_layer_masks, video_layer_render,
                               video_layer_store, video_layers)
+
+_SHAPE_TEXT = {video_layer_masks.RECT: 'video_layer.shape.rect', video_layer_masks.ELLIPSE: 'video_layer.shape.ellipse',
+               video_layer_masks.POLYGON: 'video_layer.shape.polygon'}
+SHAPE = 'shape:'
 from subtitld.modules.addons import schema as _schema
 
 _STATE_TEXT = {video_layer_render.NOT_MADE: 'video_layer.state.not_made',
@@ -53,10 +64,53 @@ class VideoLayerPanel(QWidget):
         self.whole_button.clicked.connect(self._whole_picture)
         self.layout().addWidget(self.whole_button, 0, Qt.AlignBottom)
 
+        self.role_button = QPushButton()
+        self.role_button.setObjectName('video_layer_mask_role_button')
+        self.role_button.setProperty('class', 'subtitle_formatting_button')
+        self.role_button.setCheckable(True)
+        self.role_button.setIcon(theme.icon('video_layer_mask.svg'))
+        self.role_button.clicked.connect(self._role_clicked)
+        self.layout().addWidget(self.role_button, 0, Qt.AlignBottom)
+
         self.effect_selector = EditorSelector()
         self.effect_selector.setObjectName('video_layer_effect')
         self.effect_selector.combobox.activated.connect(self._effect_picked)
         self.layout().addWidget(self.effect_selector, 0, Qt.AlignBottom)
+
+        # A mask's region may be keyframed: it follows what it masks.
+        self.region_key = KeyframeButton('region', self._current_mask,
+                                         value=lambda: cue_kinds.clean_region((self._current() or {}).get('region')))
+        self.region_key.setObjectName('video_layer_region_key')
+        self.region_key.changed.connect(self.changed)
+        self.layout().addWidget(self.region_key, 0, Qt.AlignBottom)
+        self.key_timer = QTimer(self)
+        self.key_timer.setInterval(200)
+        self.key_timer.timeout.connect(self._refresh_key)
+
+        # A picture layer's mask, Invert and Feather.
+        self.mask_selector = EditorSelector()
+        self.mask_selector.setObjectName('video_layer_mask')
+        self.mask_selector.combobox.activated.connect(self._mask_picked)
+        self.layout().addWidget(self.mask_selector, 0, Qt.AlignBottom)
+
+        self.invert_button = QPushButton()
+        self.invert_button.setObjectName('video_layer_mask_invert_button')
+        self.invert_button.setProperty('class', 'subtitle_formatting_button')
+        self.invert_button.setCheckable(True)
+        self.invert_button.setIcon(theme.icon('video_layer_mask_invert.svg'))
+        self.invert_button.clicked.connect(self._invert_clicked)
+        self.layout().addWidget(self.invert_button, 0, Qt.AlignBottom)
+
+        self.feather_selector = EditorSelector()
+        self.feather_selector.setObjectName('video_layer_mask_feather')
+        self.feather_selector.combobox.hide()
+        self.feather_spin = QSpinBox()
+        self.feather_spin.setRange(0, int(video_layer_masks.MAX_FEATHER))
+        self.feather_spin.setSuffix(' px')
+        self.feather_spin.setKeyboardTracking(False)
+        self.feather_spin.valueChanged.connect(self._feather_changed)
+        self.feather_selector.row.addWidget(self.feather_spin)
+        self.layout().addWidget(self.feather_selector, 0, Qt.AlignBottom)
 
         self.layer_selector = EditorSelector()
         self.layer_selector.setObjectName('video_layer_number')
@@ -100,6 +154,22 @@ class VideoLayerPanel(QWidget):
             return cue
         return None
 
+    def _current_mask(self):
+        cue = self._current()
+        return cue if cue_kinds.is_mask(cue) else None
+
+    def retranslate(self):
+        """The interface language changed: every text again, hidden or not."""
+        self.region_key.refresh()
+        if self._current() is not None:
+            self.refresh()
+
+    def _refresh_key(self):
+        if self.isVisible() and self._current_mask() is not None:
+            self.region_key.refresh()
+        else:
+            self.key_timer.stop()
+
     def refresh(self):
         """Show the selected layer's choices."""
         cue = self._current()
@@ -123,12 +193,35 @@ class VideoLayerPanel(QWidget):
         combo.blockSignals(False)
         self.layer_selector.fit()
 
+        mask = cue_kinds.is_mask(cue)
+        self.role_button.blockSignals(True)
+        self.role_button.setChecked(mask)
+        self.role_button.blockSignals(False)
+        role_tip = _('video_layer.role_picture') if mask else _('video_layer.role_mask')
+        self.role_button.setToolTip(role_tip)
+        self.role_button.setAccessibleName(role_tip)
+        if mask:
+            self._fill_shapes(cue)
+        else:
+            self._fill_effects(cue)
+            self._fill_masks(cue)
+        for widget in (self.mask_selector, self.invert_button, self.feather_selector):
+            widget.setVisible(not mask)
+        self.region_key.setVisible(mask)
+        if mask:
+            self.region_key.refresh()
+            self.key_timer.start()
+        else:
+            self.key_timer.stop()
+        self.refresh_state()
+
+    def _fill_effects(self, cue):
         self.effect_selector.setLabel(_('video_layer.effect'))
         combo = self.effect_selector.combobox
         combo.blockSignals(True)
         combo.clear()
         combo.addItem(_('video_layer.no_effect'), '')
-        effects = video_layer_effects.available()
+        effects = [effect for effect in video_layer_effects.available() if not effect.makes_mask]
         for effect in effects:
             combo.addItem(effect.name, effect.id)
         current = cue.get('effect') or ''
@@ -139,7 +232,64 @@ class VideoLayerPanel(QWidget):
         combo.setToolTip('' if effects else _('video_layer.no_effects_installed'))
         combo.blockSignals(False)
         self.effect_selector.fit()
-        self.refresh_state()
+
+    def _fill_shapes(self, cue):
+        """A mask's shape: drawn ones, then the installed effects that make masks."""
+        self.effect_selector.setLabel(_('video_layer.mask_shape'))
+        combo = self.effect_selector.combobox
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(_('video_layer.shape.none'), SHAPE)
+        for shape in video_layer_masks.SHAPES:
+            combo.addItem(_(_SHAPE_TEXT[shape]), SHAPE + shape)
+        for effect in video_layer_effects.available():
+            if effect.makes_mask:
+                combo.addItem(effect.name, effect.id)
+        current = cue.get('effect') or ''
+        if current and combo.findData(current) < 0:
+            combo.addItem(_('video_layer.missing_effect').format(name=current), current)
+        if not current:
+            current = SHAPE + (video_layer_masks.clean_shape(cue.get('mask_shape')) or '')
+        combo.setCurrentIndex(max(0, combo.findData(current)))
+        combo.setToolTip(_('video_layer.polygon_hint')
+                         if video_layer_masks.shape_of(cue) == video_layer_masks.POLYGON else '')
+        combo.blockSignals(False)
+        self.effect_selector.fit()
+
+    def _fill_masks(self, cue):
+        """The masks a picture layer may be laid through, by their labels."""
+        segments = session.SUBTITLE.segments
+        self.mask_selector.setLabel(_('video_layer.mask'))
+        combo = self.mask_selector.combobox
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(_('video_layer.no_mask'), '')
+        for mask in video_layer_masks.masks(segments):
+            label = str(mask.get('text') or '').strip() or \
+                _('video_layer.mask_label').format(layer=cue_kinds.layer_of(mask))
+            combo.addItem(label, str(mask.get('id') or ''))
+        link = video_layer_masks.link_of(cue) or {}
+        current = link.get('id', '')
+        if current and combo.findData(current) < 0:
+            combo.addItem(_('video_layer.mask_missing'), current)
+        combo.setCurrentIndex(max(0, combo.findData(current)))
+        combo.setToolTip(_('video_layer.mask_missing') if video_layer_masks.missing_mask(cue, segments) else '')
+        combo.blockSignals(False)
+        self.mask_selector.fit()
+        linked = bool(current)
+        self.invert_button.blockSignals(True)
+        self.invert_button.setChecked(bool(link.get('invert')))
+        self.invert_button.blockSignals(False)
+        self.invert_button.setEnabled(linked)
+        self.invert_button.setToolTip(_('video_layer.invert_mask'))
+        self.invert_button.setAccessibleName(_('video_layer.invert_mask'))
+        self.feather_selector.setLabel(_('video_layer.feather'))
+        self.feather_spin.blockSignals(True)
+        self.feather_spin.setValue(int(round(float(link.get('feather') or 0))))
+        self.feather_spin.blockSignals(False)
+        self.feather_spin.setEnabled(linked)
+        self.feather_spin.setToolTip(_('video_layer.feather_tip'))
+        self.feather_spin.setAccessibleName(_('video_layer.feather'))
 
     def refresh_state(self):
         """Where the shown layer's render is, and the button for it."""
@@ -279,7 +429,12 @@ class VideoLayerPanel(QWidget):
     def _effect_picked(self, index):
         cue = self._current()
         effect = self.effect_selector.combobox.itemData(index)
-        if cue is None or effect is None or effect == (cue.get('effect') or ''):
+        if cue is None or effect is None:
+            return
+        if cue_kinds.is_mask(cue):
+            self._shape_picked(cue, effect)
+            return
+        if effect == (cue.get('effect') or ''):
             return
         history.history_append(session.SUBTITLE.segments)
         cue['effect'] = effect
@@ -287,6 +442,75 @@ class VideoLayerPanel(QWidget):
         cue['effect_settings'] = {}
         self.refresh_state()
         self.changed.emit()
+
+    def _shape_picked(self, cue, choice):
+        """A mask's shape (SHAPE + its name) or the effect that makes it."""
+        if choice.startswith(SHAPE):
+            shape = video_layer_masks.clean_shape(choice[len(SHAPE):])
+            if not cue.get('effect') and shape == video_layer_masks.clean_shape(cue.get('mask_shape')):
+                return
+            history.history_append(session.SUBTITLE.segments)
+            cue['effect'], cue['effect_settings'] = '', {}
+            if shape:
+                cue['mask_shape'] = shape
+            else:
+                cue.pop('mask_shape', None)
+        else:
+            if choice == (cue.get('effect') or ''):
+                return
+            history.history_append(session.SUBTITLE.segments)
+            cue['effect'], cue['effect_settings'] = choice, {}
+        self.refresh()
+        self.changed.emit()
+
+    def _role_clicked(self, checked):
+        """Make the layer a mask, or a picture layer again. Its effect is the
+        other role's, so it goes; layers that used it as a mask show unmasked."""
+        cue = self._current()
+        if cue is None or checked == cue_kinds.is_mask(cue):
+            return
+        history.history_append(session.SUBTITLE.segments)
+        cue['effect'], cue['effect_settings'] = '', {}
+        if checked:
+            cue['role'] = cue_kinds.MASK_ROLE
+            cue['mask_shape'] = video_layer_masks.RECT
+            cue.pop('mask', None)
+        else:
+            for key in ('role', 'mask_shape', 'mask_points'):
+                cue.pop(key, None)
+        video_layer_render.forget_states()
+        self.problem = None
+        self.refresh()
+        self.changed.emit()
+
+    def _set_link(self, change):
+        cue = self._current()
+        if cue is None or cue_kinds.is_mask(cue):
+            return
+        link = dict(video_layer_masks.link_of(cue) or {})
+        change(link)
+        link = video_layer_masks.clean_link(link)
+        if link == video_layer_masks.link_of(cue):
+            return
+        history.history_append(session.SUBTITLE.segments)
+        if link:
+            cue['mask'] = link
+        else:
+            cue.pop('mask', None)
+        video_layer_render.forget_states()
+        self.refresh()
+        self.changed.emit()
+
+    def _mask_picked(self, index):
+        mask_id = self.mask_selector.combobox.itemData(index)
+        if mask_id is not None:
+            self._set_link(lambda link: link.update(id=mask_id) if mask_id else link.clear())
+
+    def _invert_clicked(self, checked):
+        self._set_link(lambda link: link.update(invert=bool(checked)))
+
+    def _feather_changed(self, value):
+        self._set_link(lambda link: link.update(feather=float(value)))
 
     def _whole_picture(self):
         cue = self._current()

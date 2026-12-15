@@ -306,7 +306,7 @@ def _layer_tracks(segments, path, video, name):
     if not ready:
         return []
     numbers = {}
-    with_effect = [cue for cue in cue_kinds.video_layers(segments) if cue.get('effect')]
+    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if cue.get('effect')]
     fingerprint = video_layers.media_fingerprint(path)
     by_key = {layer['key']: layer for layer in ready}
     for cue in with_effect:

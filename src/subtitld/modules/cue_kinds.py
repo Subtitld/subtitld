@@ -35,7 +35,9 @@ under the titles and subtitles), its 'effect' ('<add-on id>/<effect>', or
 the 'effect_settings' the effect declares, and the 'region' of the picture
 it may change ({'x', 'y', 'w', 'h'}, 0..1 of the picture; None when the
 effect finds its own). Its 'text' is a plain label the user gives it. It
-draws no text: `draws_text()` is false for it, as for a mark.
+draws no text: `draws_text()` is false for it, as for a mark. One whose
+'role' is 'mask' is a mask: it changes nothing itself and says where the
+layers that use it show (modules.video_layer_masks).
 
     {'kind': 'video', 'start': 12.0, 'end': 15.4, 'text': 'Logo', 'layer': 1,
      'effect': '', 'effect_settings': {},
@@ -178,6 +180,22 @@ def video_layers(segments):
     return sorted(of_kind(segments, VIDEO), key=lambda cue: (layer_of(cue), float(cue.get('start', 0))))
 
 
+# A video layer whose role is a mask says where other layers show; it is never
+# drawn as picture (VIDEO_LAYERS_PLAN.md, Masks; modules.video_layer_masks).
+MASK_ROLE = 'mask'
+
+
+def is_mask(cue):
+    """Whether `cue` is a video layer used as a mask."""
+    return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == MASK_ROLE
+
+
+def picture_layers(segments):
+    """The video layers of `segments` that change the picture (not masks),
+    lowest layer first, then by start."""
+    return [cue for cue in video_layers(segments) if not is_mask(cue)]
+
+
 def layer_numbers(segments):
     """The layer numbers the video layers of `segments` are on, lowest first."""
     return sorted({layer_of(cue) for cue in of_kind(segments, VIDEO)})
@@ -196,9 +214,13 @@ def regions_meet(one, other):
 def below(cue, segments):
     """The video layers of `segments` under `cue` that overlap it in time and
     in the picture, lowest first: what it is applied over
-    (VIDEO_LAYERS_PLAN.md, Stacking)."""
+    (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below.
+    A mask reads the video as it is, with nothing below it: the layers below
+    may be masked by it, which would be a loop."""
+    if is_mask(cue):
+        return []
     start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
-    return [other for other in video_layers(segments)
+    return [other for other in picture_layers(segments)
             if other is not cue and layer_of(other) < layer
             and float(other['start']) < end and float(other['end']) > start
             and regions_meet(cue.get('region'), other.get('region'))]

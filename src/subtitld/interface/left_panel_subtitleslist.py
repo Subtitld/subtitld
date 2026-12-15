@@ -1347,6 +1347,7 @@ def translate(self):
     self.left_panel_subtitleslist_speaker_selector.label.setText(_('left_panel_subtitleslist.speaker'))
     self.left_panel_subtitleslist_formatting_bar.retranslate()
     self.left_panel_subtitleslist_timed_text.retranslate()
+    self.left_panel_subtitleslist_video_layer_panel.retranslate()
     self.left_panel_subtitleslist_regenerate_dub_button.setToolTip(_('left_panel_subtitleslist.regenerate_dub_tooltip'))
     self.subtitles_panel_empty_state_label.setText(_('left_panel_subtitleslist.empty_state_label'))
     self.subtitles_panel_empty_state_button.setToolTip(_('left_panel_subtitleslist.empty_state_button'))

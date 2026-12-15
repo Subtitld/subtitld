@@ -15,6 +15,8 @@ as it was, and the frames no layer changes keep their pixels.
 
 A layer that is not made, or out of date, is left out, as the preview
 leaves it out; `left_out()` counts them for the export dialog to say so.
+A layer with a mask is laid through it (modules.video_layer_masks), in the
+track and in its clip; masks themselves are not layers here.
 
 For a video editor's project (M7, modules.project_export), each layer
 made is a clip of its own instead (`write_clip`): the layer's frames, clear
@@ -30,20 +32,21 @@ import subprocess
 import tempfile
 import shutil
 
-from subtitld.modules import cue_kinds, video_layer_store, video_layers
+from subtitld.modules import cue_kinds, video_layer_masks, video_layer_store, video_layers
 
 
 def ready_layers(segments, video_path, rate=None):
-    """[{'key', 'store', 'first', 'end', 'width', 'height'}] of the video
-    layers of `segments` whose render is made for `video_path`, lowest
-    layer first."""
+    """[{'key', 'store', 'first', 'end', 'width', 'height', 'matte'}] of the
+    picture layers of `segments` whose render is made for `video_path`,
+    lowest layer first; 'matte' is the video_layer_masks.Matte a masked one
+    is laid through, None for one with no mask."""
     fingerprint = video_layers.media_fingerprint(video_path)
     store = video_layer_store.for_media(fingerprint)
     if store is None:
         return []
     rate = rate or video_layers.fps()
     out = []
-    for cue in cue_kinds.video_layers(segments):
+    for cue in cue_kinds.picture_layers(segments):
         if not cue.get('effect'):
             continue
         key = video_layers.render_key(cue, segments, fingerprint, rate)
@@ -51,13 +54,14 @@ def ready_layers(segments, video_path, rate=None):
         if render is None or render['state'] != video_layer_store.READY:
             continue
         out.append({'key': key, 'store': store, 'first': render['first'], 'end': render['end'],
-                    'width': render['width'], 'height': render['height']})
+                    'width': render['width'], 'height': render['height'],
+                    'matte': video_layer_masks.matte_for(cue, segments, rate, store, fingerprint)})
     return out
 
 
 def left_out(segments, video_path, rate=None):
     """How many video layers with an effect are not in `ready_layers()`."""
-    with_effect = [cue for cue in cue_kinds.video_layers(segments) if cue.get('effect')]
+    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if cue.get('effect')]
     if not with_effect:
         return 0
     return len(with_effect) - len(ready_layers(segments, video_path, rate))
@@ -65,7 +69,7 @@ def left_out(segments, video_path, rate=None):
 
 def has_layers(segments):
     """Whether `segments` has video layers with an effect at all."""
-    return any(cue.get('effect') for cue in cue_kinds.video_layers(segments or []))
+    return any(cue.get('effect') for cue in cue_kinds.picture_layers(segments or []))
 
 
 def layer_track(layers, size, fps, duration, folder, offset=0.0):
@@ -108,6 +112,11 @@ def layer_track(layers, size, fps, duration, folder, offset=0.0):
             picture = QImage.fromData(data, codec.upper())
             if picture.isNull():
                 continue
+            if layer.get('matte') is not None:
+                # Laid through its mask (modules.video_layer_masks), as the preview shows it.
+                picture = layer['matte'].apply(picture, x, y, frame, layer['width'], layer['height'])
+                if picture is None:
+                    continue
             sx, sy = width / layer['width'], height / layer['height']
             painter.drawImage(QRectF(x * sx, y * sy, w * sx, h * sy), picture)
             drawn = True
