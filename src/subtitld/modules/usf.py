@@ -34,6 +34,7 @@ from subtitld.modules import canvas as canvas_module
 from subtitld.modules import cue_kinds
 from subtitld.modules import glossary
 from subtitld.modules import karaoke
+from subtitld.modules import keyframes
 from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
@@ -100,6 +101,10 @@ SUBTITLDCC_LEVEL = 'subtitldcc:level'
 # <subtitldcc:mark-categories><subtitldcc:category id="chapter"
 # name="Chapter" color="#ffe5a823"/></subtitldcc:mark-categories>.
 SUBTITLDCC_KIND = 'subtitldcc:kind'
+# Its keyframes (modules.keyframes), which USF has no word for:
+# <subtitle subtitldcc:animation='{"position.v":[{"t":0,"value":"-20%"},…]}'>.
+# A video layer's are "animation" in its <subtitldcc:video-layer>'s JSON.
+SUBTITLDCC_ANIMATION = 'subtitldcc:animation'
 SUBTITLDCC_CATEGORY = 'subtitldcc:category'
 SUBTITLDCC_OPEN_END = 'subtitldcc:open-end'
 SUBTITLDCC_TITLE_THEME = 'subtitldcc:title-theme'
@@ -678,6 +683,11 @@ class USFReader():
                 pass
         if element.attrs.get(SUBTITLDCC_THEME):
             subtitle['theme'] = element.attrs[SUBTITLDCC_THEME]
+        if element.attrs.get(SUBTITLDCC_ANIMATION):
+            try:
+                keyframes.store(subtitle, json.loads(element.attrs[SUBTITLDCC_ANIMATION]))
+            except ValueError:
+                pass
         kind = element.attrs.get(SUBTITLDCC_KIND)
         if kind == cue_kinds.MARK:
             subtitle['kind'] = kind
@@ -863,6 +873,8 @@ def _video_layer_element(layer):
     region = cue_kinds.clean_region(layer.get('region'))
     if region:
         body['region'] = region
+    if keyframes.of(layer):
+        body['animation'] = keyframes.of(layer)
     return _own(SUBTITLDCC_VIDEO_LAYER, attributes,
                 text=json.dumps(body, ensure_ascii=False, separators=(',', ':'), sort_keys=True) if body else None)
 
@@ -887,7 +899,13 @@ def _read_video_layer(element):
                                       text=body.get('label') if isinstance(body.get('label'), str) else '')
     if element.attrs.get('id'):
         layer['id'] = element.attrs['id']
+    keyframes.store(layer, body.get('animation'))
     return layer
+
+
+def _json(value):
+    """`value` as Subtitld's attributes write JSON: compact, keys in order."""
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
 
 
 def _own(name, attrs=None, text=None):
@@ -1100,6 +1118,8 @@ class USFWriter():
         kind = cue_kinds.kind_of(subtitle)
         if text_override is None and kind == cue_kinds.SUBTITLE and subtitle.get('theme'):
             new_sub[SUBTITLDCC_THEME] = subtitle['theme']
+        if text_override is None and keyframes.of(subtitle):
+            new_sub[SUBTITLDCC_ANIMATION] = _json(keyframes.of(subtitle))
         if text_override is None and review.states(subtitle):
             new_sub[SUBTITLDCC_REVIEW] = json.dumps(review.states(subtitle), separators=(',', ':'), sort_keys=True,
                                                     ensure_ascii=False)

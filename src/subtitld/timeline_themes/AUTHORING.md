@@ -253,6 +253,23 @@ The start and end of a box are dragged to retime the cue.
 | `start_line` | select | `box` | `none`, `box` (a line inside the box), `across` (the line across the timeline too, fading by the middle) |
 | `edge_grab_width` | int, px | `20` | 4–80: how near an edge the mouse grabs it, whatever is drawn |
 
+### Keyframes
+
+A cue that animates something (a subtitle sliding in, say) has keys: the
+moments its values are set at. The box shows a mark at each key's time,
+hollow, and filled on the selected box. A theme that says nothing about
+them still shows them, in its own text colours, which read on its boxes.
+
+| Setting | Type | Default | |
+|---|---|---|---|
+| `show_keys` | bool | `true` | |
+| `key_shape` | select | `diamond` | `diamond`, `circle`, `square`, `tick` (a short upright line) |
+| `key_svg` | shape | | Drawn in place of the shape: `key_size` tall, its own width; `currentColor` is the key's colour |
+| `key_size` | int, px | `9` | 4–32 |
+| `key_position` | select | `bottom` | `bottom` (clear of the review state's bar along the bottom), `middle`, `top` |
+| `key_color_from` | select | `text` | `text` (`text_color`, and `selected_text_color` on the selected box) or `own` |
+| `key_color`, `selected_key_color` | colour | `#ffffffff` | With `key_color_from` `own` |
+
 ## Shapes: SVG in a theme
 
 A setting of type *shape* holds a key of `"shapes"`; `"shapes"` holds the

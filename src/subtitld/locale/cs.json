@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Sdílet rendery video vrstev",
     "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní.",
     "export_dialog.project_track_video_layer": "Video vrstva {number}",
-    "export_dialog.project_layer_clips": "Klipy video vrstev s průhledností: {count}"
+    "export_dialog.project_layer_clips": "Klipy video vrstev s průhledností: {count}",
+    "keyframes.animate": "Animovat: vložit klíčový snímek u přehrávací hlavy",
+    "keyframes.add_key": "Vložit klíčový snímek u přehrávací hlavy",
+    "keyframes.remove_key": "Odebrat klíčový snímek u přehrávací hlavy",
+    "keyframes.remove_animation": "Odebrat animaci",
+    "shortcuts.next_keyframe": "Přejít na další klíčový snímek",
+    "shortcuts.previous_keyframe": "Přejít na předchozí klíčový snímek"
 }

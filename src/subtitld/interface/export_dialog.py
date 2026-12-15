@@ -2916,6 +2916,8 @@ class ExportDialog(utils.SimpleDialog):
             return
         if self._renderer is None:
             self._renderer = subtitle_renderer.SubtitleRenderer(self, disk_cache=None)
+            # Pictures cannot move: drawn with the cues' base values, as the export draws them.
+            self._renderer.keyframes = subtitle_renderer.KEYFRAMES_BASE
             self._renderer.layer_ready.connect(self._picture_ready)
         # Drawn on the export's own frame, as the export draws it.
         self._renderer.size = (int(frame[0]), int(frame[1]))

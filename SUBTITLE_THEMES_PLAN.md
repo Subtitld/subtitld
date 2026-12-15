@@ -405,6 +405,45 @@ subtitld.cc, and as one plain file that can be handed to an AI as is.
   burn-in (no loops); 32 px of room around the elements; no reload mode
   yet (copy into the themes folder and restart).
 
+## Milestone 8 decisions (2026-11-25)
+
+- The site checks and draws a theme with Subtitld's own code (as timeline
+  themes), so `theme_sanitize.py` is not copied: the open question below is
+  settled that way.
+- Licence: a theme is CC BY 4.0, as timeline themes; each font it embeds
+  is declared on upload with its own licence, from a redistributable list
+  (OFL, Apache-2.0, MIT, CC0, …), and the page shows both. (User.)
+- Preview: a short looping video (WebM, FFmpeg in the sandbox) for animated
+  themes; a still for the card. (User.)
+- The app browses and installs beside each list: under the subtitle style
+  panel and the title theme picker. (User.)
+- Spike: QtWebEngine draws in the site's bwrap sandbox (2.4 s, Chromium's
+  own sandbox on) only without an address-space limit: Oilpan reserves
+  tens of GB. RLIMIT_DATA 2 GB instead.
+
+## Notes from milestone 8 (on draft 2026-11-25)
+
+- Site (worktree ~/Projetos/subtitld.cc-html-themes, branch html-themes):
+  Asset types subtitle_theme / title_theme; one upload wizard (the file
+  says its kind); render/html_preview.py draws a 1280×720 still over a
+  neutral backdrop and, for animated themes, a VP9 WebM loop (gap, intro,
+  1.6 s held, outro, gap; ~40 KB, 1–10 s per theme in bwrap); HTML themes
+  get their own fontconfig (Subtitld's fonts + system fonts: Chromium only
+  sees fontconfig); fonts embedded are declared with a licence from
+  FONT_LICENSES; downloads rewrite the manifest id to cc.<hex>, served as
+  attachments with a sandbox CSP; galleries /themes/subtitle and
+  /themes/title; /themes/authoring and /themes/authoring.md read Subtitld's
+  AUTHORING.md from the renderer's source; API /themes?kind=, /video;
+  client 1.7.0.
+- App (worktree ~/Projetos/subtitld-html-theme-store, branch
+  html-theme-store, off marks-and-titles): subtitld.cc sections under
+  Interface → Video subtitles and a new Titles tab (with "Theme for new
+  titles"), theme_store browse/install/use/remove for HTML themes.
+- Checked end to end against a local site with the real sandboxed renderer.
+- Not done: deploy to draft (renderer venv needs QtWebEngine + ffmpeg on the
+  VPS, nginx must not serve .html/.md downloads from disk); cards don't play
+  the video in the app; subtitle text is small on gallery cards.
+
 ## Open questions
 
 - Share `theme_sanitize.py` with subtitld.cc by copying, a small package, or

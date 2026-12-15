@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Делиться рендерами видеослоёв",
     "collab.renders_share_tip": "Видеослой, созданный на одном компьютере, отправляется остальным участникам проекта напрямую и в зашифрованном виде, чтобы никому не пришлось создавать его заново. Выключено: этот компьютер не отправляет и не получает их, а создаёт свои.",
     "export_dialog.project_track_video_layer": "Видеослой {number}",
-    "export_dialog.project_layer_clips": "Клипы видеослоёв с прозрачностью: {count}"
+    "export_dialog.project_layer_clips": "Клипы видеослоёв с прозрачностью: {count}",
+    "keyframes.animate": "Анимировать: поставить ключевой кадр у указателя",
+    "keyframes.add_key": "Поставить ключевой кадр у указателя",
+    "keyframes.remove_key": "Убрать ключевой кадр у указателя",
+    "keyframes.remove_animation": "Удалить анимацию",
+    "shortcuts.next_keyframe": "К следующему ключевому кадру",
+    "shortcuts.previous_keyframe": "К предыдущему ключевому кадру"
 }

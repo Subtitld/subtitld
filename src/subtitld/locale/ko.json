@@ -1667,5 +1667,11 @@
     "collab.renders_share": "비디오 레이어 렌더 공유",
     "collab.renders_share_tip": "한 컴퓨터에서 만든 비디오 레이어를 프로젝트의 다른 사람에게 암호화해 직접 보내므로 아무도 다시 만들 필요가 없습니다. 끄면 이 컴퓨터는 주고받지 않고 직접 만듭니다.",
     "export_dialog.project_track_video_layer": "비디오 레이어 {number}",
-    "export_dialog.project_layer_clips": "투명도가 있는 비디오 레이어 클립: {count}"
+    "export_dialog.project_layer_clips": "투명도가 있는 비디오 레이어 클립: {count}",
+    "keyframes.animate": "애니메이션: 재생 헤드에 키프레임 넣기",
+    "keyframes.add_key": "재생 헤드에 키프레임 넣기",
+    "keyframes.remove_key": "재생 헤드의 키프레임 빼기",
+    "keyframes.remove_animation": "애니메이션 제거",
+    "shortcuts.next_keyframe": "다음 키프레임으로 이동",
+    "shortcuts.previous_keyframe": "이전 키프레임으로 이동"
 }

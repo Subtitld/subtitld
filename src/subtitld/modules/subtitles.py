@@ -5,7 +5,7 @@
 import os
 import secrets
 from bisect import bisect
-from subtitld.modules import cue_ids, cue_kinds, history, markup, review, session
+from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session
 from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import set_text, text_of, timed_pieces
 
@@ -26,11 +26,13 @@ def _insert(cue):
     return session.SUBTITLE.segments[index]
 
 
-def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, kind_fields=None):
+def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, kind_fields=None, record=True):
     """Function to add a subtitle to the main subtitle list. `kind_fields`
     makes it a cue of another kind (modules.cue_kinds: 'kind' and what that
-    kind keeps), placed among the cues of its kind."""
-    history.history_append(session.SUBTITLE.segments)
+    kind keeps), placed among the cues of its kind. `record=False` leaves the
+    undo history alone, for an edit that is part of one already recorded."""
+    if record:
+        history.history_append(session.SUBTITLE.segments)
 
     # Among the cues of its lane: its kind's, a video layer's layer's.
     segments = lane_segments(kind_fields or {})
@@ -81,6 +83,14 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
 
         new_duration = session.SUBTITLE.segments[index]['end'] - position_to_cut
 
+        # Its keyframes (modules.keyframes) cut where it is cut, so the two
+        # move as the one did.
+        animated = keyframes.animates(session.SUBTITLE.segments[index])
+        if animated:
+            first_animation, second_animation = keyframes.split(
+                session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
+            keyframes.store(session.SUBTITLE.segments[index], first_animation)
+
         session.SUBTITLE.segments[index]['end'] = position_to_cut - 0.001
 
         # A subtitle timed word by word is cut where the time is: each
@@ -103,8 +113,11 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
         else:
             session.SUBTITLE.segments[index]['text'] = last_text
 
-        add_subtitle(position=position_to_cut, duration=new_duration, text=next_text,
-                     kind_fields=_kind_fields(session.SUBTITLE.segments[index]))
+        # One undo step for the cut, not one for each half.
+        later = add_subtitle(position=position_to_cut, duration=new_duration, text=next_text,
+                             kind_fields=_kind_fields(session.SUBTITLE.segments[index]), record=False)
+        if animated:
+            keyframes.store(later, second_animation)
 
 
 def _kind_fields(cue):
@@ -196,6 +209,14 @@ def _merge_translations(first_subtitle, second_subtitle):
     return merged
 
 
+def _join_animation(first_subtitle, second_subtitle):
+    """Give `first_subtitle`, about to take in the later `second_subtitle`,
+    the keyframes of both (modules.keyframes), each part moving as it did.
+    Call it before the first's end changes."""
+    if keyframes.animates(first_subtitle) or keyframes.animates(second_subtitle):
+        keyframes.store(first_subtitle, keyframes.join(first_subtitle, second_subtitle))
+
+
 def merge_back_subtitle(selected_subtitle=False):
     """Function to merge a subtitle to one subtitle back in the main subtitle list"""
     if selected_subtitle and session.SUBTITLE.segments.index(selected_subtitle):
@@ -208,6 +229,7 @@ def merge_back_subtitle(selected_subtitle=False):
             return None
         nearest_subttile = [subtitle for subtitle in same if subtitle['end'] == subt[-1]][0]
 
+        _join_animation(nearest_subttile, selected_subtitle)
         nearest_subttile['end'] = selected_subtitle['end']
         nearest_subttile['text'] = segment_text.joined(nearest_subttile, selected_subtitle)
 
@@ -237,6 +259,7 @@ def merge_next_subtitle(selected_subtitle=False):
             return None
         nearest_subttile = [subtitle for subtitle in same if subtitle['start'] == subt[0]][0]
 
+        _join_animation(selected_subtitle, nearest_subttile)
         selected_subtitle['end'] = nearest_subttile['end']
         selected_subtitle['text'] = segment_text.joined(selected_subtitle, nearest_subttile)
 

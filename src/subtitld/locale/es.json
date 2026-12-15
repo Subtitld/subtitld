@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Compartir las imágenes generadas de las capas de vídeo",
     "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas.",
     "export_dialog.project_track_video_layer": "Capa de vídeo {number}",
-    "export_dialog.project_layer_clips": "Clips de capas de vídeo, con transparencia: {count}"
+    "export_dialog.project_layer_clips": "Clips de capas de vídeo, con transparencia: {count}",
+    "keyframes.animate": "Animar: poner un fotograma clave en el cabezal",
+    "keyframes.add_key": "Poner un fotograma clave en el cabezal",
+    "keyframes.remove_key": "Quitar el fotograma clave del cabezal",
+    "keyframes.remove_animation": "Quitar la animación",
+    "shortcuts.next_keyframe": "Ir al siguiente fotograma clave",
+    "shortcuts.previous_keyframe": "Ir al fotograma clave anterior"
 }

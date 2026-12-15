@@ -30,6 +30,7 @@ from subtitld.modules.segment import text_of, timed_pieces
 
 from subtitld.interface import left_panel
 from subtitld.interface import playercontrols
+from subtitld.interface import keyframe_widgets
 from subtitld.interface import review_marks
 from subtitld.interface import timeline_edges
 from subtitld.interface import timeline_pieces
@@ -1711,6 +1712,11 @@ class Timeline(QWidget):
                 if timing and box_rect.intersects(dirty_rect):
                     _paint_animation_zones(painter, box_rect, box_radius, timing,
                                            float(subtitle['end']) - float(subtitle['start']), widget.width_proportion)
+                # Its keyframes (modules.keyframes): a mark for each key,
+                # as the look draws them, filled on the selected cue.
+                if subtitle.get('animation') and box_rect.intersects(dirty_rect):
+                    keyframe_widgets.paint_keys(painter, box_rect, subtitle, look.box(kind),
+                                                current_selected is subtitle, widget.devicePixelRatioF())
                 if kind == timeline_style.MARK and box_look['start_line'] != 'none':
                     # Where the mark is: its start, a line in its colour, darker.
                     edge_color = QColor(fill_now.darker(170))

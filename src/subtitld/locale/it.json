@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Condividi i rendering dei livelli video",
     "collab.renders_share_tip": "Un livello video generato su un computer viene inviato agli altri del progetto, in modo diretto e cifrato, così nessuno deve rigenerarlo. Disattivato, questo computer non li invia né li riceve: genera i propri.",
     "export_dialog.project_track_video_layer": "Livello video {number}",
-    "export_dialog.project_layer_clips": "Clip dei livelli video, con trasparenza: {count}"
+    "export_dialog.project_layer_clips": "Clip dei livelli video, con trasparenza: {count}",
+    "keyframes.animate": "Anima: metti un fotogramma chiave alla testina",
+    "keyframes.add_key": "Metti un fotogramma chiave alla testina",
+    "keyframes.remove_key": "Togli il fotogramma chiave dalla testina",
+    "keyframes.remove_animation": "Rimuovi l'animazione",
+    "shortcuts.next_keyframe": "Vai al fotogramma chiave successivo",
+    "shortcuts.previous_keyframe": "Vai al fotogramma chiave precedente"
 }

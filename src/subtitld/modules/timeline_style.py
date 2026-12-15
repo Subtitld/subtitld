@@ -34,7 +34,7 @@ from subtitld.modules import session
 from subtitld.modules.subtitle_styles import _check_field, coerce
 
 TIMELINE_GROUPS = ('background', 'ruler', 'ruler_ticks', 'grid', 'waveform', 'cursor', 'cursor_badge', 'marks')
-BOX_GROUPS = ('box', 'frame', 'fill', 'text', 'edges')
+BOX_GROUPS = ('box', 'frame', 'fill', 'text', 'edges', 'keyframes')
 # A box's states, each with a frame of its own; the normal one stands in for the others.
 FRAME_STATES = ('normal', 'selected', 'hover', 'locked', 'failed')
 SUBTITLE = 'subtitle'
@@ -238,6 +238,27 @@ _BOX_FIELDS = [
      'group': 'edges'},
     # How near an edge the mouse grabs it, whatever is drawn there.
     {'key': 'edge_grab_width', 'type': 'int', 'default': 20, 'min': 4, 'max': 80, 'unit': 'px', 'group': 'edges'},
+
+    # The keys of an animated cue (modules.keyframes): a mark at each key's
+    # time, hollow, filled on the selected box; a shape, or an SVG of the
+    # look's own (as tall as `key_size`, its own width, currentColor the
+    # key's colour). Along the bottom it sits clear of the review state's
+    # bar. Its colours are the box's text colours, which read on the box
+    # whatever the look, unless the look gives keys colours of their own.
+    {'key': 'show_keys', 'type': 'bool', 'default': True, 'group': 'keyframes'},
+    {'key': 'key_shape', 'type': 'select', 'default': 'diamond', 'options': ['diamond', 'circle', 'square', 'tick'],
+     'group': 'keyframes', 'visible_if': 'show_keys'},
+    {'key': 'key_svg', 'type': 'text', 'default': '', 'file': 'svg', 'group': 'keyframes', 'visible_if': 'show_keys'},
+    {'key': 'key_size', 'type': 'int', 'default': 9, 'min': 4, 'max': 32, 'unit': 'px', 'group': 'keyframes',
+     'visible_if': 'show_keys'},
+    {'key': 'key_position', 'type': 'select', 'default': 'bottom', 'options': ['bottom', 'middle', 'top'],
+     'group': 'keyframes', 'visible_if': 'show_keys'},
+    {'key': 'key_color_from', 'type': 'select', 'default': 'text', 'options': ['text', 'own'],
+     'group': 'keyframes', 'visible_if': 'show_keys'},
+    {'key': 'key_color', 'type': 'color', 'default': '#ffffffff', 'group': 'keyframes',
+     'visible_when': ['key_color_from', 'own']},
+    {'key': 'selected_key_color', 'type': 'color', 'default': '#ffffffff', 'group': 'keyframes',
+     'visible_when': ['key_color_from', 'own']},
 ]
 
 def _checked(raw_fields):

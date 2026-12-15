@@ -157,7 +157,11 @@ ages = window.start_screen_recent_listwidget.findChildren(recent_cards.RecentCar
 check('a recent file\'s age', [card.age for card in ages], ['⟦2 hours ago⟧'])
 
 built = texts(window)
-check('no text is English', sorted({text for _i, _type, text in built if text in ENGLISH} - NAMES), [])
+# A keycap of the keyboard panel prints the key as the keyboard names it
+# (Space, Escape, Left), in every language: not a text to translate, though
+# 'Left' and 'Right' are English words of the interface too.
+check('no text is English', sorted({text for _i, kind, text in built if text in ENGLISH and kind != '_Keycap'}
+                                   - NAMES), [])
 alignment = window.left_panel_global_subtitle_alignment.combobox
 check('subtitle alignments', [alignment.itemText(i) for i in range(alignment.count())],
       ['⟦Left⟧', '⟦Center⟧', '⟦Right⟧'])

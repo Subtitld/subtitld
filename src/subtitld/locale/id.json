@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Bagikan hasil render lapisan video",
     "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri.",
     "export_dialog.project_track_video_layer": "Lapisan video {number}",
-    "export_dialog.project_layer_clips": "Klip lapisan video, dengan transparansi: {count}"
+    "export_dialog.project_layer_clips": "Klip lapisan video, dengan transparansi: {count}",
+    "keyframes.animate": "Animasikan: pasang keyframe di playhead",
+    "keyframes.add_key": "Pasang keyframe di playhead",
+    "keyframes.remove_key": "Hapus keyframe di playhead",
+    "keyframes.remove_animation": "Hapus animasi",
+    "shortcuts.next_keyframe": "Ke keyframe berikutnya",
+    "shortcuts.previous_keyframe": "Ke keyframe sebelumnya"
 }

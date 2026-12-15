@@ -1667,5 +1667,11 @@
     "collab.renders_share": "Chia sẻ bản kết xuất lớp video",
     "collab.renders_share_tip": "Lớp video tạo trên một máy được gửi trực tiếp và mã hóa đến những người khác trong dự án, để không ai phải tạo lại. Khi tắt, máy này không gửi cũng không nhận: tự tạo lấy.",
     "export_dialog.project_track_video_layer": "Lớp video {number}",
-    "export_dialog.project_layer_clips": "Clip lớp video, có độ trong suốt: {count}"
+    "export_dialog.project_layer_clips": "Clip lớp video, có độ trong suốt: {count}",
+    "keyframes.animate": "Tạo chuyển động: đặt khung hình chính tại đầu phát",
+    "keyframes.add_key": "Đặt khung hình chính tại đầu phát",
+    "keyframes.remove_key": "Bỏ khung hình chính tại đầu phát",
+    "keyframes.remove_animation": "Bỏ chuyển động",
+    "shortcuts.next_keyframe": "Đến khung hình chính tiếp theo",
+    "shortcuts.previous_keyframe": "Đến khung hình chính trước đó"
 }
