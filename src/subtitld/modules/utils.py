@@ -35,6 +35,27 @@ def get_timeline_time_str(seconds, ms=False):
             return "{ss:02d}".format(ss=secs)
 
 
+def parse_timeline_time_str(text):
+    """Seconds from a time as get_timeline_time_str() writes it, typed:
+    "04.180", "1:02.5", "01:00:02,000"; None when it is not one."""
+    parts = str(text or '').strip().replace(',', '.').split(':')
+    if not 1 <= len(parts) <= 3:
+        return None
+    seconds = 0.0
+    for index, part in enumerate(parts):
+        last = index == len(parts) - 1
+        try:
+            value = float(part) if last else int(part)
+        except ValueError:
+            return None
+        if value < 0 or part.strip() != part or not part or (not last and '.' in part):
+            return None
+        if index and value >= 60:
+            return None
+        seconds = seconds * 60 + value
+    return round(seconds, 3)
+
+
 def convert_ffmpeg_timecode_to_seconds(timecode):
     """Function to convert ffmpeg timecode to seconds"""
     if timecode:

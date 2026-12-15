@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Mulai",
     "left_panel_subtitleslist.duration": "Durasi",
     "left_panel_subtitleslist.speaker": "Pembicara",
+    "left_panel_subtitleslist.lock_duration": "Pertahankan durasi: awal atau akhir yang diketik memindahkan seluruh item",
     "left_panel_subtitleslist.regenerate_dub": "Buat ulang",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Buat dubbing baru untuk subtitle ini memakai teks, suara, kecepatan, dan nada saat ini.",
     "left_panel_subtitleslist.empty_state_label": "Belum ada subtitle. Tambahkan yang pertama untuk mulai bekerja.",

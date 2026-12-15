@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Inicio",
     "left_panel_subtitleslist.duration": "Duración",
     "left_panel_subtitleslist.speaker": "Hablante",
+    "left_panel_subtitleslist.lock_duration": "Mantener la duración: un inicio o fin escrito mueve el elemento entero",
     "left_panel_subtitleslist.regenerate_dub": "Regenerar",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Genera una nueva toma de doblaje para este subtítulo con el texto, la voz, la velocidad y el tono actuales.",
     "left_panel_subtitleslist.empty_state_label": "Todavía no hay subtítulos. Añade el primero para empezar.",

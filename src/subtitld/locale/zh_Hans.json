@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "开始",
     "left_panel_subtitleslist.duration": "时长",
     "left_panel_subtitleslist.speaker": "说话人",
+    "left_panel_subtitleslist.lock_duration": "保持时长：输入开始或结束时间会移动整个条目",
     "left_panel_subtitleslist.regenerate_dub": "重新生成",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "使用当前的文本、音色、速率和音调为这条字幕重新生成配音。",
     "left_panel_subtitleslist.empty_state_label": "还没有字幕。添加第一条即可开始。",

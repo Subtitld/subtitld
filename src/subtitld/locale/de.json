@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Start",
     "left_panel_subtitleslist.duration": "Dauer",
     "left_panel_subtitleslist.speaker": "Sprecher",
+    "left_panel_subtitleslist.lock_duration": "Dauer beibehalten: ein eingegebener Anfang oder ein eingegebenes Ende verschiebt das ganze Element",
     "left_panel_subtitleslist.regenerate_dub": "Neu erzeugen",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Eine neue Synchronaufnahme für diesen Untertitel mit dem aktuellen Text, der aktuellen Stimme, dem Tempo und der Tonhöhe erzeugen.",
     "left_panel_subtitleslist.empty_state_label": "Noch keine Untertitel. Fügen Sie den ersten hinzu, um zu beginnen.",

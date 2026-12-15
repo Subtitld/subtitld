@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Початок",
     "left_panel_subtitleslist.duration": "Тривалість",
     "left_panel_subtitleslist.speaker": "Мовець",
+    "left_panel_subtitleslist.lock_duration": "Зберігати тривалість: введений початок або кінець зсуває весь елемент",
     "left_panel_subtitleslist.regenerate_dub": "Згенерувати знову",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Створити новий дубль озвучення для цього субтитру з поточним текстом, голосом, темпом і висотою.",
     "left_panel_subtitleslist.empty_state_label": "Субтитрів ще немає. Додайте перший, щоб почати.",

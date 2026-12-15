@@ -2080,6 +2080,10 @@ QMenu#subtitle_formatting_menu::separator {
     font-weight: 700;
     color: #bbffffff;
     padding: 15px 3px 6px 3px;
+    /* Named, so the light look turns the selected text dark with its
+       ground (theme.py); left to the palette it stayed white on white. */
+    selection-background-color: #566f84;
+    selection-color: #ffffff;
 }
 
 /* A title's slots (title_slots_panel): each a group with the speaker and

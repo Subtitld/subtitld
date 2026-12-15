@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "시작",
     "left_panel_subtitleslist.duration": "길이",
     "left_panel_subtitleslist.speaker": "화자",
+    "left_panel_subtitleslist.lock_duration": "길이 유지: 시작이나 끝을 입력하면 항목 전체가 옮겨집니다",
     "left_panel_subtitleslist.regenerate_dub": "다시 생성",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "현재 텍스트와 음성, 속도, 음높이로 이 자막의 더빙을 새로 만듭니다.",
     "left_panel_subtitleslist.empty_state_label": "아직 자막이 없습니다. 첫 자막을 추가해 시작하세요.",

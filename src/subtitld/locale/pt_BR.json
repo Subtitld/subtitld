@@ -158,6 +158,7 @@
     "left_panel_subtitleslist.start": "Início",
     "left_panel_subtitleslist.duration": "Duração",
     "left_panel_subtitleslist.speaker": "Locutor",
+    "left_panel_subtitleslist.lock_duration": "Manter a duração: um início ou fim digitado move a legenda inteira",
     "left_panel_subtitleslist.regenerate_dub": "Gerar novamente",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Gera uma nova tomada de dublagem para esta legenda usando o texto, a voz, a velocidade e o tom atuais.",
     "left_panel_subtitleslist.empty_state_label": "Ainda não há legendas. Adicione a primeira para começar.",
