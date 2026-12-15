@@ -8,6 +8,7 @@ work on the open project.
 import hashlib
 import logging
 import os
+import threading
 import time
 
 from subtitld.modules import collab_chat, collab_state, cue_ids, docops, history, session
@@ -41,6 +42,7 @@ _renders = {}            # render key -> its bundle's hash, on the media list (v
 _render_registering = None  # the background call writing, describing and listing bundles
 _render_asked = set()    # bundles asked for in this connection
 _renders_refused = False  # subtitld.cc does not take renders on the media list (one older than them)
+_fingerprinting = set()  # videos whose fingerprint is being worked out for the renders
 _chat_asked = set()      # collaborators asked for the chat so far, in this connection
 _call = None             # the voice call, while this person is in it (modules.collab_voice)
 CHAT_HISTORY_SENT = 500  # messages sent to someone who asks for the conversation
@@ -272,10 +274,16 @@ def _project_renders():
     from subtitld.modules import cue_kinds, video_layer_store, video_layers
     path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
     fingerprint = video_layers.known_fingerprint(path) if path else None
+    segments = session.SUBTITLE.segments
+    if path and fingerprint is None and path not in _fingerprinting and any(
+            cue.get('effect') for cue in cue_kinds.video_layers(segments)):
+        # Nothing here has worked it out yet (the preview does when it shows a layer, making a render
+        # does): read off the GUI thread, a later tick has it.
+        _fingerprinting.add(path)
+        threading.Thread(target=video_layers.media_fingerprint, args=(path,), daemon=True).start()
     store = video_layer_store.for_media(fingerprint) if fingerprint else None
     if store is None:
         return None, {}
-    segments = session.SUBTITLE.segments
     keys = {}
     for cue in cue_kinds.video_layers(segments):
         if cue.get('effect'):
