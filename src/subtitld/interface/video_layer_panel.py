@@ -158,6 +158,12 @@ class VideoLayerPanel(QWidget):
         cue = self._current()
         return cue if cue_kinds.is_mask(cue) else None
 
+    def retranslate(self):
+        """The interface language changed: every text again, hidden or not."""
+        self.region_key.refresh()
+        if self._current() is not None:
+            self.refresh()
+
     def _refresh_key(self):
         if self.isVisible() and self._current_mask() is not None:
             self.region_key.refresh()
