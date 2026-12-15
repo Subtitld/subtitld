@@ -1,0 +1,547 @@
+"""Motion tracking: a cue that follows something in the picture
+(MOTION_TRACKING_PLAN.md).
+
+A tracker (an add-on with the `video.track` task) follows a box the user
+drew on one frame of the cue, the reference frame, through the cue's span.
+What it found is kept with the cue as its 'tracking', and links turn it into
+ordinary keys (modules.keyframes) on the properties the user picked:
+
+    {'tracking': {
+        'tracker': 'point-tracker/surface',
+        'reference': 1.24,                 # seconds from the cue's start
+        'box': [0.42, 0.31, 0.10, 0.22],   # on the reference frame: x, y, w, h
+        'rate': 29.97,                     # frames a second it was tracked at
+        'samples': [[0.0, 0.47, 0.42, 0.10, 0.22, 0.93], ...],
+        'links': [{'channel': 'x', 'path': 'position.h'},
+                  {'channel': 'y', 'path': 'position.v'}],
+        'anchor': {'h': '10%', 'v': '8%'}, # the margins on the reference frame
+        'smoothing': 0.2, 'tolerance': 0.002}}
+
+A sample is [t, x, y, w, h, confidence]: t in seconds from the cue's start,
+like a key, so moving the cue moves its track; x and y the centre of the
+tracked box and w and h its size, all fractions of the picture's width and
+height; confidence 0 to 1, 0 when the tracker lost it there.
+
+The channels are 'x' and 'y', the box's centre. A link is relative: on the
+reference frame the cue stands where the user placed it (its 'anchor'),
+and only the movement of the centre since that frame is added. For now a
+link drives a margin (position.h or position.v), through
+position.dragged, which knows from which edge an alignment counts and in
+which direction. A channel linked across (x to the vertical margin) moves
+it by the same fraction of the picture.
+
+The track is kept so the links, the smoothing and the tolerance can change
+without tracking again, and so the keys it made can be told from keys made
+by hand: they are the linked properties' keys inside the track's span
+(`span`), and nothing outside it is touched.
+
+A cue that was never tracked has no 'tracking', so it is as it always was.
+
+Pure Python, standard library only, with nothing from Qt, like
+modules.keyframes.
+"""
+
+import copy
+import math
+
+from subtitld.modules import keyframes, markup, position
+from subtitld.modules.segment import text_of
+
+CHANNELS = ('x', 'y')
+# The properties a channel may drive, for now: the two margins.
+TARGETS = tuple(position.MARGIN_PATHS.values())
+DEFAULT_LINKS = ({'channel': 'x', 'path': position.MARGIN_PATHS['h']},
+                 {'channel': 'y', 'path': position.MARGIN_PATHS['v']})
+DEFAULT_SMOOTHING = 0.2
+DEFAULT_TOLERANCE = 0.002          # fractions of the picture: about 2 px across 1080p
+# A lost stretch shorter than this is bridged by a straight line; a longer
+# one holds the last place found.
+BRIDGE_SECONDS = 0.5
+# The widest smoothing (1) is a gaussian of this many seconds each side.
+SMOOTHING_SECONDS = 0.5
+
+_PLACES = 6
+
+
+# -- The dict ----------------------------------------------------------------
+
+def _number(value, low=None, high=None):
+    if isinstance(value, bool):
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    if low is not None:
+        value = max(low, value)
+    if high is not None:
+        value = min(high, value)
+    return value
+
+
+def _clean_sample(sample):
+    if not isinstance(sample, (list, tuple)) or len(sample) < 6:
+        return None
+    t, x, y, w, h, confidence = (_number(value) for value in sample[:6])
+    if None in (t, x, y, w, h, confidence) or t < 0:
+        return None
+    return [round(t, 4), round(x, 5), round(y, 5), round(max(w, 0.0), 5), round(max(h, 0.0), 5),
+            round(min(max(confidence, 0.0), 1.0), 3)]
+
+
+def _clean_box(box):
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return None
+    found = [_number(value) for value in box]
+    if None in found or found[2] <= 0 or found[3] <= 0:
+        return None
+    return [round(value, 5) for value in found]
+
+
+def clean_links(links):
+    """The links as a track holds them: one per channel at most, each to a
+    property a channel may drive."""
+    held, seen = [], set()
+    for link in links if isinstance(links, list) else []:
+        if not isinstance(link, dict):
+            continue
+        channel, path = link.get('channel'), link.get('path')
+        if channel in CHANNELS and path in TARGETS and channel not in seen:
+            seen.add(channel)
+            held.append({'channel': channel, 'path': path})
+    return held
+
+
+def _clean_anchor(anchor):
+    if not isinstance(anchor, dict):
+        return None
+    held = {axis: str(anchor[axis]) for axis in ('h', 'v') if position.length(anchor.get(axis))}
+    return held or None
+
+
+def clean(tracking):
+    """A 'tracking' dict as a cue holds it, or None when it is not one (no
+    samples, no reference)."""
+    if not isinstance(tracking, dict):
+        return None
+    samples = sorted((found for found in map(_clean_sample, tracking.get('samples') or []) if found),
+                     key=lambda sample: sample[0])
+    unique = []
+    for sample in samples:
+        if unique and abs(unique[-1][0] - sample[0]) < 1e-4:
+            unique[-1] = sample
+        else:
+            unique.append(sample)
+    reference = _number(tracking.get('reference'), low=0.0)
+    if not unique or reference is None:
+        return None
+    held = {'tracker': str(tracking.get('tracker') or ''), 'reference': round(reference, 4), 'samples': unique,
+            'links': clean_links(tracking.get('links'))}
+    box = _clean_box(tracking.get('box'))
+    if box:
+        held['box'] = box
+    rate = _number(tracking.get('rate'))
+    if rate and rate > 0:
+        held['rate'] = round(rate, 4)
+    anchor = _clean_anchor(tracking.get('anchor'))
+    if anchor:
+        held['anchor'] = anchor
+    held['smoothing'] = round(_number(tracking.get('smoothing'), 0.0, 1.0) if 'smoothing' in tracking
+                              and _number(tracking.get('smoothing')) is not None else DEFAULT_SMOOTHING, 3)
+    tolerance = _number(tracking.get('tolerance'), 0.0001, 0.05)
+    held['tolerance'] = round(tolerance if tolerance is not None else DEFAULT_TOLERANCE, 5)
+    return held
+
+
+def of(cue):
+    """The clean tracking a cue holds, or None."""
+    return clean(cue.get('tracking')) if isinstance(cue, dict) else None
+
+
+def store(cue, tracking):
+    """Put `tracking` on a cue, or take it away when it is not one."""
+    found = clean(tracking)
+    if found:
+        cue['tracking'] = found
+    else:
+        cue.pop('tracking', None)
+    return cue
+
+
+def tracked(cue):
+    return of(cue) is not None
+
+
+def span(tracking):
+    """(first, last) seconds from the cue's start the track covers."""
+    samples = tracking['samples']
+    return samples[0][0], samples[-1][0]
+
+
+def from_frames(frame_samples, cue_start, rate):
+    """Samples as the add-on reports them ([frame, x, y, w, h, confidence],
+    frames of the video at `rate`) as a track holds them, in seconds from
+    the start of a cue that starts `cue_start` seconds into the video."""
+    out = []
+    for sample in frame_samples or []:
+        if not isinstance(sample, (list, tuple)) or len(sample) < 6:
+            continue
+        frame = _number(sample[0])
+        if frame is None:
+            continue
+        found = _clean_sample([max(0.0, frame / float(rate) - float(cue_start))] + list(sample[1:6]))
+        if found:
+            out.append(found)
+    return sorted(out, key=lambda sample: sample[0])
+
+
+def make(tracker, reference, box, rate, samples, cue=None, links=DEFAULT_LINKS,
+         smoothing=DEFAULT_SMOOTHING, tolerance=DEFAULT_TOLERANCE, safe=(0.1, 0.1)):
+    """A new tracking dict. With `cue`, its anchor is the margins the cue
+    stands at on the reference frame, as numbers (a margin it does not say
+    is where the title-safe area `safe` puts it)."""
+    tracking = {'tracker': tracker, 'reference': max(0.0, reference), 'box': list(box), 'rate': rate,
+                'samples': samples, 'links': copy.deepcopy(list(links)), 'smoothing': smoothing,
+                'tolerance': tolerance}
+    if cue is not None:
+        tracking['anchor'] = anchor_of(cue, reference, safe)
+    return clean(tracking)
+
+
+def anchor_of(cue, into, safe=(0.1, 0.1)):
+    """{'h', 'v'} the margins `cue` stands at `into` seconds from its start,
+    each a number."""
+    keypad = keypad_of(cue)
+    across, down = position.margins(position.at(cue, into), keypad, safe)
+    return {'h': position.percent(across), 'v': position.percent(down)}
+
+
+def keypad_of(cue):
+    return markup.alignment(text_of(cue))
+
+
+# -- Cutting and joining -----------------------------------------------------
+
+def split(cue, at):
+    """(the first half's tracking, the second's) of a cue cut `at` seconds
+    into it; None for a half with no samples. The second half's samples
+    count from its own start; its reference moves to its first sample when
+    the reference fell in the first half, and its anchor is where the cue
+    stood there."""
+    found = of(cue)
+    if not found:
+        return None, None
+    first = dict(found, samples=[sample for sample in found['samples'] if sample[0] < at])
+    second = dict(found, samples=[[round(sample[0] - at, 4)] + sample[1:] for sample in found['samples']
+                                  if sample[0] >= at])
+    if first['samples'] and found['reference'] >= at:
+        first['reference'] = first['samples'][-1][0]
+        if 'anchor' in found:
+            first['anchor'] = anchor_of(cue, first['reference'])
+    if second['samples']:
+        if found['reference'] >= at:
+            second['reference'] = round(found['reference'] - at, 4)
+        else:
+            second['reference'] = second['samples'][0][0]
+            if 'anchor' in found:
+                second['anchor'] = anchor_of(cue, at)
+    return clean(first) if first['samples'] else None, clean(second) if second['samples'] else None
+
+
+def join(first_cue, second_cue):
+    """The tracking of the cue joining `first_cue` and the later
+    `second_cue` makes: both tracks one after the other when both were
+    tracked with the same tracker and links, else the first's (or the
+    second's, moved, when only it was tracked)."""
+    first, second = of(first_cue), of(second_cue)
+    try:
+        offset = float(second_cue.get('start', 0)) - float(first_cue.get('start', 0))
+    except (TypeError, ValueError):
+        offset = 0.0
+    if second and not first:
+        moved = dict(second, reference=second['reference'] + offset,
+                     samples=[[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']])
+        return clean(moved)
+    if first and second and first['tracker'] == second['tracker'] and first['links'] == second['links']:
+        samples = first['samples'] + [[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']]
+        return clean(dict(first, samples=samples))
+    return first
+
+
+# -- From a track to values --------------------------------------------------
+
+def gaps(tracking):
+    """[(first, last, bridged)] seconds of each lost stretch (confidence 0),
+    and whether it is short enough to be bridged."""
+    out, start = [], None
+    samples = tracking['samples']
+    for index, sample in enumerate(samples):
+        lost = sample[5] <= 0
+        if lost and start is None:
+            start = index
+        if start is not None and (not lost or index == len(samples) - 1):
+            end = index - 1 if not lost else index
+            inside = start > 0 and not lost
+            first_t, last_t = samples[start][0], samples[end][0]
+            before = samples[start - 1][0] if start > 0 else first_t
+            after = sample[0] if not lost else last_t
+            out.append((first_t, last_t, inside and after - before <= BRIDGE_SECONDS + 1e-6))
+            start = None
+    return out
+
+
+def path(tracking):
+    """[(t, x, y)] of the centre with its lost stretches filled in: a short
+    one bridged by a straight line, a long one holding the last place found
+    (the first found, before any was)."""
+    samples = tracking['samples']
+    good = [index for index, sample in enumerate(samples) if sample[5] > 0]
+    if not good:
+        return [(sample[0], sample[1], sample[2]) for sample in samples]
+    out = []
+    for index, sample in enumerate(samples):
+        if sample[5] > 0:
+            out.append((sample[0], sample[1], sample[2]))
+            continue
+        before = next((other for other in reversed(good) if other < index), None)
+        after = next((other for other in good if other > index), None)
+        if before is None:
+            held = samples[after]
+            out.append((sample[0], held[1], held[2]))
+        elif after is None or samples[after][0] - samples[before][0] > BRIDGE_SECONDS + 1e-6:
+            held = samples[before]
+            out.append((sample[0], held[1], held[2]))
+        else:
+            a, b = samples[before], samples[after]
+            share = (sample[0] - a[0]) / max(b[0] - a[0], 1e-9)
+            out.append((sample[0], a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share))
+    return out
+
+
+def smooth(values, times, smoothing):
+    """`values` (at `times`, seconds) smoothed with a gaussian, the same
+    forward and back, so the path does not lag behind what it follows;
+    `smoothing` 0 leaves them as they are, 1 is SMOOTHING_SECONDS each side.
+    At either end the window is cut short, not padded."""
+    sigma = max(0.0, float(smoothing)) * SMOOTHING_SECONDS / 2.0
+    if sigma <= 0 or len(values) < 3:
+        return list(values)
+    out = []
+    reach = 3 * sigma
+    count = len(values)
+    low = 0
+    for index, at in enumerate(times):
+        while times[low] < at - reach:
+            low += 1
+        # The window is kept even about `at`, so an end is not pulled
+        # toward the middle (a straight path stays straight to its ends).
+        before = at - times[low]
+        high = index
+        while high + 1 < count and times[high + 1] <= at + reach:
+            high += 1
+        after = times[high] - at
+        half = min(before, after) + 1e-9
+        total = weight_sum = 0.0
+        for other in range(low, high + 1):
+            offset = times[other] - at
+            if abs(offset) > half:
+                continue
+            weight = math.exp(-0.5 * (offset / sigma) ** 2)
+            total += weight * values[other]
+            weight_sum += weight
+        out.append(total / weight_sum if weight_sum else values[index])
+    return out
+
+
+def _at(times, values, at):
+    """`values` at `at`, a straight line between the two times around it."""
+    if at <= times[0]:
+        return values[0]
+    if at >= times[-1]:
+        return values[-1]
+    low, high = 0, len(times) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if times[middle] <= at:
+            low = middle
+        else:
+            high = middle
+    share = (at - times[low]) / max(times[high] - times[low], 1e-9)
+    return values[low] + (values[high] - values[low]) * share
+
+
+def movement(tracking):
+    """(times, dx, dy): how far the centre moved since the reference frame,
+    in fractions of the picture's width and height (right and down), after
+    the lost stretches are filled in and the smoothing."""
+    filled = path(tracking)
+    times = [t for t, _, _ in filled]
+    xs = smooth([x for _, x, _ in filled], times, tracking['smoothing'])
+    ys = smooth([y for _, _, y in filled], times, tracking['smoothing'])
+    x_ref, y_ref = _at(times, xs, tracking['reference']), _at(times, ys, tracking['reference'])
+    return times, [x - x_ref for x in xs], [y - y_ref for y in ys]
+
+
+def values(tracking, cue, safe=(0.1, 0.1)):
+    """{path: (times, [percent of the picture])} of each linked margin: the
+    cue's anchor moved by its channel's movement, as position.dragged moves
+    it for the cue's alignment."""
+    links = tracking['links']
+    if not links:
+        return {}
+    keypad = keypad_of(cue)
+    anchor = tracking.get('anchor') or anchor_of(cue, tracking['reference'], safe)
+    base = position.of(cue)._replace(h=anchor.get('h', ''), v=anchor.get('v', ''))
+    times, dx, dy = movement(tracking)
+    channel = {'x': dx, 'y': dy}
+    out = {link['path']: [] for link in links}
+    for index in range(len(times)):
+        across = sum(channel[link['channel']][index] for link in links if link['path'] == position.MARGIN_PATHS['h'])
+        down = sum(channel[link['channel']][index] for link in links if link['path'] == position.MARGIN_PATHS['v'])
+        place = position.dragged(base, keypad, across, down, safe)
+        for link in links:
+            axis = 'h' if link['path'] == position.MARGIN_PATHS['h'] else 'v'
+            out[link['path']].append(position.as_percent(getattr(place, axis)))
+    return {target: (times, found) for target, found in out.items()}
+
+
+# -- From values to keys -----------------------------------------------------
+
+def reduce(times, values, tolerance):
+    """The indices of the fewest points (Ramer-Douglas-Peucker) whose
+    straight lines stay within `tolerance` of every value; the first and
+    last always."""
+    count = len(times)
+    if count <= 2:
+        return list(range(count))
+    keep = {0, count - 1}
+    stack = [(0, count - 1)]
+    while stack:
+        first, last = stack.pop()
+        if last - first < 2:
+            continue
+        t0, v0, t1, v1 = times[first], values[first], times[last], values[last]
+        span_t = max(t1 - t0, 1e-9)
+        worst, worst_error = None, tolerance
+        for index in range(first + 1, last):
+            line = v0 + (v1 - v0) * (times[index] - t0) / span_t
+            error = abs(values[index] - line)
+            if error > worst_error:
+                worst, worst_error = index, error
+        if worst is not None:
+            keep.add(worst)
+            stack.append((first, worst))
+            stack.append((worst, last))
+    return sorted(keep)
+
+
+def _fit_handles(times, values, first, last):
+    """(out, in) value offsets of the free bezier from point `first` to
+    `last` (handles a third of the way in time) that best follows the
+    values between them, by least squares; (0, 0) when there are none."""
+    t0, t3 = times[first], times[last]
+    a, b = values[first], values[last]
+    span_t = t3 - t0
+    if last - first < 2 or span_t <= 0:
+        return 0.0, 0.0
+    s11 = s12 = s22 = r1 = r2 = 0.0
+    for index in range(first + 1, last):
+        u = (times[index] - t0) / span_t
+        b0, b1, b2, b3 = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+        # value = (b0 + b1) a + (b2 + b3) b + b1 out + b2 in
+        rest = values[index] - (b0 + b1) * a - (b2 + b3) * b
+        s11 += b1 * b1
+        s12 += b1 * b2
+        s22 += b2 * b2
+        r1 += b1 * rest
+        r2 += b2 * rest
+    determinant = s11 * s22 - s12 * s12
+    if abs(determinant) < 1e-12:
+        return 0.0, 0.0
+    return (r1 * s22 - r2 * s12) / determinant, (s11 * r2 - s12 * r1) / determinant
+
+
+def keys_for(times, values, tolerance, free=True):
+    """Keys of a length (values in percent of the picture) that follow
+    `values` within `tolerance` (a fraction of the picture): the points
+    `reduce` keeps, with free handles fitted between them so the curve
+    follows the values between keys and not only a straight line."""
+    if not times:
+        return []
+    kept = reduce(times, values, tolerance * 100.0)
+    keys = [{'t': round(times[index], 4), 'value': keyframes.from_scalar(keyframes.LENGTH, values[index])}
+            for index in kept]
+    if not free:
+        return keys
+    for number, (first, last) in enumerate(zip(kept, kept[1:])):
+        out, into = _fit_handles(times, values, first, last)
+        if abs(out) < 1e-4 and abs(into) < 1e-4:
+            continue
+        third = (times[last] - times[first]) / 3.0
+        keys[number]['ease'] = keyframes.FREE
+        keys[number]['hout'] = {'t': round(third, 4), 'v': round(out, 4)}
+        keys[number + 1]['hin'] = {'t': round(-third, 4), 'v': round(into, 4)}
+    return keys
+
+
+def _outside(track, first, last, duration):
+    """The keys of `track` that fall outside [first, last] seconds."""
+    return [key for key in track
+            if not (first - keyframes.EPSILON <= keyframes.key_time(key, duration) <= last + keyframes.EPSILON)]
+
+
+def _duration(cue):
+    try:
+        return max(0.0, float(cue.get('end', 0)) - float(cue.get('start', 0)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
+    """The cue's linked margins keyed from its track (`tracking`, else the
+    one it holds, which it then holds): their keys inside the track's span
+    replaced, those outside kept. Returns the cue."""
+    tracking = clean(tracking) if tracking is not None else of(cue)
+    if not tracking:
+        return cue
+    previous = of(cue)
+    if previous:
+        remove_keys(cue, previous)
+    if 'anchor' not in tracking:
+        tracking['anchor'] = anchor_of(cue, tracking['reference'], safe)
+    store(cue, tracking)
+    first, last = span(tracking)
+    duration = _duration(cue)
+    animation = keyframes.of(cue) or {}
+    for target, (times, found) in values(tracking, cue, safe).items():
+        kept = _outside(animation.get(target, []), first, last, duration)
+        animation = keyframes.set_track(animation, target, kept + keys_for(times, found, tracking['tolerance'], free)) or {}
+    keyframes.store(cue, animation)
+    return cue
+
+
+def remove_keys(cue, tracking=None):
+    """The keys a track made taken away: the keys inside its span of the
+    properties its links drive. Keys outside the span, and those of a
+    property no link drives, stay."""
+    tracking = tracking or of(cue)
+    animation = keyframes.of(cue)
+    if not tracking or not animation:
+        return cue
+    first, last = span(tracking)
+    duration = _duration(cue)
+    for target in {link['path'] for link in tracking['links']}:
+        if target in animation:
+            animation = keyframes.set_track(animation, target,
+                                            _outside(animation[target], first, last, duration)) or {}
+    keyframes.store(cue, animation)
+    return cue
+
+
+def remove(cue):
+    """The tracking taken away, and the keys it made; the base place stays."""
+    remove_keys(cue)
+    cue.pop('tracking', None)
+    return cue
