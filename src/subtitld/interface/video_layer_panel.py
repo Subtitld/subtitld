@@ -144,8 +144,8 @@ class VideoLayerPanel(QWidget):
 
         # A picture layer's mask, Invert and Feather.
         # A picture layer's mask: on the line under the choices, at its
-        # left, in that line's look (`mask_selector`, shown with the panel).
-        self.mask_selector = EditorSelector()
+        # left, in the choices' look (`mask_selector`, shown with the panel).
+        self.mask_selector = _Choice()
         self.mask_selector.setObjectName('video_layer_mask')
         self.mask_selector.setVisible(False)
         self.mask_selector.combobox.activated.connect(self._mask_picked)
