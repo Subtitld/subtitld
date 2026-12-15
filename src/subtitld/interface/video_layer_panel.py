@@ -46,6 +46,17 @@ _WHY_NOT = {'no_effect': 'video_layer.effect_not_here', 'no_video': 'video_layer
             'below_not_made': 'video_layer.below_not_made'}
 
 
+class _Choice(utils.LabeledComboBox):
+    """A choice among the layer's, in the panels' own look (its label in
+    front of it), not the slanted look of the editor's bottom line."""
+
+    def fit(self):
+        """As wide as its longest item, padding and arrow too."""
+        metrics = self.combobox.fontMetrics()
+        widest = max([metrics.horizontalAdvance(self.combobox.itemText(i)) for i in range(self.combobox.count())] + [0])
+        self.combobox.setMinimumWidth(widest + 40)
+
+
 class _Flow(FlowLayout):
     """Left to right from the top left, wrapping when the panel is narrow;
     on each line its items stand on one floor (a button beside a labelled
@@ -114,7 +125,7 @@ class VideoLayerPanel(QWidget):
         self.type_selector.combobox.activated.connect(self._type_picked)
         self.strip.layout().addWidget(self.type_selector, 0, Qt.AlignBottom)
 
-        self.effect_selector = EditorSelector()
+        self.effect_selector = _Choice()
         self.effect_selector.setObjectName('video_layer_effect')
         self.effect_selector.combobox.activated.connect(self._effect_picked)
         self.layout().addWidget(self.effect_selector)
@@ -130,7 +141,7 @@ class VideoLayerPanel(QWidget):
         self.key_timer.timeout.connect(self._refresh_key)
 
         # A picture layer's mask, Invert and Feather.
-        self.mask_selector = EditorSelector()
+        self.mask_selector = _Choice()
         self.mask_selector.setObjectName('video_layer_mask')
         self.mask_selector.combobox.activated.connect(self._mask_picked)
         self.layout().addWidget(self.mask_selector)
@@ -143,15 +154,15 @@ class VideoLayerPanel(QWidget):
         self.invert_button.clicked.connect(self._invert_clicked)
         self.layout().addWidget(self.invert_button)
 
-        self.feather_selector = EditorSelector()
+        self.feather_selector = utils.LabeledDoubleSpinBox()
         self.feather_selector.setObjectName('video_layer_mask_feather')
-        self.feather_selector.combobox.hide()
-        self.feather_spin = QSpinBox()
+        # Whole pixels.
+        self.feather_spin = self.feather_selector.spinbox
+        self.feather_spin.setDecimals(0)
         self.feather_spin.setRange(0, int(video_layer_masks.MAX_FEATHER))
         self.feather_spin.setSuffix(' px')
         self.feather_spin.setKeyboardTracking(False)
         self.feather_spin.valueChanged.connect(self._feather_changed)
-        self.feather_selector.row.addWidget(self.feather_spin)
         self.layout().addWidget(self.feather_selector)
 
         self.layer_selector = EditorSelector()
