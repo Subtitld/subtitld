@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Начало",
     "left_panel_subtitleslist.duration": "Длительность",
     "left_panel_subtitleslist.speaker": "Говорящий",
+    "left_panel_subtitleslist.lock_duration": "Сохранять длительность: введённое начало или конец сдвигает весь элемент",
     "left_panel_subtitleslist.regenerate_dub": "Создать заново",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Создать новый дубль озвучки для этого субтитра с текущим текстом, голосом, темпом и высотой тона.",
     "left_panel_subtitleslist.empty_state_label": "Субтитров пока нет. Добавьте первый, чтобы начать.",

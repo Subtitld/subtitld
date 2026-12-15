@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "Begin",
     "left_panel_subtitleslist.duration": "Duur",
     "left_panel_subtitleslist.speaker": "Spreker",
+    "left_panel_subtitleslist.lock_duration": "Duur behouden: een getypt begin of einde verplaatst het hele item",
     "left_panel_subtitleslist.regenerate_dub": "Opnieuw genereren",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "Genereer een nieuwe dubopname voor deze ondertitel met de huidige tekst, stem, snelheid en toonhoogte.",
     "left_panel_subtitleslist.empty_state_label": "Nog geen ondertitels. Voeg de eerste toe om te beginnen.",

@@ -231,7 +231,7 @@ connection.engine.conflicts.clear()
 
 print('collaborators in the editor')
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QTextEdit
+from PySide6.QtWidgets import QLineEdit, QTextEdit
 from subtitld.interface import left_panel_subtitleslist, timeline
 first = session.SUBTITLE.segments[0]
 connection.engine.peers['p1']['state'] = {'selected': first['id'], 'playhead': 3.5, 'editing': first['id']}
@@ -256,7 +256,10 @@ editor = types.SimpleNamespace(left_panel_subtitleslist_textedit=QTextEdit(),
                                left_panel_subtitleslist_formatting_bar=QWidget(),
                                left_panel_subtitleslist_timed_text=QWidget(),
                                left_panel_subtitleslist_locked_notice=QLabel(),
-                               left_panel_subtitleslist_translation_textedit=QTextEdit())
+                               left_panel_subtitleslist_translation_textedit=QTextEdit(),
+                               subtitles_panel_simplelist_properties_start_timing_qlineedit=QLineEdit(),
+                               subtitles_panel_simplelist_properties_duration_timing_qlineedit=QLineEdit(),
+                               subtitles_panel_simplelist_properties_ending_timing_qlineedit=QLineEdit())
 session.SUBTITLE.selected = first
 left_panel_subtitleslist.refresh_lock(editor)
 check('someone typing: the text can\'t be typed in here, and says who',
@@ -276,9 +279,11 @@ check('a reviewer types no text, translations neither, and is told why',
        editor.left_panel_subtitleslist_translation_textedit.isReadOnly(),
        editor.left_panel_subtitleslist_locked_notice.text()),
       (True, True, 'You review this shared project: you write notes and set review states, without changing the text.'))
+check('nor times', editor.subtitles_panel_simplelist_properties_start_timing_qlineedit.isReadOnly(), True)
 collab_state.STATE['role'] = 'editor'
 left_panel_subtitleslist.refresh_lock(editor)
-check('an editor does', editor.left_panel_subtitleslist_textedit.isReadOnly(), False)
+check('an editor does', (editor.left_panel_subtitleslist_textedit.isReadOnly(),
+                         editor.subtitles_panel_simplelist_properties_start_timing_qlineedit.isReadOnly()), (False, False))
 collab_state.STATE['role'] = None
 
 print('conflicts')

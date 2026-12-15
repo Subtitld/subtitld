@@ -130,6 +130,7 @@
     "left_panel_subtitleslist.start": "開始",
     "left_panel_subtitleslist.duration": "長さ",
     "left_panel_subtitleslist.speaker": "話者",
+    "left_panel_subtitleslist.lock_duration": "長さを保つ：開始か終了を入力すると項目全体が移動します",
     "left_panel_subtitleslist.regenerate_dub": "再生成",
     "left_panel_subtitleslist.regenerate_dub_tooltip": "現在のテキスト・ボイス・速度・ピッチで、この字幕の吹き替えテイクを作り直します。",
     "left_panel_subtitleslist.empty_state_label": "字幕がまだありません。最初の字幕を追加して始めましょう。",
