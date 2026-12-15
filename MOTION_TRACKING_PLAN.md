@@ -88,14 +88,17 @@ add-on brings one (decision 6), but the list stays a list so the task does
 not change if one ever brings two:
 
     "trackers": [
-      {"id": "surface", "name": "Flat surface", "kind": "surface", "speed": "fast"}]
+      {"id": "surface", "name": "Flat surface", "kind": "surface", "speed": "fast", "frames": "gray"}]
 
 The app gathers the trackers of every installed `video.track` add-on into
 one picker; a tracker is named `<add-on id>/<tracker id>`.
 
 `kind` tells the interface what to say about it (a surface is a sign, a
 screen, a logo: flat and rigid; an object is a person, a face, a thing);
-`speed` lets it warn before a slow one.
+`speed` lets it warn before a slow one. `frames` says how the tracker reads
+the frames: `ffv1` (the default), a lossless RGB video as for `video.patch`,
+or `gray`, raw grey levels, `frames_size` w x h bytes a frame one after
+another, for a tracker that should not carry a video decoder.
 
     request:  {tracker, frames_path, frames_format, frames_size: [w, h], frames_rect: [x, y, w, h],
                start_frame, end_frame, reference_frame, fps, width, height,
@@ -108,8 +111,9 @@ screen, a logo: flat and rigid; an object is a person, a face, a thing);
   not of `frames_rect`; the app writes the whole picture unless a later
   change crops for speed.
 - `frames_path` holds frames `start_frame` up to `end_frame` (not
-  included); `reference_frame` is inside that span, and the tracker goes
-  both ways from it.
+  included), scaled down to `frames_size` (at most 1280 x 1280) and covering
+  `frames_rect`, in `frames_format`; `reference_frame` is inside that span,
+  and the tracker goes both ways from it.
 - `confidence` is 0..1; **0 means lost** (the target left the picture, was
   covered, or the tracker gave up). A lost sample keeps the last position
   so the numbers stay continuous; the app decides what to do with it.
@@ -134,12 +138,18 @@ rigid things (a sign, a screen, a logo, a page; i7-13700T, CPU only, 1080p).
   tries ORB matching against the reference frame to come back.
 - **Where it fails**, said in the interface: characters, faces, small soft
   patches (the box balloons). Those are for the object trackers later.
-- **Runtime**: OpenCV's main wheel (no contrib, no DNN, no model), numpy.
-  Small and with nothing to download.
-- **Platforms**: Linux (glibc 2.28), Windows, macOS, Haiku (OpenCV 4.13 in
-  HaikuPorts has all it needs).
+- **Runtime**: OpenCV built from the opencv-python-headless sdist with
+  only core, imgproc, imgcodecs (no codecs), video, calib3d, features2d and
+  flann (tools/build_opencv.sh): cv2 is 20 MB instead of the wheel's
+  150 MB, with no FFmpeg, OpenBLAS or codecs. It reads the frames as raw
+  grey levels (`"frames": "gray"` in the manifest, below), so it needs no
+  video decoder. numpy. Nothing to download.
+- **Platforms**: Linux (glibc 2.28), Windows, macOS. Haiku later: the
+  `opencv_python_headless_python3.14` package on hpkg.subtitld.org was
+  built for MuseTalk without video, calib3d and features2d; it needs a
+  rebuild (and an upload) first.
 - **Licences**: OpenCV Apache-2.0, numpy BSD; notices as for the other
-  add-ons (assemble_licences.py).
+  add-ons (collect_licences.py from addon-inflect).
 
 Later add-ons on the same task, from the benchmarks, for when they come:
 
@@ -260,8 +270,9 @@ that is about 2 px across 1920, under the tolerance, so it stays.
    the link dialog, Edit the tracking…, Remove the tracking. Checked on a
    real Wayland session, not only offscreen.
 5. **Point tracker add-on**: Subtitld/addon-point-tracker on OpenCV,
-   frozen for Linux (glibc 2.28), Windows, macOS and Haiku; the bench clips
-   from the spike as its tests; catalog entry; site page.
+   frozen for Linux (glibc 2.28), Windows and macOS (Haiku later, see
+   Platforms); synthetic clips whose answer is known as its tests (the
+   bench clips are other people's footage); catalog entry; site page.
 
 After this, each is its own change: the object tracker add-on (VitTrack)
 and the accurate one (EdgeTAM, weights downloaded on first use, threads set
