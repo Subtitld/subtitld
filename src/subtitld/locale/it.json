@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "In arrivo",
     "video_layer.role_mask": "Usa questo livello come maschera: indica dove si vedono gli altri livelli",
     "video_layer.role_picture": "Questo livello è una maschera. Fai clic per renderlo di nuovo un livello d’immagine",
+    "video_layer.type": "Tipo",
+    "video_layer.type.picture": "Immagine",
     "video_layer.mask_shape": "Forma della maschera",
     "video_layer.shape.none": "Nessuna forma",
     "video_layer.shape.rect": "Rettangolo",

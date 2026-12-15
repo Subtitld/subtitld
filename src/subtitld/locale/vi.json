@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Đang nhận",
     "video_layer.role_mask": "Dùng lớp này làm mặt nạ: nó cho biết các lớp khác hiện ở đâu",
     "video_layer.role_picture": "Lớp này là mặt nạ. Bấm để biến nó lại thành lớp hình",
+    "video_layer.type": "Loại",
+    "video_layer.type.picture": "Hình ảnh",
     "video_layer.mask_shape": "Hình dạng mặt nạ",
     "video_layer.shape.none": "Không có hình dạng",
     "video_layer.shape.rect": "Hình chữ nhật",

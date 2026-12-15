@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Отримання",
     "video_layer.role_mask": "Використати цей шар як маску: вона визначає, де видно інші шари",
     "video_layer.role_picture": "Цей шар — маска. Натисніть, щоб знову зробити його шаром зображення",
+    "video_layer.type": "Тип",
+    "video_layer.type.picture": "Зображення",
     "video_layer.mask_shape": "Форма маски",
     "video_layer.shape.none": "Без форми",
     "video_layer.shape.rect": "Прямокутник",

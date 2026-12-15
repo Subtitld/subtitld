@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Odbieranie",
     "video_layer.role_mask": "Użyj tej warstwy jako maski: wskazuje, gdzie widać inne warstwy",
     "video_layer.role_picture": "Ta warstwa jest maską. Kliknij, aby znów była warstwą obrazu",
+    "video_layer.type": "Typ",
+    "video_layer.type.picture": "Obraz",
     "video_layer.mask_shape": "Kształt maski",
     "video_layer.shape.none": "Bez kształtu",
     "video_layer.shape.rect": "Prostokąt",

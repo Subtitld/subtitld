@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Réception",
     "video_layer.role_mask": "Utiliser ce calque comme masque : il indique où les autres calques apparaissent",
     "video_layer.role_picture": "Ce calque est un masque. Cliquez pour en refaire un calque d’image",
+    "video_layer.type": "Type",
+    "video_layer.type.picture": "Image",
     "video_layer.mask_shape": "Forme du masque",
     "video_layer.shape.none": "Aucune forme",
     "video_layer.shape.rect": "Rectangle",

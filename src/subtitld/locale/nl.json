@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Ontvangen…",
     "video_layer.role_mask": "Deze laag als masker gebruiken: hij bepaalt waar andere lagen te zien zijn",
     "video_layer.role_picture": "Deze laag is een masker. Klik om er weer een beeldlaag van te maken",
+    "video_layer.type": "Type",
+    "video_layer.type.picture": "Beeld",
     "video_layer.mask_shape": "Maskervorm",
     "video_layer.shape.none": "Geen vorm",
     "video_layer.shape.rect": "Rechthoek",

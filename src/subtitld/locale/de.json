@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Wird empfangen",
     "video_layer.role_mask": "Diese Ebene als Maske verwenden: Sie bestimmt, wo andere Ebenen sichtbar sind",
     "video_layer.role_picture": "Diese Ebene ist eine Maske. Klicken, um sie wieder zu einer Bildebene zu machen",
+    "video_layer.type": "Typ",
+    "video_layer.type.picture": "Bild",
     "video_layer.mask_shape": "Maskenform",
     "video_layer.shape.none": "Keine Form",
     "video_layer.shape.rect": "Rechteck",

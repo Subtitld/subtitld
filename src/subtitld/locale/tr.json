@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Alınıyor",
     "video_layer.role_mask": "Bu katmanı maske olarak kullan: diğer katmanların nerede görüneceğini belirler",
     "video_layer.role_picture": "Bu katman bir maske. Yeniden görüntü katmanı yapmak için tıklayın",
+    "video_layer.type": "Tür",
+    "video_layer.type.picture": "Görüntü",
     "video_layer.mask_shape": "Maske şekli",
     "video_layer.shape.none": "Şekil yok",
     "video_layer.shape.rect": "Dikdörtgen",

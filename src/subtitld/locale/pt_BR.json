@@ -2037,6 +2037,8 @@
     "video_layer.state.receiving": "Recebendo",
     "video_layer.role_mask": "Usar esta camada como máscara: ela diz onde as outras camadas aparecem",
     "video_layer.role_picture": "Esta camada é uma máscara. Clique para torná-la uma camada de imagem de novo",
+    "video_layer.type": "Tipo",
+    "video_layer.type.picture": "Imagem",
     "video_layer.mask_shape": "Forma da máscara",
     "video_layer.shape.none": "Sem forma",
     "video_layer.shape.rect": "Retângulo",

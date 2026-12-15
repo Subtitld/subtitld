@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "正在接收",
     "video_layer.role_mask": "将此图层用作蒙版：它决定其他图层在哪里显示",
     "video_layer.role_picture": "此图层是蒙版。点击可将其变回画面图层",
+    "video_layer.type": "类型",
+    "video_layer.type.picture": "画面",
     "video_layer.mask_shape": "蒙版形状",
     "video_layer.shape.none": "无形状",
     "video_layer.shape.rect": "矩形",

@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Получение",
     "video_layer.role_mask": "Использовать этот слой как маску: она задаёт, где видны другие слои",
     "video_layer.role_picture": "Этот слой — маска. Нажмите, чтобы снова сделать его слоем изображения",
+    "video_layer.type": "Тип",
+    "video_layer.type.picture": "Изображение",
     "video_layer.mask_shape": "Форма маски",
     "video_layer.shape.none": "Без формы",
     "video_layer.shape.rect": "Прямоугольник",

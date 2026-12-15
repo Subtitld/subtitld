@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Menerima",
     "video_layer.role_mask": "Gunakan lapisan ini sebagai mask: menentukan di mana lapisan lain terlihat",
     "video_layer.role_picture": "Lapisan ini adalah mask. Klik untuk menjadikannya lapisan gambar lagi",
+    "video_layer.type": "Jenis",
+    "video_layer.type.picture": "Gambar",
     "video_layer.mask_shape": "Bentuk mask",
     "video_layer.shape.none": "Tanpa bentuk",
     "video_layer.shape.rect": "Persegi panjang",

@@ -2086,6 +2086,8 @@
     "video_layer.state.receiving": "Receiving",
     "video_layer.role_mask": "Use this layer as a mask: it says where other layers show",
     "video_layer.role_picture": "This layer is a mask. Click to make it a picture layer again",
+    "video_layer.type": "Type",
+    "video_layer.type.picture": "Picture",
     "video_layer.mask_shape": "Mask shape",
     "video_layer.shape.none": "No shape",
     "video_layer.shape.rect": "Rectangle",

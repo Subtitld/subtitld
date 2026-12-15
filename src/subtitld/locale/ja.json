@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "受信中",
     "video_layer.role_mask": "このレイヤーをマスクにする：他のレイヤーが見える場所を決めます",
     "video_layer.role_picture": "このレイヤーはマスクです。クリックすると画像レイヤーに戻ります",
+    "video_layer.type": "種類",
+    "video_layer.type.picture": "映像",
     "video_layer.mask_shape": "マスクの形",
     "video_layer.shape.none": "形なし",
     "video_layer.shape.rect": "長方形",

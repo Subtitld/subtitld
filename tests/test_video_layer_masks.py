@@ -362,11 +362,24 @@ panel.show()
 panel.refresh()
 check('a picture layer: mask picker, invert and feather; no key button',
       (panel.mask_selector.isVisible(), panel.invert_button.isVisible(), panel.feather_selector.isVisible(),
-       panel.region_key.isVisible(), panel.role_button.isChecked()), (True, True, True, False, False))
+       panel.region_key.isVisible(), panel.type_selector.combobox.currentText()),
+      (True, True, True, False, _('video_layer.type.picture')))
+check('its type and layer are the strip, shown with it',
+      ([panel.strip.layout().itemAt(i).widget() for i in range(panel.strip.layout().count())],
+       panel.strip.isVisible()), ([panel.type_selector, panel.layer_selector], True))
+
+
+def pick_type(mask):
+    combo = panel.type_selector.combobox
+    combo.setCurrentIndex(1 if mask else 0)
+    combo.activated.emit(combo.currentIndex())
+
+
+
 check('nothing to pick yet: no mask, invert and feather off',
       ([panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())],
        panel.invert_button.isEnabled(), panel.feather_spin.isEnabled()), ([_('video_layer.no_mask')], False, False))
-panel.role_button.click()
+pick_type(True)
 check('made a mask: a rectangle, the shape picker and the key button',
       (to_mask.get('role'), to_mask.get('mask_shape'), panel.effect_selector.label.text(), panel.region_key.isVisible(),
        panel.mask_selector.isVisible()), ('mask', 'rect', _('video_layer.mask_shape'), True, False))
@@ -393,7 +406,7 @@ to_mask = next(c for c in session.SUBTITLE.segments if c.get('id') == to_mask['i
 check('one undo takes the feather back', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True})
 shown['cue'] = to_mask
 panel.refresh()
-panel.role_button.click()
+pick_type(False)
 check('a picture layer again: its shape goes', ('role' in to_mask, 'mask_shape' in to_mask), (False, False))
 shown['cue'] = picture_one
 panel.refresh()

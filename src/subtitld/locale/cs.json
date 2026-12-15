@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Přijímá se",
     "video_layer.role_mask": "Použít tuto vrstvu jako masku: určuje, kde jsou vidět ostatní vrstvy",
     "video_layer.role_picture": "Tato vrstva je maska. Kliknutím z ní znovu uděláte obrazovou vrstvu",
+    "video_layer.type": "Typ",
+    "video_layer.type.picture": "Obraz",
     "video_layer.mask_shape": "Tvar masky",
     "video_layer.shape.none": "Bez tvaru",
     "video_layer.shape.rect": "Obdélník",

@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "받는 중",
     "video_layer.role_mask": "이 레이어를 마스크로 사용: 다른 레이어가 보이는 곳을 정합니다",
     "video_layer.role_picture": "이 레이어는 마스크입니다. 클릭하면 다시 그림 레이어가 됩니다",
+    "video_layer.type": "유형",
+    "video_layer.type.picture": "영상",
     "video_layer.mask_shape": "마스크 모양",
     "video_layer.shape.none": "모양 없음",
     "video_layer.shape.rect": "직사각형",

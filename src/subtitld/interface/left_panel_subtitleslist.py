@@ -596,11 +596,16 @@ def load(self):
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel, 0, Qt.AlignRight | Qt.AlignBottom)
 
-    # A video layer's layer, effect and region (interface.video_layer_panel).
+    # A video layer's choices (interface.video_layer_panel): in the text
+    # box's place, which a video layer does not have; its type and layer on
+    # this line, at its right.
     self.left_panel_subtitleslist_video_layer_panel = VideoLayerPanel(lambda: session.SUBTITLE.selected)
     self.left_panel_subtitleslist_video_layer_panel.setVisible(False)
     self.left_panel_subtitleslist_video_layer_panel.changed.connect(lambda: video_layer_changed(self))
-    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel, 0,
+    text_layout = self.left_panel_subtitleslist_bottom_panel.layout()
+    text_layout.insertWidget(text_layout.indexOf(self.left_panel_subtitleslist_textedit) + 1,
+                             self.left_panel_subtitleslist_video_layer_panel)
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel.strip, 0,
                                                                  Qt.AlignRight | Qt.AlignBottom)
 
     # A subtitle's theme, right before its speaker: one strip with it. The
@@ -754,10 +759,11 @@ def timed_text_changed(self):
 
 def show_text_or_pieces(self):
     """A subtitle timed piece by piece shows its pieces, which its words are
-    typed in, not its text."""
+    typed in, not its text; a video layer, its choices in its place."""
     selected = session.SUBTITLE.selected
     self.left_panel_subtitleslist_textedit.setVisible(
-        not (isinstance(selected, dict) and segments.timed_pieces(selected)))
+        not (isinstance(selected, dict) and (segments.timed_pieces(selected)
+                                             or cue_kinds.kind_of(selected) == cue_kinds.VIDEO)))
 
 
 def _spelling_answered(self):
@@ -947,6 +953,7 @@ def show_kind_controls(self):
     self.left_panel_subtitleslist_video_layer_panel.setVisible(kind == cue_kinds.VIDEO)
     if kind == cue_kinds.VIDEO:
         self.left_panel_subtitleslist_video_layer_panel.refresh()
+    show_text_or_pieces(self)
     # The region of a video layer selected (or no longer) on the picture.
     _update_preview(self)
     if not is_subtitle:

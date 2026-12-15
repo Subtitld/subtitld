@@ -1667,6 +1667,8 @@
     "video_layer.state.receiving": "Recibiendo",
     "video_layer.role_mask": "Usar esta capa como máscara: indica dónde se ven las otras capas",
     "video_layer.role_picture": "Esta capa es una máscara. Haz clic para que vuelva a ser una capa de imagen",
+    "video_layer.type": "Tipo",
+    "video_layer.type.picture": "Imagen",
     "video_layer.mask_shape": "Forma de la máscara",
     "video_layer.shape.none": "Sin forma",
     "video_layer.shape.rect": "Rectángulo",
