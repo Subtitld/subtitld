@@ -303,6 +303,30 @@ check('keyframed: a key at the frame on screen, the base kept',
       ([key['t'] for key in keyframes.of(keyed)['region']], keyed['region']['x'],
        video_layer_masks.region_at(keyed, 2.0)['x']), ([0.0, 2.0], 0.0, 0.4))
 
+print('exports')
+session.SUBTITLE = Subtitle(segments=[dict(left), dict(white)])
+ready = video_layer_export.ready_layers(session.SUBTITLE.segments, grey, RATE)
+check('the masked layer is ready, with its matte; the mask is no layer',
+      [(entry['key'] == preview_key, entry['matte'] is not None) for entry in ready], [(True, True)])
+track_folder = tempfile.mkdtemp()
+listed = video_layer_export.layer_track(ready, (64, 32), RATE, 1.0, track_folder)
+frames = sorted(name for name in os.listdir(track_folder) if name.startswith('layers0'))
+burned = QImage(os.path.join(track_folder, frames[0]))
+check('the burned-in track: the layer in its mask, clear outside', (alpha(burned, 10, 16), alpha(burned, 50, 16)),
+      (255, 0))
+clip = os.path.join(track_folder, 'layer.mov')
+video_layer_export.write_clip(ready[0], (64, 32), RATE, clip, codec='qtrle')
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', clip, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+                     capture_output=True, check=True).stdout
+check("an editor's clip: its transparency is the mask", (raw[(16 * 64 + 10) * 4 + 3], raw[(16 * 64 + 50) * 4 + 3]),
+      (255, 0))
+session.SUBTITLE.segments[0]['start'] = 0.5
+ready = video_layer_export.ready_layers(session.SUBTITLE.segments, grey, RATE)
+empty_folder = tempfile.mkdtemp()
+listed = video_layer_export.layer_track(ready, (64, 32), RATE, 1.0, empty_folder)
+kept = sorted(int(name[6:13]) for name in os.listdir(empty_folder) if name.startswith('layers0'))
+check('frames before the mask starts are left out of the track', (min(kept), len(kept)), (12, 13))
+
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
 sys.exit(1 if fails else 0)

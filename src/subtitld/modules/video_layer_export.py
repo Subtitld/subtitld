@@ -15,6 +15,8 @@ as it was, and the frames no layer changes keep their pixels.
 
 A layer that is not made, or out of date, is left out, as the preview
 leaves it out; `left_out()` counts them for the export dialog to say so.
+A layer with a mask is laid through it (modules.video_layer_masks), in the
+track and in its clip; masks themselves are not layers here.
 
 For a video editor's project (M7, modules.project_export), each layer
 made is a clip of its own instead (`write_clip`): the layer's frames, clear
@@ -110,6 +112,11 @@ def layer_track(layers, size, fps, duration, folder, offset=0.0):
             picture = QImage.fromData(data, codec.upper())
             if picture.isNull():
                 continue
+            if layer.get('matte') is not None:
+                # Laid through its mask (modules.video_layer_masks), as the preview shows it.
+                picture = layer['matte'].apply(picture, x, y, frame, layer['width'], layer['height'])
+                if picture is None:
+                    continue
             sx, sy = width / layer['width'], height / layer['height']
             painter.drawImage(QRectF(x * sx, y * sy, w * sx, h * sy), picture)
             drawn = True
