@@ -14,6 +14,10 @@ PATCHES_KEPT of them.
 
 The media's fingerprint (what the store and the render keys go by) reads a
 little of the file, so it too is worked out off the GUI thread, once.
+
+A layer with a mask (modules.video_layer_masks) is drawn through it: its
+patch multiplied by the mask's matte for that frame, kept for the next
+paint. Masks themselves draw nothing.
 """
 
 import logging
@@ -24,7 +28,7 @@ import threading
 from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QImage
 
-from subtitld.modules import cue_kinds, session, video_layer_store, video_layers
+from subtitld.modules import cue_kinds, session, video_layer_masks, video_layer_store, video_layers
 
 log = logging.getLogger(__name__)
 
@@ -33,9 +37,11 @@ AHEAD_SECONDS = 0.5
 
 
 def _signature(segments):
-    """What the video layers' render keys depend on, cheaply compared."""
+    """What the video layers' render keys and masks depend on, cheaply compared."""
     return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'), cue.get('effect') or '',
-                  repr(cue.get('effect_settings') or {}), repr(cue_kinds.clean_region(cue.get('region'))))
+                  repr(cue.get('effect_settings') or {}), repr(cue_kinds.clean_region(cue.get('region'))),
+                  cue.get('id'), cue.get('role'), cue.get('mask_shape'), repr(cue.get('mask_points')),
+                  repr(cue.get('mask')), repr(cue.get('animation')))
                  for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO))
 
 
@@ -50,7 +56,9 @@ class PatchPainter(QObject):
         self.known.connect(self._known)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
-        self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage) or None (no patch there)
+        self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
+        self.mattes = {}                # id(cue) -> the video_layer_masks.Matte a masked layer is laid through
+        self.masked = OrderedDict()     # (key, frame, id(matte)) -> the patch through its matte, or None
         self.asked = set()
         self.fingerprint = None         # None: not worked out yet
         self.fingerprint_for = None     # the media path it is of
@@ -70,10 +78,15 @@ class PatchPainter(QObject):
             if not key:
                 self.images.clear()
                 self.asked.clear()
+                self.masked.clear()
             else:
                 for item in [item for item in self.images if item[0] == key]:
                     del self.images[item]
+                for item in [item for item in self.masked if item[0] == key]:
+                    del self.masked[item]
                 self.asked = {item for item in self.asked if item[0] != key}
+            # A generated mask's render may be the one made again.
+            self.keys_for = None
         self.ready.emit()
 
     def _media(self):
@@ -111,6 +124,13 @@ class PatchPainter(QObject):
         if signature != self.keys_for:
             self.keys_for = signature
             self.keys = video_layers.keys(segments, fingerprint)
+            store = video_layer_store.for_media(fingerprint)
+            rate = video_layers.fps()
+            self.mattes = {id(cue): matte for cue in cue_kinds.picture_layers(segments)
+                           for matte in [video_layer_masks.matte_for(cue, segments, rate, store, fingerprint)]
+                           if matte is not None}
+            with self.lock:
+                self.masked.clear()
         return self.keys
 
     # -------------------------------------------------------------- drawing
@@ -139,12 +159,33 @@ class PatchPainter(QObject):
                 continue
             found = self._get(store, key, frame)
             if found:
-                out.append(found)
+                matte = self.mattes.get(id(cue))
+                if matte is not None:
+                    found = self._through(matte, key, frame, found)
+                if found:
+                    out.append(found[:2])
             if playing:
                 last = min(video_layers.frame_range(cue, rate)[1], frame + int(AHEAD_SECONDS * rate) + 1)
                 for ahead in range(frame + 1, last):
                     self._get(store, key, ahead)
         return out
+
+    def _through(self, matte, key, frame, found):
+        """A patch laid through its layer's mask at `frame`: kept, as the
+        preview paints the same frame many times."""
+        item = (key, frame, id(matte))
+        with self.lock:
+            if item in self.masked:
+                self.masked.move_to_end(item)
+                return self.masked[item]
+        rect, image, (x, y, width, height) = found
+        shown = matte.apply(image, x, y, frame, width, height)
+        result = (rect, shown, found[2]) if shown is not None else None
+        with self.lock:
+            self.masked[item] = result
+            while len(self.masked) > PATCHES_KEPT:
+                self.masked.popitem(last=False)
+        return result
 
     def _get(self, store, key, frame):
         item = (key, frame)
@@ -171,7 +212,8 @@ class PatchPainter(QObject):
                 if not image.isNull():
                     image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
                     found = (QRectF(x / render['width'], y / render['height'],
-                                    w / render['width'], h / render['height']), image)
+                                    w / render['width'], h / render['height']), image,
+                             (x, y, render['width'], render['height']))
         except Exception as error:  # a store that went away under it, a bad image
             log.warning('video layers: patch %s/%s not read: %s', key, frame, error)
         with self.lock:

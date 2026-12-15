@@ -31,7 +31,7 @@ import threading
 from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtGui import QImage, QPainter
 
-from subtitld.modules import cue_kinds, session, video_layer_effects, video_layer_store, video_layers
+from subtitld.modules import cue_kinds, session, video_layer_effects, video_layer_masks, video_layer_store, video_layers
 
 log = logging.getLogger(__name__)
 
@@ -91,11 +91,13 @@ def _kill(process):
 
 
 def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(), store=None,
-                 cancelled=lambda: False, progress=lambda value: None, processes=None):
+                 cancelled=lambda: False, progress=lambda value: None, processes=None, size=None):
     """Frames `first` up to `end` of `video_path`, of the area `rect` of the
     picture, as an FFV1 video at `out_path`, with the patches of the renders
-    `below` (keys in `store`, lowest first) laid over them. The number of
-    frames written (fewer than asked where the video ends)."""
+    `below` (keys in `store`, lowest first) laid over them. An entry of
+    `below` may be (key, matte): that layer is laid through its mask
+    (video_layer_masks.Matte) on a picture of `size` (width, height). The
+    number of frames written (fewer than asked where the video ends)."""
     x, y, w, h = rect
     count = max(1, end - first)
     seek = max(0.0, (first - 0.5) / rate)
@@ -105,7 +107,8 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
     encoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba',
                '-s', f'{w}x{h}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgr0', str(out_path)]
     processes = processes if processes is not None else []
-    size = w * h * 4
+    size_bytes = w * h * 4
+    layers = [entry if isinstance(entry, tuple) else (entry, None) for entry in below]
     written = 0
     decode = encode = None
     try:
@@ -116,20 +119,23 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
         while written < count:
             if cancelled():
                 raise Cancelled()
-            data = decode.stdout.read(size)
-            if len(data) < size:
+            data = decode.stdout.read(size_bytes)
+            if len(data) < size_bytes:
                 break
             frame = first + written
-            patches = [found for found in (store.patch(key, frame) for key in below) if found] if store else []
+            patches = [(found, matte) for found, matte in ((store.patch(key, frame), matte) for key, matte in layers)
+                       if found] if store else []
             if patches:
                 image = QImage(data, w, h, w * 4, QImage.Format_RGBA8888).copy()
                 painter = QPainter(image)
-                for px, py, pw, ph, codec, patch in patches:
+                for (px, py, pw, ph, codec, patch), matte in patches:
                     picture = QImage.fromData(patch, codec.upper())
-                    if not picture.isNull():
+                    if not picture.isNull() and matte is not None:
+                        picture = matte.apply(picture, px, py, frame, *(size or (x + w, y + h)))
+                    if picture is not None and not picture.isNull():
                         painter.drawImage(QRect(px - x, py - y, pw, ph), picture)
                 painter.end()
-                data = bytes(image.constBits())[:size]
+                data = bytes(image.constBits())[:size_bytes]
             encode.stdin.write(data)
             written += 1
             progress(written / count)
@@ -259,10 +265,12 @@ class Job(QObject):
         self.effect = effect
         self.provider = provider
         self.key = video_layers.render_key(cue, segments, fingerprint, rate)
-        self.below = [video_layers.render_key(other, segments, fingerprint, rate)
+        self.store = video_layer_store.for_media(fingerprint)
+        # The layers below, each laid through its mask when it has one (as the preview shows them).
+        self.below = [(video_layers.render_key(other, segments, fingerprint, rate),
+                       video_layer_masks.matte_for(other, segments, rate, self.store, fingerprint))
                       for other in cue_kinds.below(cue, segments) if other.get('effect')]
         self.first, self.end = video_layers.frame_range(cue, rate)
-        self.store = video_layer_store.for_media(fingerprint)
         self.value, self.step = 0.0, self.PREPARING
         self.request_id = f'video-layer-{self.key[:12]}'
         self.folder = None
@@ -296,7 +304,7 @@ class Job(QObject):
             written = write_frames(self.video_path, frames_path, self.first, self.end, self.rate, colors, rect,
                                    self.below, self.store, cancelled=lambda: self.stopped,
                                    progress=lambda value: self._report(0.2 * value, self.PREPARING),
-                                   processes=self.processes)
+                                   processes=self.processes, size=(width, height))
             audio_path = None
             if self.effect.needs_audio:
                 audio_path = write_audio(self.video_path, os.path.join(self.folder, 'audio.wav'), self.first,

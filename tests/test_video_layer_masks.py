@@ -7,19 +7,19 @@ inverted, keyframed, outside the mask's time) and a patch laid through one.
 Standalone script, like the other suites here. It puts this checkout's src/
 on the path itself.
 """
-import os, sys, tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
 from subtitld.modules import (cue_kinds, keyframes, session, subtitles, usf, video_layer_export, video_layer_masks,
-                              video_layer_store, video_layers)
+                              video_layer_render, video_layer_store, video_layers)
 from subtitld.modules.segment import Subtitle
 
 fails = []
@@ -148,6 +148,160 @@ subtitles.slice_subtitle(selected_subtitle=cut_layer, position=1.0)
 check('both halves of a masked layer keep the link',
       [c.get('mask') for c in session.SUBTITLE.segments if c.get('effect') == 'mock/e'],
       [{'id': 'm2', 'invert': True, 'feather': 12.5}] * 2)
+
+print('mattes')
+
+
+def alpha(image, x, y):
+    return image.pixelColor(x, y).alpha()
+
+
+def drawn(shape, region=None, start=0, end=4, **fields):
+    found = layer('mm', start, end, 9, role='mask', mask_shape=shape, region=region, **fields)
+    return found
+
+
+def matte_of(mask, link=None, segments_more=()):
+    picture = layer('pp', 0, 4, 1, effect='mock/a', mask=dict({'id': 'mm'}, **(link or {})))
+    return video_layer_masks.matte_for(picture, [mask, picture] + list(segments_more), RATE)
+
+
+quarter = {'x': 0.25, 'y': 0.25, 'w': 0.5, 'h': 0.5}
+rect = matte_of(drawn('rect', quarter)).image(10, 100, 100)
+check('rect: inside, outside', (alpha(rect, 50, 50), alpha(rect, 10, 10), alpha(rect, 80, 50)), (255, 0, 0))
+ellipse = matte_of(drawn('ellipse', quarter)).image(10, 100, 100)
+check('ellipse: centre in, corner of its box out', (alpha(ellipse, 50, 50), alpha(ellipse, 27, 27)), (255, 0))
+triangle = matte_of(drawn('polygon', quarter, mask_points=[[0, 0], [1, 0], [0, 1]])).image(10, 100, 100)
+check('polygon: its points in the region', (alpha(triangle, 30, 30), alpha(triangle, 70, 70)), (255, 0))
+check('polygon with no points: the diamond', alpha(matte_of(drawn('polygon', quarter)).image(10, 100, 100), 27, 27), 0)
+whole = matte_of(drawn('rect')).image(10, 100, 100)
+check('no region: the whole picture', (alpha(whole, 0, 0), alpha(whole, 99, 99)), (255, 255))
+inverted = matte_of(drawn('rect', quarter), {'invert': True}).image(10, 100, 100)
+check('inverted', (alpha(inverted, 50, 50), alpha(inverted, 10, 10)), (0, 255))
+soft = matte_of(drawn('rect', quarter), {'feather': 20}).image(10, 1080, 1080)
+edge = [alpha(soft, x, 540) for x in (240, 270, 300)]
+check('feathered: far from the edge untouched', (alpha(soft, 100, 540), alpha(soft, 540, 540)), (0, 255))
+check('feathered: a ramp across the edge', edge[0] < edge[1] < edge[2], True)
+near('feathered: about half on the edge', edge[1], 128, 20)
+empty = video_layer_masks.matte_for(layer('pp', 0, 4, 1, mask={'id': 'mm'}),
+                                    [layer('mm', 0, 4, 9, role='mask'), layer('pp', 0, 4, 1, mask={'id': 'mm'})], RATE)
+check('no shape: covers nothing', alpha(empty.image(10, 100, 100), 50, 50), 0)
+check('outside its time: no matte, nothing shows',
+      (matte_of(drawn('rect', quarter, start=1, end=2)).image(10, 100, 100),
+       matte_of(drawn('rect', quarter, start=1, end=2)).covers(25), matte_of(drawn('rect', quarter, start=1, end=2)).covers(50)),
+      (None, True, False))
+check('outside its time, inverted too', matte_of(drawn('rect', quarter, start=1, end=2), {'invert': True}).image(10, 100, 100),
+      None)
+moving = drawn('rect', {'x': 0, 'y': 0, 'w': 0.2, 'h': 0.2})
+keyframes.store(moving, {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.2, 'h': 0.2}},
+                                    {'t': 4, 'value': {'x': 0.8, 'y': 0.8, 'w': 0.2, 'h': 0.2}}]})
+follows = matte_of(moving)
+first, last = follows.image(0, 100, 100), follows.image(99, 100, 100)
+check('keyframed region: it follows', (alpha(first, 10, 10), alpha(first, 90, 90), alpha(last, 10, 10), alpha(last, 90, 90)),
+      (255, 0, 0, 255))
+
+print('a patch through its matte')
+patch = QImage(40, 20, QImage.Format_ARGB32)
+patch.fill(QColor(255, 0, 0, 255))
+through = matte_of(drawn('rect', quarter)).apply(patch, 10, 40, 10, 100, 100)
+check('the part inside the mask shows, the rest is clear',
+      (alpha(through, 5, 10), alpha(through, 30, 10), through.pixelColor(30, 10).red()), (0, 255, 255))
+check('outside the mask\'s time: none of it', matte_of(drawn('rect', quarter, start=1, end=2)).apply(patch, 10, 40, 10, 100, 100),
+      None)
+
+print('the frames an effect above reads')
+
+
+def png(color, w, h):
+    image = QImage(w, h, QImage.Format_ARGB32)
+    image.fill(QColor(color))
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, 'PNG')
+    return bytes(data)
+
+
+folder = tempfile.mkdtemp()
+grey = os.path.join(folder, 'grey.mp4')
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x808080:size=64x32:rate=25:duration=1',
+                '-pix_fmt', 'yuv420p', grey], check=True)
+white_key = 'a' * 40
+store.begin(white_key, 'mock/white', RATE, 64, 32, 0, 25)
+for frame in range(25):
+    store.add(white_key, frame, (0, 0, 64, 32), png('#ffffff', 64, 32))
+store.finish(white_key)
+left = layer('mm', 0, 1, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 1})
+white = layer('pp', 0, 1, 1, effect='mock/white', mask={'id': 'mm'})
+matte = video_layer_masks.matte_for(white, [left, white], RATE, store, FINGERPRINT)
+out = os.path.join(folder, 'frames.mkv')
+colors = video_layers.picture_colors(grey)
+written = video_layer_render.write_frames(grey, out, 0, 5, RATE, colors, [0, 0, 64, 32], [(white_key, matte)], store,
+                                          size=(64, 32))
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                     capture_output=True, check=True).stdout
+check('frames written', written, 5)
+check('the masked layer below shows only in its mask: white left, the picture right',
+      (raw[(16 * 64 + 10) * 3], raw[(16 * 64 + 50) * 3] < 200), (255, True))
+plain_out = os.path.join(folder, 'plain.mkv')
+video_layer_render.write_frames(grey, plain_out, 0, 1, RATE, colors, [0, 0, 64, 32], [white_key], store)
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', plain_out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                     capture_output=True, check=True).stdout
+check('a key alone (no mask) is laid whole, as before', raw[(16 * 64 + 50) * 3], 255)
+
+print('the preview')
+import time
+from subtitld.interface.video_layer_patches import PatchPainter
+
+
+def wait(condition, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        app.processEvents()
+        found = condition()
+        if found:
+            return found
+        time.sleep(0.01)
+    return None
+
+
+grey_print = video_layers.media_fingerprint(grey)
+grey_store = video_layer_store.for_media(grey_print)
+session.VIDEO = {'filepath': grey, 'framerate': 25, 'duration': 1.0}
+session.SUBTITLE = Subtitle(segments=[dict(left), dict(white)])
+shown_mask, shown_white = session.SUBTITLE.segments
+preview_key = video_layers.render_key(shown_white, session.SUBTITLE.segments, grey_print, RATE)
+grey_store.begin(preview_key, 'mock/white', RATE, 64, 32, 0, 25)
+for frame in range(25):
+    grey_store.add(preview_key, frame, (0, 0, 64, 32), png('#ffffff', 64, 32))
+grey_store.finish(preview_key)
+painter = PatchPainter()
+drawn_now = wait(lambda: painter.layers(0.2))
+check('drawn', bool(drawn_now), True)
+if drawn_now:
+    image = drawn_now[0][1]
+    check('through its mask: left shows, right clear', (alpha(image, 10, 16), alpha(image, 50, 16)), (255, 0))
+shown_mask['region'] = {'x': 0.5, 'y': 0, 'w': 0.5, 'h': 1}
+moved = painter.layers(0.2)
+check('the mask moved: shown at once, nothing made again',
+      (alpha(moved[0][1], 10, 16), alpha(moved[0][1], 50, 16)) if moved else None, (0, 255))
+shown_mask['start'] = 0.5
+check('outside the mask\'s time: nothing of the layer', painter.layers(0.2), [])
+shown_white.pop('mask')
+check('no mask: the whole patch', alpha(painter.layers(0.2)[0][1], 10, 16), 255)
+painter.close()
+
+print('editing a region on the preview')
+from subtitld.interface import video_layer_region
+still = layer('ms', 0, 4, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
+video_layer_region.set_region(still, {'x': 0.1, 'y': 0.1, 'w': 0.5, 'h': 0.5}, 2.0)
+check('not keyframed: the region itself', (still['region']['x'], keyframes.animates(still, 'region')), (0.1, False))
+keyed = layer('mk', 0, 4, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
+keyframes.store(keyed, {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5}}]})
+video_layer_region.set_region(keyed, {'x': 0.4, 'y': 0.4, 'w': 0.5, 'h': 0.5}, 2.0)
+check('keyframed: a key at the frame on screen, the base kept',
+      ([key['t'] for key in keyframes.of(keyed)['region']], keyed['region']['x'],
+       video_layer_masks.region_at(keyed, 2.0)['x']), ([0.0, 2.0], 0.0, 0.4))
 
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
