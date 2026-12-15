@@ -1,7 +1,7 @@
 # Keyframe animation
 
-Planned with the user (2026-12-15). Milestone 1 (the engine) is built:
-modules/keyframes.py with tests/test_keyframes.py. The user's
+Planned with the user (2026-12-15). Milestones 1 (the engine) and 2 (cues) are built:
+modules/keyframes.py with tests/test_keyframes.py and tests/test_keyframes_cues.py. The user's
 answers are under "Decisions"; all four milestones are in the foundation.
 
 Several things in Subtitld will need values that change over a cue's time:
@@ -129,8 +129,16 @@ renders and subtitld.cc could all use it:
   with `'from': 'end'` counts back from the end instead (`'t': 0.5` is half
   a second before it), so a slide-out stays the last half second however
   long the cue is. A key past the end is kept, not reached.
-- Copy and paste, duplicate, and the splitting `_kind_fields` already do for
-  titles and video layers carry `animation` along.
+- Subtitld has no copy and paste or duplicate of cues yet; whichever comes
+  must carry `animation` along.
+
+Built (milestone 2): `keyframes.split` and `keyframes.join`, used by
+`slice_subtitle` and both merges. Eases and curves are cut exactly (a CSS
+bezier cut in two is two CSS beziers, a curve's handles are cut the same
+way); steps are kept on both halves, not exact. In a join, a property only
+one cue animates holds the other cue's base value in its part, and the gap
+between them holds the first's end. Cutting now records one undo step (it
+took two before, and one undo left the first half cut short).
 
 ## Files and the wire
 

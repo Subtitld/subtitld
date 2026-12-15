@@ -147,43 +147,48 @@ _BEZIER = re.compile(r'^cubic-bezier\(' + ','.join([_NUMBER] * 4) + r'\)$')
 _STEPS = re.compile(r'^steps\(\s*(\d+)\s*(?:,\s*([a-z-]+)\s*)?\)$')
 
 
+def _coordinate(u, a, b):
+    """One coordinate of a unit cubic bezier (0 to 1, control points a, b) at
+    its parameter u."""
+    return ((1 - 3 * b + 3 * a) * u + (3 * b - 6 * a)) * u * u + 3 * a * u
+
+
+def _solve(x, x1, x2):
+    """The parameter at which a unit bezier with controls x1, x2 reaches x."""
+    def slope(u):
+        return 3 * (1 - 3 * x2 + 3 * x1) * u * u + 2 * (3 * x2 - 6 * x1) * u + 3 * x1
+
+    u = x
+    for _ in range(8):                          # Newton, quick where it holds
+        error = _coordinate(u, x1, x2) - x
+        if abs(error) < 1e-9:
+            return u
+        d = slope(u)
+        if abs(d) < 1e-6:
+            break
+        u -= error / d
+    low, high = 0.0, 1.0                        # bisection, where it does not
+    u = x
+    for _ in range(80):
+        value = _coordinate(u, x1, x2)
+        if abs(value - x) < 1e-9:
+            return u
+        if value < x:
+            low = u
+        else:
+            high = u
+        u = (low + high) / 2
+    return u
+
+
 def _bezier(x1, y1, x2, y2):
     """CSS's cubic-bezier(x1, y1, x2, y2) as a function of progress."""
-    def coordinate(u, a, b):
-        return ((1 - 3 * b + 3 * a) * u + (3 * b - 6 * a)) * u * u + 3 * a * u
-
-    def slope(u, a, b):
-        return 3 * (1 - 3 * b + 3 * a) * u * u + 2 * (3 * b - 6 * a) * u + 3 * a
-
-    def solve(x):
-        u = x
-        for _ in range(8):                      # Newton, quick where it holds
-            error = coordinate(u, x1, x2) - x
-            if abs(error) < 1e-7:
-                return u
-            d = slope(u, x1, x2)
-            if abs(d) < 1e-6:
-                break
-            u -= error / d
-        low, high = 0.0, 1.0                    # bisection, where it does not
-        u = x
-        for _ in range(60):
-            value = coordinate(u, x1, x2)
-            if abs(value - x) < 1e-7:
-                return u
-            if value < x:
-                low = u
-            else:
-                high = u
-            u = (low + high) / 2
-        return u
-
     def ease(progress):
         if progress <= 0:
             return 0.0
         if progress >= 1:
             return 1.0
-        return coordinate(solve(progress), y1, y2)
+        return _coordinate(_solve(progress, x1, x2), y1, y2)
     return ease
 
 
@@ -436,7 +441,12 @@ class _Path:
                 return end
             beyond = (share if share < 0 else share - 1) * total / size
             return end[0] + dx * beyond, end[1] + dy * beyond
-        wanted = share * total
+        return self.at(self.parameter(share))
+
+    def parameter(self, share):
+        """The bezier's own parameter where `share` (0 to 1) of the curve's
+        length has been walked."""
+        wanted = share * self.lengths[-1]
         low, high = 0, _PATH_SAMPLES
         while high - low > 1:
             middle = (low + high) // 2
@@ -446,7 +456,7 @@ class _Path:
                 high = middle
         span = self.lengths[high] - self.lengths[low]
         part = 0.0 if span <= 0 else (wanted - self.lengths[low]) / span
-        return self.at((low + part) / _PATH_SAMPLES)
+        return (low + part) / _PATH_SAMPLES
 
 
 # -- Keys and tracks -----------------------------------------------------------
@@ -592,6 +602,11 @@ def track_value(track, kind, at, duration, aspect=ASPECT):
     timed = _timed(track, duration)
     if at <= timed[0][0]:
         return copy.deepcopy(timed[0][1]['value'])
+    # On a key (times closer than EPSILON are the same time): its value, the
+    # last one's where two fall there.
+    on = [key for time, key in timed if abs(time - at) <= EPSILON]
+    if on:
+        return copy.deepcopy(on[-1]['value'])
     if at >= timed[-1][0]:
         return copy.deepcopy(timed[-1][1]['value'])
     for (first_time, first), (second_time, second) in zip(timed, timed[1:]):
@@ -753,3 +768,185 @@ def remove_track(animation, path):
     held = clean(animation) or {}
     held.pop(path, None)
     return clean(held)
+
+
+# -- Cutting and joining -------------------------------------------------------
+#
+# A cue cut in two, or two cues joined, should move just as it did. Each half
+# of a cut gets a key at the cut holding the value there, so neither half
+# falls back to its base value, and the ease and the curve between the keys
+# either side of the cut are cut there too (a CSS bezier cut in two is two
+# CSS beziers), so the motion carries on across the cut unchanged. Steps
+# cannot be cut exactly: each half keeps the steps, counted over its own
+# part.
+
+def _lerp(a, b, u):
+    return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+
+
+def _casteljau(points, u):
+    """The two cubic beziers `points` makes, cut at its parameter `u`."""
+    p0, p1, p2, p3 = points
+    a, b, c = _lerp(p0, p1, u), _lerp(p1, p2, u), _lerp(p2, p3, u)
+    d, e = _lerp(a, b, u), _lerp(b, c, u)
+    m = _lerp(d, e, u)
+    return (p0, a, d, m), (m, e, c, p3)
+
+
+def _bezier_of(ease):
+    """(x1, y1, x2, y2) of a clean ease that is a bezier, or None."""
+    if ease in _NAMED_BEZIERS:
+        return _NAMED_BEZIERS[ease]
+    found = _BEZIER.match(ease or '')
+    return tuple(float(value) for value in found.groups()) if found else None
+
+
+def _write_bezier(points):
+    (_, a, b, _) = points
+    return clean_ease('cubic-bezier({}, {}, {}, {})'.format(*(_number(min(max(a[0], 0), 1)), _number(a[1]),
+                                                              _number(min(max(b[0], 0), 1)), _number(b[1]))))
+
+
+def _cut_ease(ease, progress):
+    """(the first part's ease, the second's, the share of the way the value
+    has gone at the cut) for an ease cut at `progress`."""
+    share = ease_function(ease)(progress)
+    if not ease:
+        return '', '', progress
+    if ease == HOLD:
+        return HOLD, HOLD, 0.0
+    controls = _bezier_of(ease)
+    if controls is None:                        # steps: kept, not exact
+        return ease, ease, share
+    x1, y1, x2, y2 = controls
+    u = _solve(progress, x1, x2)
+    left, right = _casteljau(((0.0, 0.0), (x1, y1), (x2, y2), (1.0, 1.0)), u)
+    mx, my = left[3]
+    if not (EPSILON < mx < 1 - EPSILON) or abs(my) < EPSILON or abs(1 - my) < EPSILON:
+        return ease, ease, share             # a bounce that turns at the cut
+    first = [((x / mx), (y / my)) for x, y in left]
+    second = [((x - mx) / (1 - mx), (y - my) / (1 - my)) for x, y in right]
+    return _write_bezier(first), _write_bezier(second), my
+
+
+def _handle_of(point, key_point):
+    found = _handle({'x': point[0] - key_point[0], 'y': point[1] - key_point[1]})
+    return found
+
+
+def _split_track(track, kind, at, duration, aspect=ASPECT):
+    """(the keys before `at`, the keys from it) of a clean track, for a cue
+    lasting `duration` cut `at` seconds in: the first counted from the
+    start; the second from the cut, but for those counted from the end,
+    which it shares. Each part has a key at the cut, when the track's type
+    is known."""
+    timed = _timed(track, duration)
+    first, second = [], []
+    for time, key in timed:
+        if time < at - EPSILON:
+            first.append(dict(key, t=round(time, 6)))
+            first[-1].pop('from', None)
+        elif time > at + EPSILON:
+            if key.get('from') == FROM_END:
+                second.append(copy.deepcopy(key))
+            else:
+                second.append(dict(key, t=round(time - at, 6)))
+    if kind is None:
+        return first, second
+    on = next((key for time, key in timed if abs(time - at) <= EPSILON), None)
+    if on is not None:
+        closing = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'in')}
+        opening = {name: copy.deepcopy(item) for name, item in on.items() if name in ('value', 'ease', 'out')}
+    else:
+        value = track_value(track, kind, at, duration, aspect)
+        closing, opening = {'value': value}, {'value': copy.deepcopy(value)}
+        if first and second and kind != DISCRETE:
+            before, after = first[-1], second[0]
+            before_time = before['t']
+            after_time = key_time(after, duration - at) + at
+            span = after_time - before_time
+            progress = (at - before_time) / span if span > 0 else 1.0
+            left, right, share = _cut_ease(before.get('ease', ''), progress)
+            for key, ease in ((before, left), (opening, right)):
+                key.pop('ease', None)
+                if ease:
+                    key['ease'] = ease
+            if kind in _COORDS and (before.get('out') or after.get('in')) and 0 <= share <= 1:
+                a, b = before['value'], after['value']
+                out = before.get('out') or {'x': 0, 'y': 0}
+                into = after.get('in') or {'x': 0, 'y': 0}
+                path = _Path((a['x'], a['y']), (out['x'], out['y']), (into['x'], into['y']), (b['x'], b['y']),
+                             aspect)
+                left_curve, right_curve = _casteljau(path.points, path.parameter(share))
+                cut = left_curve[3]
+                for key in (closing, opening):
+                    key['value']['x'], key['value']['y'] = round(cut[0], 6), round(cut[1], 6)
+                for key, name, handle in ((before, 'out', _handle_of(left_curve[1], left_curve[0])),
+                                          (closing, 'in', _handle_of(left_curve[2], cut)),
+                                          (opening, 'out', _handle_of(right_curve[1], cut)),
+                                          (after, 'in', _handle_of(right_curve[2], right_curve[3]))):
+                    key.pop(name, None)
+                    if handle:
+                        key[name] = handle
+    first.append(dict(closing, t=round(at, 6)))
+    second.insert(0, dict(opening, t=0.0))
+    return first, second
+
+
+def split(cue, at, aspect=ASPECT):
+    """(the first half's animation, the second's) of a cue cut `at` seconds
+    into it, None for a half that animates nothing. The first half keeps the
+    cue's start and the second its end: each half's keys count from those."""
+    found = of(cue)
+    if not found:
+        return None, None
+    duration = _duration(cue)
+    first, second = {}, {}
+    for path, track in found.items():
+        first[path], second[path] = _split_track(track, _type_of(path), at, duration, aspect)
+    return clean(first), clean(second)
+
+
+def join(first_cue, second_cue, aspect=ASPECT):
+    """The animation of the cue that joining `first_cue` and the later
+    `second_cue` makes, from the first's start to the second's end, or None.
+
+    Each part moves as it did. A property only one of the two animates
+    holds, in the other part, that cue's own base value when it has one. In
+    the gap between the two the value of the first's end is held."""
+    first_found, second_found = of(first_cue) or {}, of(second_cue) or {}
+    if not first_found and not second_found:
+        return None
+    first_duration, second_duration = _duration(first_cue), _duration(second_cue)
+    try:
+        offset = float(second_cue.get('start', 0)) - float(first_cue.get('start', 0))
+    except (TypeError, ValueError):
+        offset = first_duration
+    joined = {}
+    for path in list(first_found) + [path for path in second_found if path not in first_found]:
+        kind = _type_of(path)
+
+        def part(found, cue, duration, side):
+            """The keys of one part: its track cut at its end (the first's)
+            or its start (the second's), or its base value held."""
+            if path in found:
+                return _split_track(found[path], kind, duration if side == 0 else 0.0, duration, aspect)[side]
+            base = clean_value(kind, get_path(cue, path)) if kind else None
+            return [{'t': 0.0, 'value': base}] if base is not None else []
+
+        head = part(first_found, first_cue, first_duration, 0)
+        tail = part(second_found, second_cue, second_duration, 1)
+        if head and tail and kind not in (None, DISCRETE):
+            # Held across the gap; the second part starts where it started.
+            closing = max(head, key=lambda key: key['t'])
+            if closing['t'] < first_duration - EPSILON:
+                closing = dict(closing, t=round(first_duration, 6))
+                closing.pop('in', None)
+                head.append(closing)
+            closing['ease'] = HOLD
+            closing.pop('out', None)
+        for key in tail:
+            if key.get('from') != FROM_END:
+                key['t'] = round(key['t'] + offset, 6)
+        joined[path] = head + tail
+    return clean(joined)
