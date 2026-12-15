@@ -3,7 +3,9 @@
 An effect is named '<add-on id>/<effect>': the add-ons that do the
 `video.patch` task declare theirs in their manifests (`effects`), with their
 settings as fields the way a `config_schema` has them. Subtitld builds none
-of its own for now.
+of its own for now. An effect with `"makes": "mask"` makes a mask
+(modules.video_layer_masks): only its patches' alpha is used, where the
+mask is.
 """
 
 from dataclasses import dataclass, field
@@ -18,6 +20,7 @@ class Effect:
     settings: tuple = field(default_factory=tuple)  # its fields, as a config_schema has them
     needs_region: bool = True
     needs_audio: bool = False
+    makes_mask: bool = False    # it makes a mask ("makes": "mask"): offered to masks, not picture layers
 
     @property
     def addon(self):
@@ -44,7 +47,8 @@ def available():
             out.append(Effect(id=f'{provider.id}/{effect["id"]}', name=effect.get('name') or effect['id'],
                               settings=tuple(effect.get('settings') or ()),
                               needs_region=bool(effect.get('needs_region', True)),
-                              needs_audio=bool(effect.get('needs_audio', False))))
+                              needs_audio=bool(effect.get('needs_audio', False)),
+                              makes_mask=effect.get('makes') == 'mask'))
     return out
 
 

@@ -327,6 +327,61 @@ listed = video_layer_export.layer_track(ready, (64, 32), RATE, 1.0, empty_folder
 kept = sorted(int(name[6:13]) for name in os.listdir(empty_folder) if name.startswith('layers0'))
 check('frames before the mask starts are left out of the track', (min(kept), len(kept)), (12, 13))
 
+print('the panel')
+from subtitld.interface.translation import _
+from subtitld.interface.video_layer_panel import SHAPE, VideoLayerPanel
+from subtitld.modules import cue_ids, history
+picture_one = layer('q1', 0, 2, 1, effect='mock/a', text='Blur')
+to_mask = layer('q2', 0, 2, 2, text='Face')
+session.SUBTITLE = Subtitle(segments=[picture_one, to_mask])
+cue_ids.ensure_ids(session.SUBTITLE.segments)
+picture_one, to_mask = session.SUBTITLE.segments
+shown = {'cue': to_mask}
+panel = VideoLayerPanel(lambda: shown['cue'])
+panel.show()
+panel.refresh()
+check('a picture layer: mask picker, invert and feather; no key button',
+      (panel.mask_selector.isVisible(), panel.invert_button.isVisible(), panel.feather_selector.isVisible(),
+       panel.region_key.isVisible(), panel.role_button.isChecked()), (True, True, True, False, False))
+check('nothing to pick yet: no mask, invert and feather off',
+      ([panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())],
+       panel.invert_button.isEnabled(), panel.feather_spin.isEnabled()), ([_('video_layer.no_mask')], False, False))
+panel.role_button.click()
+check('made a mask: a rectangle, the shape picker and the key button',
+      (to_mask.get('role'), to_mask.get('mask_shape'), panel.effect_selector.label.text(), panel.region_key.isVisible(),
+       panel.mask_selector.isVisible()), ('mask', 'rect', _('video_layer.mask_shape'), True, False))
+check('shapes offered', [panel.effect_selector.combobox.itemData(i) for i in range(panel.effect_selector.combobox.count())],
+      [SHAPE, SHAPE + 'rect', SHAPE + 'ellipse', SHAPE + 'polygon'])
+combo = panel.effect_selector.combobox
+combo.setCurrentIndex(combo.findData(SHAPE + 'polygon'))
+combo.activated.emit(combo.currentIndex())
+check('a polygon, with the hint', (to_mask.get('mask_shape'), bool(combo.toolTip())), ('polygon', True))
+shown['cue'] = picture_one
+panel.refresh()
+masks_offered = [panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())]
+check('the mask is offered by its label', masks_offered, [_('video_layer.no_mask'), 'Face'])
+combo = panel.mask_selector.combobox
+combo.setCurrentIndex(1)
+combo.activated.emit(1)
+check('picked: the link', picture_one.get('mask'), {'id': to_mask['id']})
+panel.invert_button.click()
+panel.feather_spin.setValue(12)
+check('inverted and feathered', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True, 'feather': 12.0})
+history.history_undo()
+picture_one = next(c for c in session.SUBTITLE.segments if c.get('id') == picture_one['id'])
+to_mask = next(c for c in session.SUBTITLE.segments if c.get('id') == to_mask['id'])
+check('one undo takes the feather back', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True})
+shown['cue'] = to_mask
+panel.refresh()
+panel.role_button.click()
+check('a picture layer again: its shape goes', ('role' in to_mask, 'mask_shape' in to_mask), (False, False))
+shown['cue'] = picture_one
+panel.refresh()
+check('the layer that used it says its mask is gone',
+      (panel.mask_selector.combobox.currentText(), video_layer_masks.missing_mask(picture_one, session.SUBTITLE.segments)),
+      (_('video_layer.mask_missing'), True))
+panel.close()
+
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
 sys.exit(1 if fails else 0)

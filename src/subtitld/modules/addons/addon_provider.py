@@ -1018,7 +1018,8 @@ def _effects_of(manifest: dict) -> list[dict]:
                   if isinstance(field, dict) and isinstance(field.get('key'), str) and field['key']]
         out.append({'id': effect_id, 'name': str(effect.get('name') or effect_id), 'settings': fields,
                     'needs_region': bool(effect.get('needs_region', True)),
-                    'needs_audio': bool(effect.get('needs_audio', False))})
+                    'needs_audio': bool(effect.get('needs_audio', False)),
+                    'makes': 'mask' if effect.get('makes') == 'mask' else 'picture'})
     return out
 
 
