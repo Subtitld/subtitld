@@ -94,7 +94,8 @@ class VideoLayerPanel(QWidget):
     """`layer` gives the video layer shown (the selected cue); `changed`
     after a change to it. The panel is the choices in the text box's place;
     `strip` (its type and layer) goes on the line under it, at its right, and
-    a picture layer's `mask_selector` at its left; both shown and hidden with
+    a picture layer's mask (`mask_box`, padded round `mask_selector`) at its
+    left; both shown and hidden with
     it."""
 
     changed = Signal()
@@ -144,10 +145,16 @@ class VideoLayerPanel(QWidget):
 
         # A picture layer's mask, Invert and Feather.
         # A picture layer's mask: on the line under the choices, at its
-        # left, in the choices' look (`mask_selector`, shown with the panel).
+        # left, in the choices' look, with room round it (`mask_box`, shown
+        # with the panel).
+        self.mask_box = QWidget()
+        self.mask_box.setObjectName('video_layer_mask_box')
+        self.mask_box.setVisible(False)
+        self.mask_box.setLayout(QHBoxLayout())
+        self.mask_box.layout().setContentsMargins(4, 4, 4, 4)
         self.mask_selector = _Choice()
         self.mask_selector.setObjectName('video_layer_mask')
-        self.mask_selector.setVisible(False)
+        self.mask_box.layout().addWidget(self.mask_selector)
         self.mask_selector.combobox.activated.connect(self._mask_picked)
 
         self.invert_button = QPushButton()
@@ -209,7 +216,7 @@ class VideoLayerPanel(QWidget):
     def setVisible(self, visible):
         super().setVisible(visible)
         self.strip.setVisible(visible)
-        self.mask_selector.setVisible(bool(visible) and self._current() is not None
+        self.mask_box.setVisible(bool(visible) and self._current() is not None
                                       and not cue_kinds.is_mask(self._current()))
 
     def _current(self):
@@ -275,7 +282,7 @@ class VideoLayerPanel(QWidget):
             self._fill_masks(cue)
         for widget in (self.invert_button, self.feather_selector):
             widget.setVisible(not mask)
-        self.mask_selector.setVisible(not mask and not self.isHidden())
+        self.mask_box.setVisible(not mask and not self.isHidden())
         self.region_key.setVisible(mask)
         if mask:
             self.region_key.refresh()

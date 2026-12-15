@@ -609,7 +609,7 @@ def load(self):
                                                                  Qt.AlignRight | Qt.AlignBottom)
     # A picture layer's mask, at the line's left.
     self.left_panel_subtitleslist_textedit_bottom_line.insertWidget(
-        0, self.left_panel_subtitleslist_video_layer_panel.mask_selector, 0, Qt.AlignLeft | Qt.AlignBottom)
+        0, self.left_panel_subtitleslist_video_layer_panel.mask_box, 0, Qt.AlignLeft | Qt.AlignBottom)
 
     # A subtitle's theme, right before its speaker: one strip with it. The
     # project's, or one of its own (modules.subtitle_styles).

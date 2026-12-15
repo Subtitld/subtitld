@@ -83,8 +83,9 @@ check('its choices start at the top left', (panel.effect_selector.y() <= panel.w
                                             panel.whole_button.x() < panel.effect_selector.x(),
                                             panel.whole_button.pos().x() <= 8), (True, True, True))
 check('the line under it: its mask at the left; its type, then its layer at the right; nothing else',
-      shown_on_line(), [panel.mask_selector, panel.strip])
-check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_selector), -1)
+      shown_on_line(), [panel.mask_box, panel.strip])
+check('with room round it', panel.mask_box.layout().contentsMargins().left() > 0, True)
+check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_box), -1)
 check('in that order', [panel.strip.layout().itemAt(i).widget() for i in range(2)],
       [panel.type_selector, panel.layer_selector])
 right_edge = panel.strip.mapTo(window, panel.strip.rect().topRight()).x()
@@ -111,7 +112,7 @@ select(video)
 print('a subtitle selected again')
 select(subtitle)
 check('its text box back, the video layer\'s choices gone',
-      (shows(text_box), shows(panel), shows(panel.strip), shows(panel.mask_selector)), (True, False, False, False))
+      (shows(text_box), shows(panel), shows(panel.strip), shows(panel.mask_box)), (True, False, False, False))
 
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
