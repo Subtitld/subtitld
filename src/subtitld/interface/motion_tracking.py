@@ -1,0 +1,644 @@
+"""Tracking motion, in the interface (MOTION_TRACKING_PLAN.md).
+
+**Track motion…** (in a subtitle's menu on the timeline and in the margins
+menu) asks for a box: the preview pauses, a bar above the picture says what
+to do, and the user draws a box around what the subtitle should follow, on
+a frame where it is clear, and adjusts it by its handles. **Track** sends it
+to the tracker (modules.tracking_job); the path is drawn on the picture as
+its samples come, and the bar shows how far it has gone, with a way to stop.
+
+Then the link dialog: what the horizontal and the vertical movement drive
+(a margin each by default; either may be crossed or drive nothing), the
+smoothing and how closely the keys follow the track. The keys show live in
+the preview and the timeline; OK keeps them as one step to undo, Cancel
+puts the subtitle back as it was. **Edit the tracking…** opens it again
+later, and **Remove the tracking** takes the track and the keys it made
+away.
+
+While a tracked subtitle is selected and the video paused, its path is
+drawn over the picture, the stretches where the tracker lost it dashed.
+
+The preview calls `TrackOverlay.paint()` from its video item's paint and
+`TrackOverlay.event()` from its viewport's event filter, first.
+"""
+
+import copy
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainterPath, QPen
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar,
+                               QPushButton, QSlider, QVBoxLayout, QWidget)
+
+from subtitld.interface import utils
+from subtitld.interface.translation import _
+from subtitld.interface.video_layer_region import GRAB, HANDLE, handle_points, resized
+from subtitld.modules import cue_kinds, history, keyframes, session, tracking, tracking_job, video_layers
+
+COLOR = QColor('#ffffb02e')
+MIN_SIDE = 0.01         # the smallest box drawn, of the picture's side
+_CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDiagCursor, 'bl': Qt.SizeBDiagCursor,
+            't': Qt.SizeVerCursor, 'b': Qt.SizeVerCursor, 'l': Qt.SizeHorCursor, 'r': Qt.SizeHorCursor}
+# What a channel may drive, as the link dialog offers it ('' for nothing).
+TARGET_WORDS = (('position.h', 'tracking.target_horizontal'), ('position.v', 'tracking.target_vertical'),
+                ('', 'tracking.target_nothing'))
+CHANNEL_WORDS = (('x', 'tracking.channel_x'), ('y', 'tracking.channel_y'))
+PICTURE_PIXELS = 1080   # a tolerance is shown in pixels of a 1080-tall picture
+
+
+def trackable(cue):
+    """Whether `cue` can be tracked: a subtitle, there in the project."""
+    return isinstance(cue, dict) and cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE \
+        and session.SUBTITLE is not None and cue in session.SUBTITLE.segments
+
+
+def _safe():
+    player = session.CONFIG.get('videoplayer', {}) if isinstance(session.CONFIG, dict) else {}
+    return (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
+
+
+def _window(widget):
+    from subtitld.interface import keyframe_widgets
+    return keyframe_widgets.main_window(widget)
+
+
+def _preview(window):
+    return getattr(window, 'preview_panel_player', None) if window is not None else None
+
+
+def _redraw(window):
+    preview = _preview(window)
+    if preview is not None:
+        preview._graphics_video_item.update()
+    timeline = getattr(window, 'timeline_widget', None)
+    if timeline is not None:
+        timeline.update()
+
+
+def _locked(cue):
+    from subtitld.modules import collab_service
+    return bool(collab_service.locked_by(cue.get('id')))
+
+
+def _say(window, title, message):
+    dialog = utils.SimpleDialog(window, title=_(title))
+    label = QLabel(message)
+    label.setWordWrap(True)
+    dialog.content.layout().addWidget(label)
+    dialog.exec()
+
+
+# --------------------------------------------------------------------------- #
+# The menu                                                                    #
+# --------------------------------------------------------------------------- #
+def add_actions(menu, widget, cue):
+    """Track motion…, and for a tracked subtitle Edit the tracking… and
+    Remove the tracking, on `menu`."""
+    if not trackable(cue):
+        return []
+    actions = [menu.addAction(_('tracking.track_motion'))]
+    actions[0].triggered.connect(lambda _checked=False: start(widget, cue))
+    if tracking.tracked(cue):
+        edit_action = menu.addAction(_('tracking.edit'))
+        edit_action.triggered.connect(lambda _checked=False: edit(widget, cue))
+        remove_action = menu.addAction(_('tracking.remove'))
+        remove_action.triggered.connect(lambda _checked=False: remove(widget, cue))
+        actions += [edit_action, remove_action]
+    return actions
+
+
+def start(widget, cue):
+    """Ask for the box to track `cue` from, on the preview."""
+    window = _window(widget)
+    preview = _preview(window)
+    if preview is None or not trackable(cue) or _locked(cue):
+        return False
+    if not tracking_job.available():
+        _say(window, 'tracking.title', _('tracking.no_tracker'))
+        return False
+    video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+    if not video.get('filepath'):
+        _say(window, 'tracking.title', _('tracking.no_video'))
+        return False
+    preview.pause()
+    now = preview._picture_time()
+    if not (cue['start'] <= now < cue['end']):
+        preview.set_position(cue['start'])
+    session.SUBTITLE.selected = cue
+    preview._track_overlay.begin(cue)
+    return True
+
+
+def edit(widget, cue):
+    """The link dialog on a tracked subtitle. Whether OK kept changes."""
+    window = _window(widget)
+    found = tracking.of(cue)
+    if found is None or _locked(cue):
+        return False
+    return LinkDialog.edit(cue, found, window, new=False)
+
+
+def remove(widget, cue):
+    """Take the tracking and the keys it made away, one step to undo."""
+    if not tracking.tracked(cue) or _locked(cue):
+        return False
+    history.history_append()
+    tracking.remove(cue)
+    session.set_unsaved(True)
+    _redraw(_window(widget))
+    return True
+
+
+# --------------------------------------------------------------------------- #
+# The bar above the picture                                                   #
+# --------------------------------------------------------------------------- #
+class TrackBar(QFrame):
+    """What to do while asking for a box, and how far the tracker has gone."""
+
+    def __init__(self, overlay, parent=None):
+        super().__init__(parent)
+        self.overlay = overlay
+        self.setObjectName('tracking_bar')
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 6, 10, 6)
+        row.setSpacing(8)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        row.addWidget(self.hint, 1)
+        self.trackers = QComboBox()
+        self.trackers.setObjectName('tracking_trackers')
+        row.addWidget(self.trackers)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 1000)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedWidth(160)
+        row.addWidget(self.progress)
+        self.track_button = QPushButton(_('tracking.track'))
+        self.track_button.setObjectName('tracking_track')
+        self.track_button.clicked.connect(overlay.track)
+        row.addWidget(self.track_button)
+        self.cancel_button = QPushButton(_('tracking.cancel'))
+        self.cancel_button.setObjectName('tracking_cancel')
+        self.cancel_button.clicked.connect(overlay.cancel)
+        row.addWidget(self.cancel_button)
+        self.hide()
+
+    def asking(self, trackers, chosen=None, ready=False):
+        self.hint.setText(_('tracking.draw_hint'))
+        self.trackers.clear()
+        for found in trackers:
+            self.trackers.addItem(found.name, found.id)
+            self.trackers.setItemData(self.trackers.count() - 1,
+                                      _('tracking.kind_surface' if found.kind == 'surface' else 'tracking.kind_object'),
+                                      Qt.ToolTipRole)
+        index = self.trackers.findData(chosen)
+        if index >= 0:
+            self.trackers.setCurrentIndex(index)
+        # One tracker is nothing to pick.
+        self.trackers.setVisible(len(trackers) > 1)
+        self.progress.hide()
+        self.track_button.show()
+        self.track_button.setEnabled(ready)
+        self.show()
+
+    def tracking(self):
+        self.hint.setText(_('tracking.tracking'))
+        self.trackers.hide()
+        self.track_button.hide()
+        self.progress.setValue(0)
+        self.progress.show()
+
+    def set_progress(self, value):
+        self.progress.setValue(int(1000 * min(1.0, max(0.0, value))))
+
+
+# --------------------------------------------------------------------------- #
+# The box and the path, on the preview                                        #
+# --------------------------------------------------------------------------- #
+class TrackOverlay:
+    """The box being drawn, the track coming in, and a tracked subtitle's
+    path, on one preview."""
+
+    IDLE, DRAWING, TRACKING = 'idle', 'drawing', 'tracking'
+
+    def __init__(self, preview):
+        self.preview = preview
+        self.mode = self.IDLE
+        self.cue = None
+        self.box = None          # [x, y, w, h] in 0..1 of the picture
+        self.samples = []        # a track's samples, while tracking
+        self.video = None        # the picture's rect at the last paint
+        self.drag = None
+        self.job = None
+        self.bar = TrackBar(self, preview)
+        layout = preview.layout()
+        if layout is not None:
+            layout.insertWidget(0, self.bar)
+
+    # ------------------------------------------------------------- the steps
+    def begin(self, cue):
+        self.cancel()
+        self.mode, self.cue, self.samples = self.DRAWING, cue, []
+        found = tracking.of(cue)
+        self.box = list(found['box']) if found and found.get('box') else None
+        chosen = found['tracker'] if found else None
+        self.bar.asking(tracking_job.available(), chosen, ready=self.box is not None)
+        viewport = self.preview._graphics_view.viewport()
+        viewport.setCursor(Qt.CrossCursor)
+        # So Esc reaches it.
+        viewport.setFocusPolicy(Qt.StrongFocus)
+        viewport.setFocus(Qt.OtherFocusReason)
+        self._update()
+
+    def track(self):
+        if self.mode != self.DRAWING or self.box is None or self.cue not in session.SUBTITLE.segments:
+            return
+        tracker_id = self.bar.trackers.currentData()
+        into = keyframes.time_in(self.cue, self.preview._picture_time(), video_layers.fps())
+        previous = tracking.of(self.cue)
+        links = previous['links'] if previous else tracking.DEFAULT_LINKS
+        job = tracking_job.track(self.cue, tracker_id, into, self.box, links, _safe())
+        if isinstance(job, str):
+            _say(_window(self.preview), 'tracking.title',
+                 _('tracking.no_tracker' if job == 'no_tracker' else 'tracking.no_video'))
+            return
+        self.job, self.mode, self.samples = job, self.TRACKING, []
+        self.preview._graphics_view.viewport().unsetCursor()
+        self.bar.tracking()
+        job.progress.connect(lambda value, _step: self.bar.set_progress(value))
+        job.samples.connect(self._samples)
+        job.finished.connect(self._finished)
+        self._update()
+
+    def _samples(self, samples):
+        self.samples = samples
+        self._update()
+
+    def _finished(self, made, message):
+        cue, self.job = self.cue, None
+        self.end()
+        if made is None:
+            if message:
+                _say(_window(self.preview), 'tracking.title', _('tracking.failed').format(message=message))
+            return
+        if cue in session.SUBTITLE.segments:
+            LinkDialog.edit(cue, made, _window(self.preview), new=True)
+
+    def cancel(self):
+        """Stop asking, or stop the tracker; nothing is kept."""
+        job, self.job = self.job, None
+        if job is not None:
+            try:
+                job.finished.disconnect(self._finished)
+            except (RuntimeError, TypeError):
+                pass
+            job.cancel()
+        self.end()
+
+    def end(self):
+        self.mode, self.cue, self.box, self.samples, self.drag = self.IDLE, None, None, [], None
+        self.bar.hide()
+        try:
+            self.preview._graphics_view.viewport().unsetCursor()
+        except RuntimeError:
+            pass
+        self._update()
+
+    def _update(self):
+        try:
+            self.preview._graphics_video_item.update()
+        except RuntimeError:
+            pass
+
+    # -------------------------------------------------------------- geometry
+    def _rect(self, box):
+        video = self.video
+        return QRectF(video.x() + box[0] * video.width(), video.y() + box[1] * video.height(),
+                      box[2] * video.width(), box[3] * video.height())
+
+    def _box(self, rect):
+        video = self.video
+        rect = rect.normalized().intersected(video)
+        if video.width() <= 0 or video.height() <= 0 or rect.width() < MIN_SIDE * video.width() \
+                or rect.height() < MIN_SIDE * video.height():
+            return None
+        return [round((rect.x() - video.x()) / video.width(), 5), round((rect.y() - video.y()) / video.height(), 5),
+                round(rect.width() / video.width(), 5), round(rect.height() / video.height(), 5)]
+
+    def _point(self, x, y):
+        return QPointF(self.video.x() + x * self.video.width(), self.video.y() + y * self.video.height())
+
+    # -------------------------------------------------------------- painting
+    def _shown_track(self):
+        """(cue, samples) of the path to draw: the one coming in, or the
+        selected subtitle's while it shows and the video is paused."""
+        if self.mode == self.TRACKING:
+            return self.cue, self.samples
+        if self.mode == self.DRAWING:
+            return None, []
+        from PySide6.QtMultimedia import QMediaPlayer
+        player = getattr(self.preview, '_media_player', None)
+        if player is not None and player.playbackState() == QMediaPlayer.PlayingState:
+            return None, []
+        selected = session.SUBTITLE.selected if session.SUBTITLE is not None else None
+        found = tracking.of(selected) if isinstance(selected, dict) else None
+        if found is None or selected not in session.SUBTITLE.segments:
+            return None, []
+        now = self.preview._picture_time()
+        if not (selected['start'] <= now < selected['end']):
+            return None, []
+        return selected, found['samples']
+
+    def paint(self, painter, video_rect):
+        self.video = QRectF(video_rect)
+        if self.video.width() <= 0:
+            return
+        painter.save()
+        cue, samples = self._shown_track()
+        if samples:
+            self._paint_path(painter, cue, samples)
+        if self.mode == self.DRAWING:
+            self._paint_box(painter)
+        painter.restore()
+
+    def _paint_path(self, painter, cue, samples):
+        painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+        found, lost = QPainterPath(), QPainterPath()
+        previous = None
+        for sample in samples:
+            point = self._point(sample[1], sample[2])
+            if previous is not None:
+                path = lost if sample[5] <= 0 or previous[1] <= 0 else found
+                path.moveTo(previous[0])
+                path.lineTo(point)
+            previous = (point, sample[5])
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(COLOR, 1.5))
+        painter.drawPath(found)
+        painter.setPen(QPen(COLOR, 1.5, Qt.DashLine))
+        painter.drawPath(lost)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(COLOR)
+        for sample in samples:
+            if sample[5] > 0:
+                painter.drawEllipse(self._point(sample[1], sample[2]), 1.6, 1.6)
+        # The box where the tracker found it on the frame on screen.
+        now = self.preview._picture_time() - float(cue['start']) if cue is not None else None
+        if now is not None:
+            nearest = min(samples, key=lambda sample: abs(sample[0] - now))
+            if abs(nearest[0] - now) < 0.1:
+                x, y, w, h = nearest[1], nearest[2], nearest[3], nearest[4]
+                painter.setBrush(Qt.NoBrush)
+                painter.setPen(QPen(COLOR, 1.5, Qt.SolidLine if nearest[5] > 0 else Qt.DashLine))
+                painter.drawRect(self._rect([x - w / 2, y - h / 2, w, h]))
+
+    def _paint_box(self, painter):
+        painter.setRenderHint(painter.RenderHint.Antialiasing, False)
+        rect = self.drag['rect'] if self.drag is not None and self.drag.get('rect') is not None else (
+            self._rect(self.box) if self.box else None)
+        if rect is None:
+            return
+        shade = QColor(0, 0, 0, 90)
+        video = self.video
+        for part in (QRectF(video.left(), video.top(), video.width(), rect.top() - video.top()),
+                     QRectF(video.left(), rect.bottom(), video.width(), video.bottom() - rect.bottom()),
+                     QRectF(video.left(), rect.top(), rect.left() - video.left(), rect.height()),
+                     QRectF(rect.right(), rect.top(), video.right() - rect.right(), rect.height())):
+            if part.width() > 0 and part.height() > 0:
+                painter.fillRect(part, shade)
+        painter.setPen(QPen(COLOR, 1.5))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(rect)
+        painter.setPen(QPen(QColor('#ff2a1d05'), 1))
+        painter.setBrush(COLOR)
+        for point in handle_points(rect).values():
+            painter.drawRect(QRectF(point.x() - HANDLE / 2, point.y() - HANDLE / 2, HANDLE, HANDLE))
+        centre = rect.center()
+        painter.setPen(QPen(COLOR, 1))
+        painter.drawLine(QPointF(centre.x() - 5, centre.y()), QPointF(centre.x() + 5, centre.y()))
+        painter.drawLine(QPointF(centre.x(), centre.y() - 5), QPointF(centre.x(), centre.y() + 5))
+
+    # ----------------------------------------------------------------- mouse
+    def _what_at(self, point):
+        if self.box:
+            rect = self._rect(self.box)
+            for name, centre in handle_points(rect).items():
+                if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                    return name
+            if rect.contains(point):
+                return 'move'
+        return 'draw' if self.video.contains(point) else None
+
+    def event(self, viewport, event):
+        """Handles a viewport event; True when it was the tracking's."""
+        if self.mode == self.IDLE:
+            return False
+        etype = event.type()
+        if etype == QEvent.KeyPress and event.key() == Qt.Key_Escape:
+            self.cancel()
+            return True
+        if self.mode != self.DRAWING or self.video is None:
+            return False
+        if etype not in (QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonRelease,
+                         QEvent.MouseButtonDblClick):
+            return False
+        point = self.preview._point_on_item(event.position().toPoint())
+        drag = self.drag
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
+            if drag is not None:
+                self.drag = None
+            else:
+                self.cancel()
+            self._update()
+            return True
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            what = self._what_at(point)
+            if what is None:
+                return False
+            start = self._rect(self.box) if self.box else None
+            self.drag = {'mode': what, 'origin': point, 'start': start, 'rect': QRectF(start) if start else None}
+            return True
+        if etype == QEvent.MouseMove:
+            if drag is None:
+                what = self._what_at(point)
+                viewport.setCursor(Qt.SizeAllCursor if what == 'move' else _CURSORS.get(what, Qt.CrossCursor))
+                return what is not None
+            mode = drag['mode']
+            if mode == 'draw' or drag['start'] is None:
+                drag['rect'] = QRectF(drag['origin'], point).normalized().intersected(self.video)
+            elif mode == 'move':
+                moved = drag['start'].translated(point - drag['origin'])
+                dx = max(self.video.left() - moved.left(), 0) - max(moved.right() - self.video.right(), 0)
+                dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
+                drag['rect'] = moved.translated(dx, dy)
+            else:
+                drag['rect'] = resized(drag['start'], mode, point).intersected(self.video)
+            self._update()
+            return True
+        if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
+            self.drag = None
+            box = self._box(drag['rect']) if drag.get('rect') is not None else None
+            if box is not None:
+                self.box = box
+            self.bar.track_button.setEnabled(self.box is not None)
+            self._update()
+            return True
+        return etype == QEvent.MouseButtonDblClick
+
+
+# --------------------------------------------------------------------------- #
+# The link dialog                                                             #
+# --------------------------------------------------------------------------- #
+class LinkDialog(utils.SimpleDialog):
+    """What a track's channels drive, its smoothing and tolerance; the keys
+    live in the preview, OK keeps them (one step to undo), Cancel puts the
+    subtitle back."""
+
+    def __init__(self, cue, found, window=None, new=False, parent=None):
+        super().__init__(parent, title=_('tracking.links_title'))
+        self.setObjectName('tracking_dialog')
+        self.cue = cue
+        self.host = window
+        self.found = copy.deepcopy(found)
+        self.new = new
+        self.original = {key: copy.deepcopy(cue[key]) for key in ('tracking', 'animation') if key in cue}
+        self.was_unsaved = session.UNSAVED
+        self.step = None
+        self.removed = False
+
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(15, 10, 15, 10)
+        column.setSpacing(10)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(6)
+        self.targets = {}
+        links = {link['channel']: link['property'] for link in self.found['links']}
+        for row, (channel, word) in enumerate(CHANNEL_WORDS):
+            label = QLabel(_(word))
+            label.setProperty('class', 'widget_label')
+            grid.addWidget(label, row, 0)
+            box = QComboBox()
+            box.setObjectName(f'tracking_target_{channel}')
+            for target, target_word in TARGET_WORDS:
+                box.addItem(_(target_word), target)
+            box.setCurrentIndex(max(0, box.findData(links.get(channel, ''))))
+            box.currentIndexChanged.connect(self._changed)
+            self.targets[channel] = box
+            grid.addWidget(box, row, 1)
+        smoothing_label = QLabel(_('tracking.smoothing'))
+        smoothing_label.setProperty('class', 'widget_label')
+        grid.addWidget(smoothing_label, 2, 0)
+        self.smoothing = QSlider(Qt.Horizontal)
+        self.smoothing.setObjectName('tracking_smoothing')
+        self.smoothing.setRange(0, 100)
+        self.smoothing.setValue(int(round(self.found['smoothing'] * 100)))
+        self.smoothing.valueChanged.connect(self._changed)
+        grid.addWidget(self.smoothing, 2, 1)
+        tolerance_label = QLabel(_('tracking.tolerance'))
+        tolerance_label.setProperty('class', 'widget_label')
+        grid.addWidget(tolerance_label, 3, 0)
+        self.tolerance = QDoubleSpinBox()
+        self.tolerance.setObjectName('tracking_tolerance')
+        self.tolerance.setDecimals(1)
+        self.tolerance.setRange(0.5, 20.0)
+        self.tolerance.setSingleStep(0.5)
+        self.tolerance.setSuffix(' px')
+        self.tolerance.setKeyboardTracking(False)
+        self.tolerance.setValue(round(self.found['tolerance'] * PICTURE_PIXELS, 1))
+        self.tolerance.valueChanged.connect(self._changed)
+        grid.addWidget(self.tolerance, 3, 1)
+        grid.setColumnStretch(1, 1)
+        column.addLayout(grid)
+        self.summary = QLabel()
+        self.summary.setObjectName('tracking_summary')
+        self.summary.setWordWrap(True)
+        self.summary.setProperty('class', 'units_label')
+        column.addWidget(self.summary)
+        if not new:
+            self.remove_button = QPushButton(_('tracking.remove'))
+            self.remove_button.setObjectName('tracking_remove')
+            self.remove_button.clicked.connect(self._remove)
+            row = QHBoxLayout()
+            row.addWidget(self.remove_button)
+            row.addStretch(1)
+            column.addLayout(row)
+        self.content.layout().addWidget(body)
+        self.resize(460, 300)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(60)
+        self.timer.timeout.connect(self._apply)
+        self._apply()
+
+    def current(self):
+        """The track as the dialog says it now."""
+        links = [{'channel': channel, 'property': box.currentData()}
+                 for channel, box in self.targets.items() if box.currentData()]
+        return dict(self.found, links=links, smoothing=self.smoothing.value() / 100.0,
+                    tolerance=self.tolerance.value() / PICTURE_PIXELS)
+
+    def _changed(self, *_args):
+        self.timer.start()
+
+    def _apply(self):
+        if self.step is None:
+            history.history_append()
+            self.step = history.top_snapshot()
+        tracking.apply(self.cue, self.current(), _safe())
+        session.set_unsaved(True)
+        found = tracking.of(self.cue)
+        animation = keyframes.of(self.cue) or {}
+        count = sum(len(animation.get(link['property'], [])) for link in found['links'])
+        lost = sum(last - first for first, last, bridged in tracking.gaps(found) if not bridged)
+        words = _('tracking.summary').format(keys=count, samples=len(found['samples']))
+        if lost > 0:
+            words += ' ' + _('tracking.summary_lost').format(seconds=f'{lost:.1f}')
+        self.summary.setText(words)
+        _redraw(self.host)
+
+    def _remove(self):
+        self.timer.stop()
+        tracking.remove(self.cue)
+        self.removed = True
+        session.set_unsaved(True)
+        _redraw(self.host)
+        super().accept()
+
+    def accept(self):
+        if self.timer.isActive():
+            self.timer.stop()
+            self._apply()
+        _redraw(self.host)
+        super().accept()
+
+    def reject(self):
+        """The subtitle as it was before the dialog, and no step to undo."""
+        self.timer.stop()
+        if self.step is not None:
+            for key in ('tracking', 'animation'):
+                if key in self.original:
+                    self.cue[key] = copy.deepcopy(self.original[key])
+                else:
+                    self.cue.pop(key, None)
+            session.capture_changes()
+            if history.top_snapshot() is self.step:
+                history.ALL_HISTORY.pop()
+            session.set_unsaved(self.was_unsaved)
+            self.step = None
+            _redraw(self.host)
+        super().reject()
+
+    def _restyle(self, _name=None):
+        try:
+            if self.host is not None:
+                self.setStyleSheet(self.host.styleSheet())
+        except RuntimeError:
+            pass
+
+    @classmethod
+    def edit(cls, cue, found, window=None, new=False):
+        """Open it on `cue` with the track `found`. Whether OK kept it."""
+        from subtitld.interface import animation_dialog
+        dialog = cls(cue, found, window, new)
+        return animation_dialog.run(dialog, window)

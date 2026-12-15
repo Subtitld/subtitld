@@ -12,6 +12,7 @@ from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
 from subtitld.interface import video_layer_patches
 from subtitld.interface import video_layer_region
+from subtitld.interface import motion_tracking
 from subtitld.interface.translation import _
 
 from subtitld.modules import canvas
@@ -255,6 +256,8 @@ class PlayerWidget(QWidget):
 
                 # The selected video layer's region, on top of everything.
                 outer._region_editor.paint(painter, video_rect)
+                # The box to track from, or a tracked subtitle's path.
+                outer._track_overlay.paint(painter, video_rect)
 
         widget._graphics_video_item = graphicsvideoitem()
         # The subtitle on screen, where it was drawn (for the pointer to take
@@ -263,6 +266,7 @@ class PlayerWidget(QWidget):
         widget._subtitle_drag = None
         widget._subtitle_moved = None
         widget._region_editor = video_layer_region.RegionEditor(widget)
+        widget._track_overlay = motion_tracking.TrackOverlay(widget)
         widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
         widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
         QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
@@ -732,8 +736,8 @@ class PlayerWidget(QWidget):
         if obj is not widget._graphics_view.viewport():
             return super().eventFilter(obj, event)
         if not getattr(widget, '_face_selection_speaker', None):
-            return widget._region_editor.event(obj, event) or widget._subtitle_drag_event(obj, event) \
-                or super().eventFilter(obj, event)
+            return widget._track_overlay.event(obj, event) or widget._region_editor.event(obj, event) \
+                or widget._subtitle_drag_event(obj, event) or super().eventFilter(obj, event)
 
         etype = event.type()
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton:

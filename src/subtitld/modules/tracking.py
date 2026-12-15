@@ -151,7 +151,7 @@ def clean(tracking):
     held['smoothing'] = round(_number(tracking.get('smoothing'), 0.0, 1.0) if 'smoothing' in tracking
                               and _number(tracking.get('smoothing')) is not None else DEFAULT_SMOOTHING, 3)
     tolerance = _number(tracking.get('tolerance'), 0.0001, 0.05)
-    held['tolerance'] = round(tolerance if tolerance is not None else DEFAULT_TOLERANCE, 5)
+    held['tolerance'] = round(tolerance if tolerance is not None else DEFAULT_TOLERANCE, 7)
     return held
 
 
