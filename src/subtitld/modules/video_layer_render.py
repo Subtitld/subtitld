@@ -427,6 +427,11 @@ def make(cue, segments=None):
     for other in cue_kinds.below(cue, segments):
         if other.get('effect') and state(other, segments, fingerprint, rate) != READY:
             return 'below_not_made'
+        # A layer below is read through its mask: one an effect makes must be made too.
+        mask = video_layer_masks.mask_of(other, segments)
+        if mask is not None and video_layer_masks.generated(mask) \
+                and state(mask, segments, fingerprint, rate) != READY:
+            return 'below_not_made'
     job = Job(cue, segments, path, fingerprint, rate, effect, provider)
     _jobs[job.cue_id] = job
     _states.clear()

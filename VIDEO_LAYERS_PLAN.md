@@ -132,7 +132,10 @@ or else the defaults.
 
 An add-on manifest lists its effects (`effects`) with id, name, settings
 (fields as a `config_schema` has them), whether it needs a region and
-whether it needs audio, and its hardware labels (compute).
+whether it needs audio, and its hardware labels (compute). An effect with
+`"makes": "mask"` makes masks (see Masks): it is asked the same way, its
+`frames_path` is the video with no layers laid over it, and only the alpha
+of its patches is used (opaque where the mask is; their colour is not).
 
 What Subtitld takes from an add-on is checked: frames of the layer,
 rectangles inside the picture, PNG or WebP files inside `output_dir`.
@@ -303,7 +306,9 @@ region. It is never drawn as picture; it says where another layer shows.
 - **Generated masks** (M5) have an `effect` instead, from an add-on effect
   that declares `"makes": "mask"` in its manifest. It is made like any
   layer (`video.patch`, the same store, render key and sharing); only the
-  alpha of its patches is used: opaque where the mask is.
+  alpha of its patches is used: opaque where the mask is. It reads the
+  video as it is, without the layers below: they may be masked by it,
+  which would be a loop (found building M5).
 - A mask with neither (just made, or its effect not made yet) covers
   nothing: the layers it masks show nothing.
 
@@ -369,6 +374,10 @@ shows the clip right without track mattes of its own.
 4. **Interface**: panel, timeline; 17 locales.
 5. **Generated masks**: `"makes": "mask"` effects; the mock add-on gets
    one; the panel offers them to masks only.
+
+All five built 2026-12-15 (tests/test_video_layer_masks.py). A layer
+above a masked one waits for a generated mask below to be made, as it
+waits for the layers below.
 
 ## Milestones
 

@@ -214,7 +214,11 @@ def regions_meet(one, other):
 def below(cue, segments):
     """The video layers of `segments` under `cue` that overlap it in time and
     in the picture, lowest first: what it is applied over
-    (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below."""
+    (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below.
+    A mask reads the video as it is, with nothing below it: the layers below
+    may be masked by it, which would be a loop."""
+    if is_mask(cue):
+        return []
     start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
     return [other for other in picture_layers(segments)
             if other is not cue and layer_of(other) < layer

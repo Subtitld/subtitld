@@ -14,6 +14,7 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'addons_mock'))
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
@@ -381,6 +382,55 @@ check('the layer that used it says its mask is gone',
       (panel.mask_selector.combobox.currentText(), video_layer_masks.missing_mask(picture_one, session.SUBTITLE.segments)),
       (_('video_layer.mask_missing'), True))
 panel.close()
+
+print('masks an effect makes')
+import mock_patch_addon
+from subtitld.modules import video_layer_effects
+from subtitld.modules.addons.manager import get_manager
+mock_patch_addon.install(session.PATH_SUBTITLD_ADDONS)
+get_manager().discover()
+check('offered to masks only', [(e.id, e.makes_mask) for e in video_layer_effects.available() if e.addon == 'mock-patch'],
+      [('mock-patch/invert', False), ('mock-patch/listen', False), ('mock-patch/bright', True)])
+halves = os.path.join(folder, 'halves.mp4')
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                'color=c=white:size=64x32:rate=25:duration=1,drawbox=x=32:y=0:w=32:h=32:color=black:t=fill',
+                '-pix_fmt', 'yuv420p', halves], check=True)
+session.VIDEO = {'filepath': halves, 'framerate': 25.0, 'duration': 1.0}
+made_mask = layer('gm', 0, 1, 2, role='mask', effect='mock-patch/bright')
+red = layer('gp', 0, 1, 1, effect='mock/red', mask={'id': 'gm'})
+over = layer('go', 0, 1, 3, effect='mock-patch/invert')
+session.SUBTITLE = Subtitle(segments=[made_mask, red, over])
+made_mask, red, over = session.SUBTITLE.segments
+halves_print = video_layers.media_fingerprint(halves)
+halves_store = video_layer_store.for_media(halves_print)
+red_key = video_layers.render_key(red, session.SUBTITLE.segments, halves_print, RATE)
+halves_store.begin(red_key, 'mock/red', RATE, 64, 32, 0, 25)
+for frame in range(25):
+    halves_store.add(red_key, frame, (0, 0, 64, 32), png('#ff0000', 64, 32))
+halves_store.finish(red_key)
+check('a layer above waits for the mask below to be made', video_layer_render.make(over), 'below_not_made')
+not_made = video_layer_masks.matte_for(red, session.SUBTITLE.segments, RATE, halves_store, halves_print)
+check('not made yet: the mask covers nothing', alpha(not_made.image(5, 64, 32), 10, 16), 0)
+job = video_layer_render.make(made_mask)
+result = []
+job.finished.connect(lambda ok, message: result.append((ok, message)))
+wait(lambda: result, 60)
+check('made like any layer', (result[:1], video_layer_render.state(made_mask)), ([(True, '')], video_layer_render.READY))
+matte = video_layer_masks.matte_for(red, session.SUBTITLE.segments, RATE, halves_store, halves_print)
+image = matte.image(5, 64, 32)
+check('its alpha is the matte: the bright half', (alpha(image, 10, 16), alpha(image, 50, 16)), (255, 0))
+ready = video_layer_export.ready_layers(session.SUBTITLE.segments, halves, RATE)
+check('exported: only the masked layer, through the made mask', [entry['key'] for entry in ready], [red_key])
+red_patch = QImage.fromData(png('#ff0000', 64, 32), 'PNG')
+shown_through = ready[0]['matte'].apply(red_patch, 0, 0, 5, 64, 32)
+check('the red layer shows on the bright half only', (alpha(shown_through, 10, 16), alpha(shown_through, 50, 16)),
+      (255, 0))
+check('the mask is no picture layer', [c['id'] for c in cue_kinds.picture_layers(session.SUBTITLE.segments)],
+      ['gp', 'go'])
+before_key = video_layers.render_key(over, session.SUBTITLE.segments, halves_print, RATE)
+made_mask['effect_settings'] = {'threshold': 250}
+check('another threshold: the layers above it are out of date',
+      video_layers.render_key(over, session.SUBTITLE.segments, halves_print, RATE) != before_key, True)
 
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
