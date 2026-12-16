@@ -36,7 +36,7 @@ def _icon_button(icon, tooltip):
     return button
 
 
-def settings_widget(effect, settings, on_set, on_preview=None):
+def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''):
     """The settings of `effect` for its section: Fill's own editor, or a
     control for each field an add-on declares. `on_set(settings)` with the
     whole settings after each change; `on_preview(settings or None)` while
@@ -44,6 +44,14 @@ def settings_widget(effect, settings, on_set, on_preview=None):
     if effect is not None and effect.id == video_layer_builtin.FILL:
         from subtitld.interface.video_layer_fill import FillEditor
         editor = FillEditor(settings)
+        editor.changed.connect(on_set)
+        if on_preview is not None:
+            editor.previewing.connect(on_preview)
+            editor.preview_ended.connect(lambda: on_preview(None))
+        return editor
+    if effect is not None and effect.id == video_layer_builtin.SHAPES:
+        from subtitld.interface.video_layer_shapes import ShapesEditor
+        editor = ShapesEditor(settings, uid=uid, cue_id=cue_id)
         editor.changed.connect(on_set)
         if on_preview is not None:
             editor.previewing.connect(on_preview)
@@ -128,6 +136,8 @@ class EffectPile(QWidget):
         while self.list.count():
             item = self.list.takeAt(0)
             if item.widget() is not None:
+                # Hidden at once: until it is deleted, nothing takes it for shown (the preview's shapes).
+                item.widget().hide()
                 item.widget().deleteLater()
         self.sections = []
         entries = video_layer_chain.effects_of(cue)
@@ -170,7 +180,8 @@ class EffectPile(QWidget):
         section.power = power
         section.set_content(settings_widget(effect, entry.get('settings'),
                                             lambda settings, uid=entry['uid']: self._set_settings(uid, settings),
-                                            lambda settings, uid=entry['uid']: self._preview(uid, settings)))
+                                            lambda settings, uid=entry['uid']: self._preview(uid, settings),
+                                            uid=entry['uid'], cue_id=(self.layer() or {}).get('id', '')))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
         section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
@@ -213,8 +224,12 @@ class EffectPile(QWidget):
     def add(self, effect_id):
         """Put `effect_id` on top of the pile, its section open."""
         effect = video_layer_effects.get(effect_id)
-        settings = video_layer_builtin.fill_settings({}) if effect_id == video_layer_builtin.FILL else \
-            video_layer_effects.options(effect, {})
+        if effect_id == video_layer_builtin.FILL:
+            settings = video_layer_builtin.fill_settings({})
+        elif effect_id == video_layer_builtin.SHAPES:
+            settings = {'shapes': [video_layer_builtin.new_shape()]}
+        else:
+            settings = video_layer_effects.options(effect, {})
         entry = video_layer_chain.new_entry(effect_id, settings)
         self.open.add(entry['uid'])
         self._edit(lambda entries: entries.append(entry))

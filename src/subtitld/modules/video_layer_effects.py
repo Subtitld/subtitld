@@ -84,7 +84,11 @@ def options(effect, settings):
     settings = settings if isinstance(settings, dict) else {}
     if effect is not None and effect.builtin:
         from subtitld.modules import video_layer_builtin
-        return video_layer_builtin.fill_settings(settings) if effect.id == video_layer_builtin.FILL else dict(settings)
+        if effect.id == video_layer_builtin.FILL:
+            return video_layer_builtin.fill_settings(settings)
+        if effect.id == video_layer_builtin.SHAPES:
+            return video_layer_builtin.shapes_settings(settings)
+        return dict(settings)
     out = {}
     for fld in effect.settings if effect else ():
         key = fld['key']

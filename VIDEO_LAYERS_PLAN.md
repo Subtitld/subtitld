@@ -407,6 +407,16 @@ one effect.
   video's own size first (`make_full`, from the export's thread). The
   export dialog's still uses the preview renders, or the full ones when
   only those are made.
+- **Shapes** (2026-12-16, `subtitld/shapes`): a built-in effect drawing
+  shapes (rectangle, ellipse, polygon), several in one effect, each a
+  solid colour (see-through or not) with an edge softness. While its
+  section is open, the preview edits the selected shape instead of the
+  region: moved, resized, drawn again, a press on another selects it, a
+  polygon's points dragged, added and taken away by double-click; a drag
+  shows as it goes, kept when let go (one undo step). Live like Fill,
+  masks included: a mask of Shapes (or Fill) has its matte drawn from its
+  settings, so dragging a mask's shape shows at once. The masks' old drawn
+  shapes are still read and drawn for the projects that have them.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the

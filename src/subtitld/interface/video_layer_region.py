@@ -14,6 +14,13 @@ point takes it away (three are always left). A mask whose region is
 keyframed shows it where it is at the frame on screen, and a change to it
 is a key there (modules.keyframes).
 
+While the layer's Shapes effect is open in its pile
+(interface.video_layer_shapes.editing), its shapes are edited instead of
+the region: each outlined, the selected one with handles (and a polygon's
+points), moved, resized or drawn again the same way; a press on another
+shape selects it. A drag is shown on the preview as it goes and kept when
+let go, one undo step.
+
 The preview calls `paint()` from its video item's paint and `event()` from
 its viewport's event filter, before its own subtitle drag. Positions are in
 the video item's coordinates, the region's in 0..1 of the picture.
@@ -150,6 +157,10 @@ class RegionEditor:
         layer = self.active()
         if layer is None:
             return
+        shapes = self._shapes_editor(layer)
+        if shapes is not None:
+            self._paint_shapes(painter, shapes)
+            return
         painter.save()
         painter.setRenderHint(painter.RenderHint.Antialiasing, False)
         rect = self.current_rect(layer)
@@ -223,6 +234,9 @@ class RegionEditor:
         if collab_service.locked_by(layer.get('id')):
             return False
         point = self.preview._point_on_item(event.position().toPoint())
+        shapes = self._shapes_editor(layer)
+        if shapes is not None:
+            return self._shapes_event(viewport, event, shapes, point)
         drag = self.drag
         if etype == QEvent.MouseButtonDblClick:
             return event.button() == Qt.LeftButton and self._edit_point(layer, point)
@@ -294,6 +308,202 @@ class RegionEditor:
             self.preview._graphics_video_item.update()
             return True
         return False
+
+    # ------------------------------------------------------------- shapes
+    @staticmethod
+    def _shapes_editor(layer):
+        from subtitld.interface import video_layer_shapes
+        return video_layer_shapes.editing(layer)
+
+    def _box(self, shape):
+        return to_rect(shape, self.video)
+
+    def _points(self, shape, box=None):
+        box = box if box is not None else self._box(shape)
+        return [QPointF(box.x() + x * box.width(), box.y() + y * box.height()) for x, y in shape.get('points') or []]
+
+    def _path(self, shape, box=None):
+        box = box if box is not None else self._box(shape)
+        path = QPainterPath()
+        if shape['kind'] == 'rect':
+            path.addRect(box)
+        elif shape['kind'] == 'ellipse':
+            path.addEllipse(box)
+        else:
+            path.addPolygon(QPolygonF(self._points(shape, box)))
+            path.closeSubpath()
+        return path
+
+    def _shown_shapes(self, editor):
+        """The shapes as they stand on screen, a drag going on included."""
+        shapes = editor.shapes()
+        drag = self.drag
+        if drag is not None and drag.get('editor') is editor and 0 <= drag['index'] < len(shapes):
+            shapes[drag['index']] = drag['shape']
+        return shapes
+
+    def _paint_shapes(self, painter, editor):
+        painter.save()
+        painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+        painter.setBrush(Qt.NoBrush)
+        selected = editor.selected
+        shapes = self._shown_shapes(editor)
+        for index, shape in enumerate(shapes):
+            if index != selected:
+                painter.setPen(QPen(COLOR, 1, Qt.DashLine))
+                painter.drawPath(self._path(shape))
+        if 0 <= selected < len(shapes):
+            shape = shapes[selected]
+            box = self._box(shape)
+            painter.setPen(QPen(COLOR, 1.5))
+            painter.drawPath(self._path(shape, box))
+            painter.setRenderHint(painter.RenderHint.Antialiasing, False)
+            if shape['kind'] != 'rect':
+                painter.setPen(QPen(COLOR, 1, Qt.DashLine))
+                painter.drawRect(box)
+            painter.setPen(QPen(QColor('#ff0b2a28'), 1))
+            painter.setBrush(COLOR)
+            for point in handle_points(box).values():
+                painter.drawRect(QRectF(point.x() - HANDLE / 2, point.y() - HANDLE / 2, HANDLE, HANDLE))
+            painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+            painter.setBrush(QColor('#ffffffff'))
+            painter.setPen(QPen(COLOR, 1.5))
+            for point in self._points(shape, box):
+                painter.drawEllipse(point, HANDLE / 2 + 1, HANDLE / 2 + 1)
+        painter.restore()
+
+    def _shape_at(self, editor, point):
+        """(index, what) under `point`: the selected shape's point, handle or
+        inside first, then another shape's inside; (None, 'draw') on the
+        picture elsewhere; (None, None) off it."""
+        shapes = self._shown_shapes(editor)
+        selected = editor.selected
+        if 0 <= selected < len(shapes):
+            shape = shapes[selected]
+            box = self._box(shape)
+            for number, centre in enumerate(self._points(shape, box)):
+                if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                    return selected, f'point{number}'
+            for name, centre in handle_points(box).items():
+                if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                    return selected, name
+            if self._path(shape, box).contains(point) or box.contains(point):
+                return selected, 'move'
+        for index in reversed(range(len(shapes))):
+            if index != selected and self._path(shapes[index]).contains(point):
+                return index, 'move'
+        if self.video.contains(point):
+            return (selected if selected >= 0 else None), 'draw'
+        return None, None
+
+    def _shape_from(self, shape, rect):
+        """`shape` with its box at `rect` (over the picture)."""
+        width, height = self.video.width(), self.video.height()
+        rect = rect.normalized().intersected(self.video)
+        return dict(shape, x=(rect.x() - self.video.x()) / width, y=(rect.y() - self.video.y()) / height,
+                    w=max(rect.width() / width, 0.01), h=max(rect.height() / height, 0.01))
+
+    def _shapes_event(self, viewport, event, editor, point):
+        etype = event.type()
+        drag = self.drag
+        if etype == QEvent.MouseButtonDblClick:
+            return event.button() == Qt.LeftButton and self._edit_shape_point(editor, point)
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
+            self.drag = None
+            editor.end_try()
+            viewport.unsetCursor()
+            self.preview._graphics_video_item.update()
+            return True
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            index, what = self._shape_at(editor, point)
+            if what is None:
+                return False
+            if what == 'draw' and index is None:
+                # No shape yet: one drawn where the pointer goes.
+                editor.add()
+                editor = self._shapes_editor(selected_layer()) or editor
+                index = editor.selected
+            if index != editor.selected:
+                editor.select(index)
+            shape = dict(editor.shapes()[index])
+            self.drag = {'editor': editor, 'index': index, 'mode': what, 'origin': point, 'start': self._box(shape),
+                         'shape': shape, 'first': dict(shape), 'layer': selected_layer()}
+            self.preview._graphics_video_item.update()
+            return True
+        if etype == QEvent.MouseMove:
+            if drag is None:
+                _index, what = self._shape_at(editor, point)
+                if what == 'move' or (what or '').startswith('point'):
+                    viewport.setCursor(Qt.SizeAllCursor)
+                elif what in _CURSORS:
+                    viewport.setCursor(_CURSORS[what])
+                elif what == 'draw':
+                    viewport.setCursor(Qt.CrossCursor)
+                else:
+                    viewport.unsetCursor()
+                return what is not None
+            mode, shape = drag['mode'], drag['first']
+            if mode.startswith('point'):
+                box = drag['start']
+                points = [list(p) for p in shape.get('points') or []]
+                if box.width() > 0 and box.height() > 0:
+                    points[int(mode[5:])] = [min(max((point.x() - box.x()) / box.width(), 0.0), 1.0),
+                                             min(max((point.y() - box.y()) / box.height(), 0.0), 1.0)]
+                drag['shape'] = dict(shape, points=points)
+            elif mode == 'draw':
+                drag['shape'] = self._shape_from(shape, QRectF(drag['origin'], point))
+            elif mode == 'move':
+                moved = drag['start'].translated(point - drag['origin'])
+                dx = max(self.video.left() - moved.left(), 0) - max(moved.right() - self.video.right(), 0)
+                dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
+                drag['shape'] = self._shape_from(shape, moved.translated(dx, dy))
+            else:
+                drag['shape'] = self._shape_from(shape, resized(drag['start'], mode, point))
+            editor.try_shape(drag['index'], drag['shape'])
+            self.preview._graphics_video_item.update()
+            return True
+        if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
+            self.drag = None
+            shape = drag['shape']
+            small = drag['mode'] == 'draw' and (shape['w'] * self.video.width() < MIN_SIDE * self.video.width() * 2
+                                                 or shape['h'] * self.video.height() < MIN_SIDE * self.video.height() * 2)
+            if small or drag['layer'] not in session.SUBTITLE.segments:
+                editor.end_try()
+            else:
+                editor.keep_shape(drag['index'], shape)
+            self.preview._graphics_video_item.update()
+            return True
+        return False
+
+    def _edit_shape_point(self, editor, point):
+        """A double-click on the selected polygon: a point there taken away,
+        or one added on its outline there. True when it was one of those."""
+        shapes = editor.shapes()
+        index = editor.selected
+        if not 0 <= index < len(shapes) or shapes[index]['kind'] != 'polygon':
+            return False
+        shape = shapes[index]
+        box = self._box(shape)
+        points = self._points(shape, box)
+        stored = shape['points']
+        for number, centre in enumerate(points):
+            if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                if len(stored) > 3:
+                    editor.keep_shape(index, dict(shape, points=stored[:number] + stored[number + 1:]))
+                    self.preview._graphics_video_item.update()
+                return True
+        best = None
+        for number, start in enumerate(points):
+            distance = _distance_to_segment(point, start, points[(number + 1) % len(points)])
+            if distance <= GRAB and (best is None or distance < best[0]):
+                best = (distance, number)
+        if best is None or box.width() <= 0 or box.height() <= 0:
+            return False
+        added = [min(max((point.x() - box.x()) / box.width(), 0.0), 1.0),
+                 min(max((point.y() - box.y()) / box.height(), 0.0), 1.0)]
+        editor.keep_shape(index, dict(shape, points=stored[:best[1] + 1] + [added] + stored[best[1] + 1:]))
+        self.preview._graphics_video_item.update()
+        return True
 
     def _changed(self):
         session.set_unsaved(True)

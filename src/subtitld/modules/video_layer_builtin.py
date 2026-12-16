@@ -16,6 +16,19 @@ region, with a colour or a gradient. Its settings:
 Colours may be see-through. It does not read the picture, so a pile with
 only it is made without decoding the video.
 
+**Shapes** ('subtitld/shapes') draws shapes over the picture, each in a
+solid colour (see-through or not), its edge softened or not. On a mask,
+where they are is where the layers through it show. Its settings:
+
+    {'shapes': [{'kind': 'rect' | 'ellipse' | 'polygon',
+                 'x': 0.3, 'y': 0.3, 'w': 0.4, 'h': 0.4,  # its box, 0..1 of the picture
+                 'points': [[0.5, 0.0], ...],             # polygon: 0..1 of its box, three or more
+                 'color': '#AARRGGBB',
+                 'softness': 0.0}, ...]}                  # its edge softened, pixels of a 1080-line picture
+
+They are drawn first to last, and placed on the preview
+(interface.video_layer_region). It reads no picture either.
+
 **Live**: a pile whose effects switched on are all of LIVE (they read no
 picture and are quick to draw) is drawn by the preview itself, straight
 from its settings (`live_image`), so a change shows at once; its render is
@@ -106,6 +119,106 @@ def brush(settings, width, height):
     return QBrush(gradient)
 
 
+SHAPES = 'subtitld/shapes'
+RECT, ELLIPSE, POLYGON = 'rect', 'ellipse', 'polygon'
+SHAPE_KINDS = (RECT, ELLIPSE, POLYGON)
+SHAPE_COLOR = '#ffffffff'
+MAX_SOFTNESS = 200.0
+REFERENCE_HEIGHT = 1080.0
+DEFAULT_POINTS = [[0.5, 0.0], [1.0, 1.0], [0.0, 1.0]]
+
+
+def new_shape(kind=RECT, color=SHAPE_COLOR, offset=0):
+    """A shape in the middle of the picture (`offset` more shapes before it: a little lower and to the right)."""
+    shift = min(0.3, 0.04 * offset)
+    return clean_shape({'kind': kind, 'x': 0.3 + shift, 'y': 0.3 + shift, 'w': 0.4, 'h': 0.4, 'color': color})
+
+
+def clean_points(points):
+    out = []
+    for point in points if isinstance(points, (list, tuple)) else ():
+        try:
+            x, y = point
+        except (TypeError, ValueError):
+            continue
+        x, y = _number(x, None, 0.0, 1.0), _number(y, None, 0.0, 1.0)
+        if x is not None and y is not None:
+            out.append([round(x, 4), round(y, 4)])
+    return out if len(out) >= 3 else [list(point) for point in DEFAULT_POINTS]
+
+
+def clean_shape(shape):
+    """One shape, cleaned (its box kept inside the picture, at least 1% of it)."""
+    shape = shape if isinstance(shape, dict) else {}
+    kind = shape.get('kind') if shape.get('kind') in SHAPE_KINDS else RECT
+    w = _number(shape.get('w'), 0.4, 0.01, 1.0)
+    h = _number(shape.get('h'), 0.4, 0.01, 1.0)
+    x = _number(shape.get('x'), 0.3, 0.0, 1.0 - w)
+    y = _number(shape.get('y'), 0.3, 0.0, 1.0 - h)
+    out = {'kind': kind, 'x': round(x, 4), 'y': round(y, 4), 'w': round(w, 4), 'h': round(h, 4),
+           'color': _color(shape.get('color'), SHAPE_COLOR),
+           'softness': round(_number(shape.get('softness'), 0.0, 0.0, MAX_SOFTNESS), 2)}
+    if kind == POLYGON:
+        out['points'] = clean_points(shape.get('points'))
+    return out
+
+
+def shapes_settings(settings):
+    """Shapes' settings, cleaned: {'shapes': [...]}, none or more."""
+    settings = settings if isinstance(settings, dict) else {}
+    shapes = settings.get('shapes')
+    return {'shapes': [clean_shape(shape) for shape in (shapes if isinstance(shapes, (list, tuple)) else ())]}
+
+
+def shape_path(shape, width, height):
+    """A shape's outline (QPainterPath) on a `width` x `height` picture."""
+    from PySide6.QtCore import QPointF, QRectF
+    from PySide6.QtGui import QPainterPath, QPolygonF
+    shape = clean_shape(shape)
+    box = QRectF(shape['x'] * width, shape['y'] * height, shape['w'] * width, shape['h'] * height)
+    path = QPainterPath()
+    if shape['kind'] == RECT:
+        path.addRect(box)
+    elif shape['kind'] == ELLIPSE:
+        path.addEllipse(box)
+    else:
+        path.addPolygon(QPolygonF([QPointF(box.x() + x * box.width(), box.y() + y * box.height())
+                                   for x, y in shape['points']]))
+        path.closeSubpath()
+    return path
+
+
+def paint_shapes(painter, settings, width, height):
+    """Shapes drawn with `painter` on a `width` x `height` picture, first to last."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+    for shape in shapes_settings(settings)['shapes']:
+        path = shape_path(shape, width, height)
+        softness = shape['softness'] * height / REFERENCE_HEIGHT
+        if softness < 0.5:
+            painter.save()
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(Qt.NoPen)
+            painter.fillPath(path, QColor(shape['color']))
+            painter.restore()
+            continue
+        from subtitld.modules.video_layer_masks import soften
+        alpha = QImage(int(width), int(height), QImage.Format_Alpha8)
+        alpha.fill(0)
+        inner = QPainter(alpha)
+        inner.setRenderHint(QPainter.Antialiasing)
+        inner.fillPath(path, QColor(255, 255, 255, 255))
+        inner.end()
+        alpha = soften(alpha, softness)
+        colored = QImage(int(width), int(height), QImage.Format_ARGB32_Premultiplied)
+        colored.fill(QColor(shape['color']))
+        inner = QPainter(colored)
+        inner.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+        inner.drawImage(0, 0, alpha)
+        inner.end()
+        painter.drawImage(0, 0, colored)
+
+
 def fill_image(settings, width, height):
     """Fill's picture: a QImage (ARGB32) the picture's size."""
     from PySide6.QtGui import QImage, QPainter
@@ -130,13 +243,13 @@ def png(image):
 def patches(effect_id, settings, width, height, first, end):
     """[(frame, (x, y, w, h), bytes, codec)] of Subtitld's own effect
     `effect_id` for frames `first` up to `end` of a `width` x `height` picture."""
-    if effect_id == FILL:
-        data = png(fill_image(settings, width, height))
+    if effect_id in LIVE:
+        data = png(live_image([(effect_id, settings)], width, height))
         return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
     raise ValueError(f'{effect_id} is not one of Subtitld\'s effects')
 
 
-LIVE = (FILL,)
+LIVE = (FILL, SHAPES)
 _previewing = {}
 
 
@@ -160,10 +273,10 @@ def live(cue):
     return bool(items) and all(item['id'] in LIVE for item in items)
 
 
-def live_settings(cue):
-    """[(effect id, settings)] the preview draws `cue` with, previews included."""
+def live_settings(cue, previews=True):
+    """[(effect id, settings)] the preview draws `cue` with, previews included (`previews`)."""
     from subtitld.modules import video_layer_chain
-    return [(item['id'], _previewing.get(str(item.get('uid')), item.get('settings')))
+    return [(item['id'], (_previewing if previews else {}).get(str(item.get('uid')), item.get('settings')))
             for item in video_layer_chain.active(cue)]
 
 
@@ -177,6 +290,8 @@ def live_image(steps, width, height):
     for effect_id, settings in steps:
         if effect_id == FILL:
             painter.fillRect(image.rect(), brush(settings, image.width(), image.height()))
+        elif effect_id == SHAPES:
+            paint_shapes(painter, settings, image.width(), image.height())
     painter.end()
     return image
 
@@ -186,4 +301,6 @@ def effects():
     from subtitld.modules.video_layer_effects import Effect
     from subtitld.interface.translation import _
     return [Effect(id=FILL, name=_('video_layer.effect.fill'), needs_region=False, builtin=True,
+                   reads_picture=False),
+            Effect(id=SHAPES, name=_('video_layer.effect.shapes'), needs_region=False, builtin=True,
                    reads_picture=False)]

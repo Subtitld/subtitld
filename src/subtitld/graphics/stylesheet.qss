@@ -1898,6 +1898,12 @@ QScrollArea#left_panel_pages_scroll {
 
 /* A picture layer's mask Invert, inside the mask's choice, on its label's
    darker segment before the label. */
+/* How Shapes are placed on the preview, under its shapes. */
+QLabel#video_layer_shapes_hint {
+    color: #8aa0b2;
+    font-size: 11px;
+}
+
 QPushButton#video_layer_mask_invert_button {
     background: transparent;
     border: 0;

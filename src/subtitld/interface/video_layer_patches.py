@@ -143,7 +143,8 @@ class PatchPainter(QObject):
         if not fingerprint:
             return {}
         segments = session.SUBTITLE.segments
-        signature = (fingerprint, video_layers.fps(), _signature(segments))
+        # Settings being dragged change the live masks' mattes.
+        signature = (fingerprint, video_layers.fps(), _signature(segments), repr(video_layer_builtin._previewing))
         if signature != self.keys_for:
             self.keys_for = signature
             self.keys = video_layers.keys(segments, fingerprint)

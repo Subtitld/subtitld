@@ -72,7 +72,8 @@ mock_patch_addon.install(session.PATH_SUBTITLD_ADDONS)
 get_manager().discover()
 effects = video_layer_effects.available()
 check('declared in the manifest', [(e.id, e.name, e.needs_region, e.needs_audio, e.makes_mask) for e in effects],
-      [('subtitld/fill', 'Fill', False, False, False), ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
+      [('subtitld/fill', 'Fill', False, False, False), ('subtitld/shapes', 'Shapes', False, False, False),
+       ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
        ('mock-patch/bright', 'Bright parts', True, False, True)])
 invert = video_layer_effects.get('mock-patch/invert')
 check('its settings', [f['key'] for f in invert.settings], ['every', 'slow', 'fail', 'outside', 'escape'])

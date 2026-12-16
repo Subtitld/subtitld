@@ -5,7 +5,8 @@ never drawn as picture. It is either **drawn**, a 'mask_shape' ('rect',
 'ellipse' or 'polygon') filling its region, whose 'mask_points' (for a
 polygon) are in 0..1 of that region and whose region may be keyframed; or
 **generated**, by its pile of effects (modules.video_layer_chain), made
-and stored like any render, of which only the alpha is used. A mask with
+and stored like any render, of which only the alpha is used (a live pile,
+Fill or Shapes, is drawn from its settings instead). A mask with
 neither covers nothing. (New masks are generated: drawn shapes are kept for
 the projects that have them, and are to come back as an effect.)
 
@@ -202,6 +203,12 @@ class Matte:
         self.store = store
         self.key = video_layers.render_key(mask, segments, fingerprint, rate, full=full) \
             if mask is not None and generated(mask) else None
+        # A mask whose pile is live (video_layer_builtin.live: Fill, Shapes) is
+        # drawn from its settings, not read from its render: a change shows at
+        # once (the preview's include what is being dragged; an export's not).
+        from subtitld.modules import video_layer_builtin
+        self.live = copy.deepcopy(video_layer_builtin.live_settings(mask, previews=not full)) \
+            if self.key is not None and video_layer_builtin.live(mask) else None
         self.lock = threading.Lock()
         self.kept = OrderedDict()
 
@@ -221,12 +228,20 @@ class Matte:
         (Alpha8), opaque where the layer shows. None outside the mask's time."""
         if self.mask is None or not self.covers(frame):
             return None
-        marker = ('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)
+        if self.live is not None:
+            marker = ('live', width, height)
+        else:
+            marker = ('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)
         with self.lock:
             if marker in self.kept:
                 self.kept.move_to_end(marker)
                 return self.kept[marker]
-        image = self._made(frame, width, height) if self.key else self._drawn(frame, width, height)
+        if self.live is not None:
+            from subtitld.modules import video_layer_builtin
+            from PySide6.QtGui import QImage
+            image = video_layer_builtin.live_image(self.live, width, height).convertToFormat(QImage.Format_Alpha8)
+        else:
+            image = self._made(frame, width, height) if self.key else self._drawn(frame, width, height)
         feather = float(self.link.get('feather') or 0) * height / REFERENCE_HEIGHT
         if feather >= 0.5:
             image = soften(image, feather)
