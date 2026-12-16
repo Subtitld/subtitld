@@ -5,7 +5,7 @@
 import os
 import secrets
 from bisect import bisect
-from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session
+from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session, tracking
 from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import set_text, text_of, timed_pieces
 
@@ -86,6 +86,12 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
         # Its keyframes (modules.keyframes) cut where it is cut, so the two
         # move as the one did.
         animated = keyframes.animates(session.SUBTITLE.segments[index])
+        # So is its track (modules.tracking), each half keeping its part.
+        tracked = tracking.tracked(session.SUBTITLE.segments[index])
+        if tracked:
+            first_track, second_track = tracking.split(
+                session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
+            tracking.store(session.SUBTITLE.segments[index], first_track)
         if animated:
             first_animation, second_animation = keyframes.split(
                 session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
@@ -118,6 +124,8 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
                              kind_fields=_kind_fields(session.SUBTITLE.segments[index]), record=False)
         if animated:
             keyframes.store(later, second_animation)
+        if tracked:
+            tracking.store(later, second_track)
 
 
 def _kind_fields(cue):
@@ -219,6 +227,8 @@ def _join_animation(first_subtitle, second_subtitle):
     """Give `first_subtitle`, about to take in the later `second_subtitle`,
     the keyframes of both (modules.keyframes), each part moving as it did.
     Call it before the first's end changes."""
+    if tracking.tracked(first_subtitle) or tracking.tracked(second_subtitle):
+        tracking.store(first_subtitle, tracking.join(first_subtitle, second_subtitle))
     if keyframes.animates(first_subtitle) or keyframes.animates(second_subtitle):
         keyframes.store(first_subtitle, keyframes.join(first_subtitle, second_subtitle))
 

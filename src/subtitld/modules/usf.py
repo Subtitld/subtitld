@@ -39,6 +39,7 @@ from subtitld.modules import look as subtitld_look
 from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
 from subtitld.modules import review
+from subtitld.modules import tracking
 from subtitld.modules import video_layer_chain
 from subtitld.modules import video_layer_masks
 from subtitld.modules import xmltree
@@ -107,6 +108,9 @@ SUBTITLDCC_KIND = 'subtitldcc:kind'
 # <subtitle subtitldcc:animation='{"position.v":[{"t":0,"value":"-20%"},…]}'>.
 # A video layer's are "animation" in its <subtitldcc:video-layer>'s JSON.
 SUBTITLDCC_ANIMATION = 'subtitldcc:animation'
+# Its motion track (modules.tracking), from which its margins' keys were
+# made: <subtitle subtitldcc:tracking='{"reference":1.2,"samples":[…],…}'>.
+SUBTITLDCC_TRACKING = 'subtitldcc:tracking'
 SUBTITLDCC_CATEGORY = 'subtitldcc:category'
 SUBTITLDCC_OPEN_END = 'subtitldcc:open-end'
 SUBTITLDCC_TITLE_THEME = 'subtitldcc:title-theme'
@@ -692,6 +696,11 @@ class USFReader():
                 keyframes.store(subtitle, json.loads(element.attrs[SUBTITLDCC_ANIMATION]))
             except ValueError:
                 pass
+        if element.attrs.get(SUBTITLDCC_TRACKING):
+            try:
+                tracking.store(subtitle, json.loads(element.attrs[SUBTITLDCC_TRACKING]))
+            except ValueError:
+                pass
         kind = element.attrs.get(SUBTITLDCC_KIND)
         if kind == cue_kinds.MARK:
             subtitle['kind'] = kind
@@ -1150,6 +1159,8 @@ class USFWriter():
             new_sub[SUBTITLDCC_THEME] = subtitle['theme']
         if text_override is None and keyframes.of(subtitle):
             new_sub[SUBTITLDCC_ANIMATION] = _json(keyframes.of(subtitle))
+        if text_override is None and tracking.of(subtitle):
+            new_sub[SUBTITLDCC_TRACKING] = _json(tracking.of(subtitle))
         if text_override is None and review.states(subtitle):
             new_sub[SUBTITLDCC_REVIEW] = json.dumps(review.states(subtitle), separators=(',', ':'), sort_keys=True,
                                                     ensure_ascii=False)

@@ -36,6 +36,7 @@ from subtitld.modules.addons.addon_provider import (
     AddonTTSProvider,
     AddonVideoLipsyncProvider,
     AddonVideoPatchProvider,
+    AddonVideoTrackProvider,
 )
 from subtitld.modules.addons.provider import (
     ASRProvider,
@@ -51,6 +52,7 @@ from subtitld.modules.addons.provider import (
     TASK_TTS_SYNTHESIZE,
     TASK_VIDEO_LIPSYNC,
     TASK_VIDEO_PATCH,
+    TASK_VIDEO_TRACK,
     TTSProvider,
     TranslationProvider,
 )
@@ -71,6 +73,7 @@ ADDON_PROVIDER_CLASSES = {
     TASK_OCR_RECOGNIZE: AddonOCRProvider,
     TASK_MEDIA_DOWNLOAD: AddonMediaDownloadProvider,
     TASK_VIDEO_PATCH: AddonVideoPatchProvider,
+    TASK_VIDEO_TRACK: AddonVideoTrackProvider,
 }
 
 

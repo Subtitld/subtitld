@@ -470,7 +470,10 @@ class FormattingBar(QWidget):
         self.position_menu.addSeparator()
         self.position_menu.addAction(self.place_action)
         self.place_reset_action = self.position_menu.addAction(_('formatting.position_reset'), self._reset_place)
+        # Following something in the picture (interface.motion_tracking).
+        self.track_menu = self.position_menu.addMenu(_('tracking.menu'))
         self.position_menu.aboutToShow.connect(self._show_place)
+        self.position_menu.aboutToShow.connect(self._show_tracking)
         self.position_button.setMenu(self.position_menu)
         layout.addWidget(self.position_button)
 
@@ -586,6 +589,7 @@ class FormattingBar(QWidget):
             label.setText(_(f'formatting.position_{key}'))
             self.place_spins[key].setToolTip(_(f'formatting.position_{key}_tip'))
         self.place_reset_action.setText(_('formatting.position_reset'))
+        self.track_menu.setTitle(_('tracking.menu'))
         for button in self.place_keys.values():
             button.refresh()                # its words too
         self.subtitle_button.setToolTip(_('formatting.subtitle'))
@@ -683,6 +687,13 @@ class FormattingBar(QWidget):
         self._show_place()
         self.refresh()
         session.set_unsaved(True)
+
+    def _show_tracking(self):
+        from subtitld.interface import motion_tracking
+        self.track_menu.clear()
+        segment = self.segment()
+        motion_tracking.add_actions(self.track_menu, self, segment)
+        self.track_menu.menuAction().setVisible(motion_tracking.trackable(segment))
 
     def _show_place(self):
         """The menu opens: its numbers are the subtitle's, as it stands at

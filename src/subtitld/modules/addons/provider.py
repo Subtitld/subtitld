@@ -35,6 +35,7 @@ SOURCE_ENGINES = frozenset({'import', 'captions', 'subtitles'})
 TASK_VIDEO_LIPSYNC = 'video.lipsync'
 TASK_MEDIA_DOWNLOAD = 'media.download'
 TASK_VIDEO_PATCH = 'video.patch'
+TASK_VIDEO_TRACK = 'video.track'
 
 
 class Provider(QObject):
@@ -495,6 +496,48 @@ class VideoPatchProvider(Provider):
         """Make the patches ``params`` asks for (see the add-on protocol in
         ``AddonVideoPatchProvider``); finish with ``patches_ready`` or
         ``error``."""
+        raise NotImplementedError
+
+    def cancel(self, request_id: str | None = None) -> None:
+        """Best-effort cancellation. Default is a no-op."""
+
+
+class VideoTrackProvider(Provider):
+    """Motion tracking (MOTION_TRACKING_PLAN.md): given a stretch of the
+    picture and a box on one of its frames, follow what the box holds
+    through the stretch, both ways from that frame.
+
+    The trackers it offers are in ``trackers``: ``[{id, name, kind, speed,
+    frames}]``, ``kind`` 'surface' (flat, rigid things) or 'object', ``speed``
+    'fast' or 'slow', ``frames`` 'ffv1' or 'gray' (how it reads them).
+
+    Signals
+    -------
+    samples(request_id: str, samples: list)
+        Some samples found so far, ``[frame, x, y, w, h, confidence]`` each,
+        in fractions of the picture, for the preview to draw.
+    tracked(request_id: str, samples: list)
+        All of them, once it is done.
+    error(request_id: str, message: str)
+    progress(request_id: str, value: float, message: str)
+    """
+
+    samples = Signal(str, list)
+    tracked = Signal(str, list)
+    error = Signal(str, str)
+    progress = Signal(str, float, str)
+
+    @property
+    def tasks(self) -> list[str]:
+        return [TASK_VIDEO_TRACK]
+
+    @property
+    def trackers(self) -> list[dict]:
+        return []
+
+    def track(self, request_id: str, params: dict) -> None:
+        """Track what ``params`` asks for (see the add-on protocol in
+        ``AddonVideoTrackProvider``); finish with ``tracked`` or ``error``."""
         raise NotImplementedError
 
     def cancel(self, request_id: str | None = None) -> None:

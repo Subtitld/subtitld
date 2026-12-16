@@ -31,6 +31,7 @@ from subtitld.modules.segment import text_of, timed_pieces
 from subtitld.interface import left_panel
 from subtitld.interface import playercontrols
 from subtitld.interface import keyframe_widgets
+from subtitld.interface import motion_tracking
 from subtitld.interface import review_marks
 from subtitld.interface import timeline_edges
 from subtitld.interface import timeline_pieces
@@ -4511,6 +4512,10 @@ class Timeline(QWidget):
                                      playercontrols.add_mark(window, position, category_id))
         menu.addAction(_('timeline.add_title_here')).triggered.connect(
             lambda: playercontrols.add_title(window, position))
+        if motion_tracking.trackable(under):
+            # Following something in the picture (interface.motion_tracking).
+            menu.addSeparator()
+            motion_tracking.add_actions(menu, widget, under)
         if review_marks.is_reviewed(under):
             menu.addSeparator()
             review_marks.add_menu(menu, window, under)
