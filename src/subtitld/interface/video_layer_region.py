@@ -16,9 +16,10 @@ is a key there (modules.keyframes).
 
 While the layer's Shapes effect is open in its pile
 (interface.video_layer_shapes.editing), its shapes are edited instead of
-the region: each outlined, the selected one with handles (and a polygon's
-points), moved, resized or drawn again the same way; a press on another
-shape selects it. A drag is shown on the preview as it goes and kept when
+the region: each rectangle, ellipse, polygon and drawing brought in
+outlined, the selected one with handles (and a polygon's points), moved,
+resized or drawn again the same way; a press on another selects it. What
+else its SVG has is drawn, not edited. A drag is shown on the preview as it goes and kept when
 let go, one undo step.
 
 The preview calls `paint()` from its video item's paint and `event()` from
@@ -325,7 +326,7 @@ class RegionEditor:
     def _path(self, shape, box=None):
         box = box if box is not None else self._box(shape)
         path = QPainterPath()
-        if shape['kind'] == 'rect':
+        if shape['kind'] in ('rect', 'drawing'):
             path.addRect(box)
         elif shape['kind'] == 'ellipse':
             path.addEllipse(box)
@@ -346,10 +347,10 @@ class RegionEditor:
         painter.save()
         painter.setRenderHint(painter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.NoBrush)
-        selected = editor.selected
+        selected = editor.selected if editor.editable(editor.selected) else -1
         shapes = self._shown_shapes(editor)
         for index, shape in enumerate(shapes):
-            if index != selected:
+            if index != selected and editor.editable(index):
                 painter.setPen(QPen(COLOR, 1, Qt.DashLine))
                 painter.drawPath(self._path(shape))
         if 0 <= selected < len(shapes):
@@ -377,7 +378,7 @@ class RegionEditor:
         inside first, then another shape's inside; (None, 'draw') on the
         picture elsewhere; (None, None) off it."""
         shapes = self._shown_shapes(editor)
-        selected = editor.selected
+        selected = editor.selected if editor.editable(editor.selected) else -1
         if 0 <= selected < len(shapes):
             shape = shapes[selected]
             box = self._box(shape)
@@ -390,7 +391,7 @@ class RegionEditor:
             if self._path(shape, box).contains(point) or box.contains(point):
                 return selected, 'move'
         for index in reversed(range(len(shapes))):
-            if index != selected and self._path(shapes[index]).contains(point):
+            if index != selected and editor.editable(index) and self._path(shapes[index]).contains(point):
                 return index, 'move'
         if self.video.contains(point):
             return (selected if selected >= 0 else None), 'draw'
@@ -419,7 +420,7 @@ class RegionEditor:
             if what is None:
                 return False
             if what == 'draw' and index is None:
-                # No shape yet: one drawn where the pointer goes.
+                # No shape to edit yet: one drawn where the pointer goes.
                 editor.add()
                 editor = self._shapes_editor(selected_layer()) or editor
                 index = editor.selected
@@ -480,7 +481,8 @@ class RegionEditor:
         or one added on its outline there. True when it was one of those."""
         shapes = editor.shapes()
         index = editor.selected
-        if not 0 <= index < len(shapes) or shapes[index]['kind'] != 'polygon':
+        if not 0 <= index < len(shapes) or shapes[index]['kind'] != 'polygon' \
+                or not editor.editable(index):
             return False
         shape = shapes[index]
         box = self._box(shape)

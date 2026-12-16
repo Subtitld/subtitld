@@ -16,18 +16,14 @@ region, with a colour or a gradient. Its settings:
 Colours may be see-through. It does not read the picture, so a pile with
 only it is made without decoding the video.
 
-**Shapes** ('subtitld/shapes') draws shapes over the picture, each in a
-solid colour (see-through or not), its edge softened or not. On a mask,
-where they are is where the layers through it show. Its settings:
-
-    {'shapes': [{'kind': 'rect' | 'ellipse' | 'polygon',
-                 'x': 0.3, 'y': 0.3, 'w': 0.4, 'h': 0.4,  # its box, 0..1 of the picture
-                 'points': [[0.5, 0.0], ...],             # polygon: 0..1 of its box, three or more
-                 'color': '#AARRGGBB',
-                 'softness': 0.0}, ...]}                  # its edge softened, pixels of a 1080-line picture
-
-They are drawn first to last, and placed on the preview
-(interface.video_layer_region). It reads no picture either.
+**Shapes** ('subtitld/shapes') draws shapes over the picture. Its
+settings are one SVG document, {'svg': '<svg ...>'}
+(modules.video_layer_svg): its rectangles, ellipses and polygons are
+edited on the preview (interface.video_layer_region), each a solid colour
+with an edge softness of Subtitld's own; anything else in it, an SVG file
+brought in included, is drawn as it is. On a mask, where they are is
+where the layers through it show. It reads no picture either. (Settings
+from before, {'shapes': [...]}, are read as that document.)
 
 **Live**: a pile whose effects switched on are all of LIVE (they read no
 picture and are quick to draw) is drawn by the preview itself, straight
@@ -164,59 +160,45 @@ def clean_shape(shape):
 
 
 def shapes_settings(settings):
-    """Shapes' settings, cleaned: {'shapes': [...]}, none or more."""
+    """Shapes' settings, cleaned: {'svg': its document} (a document that is
+    not one Subtitld draws is no shapes; the list of shapes from before is
+    written as one)."""
+    from subtitld.modules import video_layer_svg
     settings = settings if isinstance(settings, dict) else {}
-    shapes = settings.get('shapes')
-    return {'shapes': [clean_shape(shape) for shape in (shapes if isinstance(shapes, (list, tuple)) else ())]}
+    text = settings.get('svg')
+    if isinstance(text, str) and video_layer_svg.valid(text):
+        return {'svg': text}
+    old = settings.get('shapes')
+    old = [clean_shape(shape) for shape in old] if isinstance(old, (list, tuple)) else []
+    return {'svg': video_layer_svg.write(None, old)}
 
 
-def shape_path(shape, width, height):
-    """A shape's outline (QPainterPath) on a `width` x `height` picture."""
-    from PySide6.QtCore import QPointF, QRectF
-    from PySide6.QtGui import QPainterPath, QPolygonF
-    shape = clean_shape(shape)
-    box = QRectF(shape['x'] * width, shape['y'] * height, shape['w'] * width, shape['h'] * height)
-    path = QPainterPath()
-    if shape['kind'] == RECT:
-        path.addRect(box)
-    elif shape['kind'] == ELLIPSE:
-        path.addEllipse(box)
-    else:
-        path.addPolygon(QPolygonF([QPointF(box.x() + x * box.width(), box.y() + y * box.height())
-                                   for x, y in shape['points']]))
-        path.closeSubpath()
-    return path
+def shapes_of(settings):
+    """Shapes' shapes (modules.video_layer_svg), first to last."""
+    from subtitld.modules import video_layer_svg
+    return video_layer_svg.shapes(shapes_settings(settings)['svg'])
+
+
+def with_shapes(settings, shapes):
+    """Shapes' settings with `shapes` as its shapes: basic forms cleaned,
+    the rest kept as it is."""
+    from subtitld.modules import video_layer_svg
+    cleaned = [dict(clean_shape(shape), xml=shape.get('xml')) if shape.get('kind') in SHAPE_KINDS else dict(shape)
+               for shape in shapes]
+    for shape in cleaned:
+        if shape.get('kind') == video_layer_svg.DRAWING:
+            for key, low in (('w', 0.01), ('h', 0.01)):
+                shape[key] = round(min(max(float(shape[key]), low), 1.0), 4)
+            shape['x'] = round(min(max(float(shape['x']), 0.0), 1.0 - shape['w']), 4)
+            shape['y'] = round(min(max(float(shape['y']), 0.0), 1.0 - shape['h']), 4)
+            shape['softness'] = round(_number(shape.get('softness'), 0.0, 0.0, MAX_SOFTNESS), 2)
+    return {'svg': video_layer_svg.write(shapes_settings(settings)['svg'], cleaned)}
 
 
 def paint_shapes(painter, settings, width, height):
     """Shapes drawn with `painter` on a `width` x `height` picture, first to last."""
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QColor, QImage, QPainter
-    for shape in shapes_settings(settings)['shapes']:
-        path = shape_path(shape, width, height)
-        softness = shape['softness'] * height / REFERENCE_HEIGHT
-        if softness < 0.5:
-            painter.save()
-            painter.setRenderHint(QPainter.Antialiasing)
-            painter.setPen(Qt.NoPen)
-            painter.fillPath(path, QColor(shape['color']))
-            painter.restore()
-            continue
-        from subtitld.modules.video_layer_masks import soften
-        alpha = QImage(int(width), int(height), QImage.Format_Alpha8)
-        alpha.fill(0)
-        inner = QPainter(alpha)
-        inner.setRenderHint(QPainter.Antialiasing)
-        inner.fillPath(path, QColor(255, 255, 255, 255))
-        inner.end()
-        alpha = soften(alpha, softness)
-        colored = QImage(int(width), int(height), QImage.Format_ARGB32_Premultiplied)
-        colored.fill(QColor(shape['color']))
-        inner = QPainter(colored)
-        inner.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-        inner.drawImage(0, 0, alpha)
-        inner.end()
-        painter.drawImage(0, 0, colored)
+    from subtitld.modules import video_layer_svg
+    video_layer_svg.paint(painter, shapes_settings(settings)['svg'], width, height)
 
 
 def fill_image(settings, width, height):

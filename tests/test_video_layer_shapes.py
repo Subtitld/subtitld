@@ -1,7 +1,10 @@
 """Shapes, Subtitld's own video layer effect (VIDEO_LAYERS_PLAN.md, Shapes):
-its settings cleaned, its shapes drawn (colour, softness, polygons), drawn
-live by the preview and by a mask's matte, its render, its editor in the
-pile, and the shapes moved, resized, drawn and selected on the preview.
+kept as an SVG document (modules.video_layer_svg): basic forms read,
+edited and written with their other attributes kept, any other SVG read
+and drawn, unsafe ones refused, files brought in as drawings; its shapes
+drawn (colour, softness, polygons), live by the preview and by a mask's
+matte, its render, its editor in the pile, and the shapes moved, resized,
+drawn and selected on the preview.
 
 Standalone script, like the other suites here. It puts this checkout's src/
 on the path itself.
@@ -31,6 +34,11 @@ def check(name, got, want):
         fails.append(name)
 
 
+def shapes_in(cue_or_settings):
+    settings = cue_or_settings['effects'][0]['settings'] if 'effects' in cue_or_settings else cue_or_settings
+    return builtin.shapes_of(settings)
+
+
 def rgba(image, x, y):
     color = image.pixelColor(x, y)
     return color.red(), color.green(), color.blue(), color.alpha()
@@ -38,15 +46,16 @@ def rgba(image, x, y):
 
 print('settings')
 check('offered among Subtitld\'s own, after Fill', [e.id for e in builtin.effects()], [builtin.FILL, builtin.SHAPES])
-check('none by default', builtin.shapes_settings(None), {'shapes': []})
+check('none by default', builtin.shapes_of(None), [])
+check('kept as an SVG document', builtin.shapes_settings(None)['svg'].startswith('<svg'), True)
 cleaned = builtin.clean_shape({'kind': 'star', 'x': 0.9, 'y': -1, 'w': 0.5, 'h': 2, 'color': 'nonsense', 'softness': 999})
 check('a shape cleaned: kind, kept inside, colour, softness',
       cleaned, {'kind': 'rect', 'x': 0.5, 'y': 0.0, 'w': 0.5, 'h': 1.0, 'color': '#ffffffff', 'softness': 200.0})
 check('a polygon has three points or more', builtin.clean_shape({'kind': 'polygon', 'points': [[0, 0]]})['points'],
       builtin.DEFAULT_POINTS)
-check('what an effect is asked with', video_layer_effects.options(video_layer_effects.get(builtin.SHAPES),
-                                                                  {'shapes': [{'kind': 'ellipse'}], 'x': 1}),
-      {'shapes': [builtin.clean_shape({'kind': 'ellipse'})]})
+asked = video_layer_effects.options(video_layer_effects.get(builtin.SHAPES), {'shapes': [{'kind': 'ellipse'}], 'x': 1})
+check('settings from before (a list) read as that document',
+      (list(asked), [shape['kind'] for shape in builtin.shapes_of(asked)]), (['svg'], [builtin.ELLIPSE]))
 
 print('drawn')
 red_rect = {'kind': 'rect', 'x': 0.25, 'y': 0.25, 'w': 0.5, 'h': 0.5, 'color': '#ffff0000'}
@@ -95,6 +104,56 @@ check('a shape being dragged: the preview\'s matte follows it, an export\'s not'
       (255, 0))
 builtin.end_preview(uid)
 
+print('SVG')
+from subtitld.modules import video_layer_svg  # noqa: E402
+hand = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">'
+        '<defs><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>'
+        '</linearGradient></defs>'
+        '<rect x="20" y="10" width="40" height="20" rx="4" fill="#00ff00" stroke="#000000" stroke-width="2"/>'
+        '<circle cx="100" cy="50" r="10" style="fill: blue; fill-opacity: 0.5"/>'
+        '<polygon points="150,10 190,90 110,90" fill="red"/>'
+        '<path d="M 0 0 L 20 0 L 0 20 Z" fill="black"/>'
+        '<rect x="0" y="80" width="200" height="20" fill="url(#g)"/>'
+        '<g transform="rotate(10)"><rect x="5" y="5" width="5" height="5"/></g>'
+        '</svg>')
+read = builtin.shapes_of({'svg': hand})
+check('any SVG read: its basic forms editable, the rest kept as they are',
+      [shape['kind'] for shape in read], ['rect', 'ellipse', 'polygon', 'other', 'other', 'other'])
+check('a form\'s box and colour, from its viewBox and fill (a circle is an ellipse)',
+      ([read[0][k] for k in ('x', 'y', 'w', 'h', 'color')], [read[1][k] for k in ('x', 'y', 'w', 'h', 'color')]),
+      ([0.1, 0.1, 0.2, 0.2, '#ff00ff00'], [0.45, 0.4, 0.1, 0.2, '#800000ff']))
+check('a polygon\'s points, in its box', read[2]['points'], [[0.5, 0.0], [1.0, 1.0], [0.0, 1.0]])
+moved = builtin.with_shapes({'svg': hand}, [dict(read[0], x=0.5)] + read[1:])
+check('edited: moved, its other attributes kept, its defs kept, the rest as it was',
+      ('x="100"' in moved['svg'], 'rx="4"' in moved['svg'], 'stroke-width="2"' in moved['svg'],
+       'linearGradient' in moved['svg'], 'd="M 0 0 L 20 0 L 0 20 Z"' in moved['svg'], 'viewBox="0 0 200 100"' in moved['svg']),
+      (True,) * 6)
+soft = builtin.with_shapes({'svg': hand}, [dict(read[0], softness=8)])
+check('softness: Subtitld\'s own attribute, not a filter', ('subtitld:softness="8"' in soft['svg'],
+                                                          'filter' in soft['svg']), (True, False))
+check('read back', builtin.shapes_of(soft)[0]['softness'], 8.0)
+picture = builtin.live_image([(builtin.SHAPES, {'svg': hand})], 200, 100)
+check('drawn: the forms, the path, the gradient', (rgba(picture, 40, 20)[1], rgba(picture, 3, 3)[3] > 200,
+                                                  rgba(picture, 5, 95)[0] > 150, rgba(picture, 195, 95)[2] > 150),
+      (255, True, True, True))
+for name, unsafe in (('a script', '<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script><rect width="5" height="5"/></svg>'),
+                     ('an image', '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://x/y.png"/></svg>'),
+                     ('an entity', '<!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"/>')):
+    check(f'{name}: refused, no shapes', builtin.shapes_of({'svg': unsafe}), [])
+art = tempfile.NamedTemporaryFile('w', suffix='.svg', delete=False)
+art.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#ff00ff"/></svg>')
+art.close()
+data = open(art.name, 'rb').read()
+drawing = video_layer_svg.drawing(data, (0.25, 0.25, 0.5, 0.5))
+settings = builtin.with_shapes(None, [drawing])
+check('a file brought in: a drawing on its box', [(s['kind'], s['x'], s['w']) for s in builtin.shapes_of(settings)],
+      [('drawing', 0.25, 0.5)])
+image = builtin.live_image([(builtin.SHAPES, settings)], 100, 100)
+check('drawn on its box', (rgba(image, 50, 50), rgba(image, 10, 10)[3]), ((255, 0, 255, 255), 0))
+moved = builtin.with_shapes(settings, [dict(builtin.shapes_of(settings)[0], x=0.0, y=0.0)])
+image = builtin.live_image([(builtin.SHAPES, moved)], 100, 100)
+check('its box moved: drawn there', (rgba(image, 25, 25)[3], rgba(image, 75, 75)[3]), (255, 0))
+
 print('the editor')
 from subtitld.interface import video_layer_region, video_layer_shapes  # noqa: E402
 from subtitld.interface.video_layer_panel import VideoLayerPanel  # noqa: E402
@@ -110,7 +169,7 @@ panel.show()
 panel.refresh()
 panel.pile.add(builtin.SHAPES)
 check('added with one shape, its section open',
-      ([e['id'] for e in cue['effects']], len(cue['effects'][0]['settings']['shapes']), panel.pile.sections[0].is_expanded()),
+      ([e['id'] for e in cue['effects']], len(shapes_in(cue)), panel.pile.sections[0].is_expanded()),
       ([builtin.SHAPES], 1, True))
 app.processEvents()
 editor = panel.pile.findChild(video_layer_shapes.ShapesEditor)
@@ -118,25 +177,25 @@ check('its editor: one line, the shape selected', (len(editor.lines), editor.sel
 check('the open editor is the one the preview edits', video_layer_shapes.editing(cue) is editor, True)
 editor.add()
 check('a shape added: kept, selected, a little lower and to the right',
-      (len(cue['effects'][0]['settings']['shapes']), editor.selected,
-       cue['effects'][0]['settings']['shapes'][1]['x'] > cue['effects'][0]['settings']['shapes'][0]['x']), (2, 1, True))
+      (len(shapes_in(cue)), editor.selected,
+       shapes_in(cue)[1]['x'] > shapes_in(cue)[0]['x']), (2, 1, True))
 kind = editor.lines[0]['kind']
 kind.setCurrentIndex(kind.findData(builtin.ELLIPSE))
 kind.activated.emit(kind.currentIndex())
-check('its kind changed: kept, that one selected', (cue['effects'][0]['settings']['shapes'][0]['kind'], editor.selected),
+check('its kind changed: kept, that one selected', (shapes_in(cue)[0]['kind'], editor.selected),
       (builtin.ELLIPSE, 0))
 editor.lines[1]['softness'].setValue(12)
-check('its softness', cue['effects'][0]['settings']['shapes'][1]['softness'], 12.0)
+check('its softness', shapes_in(cue)[1]['softness'], 12.0)
 history.history_undo()
 cue = session.SUBTITLE.segments[0]
-check('one undo takes it back', cue['effects'][0]['settings']['shapes'][1]['softness'], 0.0)
+check('one undo takes it back', shapes_in(cue)[1]['softness'], 0.0)
 session.SUBTITLE.selected = cue
 panel.layer = lambda: cue
 panel.refresh()
 app.processEvents()
 editor = video_layer_shapes.editing(cue)
 editor.remove(0)
-check('a shape removed', [shape['kind'] for shape in cue['effects'][0]['settings']['shapes']], [builtin.RECT])
+check('a shape removed',[shape['kind'] for shape in shapes_in(cue)], [builtin.RECT])
 panel.pile.sections[0].set_expanded(False)
 app.processEvents()
 check('its section closed: the preview edits the region again', video_layer_shapes.editing(cue), None)
@@ -164,7 +223,7 @@ def mouse(kind, x, y, button=Qt.LeftButton):
 
 
 def stored():
-    return cue['effects'][0]['settings']['shapes']
+    return shapes_in(cue)
 
 
 first = dict(stored()[0])
@@ -174,7 +233,7 @@ check('hovering the shape: it moves', (mouse(QEvent.MouseMove, box.center().x(),
 mouse(QEvent.MouseButtonPress, box.center().x(), box.center().y())
 mouse(QEvent.MouseMove, box.center().x() + 10, box.center().y())
 check('dragged: shown on the preview, not kept yet',
-      (round(builtin.live_settings(cue)[0][1]['shapes'][0]['x'], 2), stored()[0]['x']),
+      (round(builtin.shapes_of(builtin.live_settings(cue)[0][1])[0]['x'], 2), stored()[0]['x']),
       (round(first['x'] + 0.1, 2), first['x']))
 mouse(QEvent.MouseButtonRelease, box.center().x() + 10, box.center().y())
 check('let go: kept, nothing left being shown', (round(stored()[0]['x'], 2), str(editor.uid) in builtin._previewing),
@@ -224,6 +283,38 @@ check('a polygon: a double-click on its outline adds a point', len(stored()[0]['
 corner = QPointF(box.x() + box.width(), box.y() + box.height())
 mouse(QEvent.MouseButtonDblClick, corner.x(), corner.y())
 check('and on a point takes it away', len(stored()[0]['points']), points)
+
+print('brought in')
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+check('a file brought in', editor.import_file(art.name), '')
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+check('a drawing, last, selected; its line: its name and softness, no kind or colour',
+      (stored()[-1]['kind'], editor.selected == len(stored()) - 1, editor.lines[-1]['kind'], editor.lines[-1]['color'],
+       editor.lines[-1]['softness'] is not None), ('drawing', True, None, None, True))
+bad = tempfile.NamedTemporaryFile('w', suffix='.svg', delete=False)
+bad.write('<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>')
+bad.close()
+check('an unsafe file: refused, why said', bool(editor.import_file(bad.name)), True)
+box = video_layer_region.to_rect(stored()[-1], region.video)
+mouse(QEvent.MouseButtonPress, box.center().x(), box.center().y())
+mouse(QEvent.MouseMove, box.center().x() - 5, box.center().y() - 5)
+mouse(QEvent.MouseButtonRelease, box.center().x() - 5, box.center().y() - 5)
+check('moved on the preview like a shape', round(stored()[-1]['x'], 2), round(box.x() / 100 - 0.05, 2))
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+entry = cue['effects'][0]
+history.history_append()
+entry['settings'] = {'svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+                            '<path d="M0 0 L50 0 L0 50 Z"/></svg>'}
+check('an element it does not edit: listed, not selectable, no handles',
+      (editor.shapes()[0]['kind'], editor.lines[0]['number'].isEnabled(), editor.editable(0), editor.selected >= 0 and
+       editor.editable(editor.selected)), ('other', False, False, False))
+mouse(QEvent.MouseButtonPress, 60, 60)
+mouse(QEvent.MouseMove, 90, 90)
+mouse(QEvent.MouseButtonRelease, 90, 90)
+check('drawn on the picture: a new rectangle, the path kept', [shape['kind'] for shape in stored()], ['other', 'rect'])
 panel.close()
 
 print()

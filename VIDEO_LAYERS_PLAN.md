@@ -417,6 +417,19 @@ one effect.
   masks included: a mask of Shapes (or Fill) has its matte drawn from its
   settings, so dragging a mask's shape shows at once. The masks' old drawn
   shapes are still read and drawn for the projects that have them.
+- **Shapes kept as SVG** (2026-12-16, `modules.video_layer_svg`): a
+  Shapes effect's settings are one SVG document, `{'svg': ...}`, stretched
+  over the picture (a new one `viewBox="0 0 1000 1000"
+  preserveAspectRatio="none"`). Only basic forms are edited (rect,
+  ellipse/circle, polygon with no transform and a plain fill), their other
+  attributes kept; any other SVG is read and drawn as Qt's renderer draws
+  it (effects such as filters may be ignored), listed, removable, not
+  edited. "Import SVG" brings a file in as a drawing (`<g
+  subtitld:box subtitld:viewbox>`), moved and resized by its box.
+  Softness stays exposed in the editor and is Subtitld's own attribute
+  (`subtitld:softness`), not an SVG filter. Everything read in is checked
+  by `timeline_svg.check` (no DOCTYPE, scripts, images or outside links).
+  Settings from before (`{'shapes': [...]}`) are read as that document.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the

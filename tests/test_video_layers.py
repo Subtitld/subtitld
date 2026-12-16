@@ -93,6 +93,14 @@ piled = dict(layer, id='v9')
 video_layer_chain.set_effects(piled, [{'uid': 'a', 'id': 'subtitld/fill', 'settings': {'kind': 'color'}},
                                       {'uid': 'b', 'id': 'addon-x/blur', 'settings': {'amount': 2}, 'enabled': False}])
 again = usf.USFReader().read(usf.USFWriter().write([piled]))[0]
+from subtitld.modules import video_layer_builtin  # noqa: E402
+svg_text = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:subtitld="https://subtitld.org/ns/shapes" viewBox="0 0 10 10">'
+            '<rect x="1" y="1" width="4" height="4" fill="#ff0000" subtitld:softness="3"/>'
+            '<path d="M0 0 L5 0 Z" fill="black"/></svg>')
+shaped = dict(cue_kinds.new_video_layer(1, 2, layer=1), id='sh')
+video_layer_chain.set_effects(shaped, [video_layer_chain.new_entry(video_layer_builtin.SHAPES, {'svg': svg_text})])
+shaped_again = usf.USFReader().read(usf.USFWriter().write([shaped]))[0]
+check('a Shapes SVG kept as it was through USF', shaped_again['effects'][0]['settings']['svg'], svg_text)
 check('a pile of two, one switched off, read back in order', again['effects'], piled['effects'])
 older = usf.USFWriter().write([dict(cue_kinds.new_video_layer(1, 2, layer=1), id='o')]).replace(
     'id="o"', 'id="o" effect="addon-x/old"').replace(
