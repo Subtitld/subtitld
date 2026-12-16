@@ -887,8 +887,14 @@ def _video_layer_element(layer):
         body['region'] = region
     if keyframes.of(layer):
         body['animation'] = keyframes.of(layer)
+    # A guide's track, or the copy a mask follows (modules.guides).
+    if tracking.of(layer):
+        body['tracking'] = tracking.of(layer)
+    # Guides: an older app reads one as a layer with no effect, drawing nothing.
+    if cue_kinds.is_guide(layer):
+        body['role'] = cue_kinds.GUIDE_ROLE
     # Masks (VIDEO_LAYERS_PLAN.md, Masks): an older app reads a drawn mask as a layer with no effect.
-    if cue_kinds.is_mask(layer):
+    elif cue_kinds.is_mask(layer):
         body['role'] = cue_kinds.MASK_ROLE
         shape = video_layer_masks.clean_shape(layer.get('mask_shape'))
         if shape:
@@ -927,7 +933,10 @@ def _read_video_layer(element):
     if element.attrs.get('id'):
         layer['id'] = element.attrs['id']
     keyframes.store(layer, body.get('animation'))
-    if body.get('role') == cue_kinds.MASK_ROLE:
+    tracking.store(layer, body.get('tracking'))
+    if body.get('role') == cue_kinds.GUIDE_ROLE:
+        layer['role'] = cue_kinds.GUIDE_ROLE
+    elif body.get('role') == cue_kinds.MASK_ROLE:
         layer['role'] = cue_kinds.MASK_ROLE
         shape = video_layer_masks.clean_shape(body.get('shape'))
         if shape:

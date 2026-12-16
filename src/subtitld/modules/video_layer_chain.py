@@ -73,7 +73,10 @@ def effects_of(cue):
 
 
 def active(cue):
-    """The effects of the pile that are switched on, in order."""
+    """The effects of the pile that are switched on, in order; none for a
+    guide, which is never drawn (its pile, if it had one, waits)."""
+    if isinstance(cue, dict) and cue.get('role') == 'guide':
+        return []
     return [entry for entry in effects_of(cue) if entry.get('id') and entry.get('enabled', True) is not False]
 
 

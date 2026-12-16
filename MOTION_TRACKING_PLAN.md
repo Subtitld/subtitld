@@ -158,6 +158,15 @@ Later add-ons on the same task, from the benchmarks, for when they come:
 | object | OpenCV VitTrack (0.7 MB, Apache-2.0) | 4-6 | people, faces, things; 5 of 6 real targets | jumped to a similar dancer once |
 | accurate | EdgeTAM ONNX (62 MB, Apache-2.0) | ~900 at 4 threads | stayed on targets VitTrack lost | ~4.5 min for 10 s at 30 fps; 24 threads ran 2x slower than 4; int8 broke it |
 
+## Guides (2026-12-16)
+
+The track now lives in a **guide** (modules.guides, VIDEO_LAYERS_PLAN.md,
+Guides), a video layer that is never drawn, so it can be seen, trimmed and
+reused on the timeline. A cue that follows a guide keeps a copy of the part
+of the track its span covers (below), with the guide's id; drawn masks can
+follow too, through their region. A subtitle tracked before guides keeps
+its own track and works as before.
+
 ## The track, kept with the cue
 
 A cue that was tracked has a `tracking` dict, absent otherwise, so a cue

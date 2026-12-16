@@ -21,6 +21,11 @@ picture layer again. A mask is the alpha of its pile's picture. A picture
 layer has the mask it is laid through (none, or one of the project's
 masks) and Invert. Feather has no control: a file's is kept. A layer's region, and the whole picture when
 it has none, stay the app's own (no choice of them here).
+
+Guides (modules.guides): the type makes the layer a guide, never drawn. In
+the pile's place, what it holds (a motion track, or nothing yet), how many
+cues follow it, Track motion… and Remove the track. Its pile, if it had
+one, waits unused until it is a picture layer or a mask again.
 """
 
 from PySide6.QtCore import Qt, Signal
@@ -29,8 +34,10 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QSi
 from subtitld.interface import theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.translation import _
-from subtitld.modules import (cue_kinds, history, session, video_layer_chain, video_layer_effects, video_layer_masks,
-                              video_layer_render)
+from subtitld.modules import (cue_kinds, guides, history, session, tracking, video_layer_chain, video_layer_effects,
+                              video_layer_masks, video_layer_render)
+
+PICTURE, MASK, GUIDE = 'picture', 'mask', 'guide'
 
 
 class _Choice(utils.LabeledComboBox):
@@ -147,6 +154,36 @@ class VideoLayerPanel(QWidget):
         self.pile_scroll.setWidget(self.pile)
         self.layout().addWidget(self.pile_scroll, 1)
 
+        # A guide's: what it holds, and tracking it, in the pile's place.
+        self.guide_box = QWidget()
+        self.guide_box.setObjectName('video_layer_guide_box')
+        self.guide_box.setVisible(False)
+        guide_column = QVBoxLayout(self.guide_box)
+        guide_column.setContentsMargins(4, 4, 4, 4)
+        guide_column.setSpacing(6)
+        self.guide_state = QLabel()
+        self.guide_state.setObjectName('video_layer_guide_state')
+        self.guide_state.setWordWrap(True)
+        guide_column.addWidget(self.guide_state)
+        guide_row = QHBoxLayout()
+        guide_row.setSpacing(6)
+        self.guide_track_button = QPushButton()
+        self.guide_track_button.setObjectName('video_layer_guide_track')
+        self.guide_track_button.clicked.connect(self._track_guide)
+        guide_row.addWidget(self.guide_track_button)
+        self.guide_remove_button = QPushButton()
+        self.guide_remove_button.setObjectName('video_layer_guide_remove')
+        self.guide_remove_button.clicked.connect(self._remove_guide_track)
+        guide_row.addWidget(self.guide_remove_button)
+        guide_row.addStretch(1)
+        guide_column.addLayout(guide_row)
+        self.guide_hint = QLabel()
+        self.guide_hint.setObjectName('video_layer_guide_hint')
+        self.guide_hint.setWordWrap(True)
+        guide_column.addWidget(self.guide_hint)
+        guide_column.addStretch(1)
+        self.layout().addWidget(self.guide_box, 1)
+
         video_layer_render.hub.changed.connect(self._render_changed)
 
     def setVisible(self, visible):
@@ -158,7 +195,7 @@ class VideoLayerPanel(QWidget):
         """A picture layer has a mask's choice only while the timeline has a
         mask (or it is still laid through one that is gone)."""
         cue = self._current()
-        if cue is None or cue_kinds.is_mask(cue):
+        if cue is None or cue_kinds.is_mask(cue) or cue_kinds.is_guide(cue):
             return False
         return bool(video_layer_masks.masks(session.SUBTITLE.segments)) or bool(video_layer_masks.link_of(cue))
 
@@ -194,21 +231,50 @@ class VideoLayerPanel(QWidget):
         self.layer_selector.fit()
 
         mask = cue_kinds.is_mask(cue)
+        guide = cue_kinds.is_guide(cue)
         self.type_selector.setLabel(_('video_layer.type'))
         combo = self.type_selector.combobox
         combo.blockSignals(True)
         combo.clear()
-        combo.addItem(_('video_layer.type.picture'), False)
-        combo.addItem(_('video_layer.mask'), True)
-        combo.setCurrentIndex(1 if mask else 0)
-        combo.setToolTip(_('video_layer.role_mask'))
+        combo.addItem(_('video_layer.type.picture'), PICTURE)
+        combo.setItemData(0, _('video_layer.type.picture_tip'), Qt.ToolTipRole)
+        combo.addItem(_('video_layer.mask'), MASK)
+        combo.setItemData(1, _('video_layer.role_mask'), Qt.ToolTipRole)
+        combo.addItem(_('guide.type'), GUIDE)
+        combo.setItemData(2, _('guide.type_tip'), Qt.ToolTipRole)
+        combo.setCurrentIndex(2 if guide else 1 if mask else 0)
+        combo.setToolTip(combo.itemData(combo.currentIndex(), Qt.ToolTipRole))
         combo.blockSignals(False)
         self.type_selector.fit()
-        if not mask:
+        if not mask and not guide:
             self._fill_masks(cue)
         self.mask_box.setVisible(not self.isHidden() and self._offers_masks())
-        self.pile.refresh()
+        self.pile_scroll.setVisible(not guide)
+        self.guide_box.setVisible(guide)
+        if guide:
+            self.refresh_guide()
+        else:
+            self.pile.refresh()
         self.refresh_state()
+
+    def refresh_guide(self):
+        """What the shown guide holds, and how many cues follow it."""
+        cue = self._current()
+        if cue is None or not cue_kinds.is_guide(cue):
+            return
+        found = guides.track_of(cue)
+        if found:
+            first, last = tracking.span(found)
+            text = _('guide.tracked').format(seconds=f'{max(0.0, last - first):.1f}')
+            count = len(guides.followers(cue, session.SUBTITLE.segments))
+            text += ' ' + (_('guide.followers').format(count=count) if count else _('guide.no_followers'))
+        else:
+            text = _('guide.empty')
+        self.guide_state.setText(text)
+        self.guide_track_button.setText(_('tracking.track_motion'))
+        self.guide_remove_button.setText(_('guide.remove_track'))
+        self.guide_remove_button.setVisible(bool(found))
+        self.guide_hint.setText(_('guide.hint'))
 
     def _fill_masks(self, cue):
         """The masks a picture layer may be laid through, by their labels."""
@@ -247,6 +313,9 @@ class VideoLayerPanel(QWidget):
         cue = self._current()
         if cue is None:
             return
+        if cue_kinds.is_guide(cue):
+            self.state_label.setVisible(False)
+            return
         state = video_layer_render.state(cue)
         job = video_layer_render.job_for(cue)
         text, tip = '', ''
@@ -284,28 +353,56 @@ class VideoLayerPanel(QWidget):
         self.changed.emit()
 
     def _type_picked(self, index):
-        self._role_clicked(bool(self.type_selector.combobox.itemData(index)))
+        self._set_type(self.type_selector.combobox.itemData(index))
 
     def _role_clicked(self, checked):
-        """Make the layer a mask, or a picture layer again; its pile stays
-        (but for the effects only a mask has). Layers that used it as a mask
-        show unmasked."""
+        self._set_type(MASK if checked else PICTURE)
+
+    def _set_type(self, kind):
+        """Make the layer a picture layer, a mask or a guide; its pile stays
+        (but for the effects only a mask has, when it is no longer one).
+        Layers that used it as a mask show unmasked; cues that followed it
+        as a guide keep their keys, following nothing."""
         cue = self._current()
-        if cue is None or checked == cue_kinds.is_mask(cue):
+        if cue is None or kind not in (PICTURE, MASK, GUIDE):
+            return
+        now = GUIDE if cue_kinds.is_guide(cue) else MASK if cue_kinds.is_mask(cue) else PICTURE
+        if kind == now:
             return
         history.history_append(session.SUBTITLE.segments)
-        if checked:
-            cue['role'] = cue_kinds.MASK_ROLE
-            cue.pop('mask', None)
-        else:
-            for key in ('role', 'mask_shape', 'mask_points'):
+        if now == MASK:
+            for key in ('mask_shape', 'mask_points'):
                 cue.pop(key, None)
             kept = [entry for entry in video_layer_chain.effects_of(cue)
                     if not getattr(video_layer_effects.get(entry['id']), 'makes_mask', False)]
             video_layer_chain.set_effects(cue, kept)
+        if now == GUIDE:
+            cue.pop('tracking', None)
+        elif tracking.tracked(cue):
+            # A mask that followed a guide: its keys stay, following nothing.
+            cue.pop('tracking', None)
+        if kind == PICTURE:
+            cue.pop('role', None)
+        else:
+            cue['role'] = cue_kinds.MASK_ROLE if kind == MASK else cue_kinds.GUIDE_ROLE
+            cue.pop('mask', None)
         video_layer_render.forget_states()
         self.refresh()
         self.changed.emit()
+
+    def _track_guide(self):
+        cue = self._current()
+        if cue is not None and cue_kinds.is_guide(cue):
+            from subtitld.interface import motion_tracking
+            motion_tracking.start(self, cue)
+
+    def _remove_guide_track(self):
+        cue = self._current()
+        if cue is not None and cue_kinds.is_guide(cue):
+            from subtitld.interface import motion_tracking
+            if motion_tracking.remove_guide_track(self, cue):
+                self.refresh()
+                self.changed.emit()
 
     def _set_link(self, change):
         cue = self._current()

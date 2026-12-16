@@ -1700,6 +1700,9 @@ class Timeline(QWidget):
                     _paint_video_state(painter, box_rect, subtitle)
                     # Masks hatched; a layer and its mask marked while either is selected.
                     _paint_mask(painter, box_rect, box_radius, subtitle, current_selected)
+                if kind in (timeline_style.VIDEO, timeline_style.SUBTITLE) and box_rect.intersects(dirty_rect):
+                    # Guides: their track drawn along them; a guide and its followers marked while either is selected.
+                    _paint_guide(painter, box_rect, box_radius, subtitle, current_selected)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
@@ -3005,6 +3008,11 @@ class Timeline(QWidget):
 
         if (widget.subtitle_is_clicked or widget.subtitle_start_is_clicked or widget.subtitle_end_is_clicked):
             session.set_unsaved()
+            # A guide moved, or a cue that follows one: the followers made again from where both are now.
+            from subtitld.modules import guides
+            moved = session.SUBTITLE.selected
+            if isinstance(moved, dict) and (guides.is_guide(moved) or guides.guide_id(moved)):
+                guides.refresh_moved([moved], session.SUBTITLE.segments, motion_tracking._safe())
         if widget._kept_layers:
             # Let go: a layer left empty has no lane any more.
             widget._kept_layers = frozenset()
@@ -5075,6 +5083,54 @@ def _paint_mask(painter, rect, radius, cue, selected):
         linked = mask is not None and selected is mask
     if linked:
         painter.setPen(QPen(MASK_COLOR, 2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
+    painter.restore()
+
+
+GUIDE_COLOR = QColor('#ffb02e')
+
+
+def _paint_guide(painter, rect, radius, cue, selected):
+    """A guide (modules.guides) dashed round its box, its track drawn along
+    it (how far across the picture the tracked centre is, lost stretches
+    left out); while a guide or one of its followers is selected, the other
+    outlined."""
+    from subtitld.modules import guides
+    if rect.width() < 3:
+        return
+    segments = session.SUBTITLE.segments
+    linked = False
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    if guides.is_guide(cue):
+        painter.setPen(QPen(GUIDE_COLOR, 1.2, Qt.DashLine))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), radius, radius)
+        found = guides.track_of(cue)
+        length = float(cue['end']) - float(cue['start'])
+        if found and length > 0 and rect.height() > 5:
+            inner = rect.adjusted(3, 2, -3, -2) if rect.height() < 14 else rect.adjusted(3, 4, -3, -6)
+            path = QPainterPath()
+            drawing = False
+            for sample in found['samples']:
+                if sample[5] <= 0:
+                    drawing = False
+                    continue
+                point = QPointF(inner.left() + inner.width() * min(1.0, sample[0] / length),
+                                inner.bottom() - inner.height() * min(1.0, max(0.0, sample[1])))
+                if drawing:
+                    path.lineTo(point)
+                else:
+                    path.moveTo(point)
+                    drawing = True
+            painter.setPen(QPen(GUIDE_COLOR, 1.3))
+            painter.drawPath(path)
+        linked = isinstance(selected, dict) and selected is not cue and guides.guide_of(selected, segments) is cue
+    elif guides.guide_id(cue):
+        linked = guides.is_guide(selected) and guides.guide_of(cue, segments) is selected
+    if linked:
+        painter.setPen(QPen(GUIDE_COLOR, 2))
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
     painter.restore()

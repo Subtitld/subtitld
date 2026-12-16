@@ -15,8 +15,16 @@ puts the subtitle back as it was. **Edit the tracking…** opens it again
 later, and **Remove the tracking** takes the track and the keys it made
 away.
 
-While a tracked subtitle is selected and the video paused, its path is
-drawn over the picture, the stretches where the tracker lost it dashed.
+The track itself is kept by a guide (modules.guides), a video layer that
+is never drawn: Track motion… on a guide tracks it, on a subtitle or a
+drawn mask tracks the guide it follows (where the playhead is inside it)
+or makes a new one over its span, on the lowest free video layer, and
+links the cue to it. **Follow a guide** links a cue to a guide already
+tracked; the guide's own menu and panel track it again or remove its
+track, and its followers are made again from it each time.
+
+While a tracked cue or a guide is selected and the video paused, its path
+is drawn over the picture, the stretches where the tracker lost it dashed.
 
 The preview calls `TrackOverlay.paint()` from its video item's paint and
 `TrackOverlay.event()` from its viewport's event filter, first.
@@ -32,7 +40,8 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, Q
 from subtitld.interface import utils
 from subtitld.interface.translation import _
 from subtitld.interface.video_layer_region import GRAB, HANDLE, handle_points, resized
-from subtitld.modules import cue_kinds, history, keyframes, session, tracking, tracking_job, video_layers
+from subtitld.modules import (cue_ids, cue_kinds, guides, history, keyframes, session, subtitles, tracking,
+                              tracking_job, video_layers)
 
 COLOR = QColor('#ffffb02e')
 MIN_SIDE = 0.01         # the smallest box drawn, of the picture's side
@@ -41,13 +50,17 @@ _CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDi
 # What a channel may drive, as the link dialog offers it ('' for nothing).
 TARGET_WORDS = (('position.h', 'tracking.target_horizontal'), ('position.v', 'tracking.target_vertical'),
                 ('', 'tracking.target_nothing'))
+# A mask's: where its region is.
+REGION_TARGET_WORDS = (('region.x', 'guide.target_across'), ('region.y', 'guide.target_down'),
+                       ('', 'tracking.target_nothing'))
 CHANNEL_WORDS = (('x', 'tracking.channel_x'), ('y', 'tracking.channel_y'))
 PICTURE_PIXELS = 1080   # a tolerance is shown in pixels of a 1080-tall picture
 
 
 def trackable(cue):
-    """Whether `cue` can be tracked: a subtitle, there in the project."""
-    return isinstance(cue, dict) and cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE \
+    """Whether `cue` can be tracked, there in the project: a guide, or a cue
+    that can follow one (a subtitle, a drawn mask)."""
+    return isinstance(cue, dict) and (guides.is_guide(cue) or guides.can_follow(cue)) \
         and session.SUBTITLE is not None and cue in session.SUBTITLE.segments
 
 
@@ -91,18 +104,34 @@ def _say(window, title, message):
 # The menu                                                                    #
 # --------------------------------------------------------------------------- #
 def add_actions(menu, widget, cue):
-    """Track motion…, and for a tracked subtitle Edit the tracking… and
-    Remove the tracking, on `menu`."""
+    """Track motion…; for a cue that can follow a guide, Follow a guide and,
+    once it follows one, Edit the tracking… and Remove the tracking; for a
+    tracked guide, Remove the track; on `menu`."""
     if not trackable(cue):
         return []
     actions = [menu.addAction(_('tracking.track_motion'))]
     actions[0].triggered.connect(lambda _checked=False: start(widget, cue))
-    if tracking.tracked(cue):
-        edit_action = menu.addAction(_('tracking.edit'))
-        edit_action.triggered.connect(lambda _checked=False: edit(widget, cue))
-        remove_action = menu.addAction(_('tracking.remove'))
-        remove_action.triggered.connect(lambda _checked=False: remove(widget, cue))
-        actions += [edit_action, remove_action]
+    if guides.can_follow(cue):
+        offered = guides.offered(cue, session.SUBTITLE.segments)
+        if offered:
+            submenu = menu.addMenu(_('guide.follow'))
+            followed = guides.guide_of(cue, session.SUBTITLE.segments)
+            for guide in offered:
+                action = submenu.addAction(guides.label(guide, _))
+                action.setCheckable(True)
+                action.setChecked(guide is followed)
+                action.triggered.connect(lambda _checked=False, guide=guide: follow(widget, cue, guide))
+                actions.append(action)
+        if tracking.tracked(cue):
+            edit_action = menu.addAction(_('tracking.edit'))
+            edit_action.triggered.connect(lambda _checked=False: edit(widget, cue))
+            remove_action = menu.addAction(_('tracking.remove'))
+            remove_action.triggered.connect(lambda _checked=False: remove(widget, cue))
+            actions += [edit_action, remove_action]
+    elif guides.track_of(cue):
+        remove_action = menu.addAction(_('guide.remove_track'))
+        remove_action.triggered.connect(lambda _checked=False: remove_guide_track(widget, cue))
+        actions.append(remove_action)
     return actions
 
 
@@ -125,6 +154,81 @@ def start(widget, cue):
         preview.set_position(cue['start'])
     session.SUBTITLE.selected = cue
     preview._track_overlay.begin(cue)
+    return True
+
+
+def _refresh_window(window):
+    """The timeline, the lists and the panel after a guide or its followers changed."""
+    if window is None:
+        return
+    from subtitld.interface import left_panel
+    try:
+        left_panel.update(window)
+    except Exception:  # a window being built or torn down
+        pass
+    _redraw(window)
+
+
+def keep_track(window, cue, target, new, made):
+    """The tracker found `made` for the guide `target` (`new`: not in the
+    project yet): it goes into the guide, one step to undo, its followers
+    are made again, and when tracking started from `cue` (not the guide)
+    the link dialog opens on it. Returns the guide, or None."""
+    segments = session.SUBTITLE.segments
+    history.history_append()
+    if new:
+        if not cue_kinds.shown(cue_kinds.VIDEO):
+            cue_kinds.set_shown(cue_kinds.VIDEO, True)
+            button = getattr(window, 'timeline_show_videos_button', None)
+            if button is not None:
+                button.setChecked(True)
+        target = subtitles._insert(target)
+        timeline = getattr(window, 'timeline_widget', None)
+        if timeline is not None:
+            timeline._apply_geometry()
+    elif target not in segments:
+        return None
+    kept = dict(made, links=[])
+    kept.pop('anchor', None)
+    kept.pop('guide', None)
+    tracking.store(target, kept)
+    guides.refresh(target, segments, _safe())
+    session.set_unsaved(True)
+    _refresh_window(window)
+    if cue is not target and cue in segments:
+        found = guides.follow(cue, target)
+        if found is not None:
+            LinkDialog.edit(cue, found, window, new=True)
+            _refresh_window(window)
+    return target
+
+
+def follow(widget, cue, guide):
+    """Link `cue` to `guide` through the link dialog (already following it:
+    the dialog on what it has). Whether OK kept it."""
+    window = _window(widget)
+    if not guides.can_follow(cue) or _locked(cue):
+        return False
+    if guides.guide_of(cue, session.SUBTITLE.segments) is guide and tracking.tracked(cue):
+        return edit(widget, cue)
+    found = guides.follow(cue, guide, links=tracking.default_links(cue))
+    if found is None:
+        return False
+    kept = LinkDialog.edit(cue, found, window, new=True)
+    _refresh_window(window)
+    return kept
+
+
+def remove_guide_track(widget, guide):
+    """Take a guide's track away, one step to undo; the cues that followed
+    it stop following, their keys from it gone."""
+    if not guides.track_of(guide) or _locked(guide):
+        return False
+    history.history_append()
+    guide.pop('tracking', None)
+    guides.refresh(guide, session.SUBTITLE.segments, _safe())
+    session.set_unsaved(True)
+    _refresh_window(_window(widget))
     return True
 
 
@@ -244,6 +348,8 @@ class TrackOverlay:
         self.video = None        # the picture's rect at the last paint
         self.drag = None
         self.job = None
+        self.target = None       # the guide being tracked, and whether it is new
+        self.new_target = False
         self.bar = TrackBar(self, preview)
         layout = preview.layout()
         if layout is not None:
@@ -268,15 +374,24 @@ class TrackOverlay:
         if self.mode != self.DRAWING or self.box is None or self.cue not in session.SUBTITLE.segments:
             return
         tracker_id = self.bar.trackers.currentData()
-        into = keyframes.time_in(self.cue, self.preview._picture_time(), video_layers.fps())
-        previous = tracking.of(self.cue)
-        links = previous['links'] if previous else tracking.DEFAULT_LINKS
-        job = tracking_job.track(self.cue, tracker_id, into, self.box, links, _safe())
+        now = self.preview._picture_time()
+        target, new = self.cue, False
+        if not guides.is_guide(self.cue):
+            # The guide it follows, where the playhead is inside it; else a new one over its span.
+            target = guides.guide_of(self.cue, session.SUBTITLE.segments)
+            if target is None or not (target['start'] <= now < target['end']):
+                start, end = float(self.cue['start']), float(self.cue['end'])
+                target = guides.new_guide(start, end, layer=guides.free_layer(session.SUBTITLE.segments, start, end))
+                target['id'] = cue_ids.new_id()
+                new = True
+        into = keyframes.time_in(target, now, video_layers.fps())
+        job = tracking_job.track(target, tracker_id, into, self.box, (), _safe())
         if isinstance(job, str):
             _say(_window(self.preview), 'tracking.title',
                  _('tracking.no_tracker' if job == 'no_tracker' else 'tracking.no_video'))
             return
         self.job, self.mode, self.samples = job, self.TRACKING, []
+        self.target, self.new_target = target, new
         self.preview._graphics_view.viewport().unsetCursor()
         self.bar.tracking()
         job.progress.connect(lambda value, _step: self.bar.set_progress(value))
@@ -289,14 +404,14 @@ class TrackOverlay:
         self._update()
 
     def _finished(self, made, message):
-        cue, self.job = self.cue, None
+        cue, target, new, self.job = self.cue, self.target, self.new_target, None
         self.end()
         if made is None:
             if message:
                 _say(_window(self.preview), 'tracking.title', _('tracking.failed').format(message=message))
             return
-        if cue in session.SUBTITLE.segments:
-            LinkDialog.edit(cue, made, _window(self.preview), new=True)
+        if cue in session.SUBTITLE.segments and target is not None:
+            keep_track(_window(self.preview), cue, target, new, made)
 
     def cancel(self):
         """Stop asking, or stop the tracker; nothing is kept."""
@@ -311,6 +426,7 @@ class TrackOverlay:
 
     def end(self):
         self.mode, self.cue, self.box, self.samples, self.drag = self.IDLE, None, None, [], None
+        self.target, self.new_target = None, False
         self.bar.hide()
         try:
             self.preview._graphics_view.viewport().unsetCursor()
@@ -347,7 +463,7 @@ class TrackOverlay:
         """(cue, samples) of the path to draw: the one coming in, or the
         selected subtitle's while it shows and the video is paused."""
         if self.mode == self.TRACKING:
-            return self.cue, self.samples
+            return self.target or self.cue, self.samples
         if self.mode == self.DRAWING:
             return None, []
         from PySide6.QtMultimedia import QMediaPlayer
@@ -529,13 +645,14 @@ class LinkDialog(utils.SimpleDialog):
         grid.setVerticalSpacing(6)
         self.targets = {}
         links = {link['channel']: link['property'] for link in self.found['links']}
+        target_words = REGION_TARGET_WORDS if cue_kinds.kind_of(cue) == cue_kinds.VIDEO else TARGET_WORDS
         for row, (channel, word) in enumerate(CHANNEL_WORDS):
             label = QLabel(_(word))
             label.setProperty('class', 'widget_label')
             grid.addWidget(label, row, 0)
             box = QComboBox()
             box.setObjectName(f'tracking_target_{channel}')
-            for target, target_word in TARGET_WORDS:
+            for target, target_word in target_words:
                 box.addItem(_(target_word), target)
             box.setCurrentIndex(max(0, box.findData(links.get(channel, ''))))
             box.currentIndexChanged.connect(self._changed)
@@ -604,7 +721,8 @@ class LinkDialog(utils.SimpleDialog):
         session.set_unsaved(True)
         found = tracking.of(self.cue)
         animation = keyframes.of(self.cue) or {}
-        count = sum(len(animation.get(link['property'], [])) for link in found['links'])
+        count = sum(len(animation.get(target, []))
+                    for target in {tracking.property_of(link['property']) for link in found['links']})
         lost = sum(last - first for first, last, bridged in tracking.gaps(found) if not bridged)
         words = _('tracking.summary').format(keys=count, samples=len(found['samples']))
         if lost > 0:

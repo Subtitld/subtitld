@@ -37,7 +37,9 @@ declares), and the 'region' of the picture it may change ({'x', 'y', 'w',
 'h'}, 0..1 of the picture; None for the whole picture, as a new one has). Its 'text' is a plain label the user gives it. It
 draws no text: `draws_text()` is false for it, as for a mark. One whose
 'role' is 'mask' is a mask: it changes nothing itself and says where the
-layers that use it show (modules.video_layer_masks).
+layers that use it show (modules.video_layer_masks). One whose 'role' is
+'guide' is a guide: never drawn, it holds what other cues follow, for now
+a motion track (modules.guides).
 
     {'kind': 'video', 'start': 12.0, 'end': 15.4, 'text': 'Logo', 'layer': 1,
      'effects': [{'uid': 'a1b2c3d4', 'id': 'subtitld/fill', 'settings': {}}],
@@ -194,10 +196,20 @@ def is_mask(cue):
     return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == MASK_ROLE
 
 
+# A video layer whose role is a guide is never drawn: it holds what other cues
+# follow, a motion track for now (modules.guides).
+GUIDE_ROLE = 'guide'
+
+
+def is_guide(cue):
+    """Whether `cue` is a video layer used as a guide."""
+    return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == GUIDE_ROLE
+
+
 def picture_layers(segments):
-    """The video layers of `segments` that change the picture (not masks),
-    lowest layer first, then by start."""
-    return [cue for cue in video_layers(segments) if not is_mask(cue)]
+    """The video layers of `segments` that change the picture (not masks,
+    not guides), lowest layer first, then by start."""
+    return [cue for cue in video_layers(segments) if not is_mask(cue) and not is_guide(cue)]
 
 
 def layer_numbers(segments):
@@ -221,7 +233,7 @@ def below(cue, segments):
     (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below.
     A mask reads the video as it is, with nothing below it: the layers below
     may be masked by it, which would be a loop."""
-    if is_mask(cue):
+    if is_mask(cue) or is_guide(cue):
         return []
     start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
     return [other for other in picture_layers(segments)

@@ -44,10 +44,11 @@ _CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDi
 
 
 def selected_layer():
-    """The selected cue when it is a video layer, else None."""
+    """The selected cue when it is a video layer with a place on the picture
+    (not a guide, which is never drawn), else None."""
     selected = session.SUBTITLE.selected if session.SUBTITLE is not None else None
     if isinstance(selected, dict) and cue_kinds.kind_of(selected) == cue_kinds.VIDEO \
-            and selected in session.SUBTITLE.segments:
+            and not cue_kinds.is_guide(selected) and selected in session.SUBTITLE.segments:
         return selected
     return None
 

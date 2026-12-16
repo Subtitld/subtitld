@@ -144,6 +144,13 @@ check('on the subtitle, a new track', (opened[0][0] is cue, opened[0][2]), (True
 check('the bar goes', (overlay.mode, overlay.bar.isVisible()), ('idle', False))
 made = opened[0][1]
 check('the reference is the frame on screen', made['reference'], 0.4)
+from subtitld.modules import cue_kinds, guides  # noqa: E402
+made_guides = guides.guides(session.SUBTITLE.segments)
+check('the track kept by a new guide over the subtitle, its id on the link',
+      (len(made_guides), made_guides[0]['start'] == cue['start'] and made_guides[0]['end'] == cue['end'],
+       len(guides.track_of(made_guides[0])['samples']), guides.track_of(made_guides[0])['links'],
+       made['guide'] == made_guides[0]['id']), (1, True, 40, [], True))
+check('the guide is never drawn', cue_kinds.picture_layers(session.SUBTITLE.segments), [])
 
 print('the link dialog')
 del motion_tracking.LinkDialog.edit
@@ -181,8 +188,15 @@ check('redo brings it back', tracking.tracked(cue), True)
 
 print('a tracked subtitle')
 menu = QMenu()
-check('its menu offers editing and removing', [action.text() for action in motion_tracking.add_actions(menu, player, cue)],
-      ['Track motion…', 'Edit the tracking…', 'Remove the tracking'])
+check('its menu offers its guide (followed), editing and removing',
+      [(action.text(), action.isChecked()) for action in motion_tracking.add_actions(menu, player, cue)],
+      [('Track motion…', False), ('Guide (layer 1)', True), ('Edit the tracking…', False),
+       ('Remove the tracking', False)])
+guide = guides.guides(session.SUBTITLE.segments)[0]
+guide_menu = QMenu()
+check('the guide\'s menu: track again, remove its track',
+      [action.text() for action in motion_tracking.add_actions(guide_menu, player, guide)],
+      ['Track motion…', 'Remove the track'])
 session.SUBTITLE.selected = cue
 player.set_position(0.8)
 spin(100)
@@ -193,6 +207,33 @@ dialog = motion_tracking.LinkDialog(cue, tracking.of(cue), None, new=False)
 dialog.remove_button.click()
 check('removing from the dialog', ('tracking' in cue, keyframes.animates(cue, 'position.h')), (False, False))
 check('the place stays', cue['position'], {'h': '0%', 'v': '10%'})
+
+print('a guide')
+guide = guides.guides(session.SUBTITLE.segments)[0]
+opened.clear()
+motion_tracking.LinkDialog.edit = classmethod(lambda cls, cue, found, window=None, new=False: opened.append((cue, found, new)))
+check('following it again: the dialog on a link to it', (motion_tracking.follow(player, cue, guide), opened[0][1]['guide']),
+      (None, guide['id']))
+tracking.apply(cue, opened[0][1])
+del motion_tracking.LinkDialog.edit
+moved_before = position.as_percent(position.at(cue, 0.6).h)
+steps = len(history.ALL_HISTORY)
+guide['start'] += 0.2
+guide['end'] += 0.2
+check('the guide moved: its follower made again from where both are',
+      ([c is cue for c in guides.refresh_moved([guide], session.SUBTITLE.segments)],
+       tracking.of(cue)['samples'][0][0]), ([True], 0.2))
+check('the guide\'s track removed: one step, its follower stops following',
+      (motion_tracking.remove_guide_track(player, guide), len(history.ALL_HISTORY) - steps, tracking.tracked(cue),
+       keyframes.animates(cue, 'position.h'), guides.track_of(guide)), (True, 1, False, False, None))
+session.SUBTITLE.selected = guide
+overlay.begin(guide)
+overlay.box = [0.4, 0.4, 0.2, 0.2]
+player.set_position(guide['start'] + 0.4)
+spin(100)
+overlay.track()
+check('tracked again from the guide: kept on it, no dialog', wait(lambda: guides.track_of(guide), 60), True)
+check('the same guide, nothing new', len(guides.guides(session.SUBTITLE.segments)), 1)
 
 if player._subtitle_renderer is not None:
     player._subtitle_renderer.close()

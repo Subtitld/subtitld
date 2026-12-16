@@ -417,6 +417,30 @@ one effect.
   masks included: a mask of Shapes (or Fill) has its matte drawn from its
   settings, so dragging a mask's shape shows at once. The masks' old drawn
   shapes are still read and drawn for the projects that have them.
+- **Guides** (2026-12-16, `modules.guides`, the user's pick of a name): a
+  third type of video layer beside Picture and Mask, `role: 'guide'`. It
+  sits on a video lane (trimmed, moved, dragged between layers like the
+  others) but is never drawn: no render, kept out of `picture_layers` and
+  `below`, its pile (if it had one) left waiting. It holds a motion track
+  (MOTION_TRACKING_PLAN.md) as its own `tracking`, with no links. A cue
+  follows it by holding a copy of the part of the track its span covers,
+  with `guide` (the guide's id), its links, smoothing, tolerance and
+  anchor: a subtitle through its margins, a drawn mask through its region
+  (`region.x`, `region.y` keys on the `region` rect, its size kept).
+  Track motion… on a guide tracks it; on a subtitle or a drawn mask it
+  tracks the guide it follows (playhead inside it) or makes one over its
+  span on the lowest free layer, then opens the link dialog. Follow a guide
+  (cue menu) links to any tracked guide that meets the cue's span. When a
+  guide is tracked again, its track removed, or it or a follower is moved
+  in the timeline, the followers are made again; one the track no longer
+  meets stops following. The panel shows, in the pile's place, how long
+  the track is, how many follow it, Track motion… and Remove the track.
+  The timeline dashes a guide's box and draws its track across it, and
+  outlines a guide and its followers while either is selected. Not yet:
+  titles and picture layers following (titles' transforms are not
+  registered; a rendered layer would need a region per frame in
+  `video.patch`), Shapes inside an effect following, the timing fields
+  re-making followers (only timeline drags do).
 - **Shapes kept as SVG** (2026-12-16, `modules.video_layer_svg`): a
   Shapes effect's settings are one SVG document, `{'svg': ...}`, stretched
   over the picture (a new one `viewBox="0 0 1000 1000"
