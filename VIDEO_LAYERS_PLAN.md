@@ -393,8 +393,11 @@ one effect.
   stop, a drag moves one, dragging it off the bar removes it, and a
   double-click picks its colour. The whole-picture button, the shape
   picker, the make button and the settings dialog are gone. The region
-  stays the app's own. A picture layer's Invert and Feather sit beside
-  its mask choice on the bottom line, shown only once a mask is picked.
+  stays the app's own. A picture layer's mask choice is on the bottom
+  line only while the timeline has a mask (or the layer still names one
+  that is gone); Invert is an icon inside it, before its label, once a
+  mask is picked. Feather has no control (2026-12-15): a file's feather
+  is still read, kept and drawn.
   The renders' disk use, and clearing the unused ones, are on the Proxy
   tab of the video's properties.
 - **Renders are made by themselves** (`Automatic`): low-resolution

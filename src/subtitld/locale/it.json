@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Maschera sul livello {layer}",
     "video_layer.mask_missing": "La sua maschera non è in questo progetto",
     "video_layer.invert_mask": "Inverti: mostra questo livello ovunque tranne che nella sua maschera",
-    "video_layer.feather": "Sfumatura",
-    "video_layer.feather_tip": "Ammorbidisce il bordo della maschera, in pixel di un’immagine a 1080 righe",
     "collab.renders_share": "Condividi i rendering dei livelli video",
     "collab.renders_share_tip": "Un livello video generato su un computer viene inviato agli altri del progetto, in modo diretto e cifrato, così nessuno deve rigenerarlo. Disattivato, questo computer non li invia né li riceve: genera i propri.",
     "export_dialog.project_track_video_layer": "Livello video {number}",

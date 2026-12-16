@@ -3,8 +3,10 @@
 - A video layer has no text box: its pile of effects takes the text box's
   place, from its top left.
 - The line under it has, at its right, the layer's type (picture or mask)
-  and then its layer; at its left a picture layer's mask, not a mask's; and
-  no subtitle's theme, speaker or formatting.
+  and then its layer; at its left a picture layer's mask, not a mask's, and
+  only while the timeline has a mask; and no subtitle's theme, speaker or
+  formatting. Invert is inside the mask's choice, before its label, once a
+  mask is picked; no Feather.
 - A subtitle selected again has its text box back, and none of it.
 
 Standalone script, like the other suites here. It puts this checkout's src/
@@ -80,13 +82,9 @@ check('no text box; its choices in its place',
       (shows(text_box), shows(panel), window.left_panel_subtitleslist_bottom_panel.layout().indexOf(panel)
        - window.left_panel_subtitleslist_bottom_panel.layout().indexOf(text_box)), (False, True, 1))
 check('its pile starts at the top left', (panel.pile_scroll.x() <= 8, panel.pile_scroll.y() <= 8), (True, True))
-check('no invert or feather until a mask is picked', (shows(panel.invert_button), shows(panel.feather_selector)),
-      (False, False))
 check('the pile: its button that adds an effect shown', shows(panel.pile.add_button), True)
-check('the line under it: its mask at the left; its type, then its layer at the right; nothing else',
-      shown_on_line(), [panel.mask_box, panel.strip])
-check('with room round it', panel.mask_box.layout().contentsMargins().left() > 0, True)
-check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_box), -1)
+check('no mask in the timeline: no mask to pick; its type, then its layer at the right; nothing else',
+      shown_on_line(), [panel.strip])
 check('in that order', [panel.strip.layout().itemAt(i).widget() for i in range(2)],
       [panel.type_selector, panel.layer_selector])
 right_edge = panel.strip.mapTo(window, panel.strip.rect().topRight()).x()
@@ -109,6 +107,20 @@ cue_ids.ensure_ids(session.SUBTITLE.segments)
 select(session.SUBTITLE.segments[-1])
 check('a mask has no mask to pick: its type and layer alone', shown_on_line(), [panel.strip])
 select(video)
+check('a mask in the timeline: the picture layer\'s mask at the left of the line', shown_on_line(),
+      [panel.mask_box, panel.strip])
+check('with room round it', panel.mask_box.layout().contentsMargins().left() > 0, True)
+check('the mask is not among the choices above', panel.layout().indexOf(panel.mask_box), -1)
+check('no invert until a mask is picked', shows(panel.invert_button), False)
+combo = panel.mask_selector.combobox
+combo.setCurrentIndex(1)
+combo.activated.emit(1)
+app.processEvents()
+panel.mask_selector.layout().activate()
+invert_x = panel.invert_button.mapTo(panel.mask_selector, panel.invert_button.rect().topLeft()).x()
+check('picked: invert inside the choice, before its label', (shows(panel.invert_button),
+      panel.invert_button.parent() is panel.mask_selector, invert_x < panel.mask_selector.label.x()), (True, True, True))
+check('no feather', hasattr(panel, 'feather_selector'), False)
 
 print('a subtitle selected again')
 select(subtitle)

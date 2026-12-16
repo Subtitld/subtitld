@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Maske auf Ebene {layer}",
     "video_layer.mask_missing": "Ihre Maske ist nicht in diesem Projekt",
     "video_layer.invert_mask": "Umkehren: diese Ebene überall außer in ihrer Maske zeigen",
-    "video_layer.feather": "Weiche Kante",
-    "video_layer.feather_tip": "Macht den Rand der Maske weich, in Pixeln eines Bildes mit 1080 Zeilen",
     "collab.renders_share": "Renderings der Videoebenen teilen",
     "collab.renders_share_tip": "Eine auf einem Computer erstellte Videoebene wird direkt und verschlüsselt an die anderen im Projekt gesendet, damit sie niemand erneut erstellen muss. Aus: Dieser Computer sendet und empfängt keine, er erstellt seine eigenen.",
     "export_dialog.project_track_video_layer": "Videoebene {number}",

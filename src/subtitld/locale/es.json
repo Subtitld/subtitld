@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Máscara en la capa {layer}",
     "video_layer.mask_missing": "Su máscara no está en este proyecto",
     "video_layer.invert_mask": "Invertir: mostrar esta capa en todas partes menos en su máscara",
-    "video_layer.feather": "Difuminar borde",
-    "video_layer.feather_tip": "Suaviza el borde de la máscara, en píxeles de una imagen de 1080 líneas",
     "collab.renders_share": "Compartir las imágenes generadas de las capas de vídeo",
     "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas.",
     "export_dialog.project_track_video_layer": "Capa de vídeo {number}",

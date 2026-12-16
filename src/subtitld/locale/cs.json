@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Maska ve vrstvě {layer}",
     "video_layer.mask_missing": "Její maska není v tomto projektu",
     "video_layer.invert_mask": "Obrátit: zobrazit tuto vrstvu všude kromě její masky",
-    "video_layer.feather": "Prolnutí okraje",
-    "video_layer.feather_tip": "Změkčí okraj masky, v pixelech obrazu s 1080 řádky",
     "collab.renders_share": "Sdílet rendery video vrstev",
     "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní.",
     "export_dialog.project_track_video_layer": "Video vrstva {number}",

@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Masque sur le calque {layer}",
     "video_layer.mask_missing": "Son masque n’est pas dans ce projet",
     "video_layer.invert_mask": "Inverser : afficher ce calque partout sauf dans son masque",
-    "video_layer.feather": "Contour progressif",
-    "video_layer.feather_tip": "Adoucit le bord du masque, en pixels d’une image de 1080 lignes",
     "collab.renders_share": "Partager les rendus des calques vidéo",
     "collab.renders_share_tip": "Un calque vidéo généré sur un ordinateur est envoyé aux autres membres du projet, directement et chiffré, pour que personne n'ait à le refaire. Désactivé, cet ordinateur n'en envoie ni n'en reçoit : il génère les siens.",
     "export_dialog.project_track_video_layer": "Calque vidéo {number}",

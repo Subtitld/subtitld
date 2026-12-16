@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "레이어 {layer}의 마스크",
     "video_layer.mask_missing": "이 프로젝트에 마스크가 없습니다",
     "video_layer.invert_mask": "반전: 마스크를 뺀 모든 곳에 이 레이어 표시",
-    "video_layer.feather": "가장자리 흐림",
-    "video_layer.feather_tip": "마스크 가장자리를 부드럽게 합니다(1080줄 화면 기준 픽셀)",
     "collab.renders_share": "비디오 레이어 렌더 공유",
     "collab.renders_share_tip": "한 컴퓨터에서 만든 비디오 레이어를 프로젝트의 다른 사람에게 암호화해 직접 보내므로 아무도 다시 만들 필요가 없습니다. 끄면 이 컴퓨터는 주고받지 않고 직접 만듭니다.",
     "export_dialog.project_track_video_layer": "비디오 레이어 {number}",

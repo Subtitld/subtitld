@@ -2092,8 +2092,6 @@
     "video_layer.mask_label": "Mask on layer {layer}",
     "video_layer.mask_missing": "Its mask is not in this project",
     "video_layer.invert_mask": "Invert: show this layer everywhere but its mask",
-    "video_layer.feather": "Feather",
-    "video_layer.feather_tip": "Soften the mask's edge, in pixels of a 1080-line picture",
     "collab.renders_share": "Share video layer renders",
     "collab.renders_share_tip": "A video layer made on one computer is sent to the others in the project, directly and encrypted, so nobody makes it again. Off, this computer neither sends nor receives them: it makes its own.",
     "export_dialog.project_track_video_layer": "Video layer {number}",

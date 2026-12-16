@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Masker op laag {layer}",
     "video_layer.mask_missing": "Het masker zit niet in dit project",
     "video_layer.invert_mask": "Omkeren: deze laag overal tonen behalve in het masker",
-    "video_layer.feather": "Zachte rand",
-    "video_layer.feather_tip": "Maakt de rand van het masker zacht, in pixels van een beeld met 1080 lijnen",
     "collab.renders_share": "Renders van videolagen delen",
     "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf.",
     "export_dialog.project_track_video_layer": "Videolaag {number}",

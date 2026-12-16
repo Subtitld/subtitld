@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Mặt nạ ở lớp {layer}",
     "video_layer.mask_missing": "Mặt nạ của nó không có trong dự án này",
     "video_layer.invert_mask": "Đảo ngược: hiện lớp này ở mọi nơi trừ mặt nạ của nó",
-    "video_layer.feather": "Làm mềm viền",
-    "video_layer.feather_tip": "Làm mềm viền mặt nạ, tính bằng điểm ảnh của hình 1080 dòng",
     "collab.renders_share": "Chia sẻ bản kết xuất lớp video",
     "collab.renders_share_tip": "Lớp video tạo trên một máy được gửi trực tiếp và mã hóa đến những người khác trong dự án, để không ai phải tạo lại. Khi tắt, máy này không gửi cũng không nhận: tự tạo lấy.",
     "export_dialog.project_track_video_layer": "Lớp video {number}",

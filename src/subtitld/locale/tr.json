@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "{layer}. katmandaki maske",
     "video_layer.mask_missing": "Maskesi bu projede yok",
     "video_layer.invert_mask": "Ters çevir: bu katmanı maskesi dışında her yerde göster",
-    "video_layer.feather": "Kenar yumuşatma",
-    "video_layer.feather_tip": "Maskenin kenarını yumuşatır, 1080 satırlık bir görüntünün pikseli cinsinden",
     "collab.renders_share": "Video katmanı render'larını paylaş",
     "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur.",
     "export_dialog.project_track_video_layer": "Video katmanı {number}",

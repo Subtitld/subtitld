@@ -2043,8 +2043,6 @@
     "video_layer.mask_label": "Máscara na camada {layer}",
     "video_layer.mask_missing": "A máscara dela não está neste projeto",
     "video_layer.invert_mask": "Inverter: mostrar esta camada em toda parte, menos na máscara",
-    "video_layer.feather": "Suavizar borda",
-    "video_layer.feather_tip": "Suaviza a borda da máscara, em pixels de uma imagem de 1080 linhas",
     "collab.renders_share": "Compartilhar as imagens geradas das camadas de vídeo",
     "collab.renders_share_tip": "Uma camada de vídeo gerada em um computador é enviada aos outros do projeto, diretamente e com criptografia, para ninguém precisar gerá-la de novo. Desligado, este computador não envia nem recebe: gera as suas próprias.",
     "export_dialog.project_track_video_layer": "Camada de vídeo {number}",

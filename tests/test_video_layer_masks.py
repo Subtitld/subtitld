@@ -361,9 +361,9 @@ shown = {'cue': to_mask}
 panel = VideoLayerPanel(lambda: shown['cue'])
 panel.show()
 panel.refresh()
-check('a picture layer: the mask picker; invert and feather only once a mask is picked',
-      (panel.mask_selector.isVisible(), panel.invert_button.isVisible(), panel.feather_selector.isVisible(),
-       panel.type_selector.combobox.currentText()), (True, False, False, _('video_layer.type.picture')))
+check('a picture layer, no mask in the timeline: no mask picker, no invert',
+      (panel.mask_selector.isVisible(), panel.invert_button.isVisible(),
+       panel.type_selector.combobox.currentText()), (False, False, _('video_layer.type.picture')))
 check('its type and layer are the strip, shown with it',
       ([panel.strip.layout().itemAt(i).widget() for i in range(panel.strip.layout().count())],
        panel.strip.isVisible()), ([panel.type_selector, panel.layer_selector], True))
@@ -376,9 +376,9 @@ def pick_type(mask):
 
 
 
-check('nothing to pick yet: no mask, no invert or feather',
-      ([panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())],
-       panel.invert_button.isVisible(), panel.feather_selector.isVisible()), ([_('video_layer.no_mask')], False, False))
+check('nothing to pick yet: only no mask in it', [panel.mask_selector.combobox.itemText(i)
+                                                for i in range(panel.mask_selector.combobox.count())],
+      [_('video_layer.no_mask')])
 pick_type(True)
 check('made a mask: no shape (a mask is its pile\'s alpha), no mask picker',
       (to_mask.get('role'), 'mask_shape' in to_mask, panel.mask_selector.isVisible(), panel.pile.isVisible()),
@@ -390,20 +390,22 @@ shown['cue'] = picture_one
 panel.refresh()
 masks_offered = [panel.mask_selector.combobox.itemText(i) for i in range(panel.mask_selector.combobox.count())]
 check('the mask is offered by its label', masks_offered, [_('video_layer.no_mask'), 'Face'])
+check('a mask in the timeline: the picker shown, no invert yet',
+      (panel.mask_selector.isVisible(), panel.invert_button.isVisible()), (True, False))
 combo = panel.mask_selector.combobox
 combo.setCurrentIndex(1)
 combo.activated.emit(1)
 check('picked: the link', picture_one.get('mask'), {'id': to_mask['id']})
-check('picked: invert and feather beside it', (panel.invert_button.isVisible(), panel.feather_selector.isVisible(),
-                                              panel.invert_button.parent() is panel.mask_box,
-                                              panel.feather_selector.parent() is panel.mask_box), (True,) * 4)
+check('picked: invert inside the picker, before its label; no feather',
+      (panel.invert_button.isVisible(), panel.invert_button.parent() is panel.mask_selector,
+       panel.mask_selector.layout().indexOf(panel.invert_button), hasattr(panel, 'feather_selector')),
+      (True, True, 0, False))
 panel.invert_button.click()
-panel.feather_spin.setValue(12)
-check('inverted and feathered', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True, 'feather': 12.0})
+check('inverted', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True})
 history.history_undo()
 picture_one = next(c for c in session.SUBTITLE.segments if c.get('id') == picture_one['id'])
 to_mask = next(c for c in session.SUBTITLE.segments if c.get('id') == to_mask['id'])
-check('one undo takes the feather back', picture_one.get('mask'), {'id': to_mask['id'], 'invert': True})
+check('one undo takes the invert back', picture_one.get('mask'), {'id': to_mask['id']})
 shown['cue'] = to_mask
 panel.refresh()
 pick_type(False)
@@ -413,9 +415,10 @@ shown['cue'] = to_mask
 panel.refresh()
 shown['cue'] = picture_one
 panel.refresh()
-check('the layer that used it says its mask is gone',
-      (panel.mask_selector.combobox.currentText(), video_layer_masks.missing_mask(picture_one, session.SUBTITLE.segments)),
-      (_('video_layer.mask_missing'), True))
+check('the layer that used it says its mask is gone, its picker kept to unlink it',
+      (panel.mask_selector.combobox.currentText(), video_layer_masks.missing_mask(picture_one, session.SUBTITLE.segments),
+       panel.mask_selector.isVisible()),
+      (_('video_layer.mask_missing'), True, True))
 panel.close()
 
 print('masks an effect makes')

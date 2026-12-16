@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "图层 {layer} 上的蒙版",
     "video_layer.mask_missing": "此项目中没有它的蒙版",
     "video_layer.invert_mask": "反转：除蒙版外的所有地方都显示此图层",
-    "video_layer.feather": "羽化",
-    "video_layer.feather_tip": "柔化蒙版边缘，以 1080 线画面的像素计",
     "collab.renders_share": "共享视频图层渲染结果",
     "collab.renders_share_tip": "在一台电脑上生成的视频图层会以加密方式直接发送给项目中的其他人，无需重新生成。关闭后，此电脑既不发送也不接收，而是自行生成。",
     "export_dialog.project_track_video_layer": "视频图层 {number}",

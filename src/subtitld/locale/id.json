@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Mask di lapisan {layer}",
     "video_layer.mask_missing": "Mask-nya tidak ada di proyek ini",
     "video_layer.invert_mask": "Balik: tampilkan lapisan ini di mana saja kecuali di mask-nya",
-    "video_layer.feather": "Lunakkan tepi",
-    "video_layer.feather_tip": "Melunakkan tepi mask, dalam piksel gambar 1080 baris",
     "collab.renders_share": "Bagikan hasil render lapisan video",
     "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri.",
     "export_dialog.project_track_video_layer": "Lapisan video {number}",

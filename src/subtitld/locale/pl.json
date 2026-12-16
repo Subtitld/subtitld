@@ -1673,8 +1673,6 @@
     "video_layer.mask_label": "Maska na warstwie {layer}",
     "video_layer.mask_missing": "Jej maski nie ma w tym projekcie",
     "video_layer.invert_mask": "Odwróć: pokaż tę warstwę wszędzie poza jej maską",
-    "video_layer.feather": "Wtapianie krawędzi",
-    "video_layer.feather_tip": "Zmiękcza krawędź maski, w pikselach obrazu o 1080 liniach",
     "collab.renders_share": "Udostępniaj rendery warstw wideo",
     "collab.renders_share_tip": "Warstwa wideo wygenerowana na jednym komputerze trafia do pozostałych osób w projekcie, bezpośrednio i szyfrowana, więc nikt nie musi jej generować ponownie. Wyłączone: ten komputer ich nie wysyła ani nie odbiera, generuje własne.",
     "export_dialog.project_track_video_layer": "Warstwa wideo {number}",

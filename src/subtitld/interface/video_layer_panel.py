@@ -3,8 +3,9 @@ subtitles panel's editor. A video layer has no text box: where a subtitle's
 text is typed, its pile of effects (interface.video_layer_pile), run
 first to last. At the right of the line under it, where a subtitle has its
 speaker, its strip (`strip`): its type (a picture layer or a mask) and the
-layer it is on; at its left, a picture layer's mask, and once one is
-picked its Invert and Feather.
+layer it is on; at its left, a picture layer's mask, only while the
+timeline has one, with Invert inside it before its label once one is
+picked.
 
 Renders are made by themselves (modules.video_layer_render.Automatic): a
 line over the pile says so only while one is made, or when one cannot be.
@@ -18,7 +19,7 @@ effects are those Subtitld and the add-ons installed offer
 Masks (modules.video_layer_masks): the type makes the layer a mask, or a
 picture layer again. A mask is the alpha of its pile's picture. A picture
 layer has the mask it is laid through (none, or one of the project's
-masks), Invert and Feather. A layer's region, and the whole picture when
+masks) and Invert. Feather has no control: a file's is kept. A layer's region, and the whole picture when
 it has none, stay the app's own (no choice of them here).
 """
 
@@ -35,6 +36,28 @@ from subtitld.modules import (cue_kinds, history, session, video_layer_chain, vi
 class _Choice(utils.LabeledComboBox):
     """A choice among the layer's, in the panels' own look (its label in
     front of it), not the slanted look of the editor's bottom line."""
+
+    def __init__(self, parent=None):
+        self.lead = None
+        super().__init__(parent)
+
+    def set_lead(self, widget):
+        """`widget` inside the field, before the label, on the label's own
+        darker segment (which widens to take it)."""
+        self.lead = widget
+        self.layout().insertWidget(0, widget, 0, Qt.AlignVCenter)
+        self._fit_label()
+
+    def _fit_label(self):
+        super()._fit_label()
+        if self.lead is not None and not self.lead.isHidden():
+            self.lead.ensurePolished()
+            self._label_width += self.lead.sizeHint().width()
+
+    def lead_shown(self, shown):
+        self.lead.setVisible(shown)
+        self._fit_label()
+        self.update()
 
     def fit(self):
         """As wide as its longest item, padding and arrow too."""
@@ -96,28 +119,15 @@ class VideoLayerPanel(QWidget):
         self.mask_box.layout().addWidget(self.mask_selector)
         self.mask_selector.combobox.activated.connect(self._mask_picked)
 
-        # Its mask's Invert and Feather, beside it, shown once a mask is picked.
+        # Its mask's Invert, inside the mask's choice, before its label,
+        # shown once a mask is picked.
         self.invert_button = QPushButton()
         self.invert_button.setObjectName('video_layer_mask_invert_button')
-        self.invert_button.setProperty('class', 'subtitle_formatting_button')
         self.invert_button.setCheckable(True)
         self.invert_button.setIcon(theme.icon('video_layer_mask_invert.svg'))
         self.invert_button.clicked.connect(self._invert_clicked)
-        self.mask_box.layout().addWidget(self.invert_button)
-
-        self.feather_selector = utils.LabeledDoubleSpinBox()
-        self.feather_selector.setObjectName('video_layer_mask_feather')
-        # Whole pixels.
-        self.feather_spin = self.feather_selector.spinbox
-        self.feather_spin.setDecimals(0)
-        self.feather_spin.setRange(0, int(video_layer_masks.MAX_FEATHER))
-        self.feather_spin.setSuffix(' px')
-        self.feather_spin.setKeyboardTracking(False)
-        self.feather_spin.valueChanged.connect(self._feather_changed)
-        # Narrow, its name on hover: the line also has the layer's type and layer.
-        self.feather_selector.label.setVisible(False)
-        self.feather_spin.setFixedWidth(64)
-        self.mask_box.layout().addWidget(self.feather_selector)
+        self.invert_button.setVisible(False)
+        self.mask_selector.set_lead(self.invert_button)
 
         # Where its render is: said only while it is made, or when it could not be.
         self.state_label = QLabel()
@@ -142,8 +152,15 @@ class VideoLayerPanel(QWidget):
     def setVisible(self, visible):
         super().setVisible(visible)
         self.strip.setVisible(visible)
-        self.mask_box.setVisible(bool(visible) and self._current() is not None
-                                 and not cue_kinds.is_mask(self._current()))
+        self.mask_box.setVisible(bool(visible) and self._offers_masks())
+
+    def _offers_masks(self):
+        """A picture layer has a mask's choice only while the timeline has a
+        mask (or it is still laid through one that is gone)."""
+        cue = self._current()
+        if cue is None or cue_kinds.is_mask(cue):
+            return False
+        return bool(video_layer_masks.masks(session.SUBTITLE.segments)) or bool(video_layer_masks.link_of(cue))
 
     def _current(self):
         cue = self.layer()
@@ -189,7 +206,7 @@ class VideoLayerPanel(QWidget):
         self.type_selector.fit()
         if not mask:
             self._fill_masks(cue)
-        self.mask_box.setVisible(not mask and not self.isHidden())
+        self.mask_box.setVisible(not self.isHidden() and self._offers_masks())
         self.pile.refresh()
         self.refresh_state()
 
@@ -217,18 +234,12 @@ class VideoLayerPanel(QWidget):
         combo.setMinimumContentsLength(6)
         combo.setSizeAdjustPolicy(combo.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         linked = bool(current)
-        self.invert_button.setVisible(linked)
-        self.feather_selector.setVisible(linked)
         self.invert_button.blockSignals(True)
         self.invert_button.setChecked(bool(link.get('invert')))
         self.invert_button.blockSignals(False)
         self.invert_button.setToolTip(_('video_layer.invert_mask'))
         self.invert_button.setAccessibleName(_('video_layer.invert_mask'))
-        self.feather_spin.blockSignals(True)
-        self.feather_spin.setValue(int(round(float(link.get('feather') or 0))))
-        self.feather_spin.blockSignals(False)
-        self.feather_spin.setToolTip(_('video_layer.feather') + ': ' + _('video_layer.feather_tip'))
-        self.feather_spin.setAccessibleName(_('video_layer.feather'))
+        self.mask_selector.lead_shown(linked)
 
     def refresh_state(self):
         """Where the shown layer's render is: said while it is made (made by
@@ -322,5 +333,3 @@ class VideoLayerPanel(QWidget):
     def _invert_clicked(self, checked):
         self._set_link(lambda link: link.update(invert=bool(checked)))
 
-    def _feather_changed(self, value):
-        self._set_link(lambda link: link.update(feather=float(value)))
