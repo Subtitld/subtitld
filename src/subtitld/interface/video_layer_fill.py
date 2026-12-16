@@ -7,6 +7,11 @@ adds one there (the colour the gradient has there), dragging one moves it,
 dragging it well off the bar takes it away (two are always kept),
 double-clicking one picks its colour, as does the colour button beside the
 bar for the one selected.
+
+While a stop is dragged, or a colour tried in the colour dialog,
+`previewing(settings)` gives what the preview shows before anything is
+kept; `preview_ended` when it is let go or the dialog cancelled (a kept
+change comes as `changed`).
 """
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -53,12 +58,27 @@ def interpolated(stops, position):
     return QColor(stops[-1][1])
 
 
+def ask_color(initial, parent, trying):
+    """The colour dialog, from `initial`; `trying(color name)` as the colour
+    in it changes. The colour picked ('#AARRGGBB'), or None when cancelled."""
+    dialog = QColorDialog(QColor(initial), parent)
+    dialog.setOption(QColorDialog.ShowAlphaChannel)
+    dialog.currentColorChanged.connect(lambda color: color.isValid() and trying(color.name(QColor.HexArgb)))
+    if dialog.exec() and dialog.selectedColor().isValid():
+        return dialog.selectedColor().name(QColor.HexArgb)
+    return None
+
+
 class GradientBar(QWidget):
     """A gradient's stops on a bar. `changed(stops)` after an edit is let
-    go; `selected_changed(index)` when another stop is selected."""
+    go; `selected_changed(index)` when another stop is selected;
+    `previewing(stops)` while one is dragged or its colour tried,
+    `preview_ended` when that ends with nothing kept."""
 
     changed = Signal(list)
     selected_changed = Signal(int)
+    previewing = Signal(list)
+    preview_ended = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -149,6 +169,8 @@ class GradientBar(QWidget):
         self.torn = len(self.stops) > 2 and abs(point.y() - (BAR_HEIGHT + HANDLE / 2)) > TEAR_OFF
         self.stops[self.dragging][0] = round(self._position(point.x()), 4)
         self.update()
+        shown = [list(stop) for index, stop in enumerate(self.stops) if not (self.torn and index == self.dragging)]
+        self.previewing.emit(sorted(shown, key=lambda stop: stop[0]))
 
     def mouseReleaseEvent(self, event):
         if self.dragging is None:
@@ -180,12 +202,20 @@ class GradientBar(QWidget):
         return self.stops[self.selected][1] if self.stops else builtin.DEFAULT_COLOR
 
     def pick_color(self):
-        color = QColorDialog.getColor(QColor(self.selected_color()), self, options=QColorDialog.ShowAlphaChannel)
-        if color.isValid():
-            self.stops[self.selected][1] = color.name(QColor.HexArgb)
+        index, before = self.selected, self.selected_color()
+
+        def trying(name):
+            self.stops[index][1] = name
             self.update()
-            self.selected_changed.emit(self.selected)
+            self.previewing.emit(self.value())
+        color = ask_color(before, self, trying)
+        self.stops[index][1] = color or before
+        self.update()
+        self.selected_changed.emit(self.selected)
+        if color and color != before:
             self.changed.emit(self.value())
+        else:
+            self.preview_ended.emit()
 
     def value(self):
         return [list(stop) for stop in self.stops]
@@ -224,9 +254,12 @@ def _labelled(label, control, unit=None):
 
 
 class FillEditor(QWidget):
-    """Fill's settings; `changed(settings)` after each change."""
+    """Fill's settings; `changed(settings)` after each change;
+    `previewing(settings)` and `preview_ended` as GradientBar's."""
 
     changed = Signal(dict)
+    previewing = Signal(dict)
+    preview_ended = Signal()
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -260,6 +293,8 @@ class FillEditor(QWidget):
         stops_line.setSpacing(6)
         self.bar = GradientBar()
         self.bar.changed.connect(lambda stops: self._set(stops=stops))
+        self.bar.previewing.connect(lambda stops: self._preview(stops=stops))
+        self.bar.preview_ended.connect(self.preview_ended)
         self.bar.selected_changed.connect(lambda _index: paint(self.stop_color, self.bar.selected_color()))
         stops_line.addWidget(self.bar, 1)
         self.stop_color = _color_button(self.bar.selected_color(), _('video_layer.fill.stop_color'))
@@ -325,9 +360,20 @@ class FillEditor(QWidget):
                   radius=self.radius.value() / 100)
 
     def _pick_color(self):
-        color = QColorDialog.getColor(QColor(self.settings['color']), self, options=QColorDialog.ShowAlphaChannel)
-        if color.isValid():
-            self._set(color=color.name(QColor.HexArgb))
+        before = self.settings['color']
+
+        def trying(name):
+            paint(self.color, name)
+            self._preview(color=name)
+        color = ask_color(before, self, trying)
+        paint(self.color, color or before)
+        if color and color != before:
+            self._set(color=color)
+        else:
+            self.preview_ended.emit()
+
+    def _preview(self, **change):
+        self.previewing.emit(builtin.fill_settings(dict(self.settings, **change)))
 
     def _set(self, **change):
         settings = builtin.fill_settings(dict(self.settings, **change))

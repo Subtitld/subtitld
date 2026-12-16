@@ -15,6 +15,13 @@ region, with a colour or a gradient. Its settings:
 
 Colours may be see-through. It does not read the picture, so a pile with
 only it is made without decoding the video.
+
+**Live**: a pile whose effects switched on are all of LIVE (they read no
+picture and are quick to draw) is drawn by the preview itself, straight
+from its settings (`live_image`), so a change shows at once; its render is
+still made, for the layers above that read it and for exports. While a
+control is being dragged, `preview(uid, settings)` gives the settings
+shown before they are kept (`end_preview(uid)`).
 """
 
 import math
@@ -127,6 +134,51 @@ def patches(effect_id, settings, width, height, first, end):
         data = png(fill_image(settings, width, height))
         return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
     raise ValueError(f'{effect_id} is not one of Subtitld\'s effects')
+
+
+LIVE = (FILL,)
+_previewing = {}
+
+
+def preview(uid, settings):
+    """Pile entry `uid` is shown with `settings` until end_preview(uid) (a
+    control being dragged: nothing kept yet)."""
+    _previewing[str(uid)] = dict(settings)
+
+
+def end_preview(uid=None):
+    if uid is None:
+        _previewing.clear()
+    else:
+        _previewing.pop(str(uid), None)
+
+
+def live(cue):
+    """Whether the preview draws `cue`'s pile itself (see above)."""
+    from subtitld.modules import video_layer_chain
+    items = video_layer_chain.active(cue)
+    return bool(items) and all(item['id'] in LIVE for item in items)
+
+
+def live_settings(cue):
+    """[(effect id, settings)] the preview draws `cue` with, previews included."""
+    from subtitld.modules import video_layer_chain
+    return [(item['id'], _previewing.get(str(item.get('uid')), item.get('settings')))
+            for item in video_layer_chain.active(cue)]
+
+
+def live_image(steps, width, height):
+    """A live pile's picture (`steps`: live_settings()), each effect over
+    the one before: a QImage (ARGB32 premultiplied) the picture's size."""
+    from PySide6.QtGui import QImage, QPainter
+    image = QImage(max(1, int(width)), max(1, int(height)), QImage.Format_ARGB32_Premultiplied)
+    image.fill(0)
+    painter = QPainter(image)
+    for effect_id, settings in steps:
+        if effect_id == FILL:
+            painter.fillRect(image.rect(), brush(settings, image.width(), image.height()))
+    painter.end()
+    return image
 
 
 def effects():

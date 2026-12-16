@@ -3,8 +3,13 @@
 For the frame on screen (the media time of the frame painted, not the
 playhead's), each video layer showing whose render is whole in the store
 (modules.video_layer_store) draws its patch for that frame, lowest layer
-first, under the titles and subtitles. A layer with no render, or one out of
-date, draws nothing; its lane says so.
+first, under the titles and subtitles. While a layer's render is made again
+(its pile changed), the one made before for it is drawn: the picture does
+not blink out and back. A layer never made draws nothing; its lane says so.
+
+A live pile (modules.video_layer_builtin.live: Fill) is not read from the
+store: it is drawn here from its settings, at the preview renders' size, so
+a change, even one being dragged, shows at once.
 
 Reading and decoding run on two threads of their own: the preview asks for
 what it needs and draws what has come, and an image that comes back has it
@@ -28,12 +33,21 @@ import threading
 from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QImage
 
-from subtitld.modules import cue_kinds, session, video_layer_chain, video_layer_masks, video_layer_store, video_layers
+from subtitld.modules import (cue_kinds, session, video_layer_builtin, video_layer_chain, video_layer_masks,
+                              video_layer_render, video_layer_store, video_layers)
 
 log = logging.getLogger(__name__)
 
 PATCHES_KEPT = 160
 AHEAD_SECONDS = 0.5
+
+
+class _Live(QObject):
+    """`changed`: a live pile's settings tried (not kept): paint again."""
+    changed = Signal()
+
+
+live = _Live()
 
 
 def _signature(segments):
@@ -54,6 +68,7 @@ class PatchPainter(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.known.connect(self._known)
+        live.changed.connect(self.ready)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
@@ -65,6 +80,10 @@ class PatchPainter(QObject):
         self.keys_for = None
         self.keys = {}
         self.closed = False
+        self.size = None                # the preview renders' (width, height), with the fingerprint
+        self.live_images = OrderedDict()  # repr(steps) -> QImage
+        self.latest_keys = {}           # cue id -> the render last made for it (store.latest)
+        self.shown = {}                 # cue id -> (frame, patch, key) last drawn for it
 
     def close(self):
         self.closed = True
@@ -79,6 +98,7 @@ class PatchPainter(QObject):
                 self.images.clear()
                 self.asked.clear()
                 self.masked.clear()
+                self.shown.clear()
             else:
                 for item in [item for item in self.images if item[0] == key]:
                     del self.images[item]
@@ -87,6 +107,7 @@ class PatchPainter(QObject):
                 self.asked = {item for item in self.asked if item[0] != key}
             # A generated mask's render may be the one made again.
             self.keys_for = None
+            self.latest_keys.clear()
         self.ready.emit()
 
     def _media(self):
@@ -102,8 +123,10 @@ class PatchPainter(QObject):
 
     def _work_out_fingerprint(self, path):
         value = video_layers.media_fingerprint(path)
+        width, height = video_layers.picture_size(path)
         if self.closed or path != self.fingerprint_for:
             return
+        self.size = video_layers.render_size(width, height) if width > 0 and height > 0 else None
         self.fingerprint = value or ''
         self.known.emit()
         self.ready.emit()
@@ -154,21 +177,70 @@ class PatchPainter(QObject):
         frame = video_layers.frame_of(at, rate)
         out = []
         for cue in showing:
-            key = keys.get(id(cue))
-            if not key:
+            if not video_layer_chain.has_effects(cue):
                 continue
-            found = self._get(store, key, frame)
+            if video_layer_builtin.live(cue):
+                found = self._live(cue)
+                key = ('live', repr(video_layer_builtin.live_settings(cue)))
+            else:
+                key = keys.get(id(cue))
+                if not key:
+                    continue
+                found = self._get(store, key, frame)
+                ready = video_layer_render.state(cue, segments, self.fingerprint, rate) == video_layer_render.READY
+                if found is None and not ready:
+                    # Being made again: the one made before meanwhile.
+                    previous = self._latest(store, cue.get('id'))
+                    if previous and previous != key:
+                        found = self._get(store, previous, frame)
+                        if found or not self._read_yet(store, previous, frame):
+                            key = previous
+                # Until the frame is read (just asked for, or a render just
+                # made), what was drawn for it before, if that was its render
+                # or the one before: the picture does not blink.
+                seen = self.shown.get(cue.get('id'))
+                if found is None and seen is not None and seen[0] == frame and not self._read_yet(store, key, frame) \
+                        and (ready or seen[2] == key):
+                    found, key = seen[1], seen[2]
+                if found:
+                    self.shown[cue.get('id')] = (frame, found, key)
             if found:
                 matte = self.mattes.get(id(cue))
                 if matte is not None:
                     found = self._through(matte, key, frame, found)
                 if found:
                     out.append(found[:2])
-            if playing:
+            if playing and isinstance(key, str):
                 last = min(video_layers.frame_range(cue, rate)[1], frame + int(AHEAD_SECONDS * rate) + 1)
                 for ahead in range(frame + 1, last):
                     self._get(store, key, ahead)
         return out
+
+    def _read_yet(self, store, key, frame):
+        with self.lock:
+            return (key, frame) in self.images
+
+    def _latest(self, store, cue_id):
+        """The render last made for a layer (kept until a render is made or read again)."""
+        if cue_id not in self.latest_keys:
+            self.latest_keys[cue_id] = store.latest(cue_id)
+        return self.latest_keys[cue_id]
+
+    def _live(self, cue):
+        """A live pile's picture, kept by its settings."""
+        # The picture's size not known (not probed): 16:9.
+        width, height = self.size or (640, 360)
+        steps = video_layer_builtin.live_settings(cue)
+        item = repr(steps)
+        image = self.live_images.get(item)
+        if image is None:
+            image = video_layer_builtin.live_image(steps, width, height)
+            self.live_images[item] = image
+            while len(self.live_images) > 8:
+                self.live_images.popitem(last=False)
+        else:
+            self.live_images.move_to_end(item)
+        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
 
     def _through(self, matte, key, frame, found):
         """A patch laid through its layer's mask at `frame`: kept, as the

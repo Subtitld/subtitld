@@ -36,14 +36,18 @@ def _icon_button(icon, tooltip):
     return button
 
 
-def settings_widget(effect, settings, on_set):
+def settings_widget(effect, settings, on_set, on_preview=None):
     """The settings of `effect` for its section: Fill's own editor, or a
     control for each field an add-on declares. `on_set(settings)` with the
-    whole settings after each change."""
+    whole settings after each change; `on_preview(settings or None)` while
+    one is tried before it is kept (None: it ended with nothing kept)."""
     if effect is not None and effect.id == video_layer_builtin.FILL:
         from subtitld.interface.video_layer_fill import FillEditor
         editor = FillEditor(settings)
         editor.changed.connect(on_set)
+        if on_preview is not None:
+            editor.previewing.connect(on_preview)
+            editor.preview_ended.connect(lambda: on_preview(None))
         return editor
     widget = QWidget()
     layout = QVBoxLayout(widget)
@@ -165,7 +169,8 @@ class EffectPile(QWidget):
         header.addWidget(remove)
         section.power = power
         section.set_content(settings_widget(effect, entry.get('settings'),
-                                            lambda settings, uid=entry['uid']: self._set_settings(uid, settings)))
+                                            lambda settings, uid=entry['uid']: self._set_settings(uid, settings),
+                                            lambda settings, uid=entry['uid']: self._preview(uid, settings)))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
         section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
@@ -238,7 +243,19 @@ class EffectPile(QWidget):
                 item['enabled'] = False
         self._edit(switch)
 
+    def _preview(self, uid, settings):
+        """Settings tried, not kept yet: the preview draws them (a live pile's), or
+        stops (None)."""
+        from subtitld.interface import video_layer_patches
+        if settings is None:
+            video_layer_builtin.end_preview(uid)
+        else:
+            video_layer_builtin.preview(uid, settings)
+        video_layer_patches.live.changed.emit()
+
     def _set_settings(self, uid, settings):
+        video_layer_builtin.end_preview(uid)
+
         def change(entries):
             item = next(item for item in entries if item['uid'] == uid)
             if item.get('settings') == settings:

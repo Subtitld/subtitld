@@ -191,6 +191,51 @@ layer['effects'] = pile(('a/other', {}))
 check('changed, out of date: not drawn', wait(lambda: painter.layers(1.52), 0.5), False)
 layer['effects'] = kept
 check('back as it was: drawn again', wait(lambda: painter.layers(1.52)), True)
+
+print('made again: the render made before drawn meanwhile')
+store.finish(key, 'v')                      # the layer's latest
+painter.forget(key)
+wait(lambda: painter.layers(1.52))
+layer['effects'] = pile(('a/other', {}))
+other = video_layers.render_key(layer, session.SUBTITLE.segments, fingerprint, 25)
+from subtitld.modules import video_layer_render
+video_layer_render.forget_states()
+drawn = painter.layers(1.52)
+check('at once: the one before, not a blink', (len(drawn), drawn and drawn[0][1].pixelColor(1, 1).name()),
+      (1, '#ff0000'))
+check('a frame read for the first time: the one before too', wait(lambda: painter.layers(1.52), 0.5), True)
+blue = png(QColor('#0000ff'))
+store.begin(other, 'a/other', 25, 1280, 720, 25, 75)
+store.add(other, 38, (640, 360, 8, 4), blue)
+store.finish(other, 'v')
+video_layer_render.forget_states()
+painter.forget(other)
+check('the new one drawn, the old one until it is read',
+      (painter.layers(1.52)[0][1].pixelColor(1, 1).name(),
+       wait(lambda: painter.layers(1.52)[0][1].pixelColor(1, 1).name() == '#0000ff')), ('#ff0000', True))
+layer['effects'] = []
+check('no effect switched on: nothing, not the one before', painter.layers(1.52), [])
+
+print('live: Fill drawn by the preview itself')
+from subtitld.modules import video_layer_builtin, video_layer_chain
+layer['effects'] = pile((video_layer_builtin.FILL, {'kind': 'color', 'color': '#ff00ff00'}))
+uid = layer['effects'][0]['uid']
+drawn = painter.layers(1.52)
+check('at once, the whole picture, no render', (len(drawn), drawn and (drawn[0][0].width(), drawn[0][0].height()),
+                                                 drawn and drawn[0][1].pixelColor(5, 5).name()),
+      (1, (1.0, 1.0), '#00ff00'))
+check('every frame of it', painter.layers(2.5)[0][1].pixelColor(5, 5).name(), '#00ff00')
+layer['effects'][0]['settings'] = {'kind': 'linear', 'angle': 0,
+                                   'stops': [[0, '#ffff0000'], [1, '#ff0000ff']]}
+image = painter.layers(1.52)[0][1]
+check('changed: shown at once', (image.pixelColor(0, 5).red() > 200, image.pixelColor(image.width() - 1, 5).blue() > 200),
+      (True, True))
+video_layer_builtin.preview(uid, {'kind': 'color', 'color': '#ffffff00'})
+check('a setting being dragged: shown before it is kept', painter.layers(1.52)[0][1].pixelColor(5, 5).name(), '#ffff00')
+video_layer_builtin.end_preview(uid)
+check('let go with nothing kept: as it is', painter.layers(1.52)[0][1].pixelColor(0, 5).red() > 200, True)
+layer['effects'] = pile((video_layer_builtin.FILL, {}), ('a/b', {}))
+check('with an effect of an add-on: not live', video_layer_builtin.live(layer), False)
 painter.close()
 
 print('colours: as the preview shows the picture')

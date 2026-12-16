@@ -407,6 +407,14 @@ one effect.
   video's own size first (`make_full`, from the export's thread). The
   export dialog's still uses the preview renders, or the full ones when
   only those are made.
+- **Live preview** (2026-12-15): a pile of Fill alone (all its effects
+  switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
+  its settings, so a change, and a stop dragged or a colour tried in the
+  colour dialog before it is kept, shows at once; its render is still
+  made, for layers above that read it and for exports. Any other layer,
+  while its render is made again, shows the one made before (the store's
+  `latest`), and a frame not read yet shows what was drawn for it: no
+  blink out and back.
 
 ## Milestones
 

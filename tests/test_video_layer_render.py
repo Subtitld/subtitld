@@ -255,6 +255,27 @@ check('its section kept (not built again) while it is edited', pile.sections[-1]
 editor.bar.mousePressEvent(type('E', (), {'button': lambda self: Qt.LeftButton,
                                           'position': lambda self: QPointF(editor.bar.width() / 2, 4)})())
 check('a click on the bar: a stop more', len(fresh['effects'][1]['settings']['stops']), 3)
+fill_uid = fresh['effects'][1]['uid']
+kept_stops = fresh['effects'][1]['settings']['stops']
+editor.bar.dragging, editor.bar.torn = 1, False      # the middle stop, held
+editor.bar.mouseMoveEvent(type('E', (), {'position': lambda self: QPointF(editor.bar.width() * 0.8, 4)})())
+check('a stop dragged: the preview shows it, nothing kept yet',
+      (video_layer_builtin.live_settings(fresh)[1][1]['stops'] != kept_stops,
+       fresh['effects'][1]['settings']['stops'] == kept_stops), (True, True))
+editor.bar.mouseReleaseEvent(None)
+check('let go: kept, the preview from what is kept',
+      (fresh['effects'][1]['settings']['stops'] != kept_stops,
+       video_layer_builtin.live_settings(fresh)[1][1] == fresh['effects'][1]['settings']), (True, True))
+import subtitld.interface.video_layer_fill as fill_module  # noqa: E402
+real_ask = fill_module.ask_color
+fill_module.ask_color = lambda initial, parent, trying: (trying('#ff123456'), None)[1]
+seen = []
+editor.previewing.connect(lambda settings: seen.append(settings))
+editor.bar.pick_color()
+check('a colour tried, then cancelled: shown while tried, nothing kept, the preview back',
+      (any('#ff123456' in str(item['stops']) for item in seen), '#ff123456' in str(fresh['effects'][1]['settings']),
+       fill_uid in video_layer_builtin._previewing), (True, False, False))
+fill_module.ask_color = real_ask
 uid = fresh['effects'][1]['uid']
 pile._move(uid, -1)
 check('moved down the pile: first now', [e['id'] for e in fresh['effects']],
