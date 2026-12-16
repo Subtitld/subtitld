@@ -3004,6 +3004,10 @@ class Timeline(QWidget):
 
         if (widget.subtitle_is_clicked or widget.subtitle_start_is_clicked or widget.subtitle_end_is_clicked):
             session.set_unsaved()
+        if widget._kept_layers:
+            # Let go: a layer left empty has no lane any more.
+            widget._kept_layers = frozenset()
+            widget._apply_geometry()
         widget.subtitle_is_clicked = False
         widget.subtitle_start_is_clicked = False
         widget.subtitle_end_is_clicked = False
@@ -3346,6 +3350,10 @@ class Timeline(QWidget):
                         widget.is_smart_splicing['position'] = event.pos().x()
                         _timed_split_halves(widget, widget.subtitle_under_the_cursor)
 
+        if widget.subtitle_is_clicked and widget.is_cursor_pressing:
+            # A video layer dragged up or down: onto the layer under the pointer.
+            widget._drag_to_layer(session.SUBTITLE.selected, event.pos().y())
+
         if session.SUBTITLE.selected is not None and session.SUBTITLE.selected in session.SUBTITLE.segments:
             # Its neighbours on its own line: with speaker tracks, the
             # subtitles of another speaker neither stop nor follow it.
@@ -3504,6 +3512,50 @@ class Timeline(QWidget):
         widget._apply_geometry()
         event.accept()
 
+    def video_layer_at(widget, y):
+        """The layer whose lane is at `y`: one of the lanes shown, or the
+        layer above the top one in a lane's height over it; None elsewhere."""
+        lanes = getattr(widget, 'video_lanes', {}) or {}
+        for number, (top, height) in lanes.items():
+            if top - 1 <= y < top + height + 1:
+                return number
+        if lanes:
+            number = max(lanes)
+            top, height = lanes[number]
+            if top - height - 2 <= y < top and number < cue_kinds.MAX_LAYER:
+                return number + 1
+        return None
+
+    def _drag_to_layer(widget, cue, y):
+        """Put the video layer being dragged on the layer under `y`, when
+        nothing on that layer is where it is in time. The drag's one undo
+        step takes it back. True when it moved."""
+        if not isinstance(cue, dict) or cue_kinds.kind_of(cue) != cue_kinds.VIDEO \
+                or cue not in session.SUBTITLE.segments:
+            return False
+        number = widget.video_layer_at(y)
+        if number is None or number == cue_kinds.layer_of(cue):
+            return False
+        for other in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.VIDEO):
+            if other is not cue and cue_kinds.layer_of(other) == number \
+                    and other['start'] < cue['end'] and cue['start'] < other['end']:
+                return False
+        from subtitld.modules import history
+        if not widget.subtitle_drag_recorded:
+            history.history_append()
+            widget.subtitle_drag_recorded = True
+        if not widget._kept_layers:
+            widget._kept_layers = frozenset({cue_kinds.layer_of(cue)})
+        cue['layer'] = number
+        widget._apply_geometry()
+        session.set_unsaved()
+        from subtitld.interface import left_panel_subtitleslist
+        window = widget.window()
+        if hasattr(window, 'left_panel_subtitleslist_video_layer_panel'):
+            left_panel_subtitleslist.video_layer_changed(window, panel=True)
+        widget.update()
+        return True
+
     def _apply_geometry(widget):
         """Where each kind of cue's lane and the waveform are, as the look
         says. The subtitles' lane is subtitle_y and subtitle_height, where
@@ -3553,15 +3605,19 @@ class Timeline(QWidget):
         widget.waveform_y = look['waveform_top']
         widget.waveform_height = max(0, height - look['waveform_top'] - look['waveform_bottom'])
 
-    @staticmethod
-    def _present_kinds():
+    _kept_layers = frozenset()       # layers whose lanes stay while a video layer is dragged off them
+
+    def _present_kinds(widget):
         """The kinds of cue other than subtitles the project has, and
-        ('video', n) for each layer its video layers are on."""
+        ('video', n) for each layer its video layers are on (and the one a
+        video layer being dragged left, until it is let go: the lanes do not
+        move under the pointer)."""
         kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
         present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
         if cue_kinds.VIDEO in kinds:
             present.add(cue_kinds.VIDEO)
             present.update((cue_kinds.VIDEO, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments))
+            present.update((cue_kinds.VIDEO, number) for number in widget._kept_layers)
         return frozenset(present)
 
     def lane(widget, kind):
