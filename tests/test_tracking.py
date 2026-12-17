@@ -13,7 +13,7 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from subtitld.modules import keyframes, position, tracking
+from subtitld.modules import keyframes, position, tracking, video_layer_masks  # noqa: F401 (registers region)
 
 fails = []
 
@@ -54,9 +54,16 @@ check('no samples is no tracking', tracking.clean({'reference': 0, 'samples': []
 found = tracking.clean({'reference': 0.5, 'samples': [[0.04, 0.5, 0.5, 0.1, 0.1, 2], 'bad', [0, 0.4, 0.5, -1, 0.1, 0.5],
                                                        [-1, 0, 0, 0, 0, 1]],
                         'links': [{'channel': 'x', 'property': 'position.h'}, {'channel': 'x', 'property': 'position.v'},
-                                  {'channel': 'z', 'property': 'position.v'}, {'channel': 'y', 'property': 'region'}]})
+                                  {'channel': 'x', 'property': 'position.h', 'factor': 2},
+                                  {'channel': 'z', 'property': 'position.v'}, {'channel': 'y', 'property': 'region'},
+                                  {'channel': 'w', 'property': 'position.v', 'factor': 1.0},
+                                  {'channel': 'h', 'property': 'region.h', 'factor': 'bad'},
+                                  {'channel': 'y', 'property': 'region.x', 'factor': -500}]})
 check('samples sorted, bad ones dropped, clamped', found['samples'], [[0.0, 0.4, 0.5, 0.0, 0.1, 0.5], [0.04, 0.5, 0.5, 0.1, 0.1, 1.0]])
-check('one link a channel, to a margin', found['links'], [{'channel': 'x', 'property': 'position.h'}])
+check('one link a channel and property, to what a channel may drive, a factor of 1 not said, the factor clamped',
+      found['links'], [{'channel': 'x', 'property': 'position.h'}, {'channel': 'x', 'property': 'position.v'},
+                       {'channel': 'w', 'property': 'position.v'}, {'channel': 'h', 'property': 'region.h'},
+                       {'channel': 'y', 'property': 'region.x', 'factor': -100.0}])
 check('defaults', (found['smoothing'], found['tolerance']), (tracking.DEFAULT_SMOOTHING, tracking.DEFAULT_TOLERANCE))
 subtitle = cue()
 tracking.store(subtitle, {'nonsense': 1})
@@ -199,6 +206,68 @@ check('in order', joined['samples'][25][0], 1.0)
 other = dict(second, links=[])
 check('different links: the first\'s only', len(tracking.join(a, cue(start=11.0, end=12.0, tracking=other))['samples']), 25)
 check('only the second tracked: moved', tracking.join(cue(start=10.0, end=11.0), b)['samples'][0][0], 1.0)
+
+print('A factor')
+xs = [0.5 + 0.1 * i / 49 for i in range(50)]
+ys = [0.5] * 50
+subtitle = cue(text='Bottom', position={'h': '0%', 'v': '20%'})
+tracking.apply(subtitle, track(xs, ys, links=[{'channel': 'x', 'property': 'position.v', 'factor': 0.5}]), free=False)
+near('half as far', position.as_percent(position.at(subtitle, 1.96).v), 15.0, 0.15)
+subtitle = cue(text='Bottom', position={'h': '0%', 'v': '20%'})
+tracking.apply(subtitle, track(xs, ys, links=[{'channel': 'x', 'property': 'position.v', 'factor': -1}]), free=False)
+near('-1 the other way', position.as_percent(position.at(subtitle, 1.96).v), 30.0, 0.15)
+subtitle = cue(text='Bottom', position={'h': '0%', 'v': '20%'})
+tracking.apply(subtitle, track(xs, ys, links=[{'channel': 'x', 'property': 'position.v'},
+                                              {'channel': 'y', 'property': 'position.v'}]), free=False)
+near('two channels on one margin add up', position.as_percent(position.at(subtitle, 1.96).v), 10.0, 0.15)
+
+
+def sized(ws, hs, links, reference=0.0):
+    samples = [[i / RATE, 0.5, 0.5, w, h, 0.9] for i, (w, h) in enumerate(zip(ws, hs))]
+    return tracking.clean({'tracker': 'test/fake', 'reference': reference, 'samples': samples, 'links': links,
+                           'smoothing': 0.0, 'tolerance': 0.002})
+
+
+print('The size channels')
+ws = [0.1 + 0.2 * i / 49 for i in range(50)]
+hs = [0.1] * 50
+times, found = tracking.changes(sized(ws, hs, []))
+near('wider since the reference frame', found['w'][-1], 0.2, 1e-9)
+near('as tall', found['h'][-1], 0.0, 1e-9)
+subtitle = cue(text='Bottom', position={'h': '0%', 'v': '20%'})
+tracking.apply(subtitle, sized(ws, hs, [{'channel': 'w', 'property': 'position.v', 'factor': 0.5}]), free=False)
+near('a size moves a margin', position.as_percent(position.at(subtitle, 1.96).v), 10.0, 0.15)
+
+print('A region sized about its centre')
+mask = {'start': 0.0, 'end': 4.0, 'kind': 'video', 'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}}
+tracking.apply(mask, sized(ws, hs, [{'channel': 'w', 'property': 'region.w'},
+                                    {'channel': 'w', 'property': 'region.h', 'factor': 0.5}]))
+end = keyframes.value_at(mask, 'region', 1.96)
+near('wider', end['w'], 0.4, 0.002)
+near('taller by half as much', end['h'], 0.3, 0.002)
+near('about the centre, across', end['x'] + end['w'] / 2, 0.3, 0.002)
+near('and down', end['y'] + end['h'] / 2, 0.3, 0.002)
+check('two keys for a straight change', len(keyframes.of(mask)['region']), 2)
+
+print('Any registered one-number property')
+keyframes.register('test.spin', keyframes.ANGLE, cues=('subtitle',))
+keyframes.register('test.fade', keyframes.NUMBER, cues=('subtitle',), clamp=(0.0, 1.0))
+keyframes.register('test.label', keyframes.DISCRETE, cues=('subtitle',))
+subtitle = cue(test={'spin': 10, 'fade': 0.5})
+check('a subtitle may drive it, not a discrete one', [target for target in tracking.targets_for(subtitle)
+                                                      if target.startswith('test.')], ['test.spin', 'test.fade'])
+check('kept', tracking.clean_links([{'channel': 'x', 'property': 'test.spin'},
+                                    {'channel': 'x', 'property': 'test.label'}]),
+      [{'channel': 'x', 'property': 'test.spin'}])
+tracking.apply(subtitle, track(xs, ys, links=[{'channel': 'x', 'property': 'test.spin'},
+                                              {'channel': 'x', 'property': 'test.fade', 'factor': 10}]))
+near('a picture across is a turn: 0.1 of it, 36 degrees', keyframes.value_at(subtitle, 'test.spin', 1.96), 46.0, 0.5)
+near('a number clamped', keyframes.value_at(subtitle, 'test.fade', 1.96), 1.0, 1e-9)
+check('its value on the reference frame kept', tracking.of(subtitle)['anchor']['values'], {'test.spin': 10.0, 'test.fade': 0.5})
+tracking.remove(subtitle)
+check('removed: its keys go', keyframes.animates(subtitle, 'test.spin'), False)
+for path in ('test.spin', 'test.fade', 'test.label'):
+    keyframes.unregister(path)
 
 print()
 if fails:

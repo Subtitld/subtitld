@@ -47,14 +47,24 @@ COLOR = QColor('#ffffb02e')
 MIN_SIDE = 0.01         # the smallest box drawn, of the picture's side
 _CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDiagCursor, 'bl': Qt.SizeBDiagCursor,
             't': Qt.SizeVerCursor, 'b': Qt.SizeVerCursor, 'l': Qt.SizeHorCursor, 'r': Qt.SizeHorCursor}
-# What a channel may drive, as the link dialog offers it ('' for nothing).
-TARGET_WORDS = (('position.h', 'tracking.target_horizontal'), ('position.v', 'tracking.target_vertical'),
-                ('', 'tracking.target_nothing'))
-# A mask's: where its region is.
-REGION_TARGET_WORDS = (('region.x', 'guide.target_across'), ('region.y', 'guide.target_down'),
-                       ('', 'tracking.target_nothing'))
-CHANNEL_WORDS = (('x', 'tracking.channel_x'), ('y', 'tracking.channel_y'))
+# What a link may drive, as the link dialog names it: a subtitle's margins,
+# a mask's region; any other registered property by its own label.
+TARGET_WORDS = {'position.h': 'tracking.target_horizontal', 'position.v': 'tracking.target_vertical',
+                'region.x': 'guide.target_across', 'region.y': 'guide.target_down',
+                'region.w': 'guide.target_width', 'region.h': 'guide.target_height'}
+CHANNEL_WORDS = (('x', 'tracking.source_x'), ('y', 'tracking.source_y'),
+                 ('w', 'tracking.source_w'), ('h', 'tracking.source_h'))
 PICTURE_PIXELS = 1080   # a tolerance is shown in pixels of a 1080-tall picture
+
+
+def target_word(target):
+    """What the link dialog calls `target`."""
+    if target in TARGET_WORDS:
+        return _(TARGET_WORDS[target])
+    found = keyframes.registered(target)
+    label = found.label if found is not None and found.label else target
+    words = _(label)
+    return words if words else label
 
 
 def trackable(cue):
@@ -640,36 +650,50 @@ class LinkDialog(utils.SimpleDialog):
         column = QVBoxLayout(body)
         column.setContentsMargins(15, 10, 15, 10)
         column.setSpacing(10)
+        self.offered = tracking.targets_for(cue)
+        self.rows = []
+        self.links_box = QWidget()
+        self.links_box.setObjectName('tracking_links')
+        self.links_grid = QGridLayout(self.links_box)
+        self.links_grid.setContentsMargins(0, 0, 0, 0)
+        self.links_grid.setHorizontalSpacing(8)
+        self.links_grid.setVerticalSpacing(6)
+        for place, word in enumerate(('tracking.column_source', 'tracking.column_target', 'tracking.column_amount')):
+            header = QLabel(_(word))
+            header.setProperty('class', 'widget_label')
+            self.links_grid.addWidget(header, 0, place)
+        self.links_grid.setColumnStretch(0, 1)
+        self.links_grid.setColumnStretch(1, 1)
+        column.addWidget(self.links_box)
+        for link in self.found['links']:
+            self._add_row(link['channel'], link['property'], tracking.factor_of(link))
+        self.empty = QLabel(_('tracking.no_links'))
+        self.empty.setObjectName('tracking_no_links')
+        self.empty.setProperty('class', 'units_label')
+        column.addWidget(self.empty)
+        self.add_button = QPushButton(_('tracking.add_link'))
+        self.add_button.setObjectName('tracking_add_link')
+        self.add_button.clicked.connect(self._add_clicked)
+        add_row = QHBoxLayout()
+        add_row.addWidget(self.add_button)
+        add_row.addStretch(1)
+        column.addLayout(add_row)
+        self._layout_rows()
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(6)
-        self.targets = {}
-        links = {link['channel']: link['property'] for link in self.found['links']}
-        target_words = REGION_TARGET_WORDS if cue_kinds.kind_of(cue) == cue_kinds.VIDEO else TARGET_WORDS
-        for row, (channel, word) in enumerate(CHANNEL_WORDS):
-            label = QLabel(_(word))
-            label.setProperty('class', 'widget_label')
-            grid.addWidget(label, row, 0)
-            box = QComboBox()
-            box.setObjectName(f'tracking_target_{channel}')
-            for target, target_word in target_words:
-                box.addItem(_(target_word), target)
-            box.setCurrentIndex(max(0, box.findData(links.get(channel, ''))))
-            box.currentIndexChanged.connect(self._changed)
-            self.targets[channel] = box
-            grid.addWidget(box, row, 1)
         smoothing_label = QLabel(_('tracking.smoothing'))
         smoothing_label.setProperty('class', 'widget_label')
-        grid.addWidget(smoothing_label, 2, 0)
+        grid.addWidget(smoothing_label, 0, 0)
         self.smoothing = QSlider(Qt.Horizontal)
         self.smoothing.setObjectName('tracking_smoothing')
         self.smoothing.setRange(0, 100)
         self.smoothing.setValue(int(round(self.found['smoothing'] * 100)))
         self.smoothing.valueChanged.connect(self._changed)
-        grid.addWidget(self.smoothing, 2, 1)
+        grid.addWidget(self.smoothing, 0, 1)
         tolerance_label = QLabel(_('tracking.tolerance'))
         tolerance_label.setProperty('class', 'widget_label')
-        grid.addWidget(tolerance_label, 3, 0)
+        grid.addWidget(tolerance_label, 1, 0)
         self.tolerance = QDoubleSpinBox()
         self.tolerance.setObjectName('tracking_tolerance')
         self.tolerance.setDecimals(1)
@@ -679,7 +703,7 @@ class LinkDialog(utils.SimpleDialog):
         self.tolerance.setKeyboardTracking(False)
         self.tolerance.setValue(round(self.found['tolerance'] * PICTURE_PIXELS, 1))
         self.tolerance.valueChanged.connect(self._changed)
-        grid.addWidget(self.tolerance, 3, 1)
+        grid.addWidget(self.tolerance, 1, 1)
         grid.setColumnStretch(1, 1)
         column.addLayout(grid)
         self.summary = QLabel()
@@ -696,18 +720,93 @@ class LinkDialog(utils.SimpleDialog):
             row.addStretch(1)
             column.addLayout(row)
         self.content.layout().addWidget(body)
-        self.resize(460, 300)
+        self.resize(560, 340)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(60)
         self.timer.timeout.connect(self._apply)
         self._apply()
 
+    # -- The links' rows ----------------------------------------------------
+
+    def _add_row(self, channel, target, factor=1.0):
+        """A row for one link: what of the track, what it drives, how much."""
+        row = {}
+        row['channel'] = QComboBox()
+        row['channel'].setObjectName('tracking_link_channel')
+        row['channel'].setAccessibleName(_('tracking.column_source'))
+        for value, word in CHANNEL_WORDS:
+            row['channel'].addItem(_(word), value)
+        row['channel'].setCurrentIndex(max(0, row['channel'].findData(channel)))
+        row['target'] = QComboBox()
+        row['target'].setObjectName('tracking_link_target')
+        row['target'].setAccessibleName(_('tracking.column_target'))
+        for value in self.offered:
+            row['target'].addItem(target_word(value), value)
+        if row['target'].findData(target) < 0:
+            row['target'].addItem(target_word(target), target)
+        row['target'].setCurrentIndex(max(0, row['target'].findData(target)))
+        row['factor'] = QDoubleSpinBox()
+        row['factor'].setObjectName('tracking_link_factor')
+        row['factor'].setAccessibleName(_('tracking.column_amount'))
+        row['factor'].setToolTip(_('tracking.amount_tip'))
+        row['factor'].setDecimals(2)
+        row['factor'].setRange(-tracking.FACTOR_LIMIT, tracking.FACTOR_LIMIT)
+        row['factor'].setSingleStep(0.1)
+        row['factor'].setPrefix('× ')
+        row['factor'].setKeyboardTracking(False)
+        row['factor'].setValue(factor)
+        row['remove'] = QPushButton('×')
+        row['remove'].setObjectName('tracking_link_remove')
+        row['remove'].setToolTip(_('tracking.remove_link'))
+        row['remove'].setAccessibleName(_('tracking.remove_link'))
+        row['remove'].setFixedWidth(28)
+        row['channel'].currentIndexChanged.connect(self._changed)
+        row['target'].currentIndexChanged.connect(self._changed)
+        row['factor'].valueChanged.connect(self._changed)
+        row['remove'].clicked.connect(lambda _checked=False, held=row: self._remove_row(held))
+        self.rows.append(row)
+        return row
+
+    def _layout_rows(self):
+        for index, row in enumerate(self.rows):
+            for place, key in enumerate(('channel', 'target', 'factor', 'remove')):
+                self.links_grid.addWidget(row[key], index + 1, place)
+        self.empty.setVisible(not self.rows)
+        self.links_box.setVisible(bool(self.rows))
+
+    def _add_clicked(self):
+        """A new link: a channel and a property no link joins yet."""
+        used = {(row['channel'].currentData(), row['target'].currentData()) for row in self.rows}
+        driven = {target for _channel, target in used}
+        for channel, _word in CHANNEL_WORDS:
+            free = [target for target in self.offered if target not in driven and (channel, target) not in used]
+            if free:
+                break
+        else:
+            channel, free = 'x', [target for target in self.offered if ('x', target) not in used] or list(self.offered)
+        if not free:
+            return
+        self._add_row(channel, free[0])
+        self._layout_rows()
+        self._changed()
+
+    def _remove_row(self, row):
+        self.rows.remove(row)
+        for key in ('channel', 'target', 'factor', 'remove'):
+            self.links_grid.removeWidget(row[key])
+            row[key].deleteLater()
+        self._layout_rows()
+        self._changed()
+
+    def links(self):
+        """The links as the rows say them."""
+        return tracking.clean_links([{'channel': row['channel'].currentData(), 'property': row['target'].currentData(),
+                                      'factor': row['factor'].value()} for row in self.rows])
+
     def current(self):
         """The track as the dialog says it now."""
-        links = [{'channel': channel, 'property': box.currentData()}
-                 for channel, box in self.targets.items() if box.currentData()]
-        return dict(self.found, links=links, smoothing=self.smoothing.value() / 100.0,
+        return dict(self.found, links=self.links(), smoothing=self.smoothing.value() / 100.0,
                     tolerance=self.tolerance.value() / PICTURE_PIXELS)
 
     def _changed(self, *_args):

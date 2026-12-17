@@ -13,7 +13,7 @@ ordinary keys (modules.keyframes) on the properties the user picked:
         'rate': 29.97,                     # frames a second it was tracked at
         'samples': [[0.0, 0.47, 0.42, 0.10, 0.22, 0.93], ...],
         'links': [{'channel': 'x', 'property': 'position.h'},
-                  {'channel': 'y', 'property': 'position.v'}],
+                  {'channel': 'y', 'property': 'position.v', 'factor': 0.5}],
         'anchor': {'h': '10%', 'v': '8%'}, # the margins on the reference frame
         'smoothing': 0.2, 'tolerance': 0.002}}
 
@@ -22,13 +22,23 @@ like a key, so moving the cue moves its track; x and y the centre of the
 tracked box and w and h its size, all fractions of the picture's width and
 height; confidence 0 to 1, 0 when the tracker lost it there.
 
-The channels are 'x' and 'y', the box's centre. A link is relative: on the
-reference frame the cue stands where the user placed it (its 'anchor'),
-and only the movement of the centre since that frame is added. For now a
-link drives a margin (position.h or position.v), through
+The channels are 'x' and 'y', the box's centre, and 'w' and 'h', its
+size. A link is relative: on the reference frame the cue stands where the
+user placed it (its 'anchor'), and only how much the channel changed since
+that frame is added, times the link's 'factor' (1 when it says none; -1
+the other way, 0.5 half as far). A channel may drive several properties
+and a property be driven by several channels (their changes add up); one
+link per channel and property.
+
+A link drives a margin (position.h or position.v), through
 position.dragged, which knows from which edge an alignment counts and in
-which direction. A channel linked across (x to the vertical margin) moves
-it by the same fraction of the picture.
+which direction; a channel linked across (x to the vertical margin) moves
+it by the same fraction of the picture. Or a drawn mask's region (below).
+Or any other registered property (modules.keyframes) that holds one
+number, an angle or a length and that the cue's kind may animate: its
+value on the reference frame plus the change times the factor, a whole
+picture's width or height of change being 1 of a number, 360 degrees of an
+angle and 100% of a length (UNITS).
 
 The track is kept so the links, the smoothing and the tolerance can change
 without tracking again, and so the keys it made can be told from keys made
@@ -41,8 +51,9 @@ A track is made on a guide (modules.guides), a video layer that is never
 drawn: the guide holds it with no links, and a cue that follows the guide
 holds a copy of the part of it its span covers, with the guide's id
 ('guide'), its own links and its anchor. A drawn mask follows through its
-region: the channels drive 'region.x' and 'region.y', and the keys are the
-'region' property's (a rect), its size kept.
+region: the channels drive 'region.x', 'region.y', 'region.w' and
+'region.h', and the keys are the 'region' property's (a rect); a size
+grows or shrinks about the region's centre, and a size not linked stays.
 
 Pure Python, standard library only, with nothing from Qt, like
 modules.keyframes.
@@ -54,12 +65,18 @@ import math
 from subtitld.modules import cue_kinds, keyframes, markup, position
 from subtitld.modules.segment import text_of
 
-CHANNELS = ('x', 'y')
-# The properties a channel may drive, for now: a subtitle's two margins, and
-# where a video layer's region is (the 'region' property's x and y).
+CHANNELS = ('x', 'y', 'w', 'h')
+# The properties a channel may drive besides any registered one-number
+# property: a subtitle's two margins, and a video layer's region (the
+# 'region' property's x, y, w and h).
 MARGIN_TARGETS = tuple(position.MARGIN_PATHS.values())
-REGION_TARGETS = ('region.x', 'region.y')
+REGION_TARGETS = ('region.x', 'region.y', 'region.w', 'region.h')
 TARGETS = MARGIN_TARGETS + REGION_TARGETS
+# What a whole picture's width or height of change is, in a property's own
+# units, with a factor of 1.
+UNITS = {keyframes.NUMBER: 1.0, keyframes.ANGLE: 360.0, keyframes.LENGTH: 100.0}
+FACTOR_LIMIT = 100.0
+MIN_SIDE = 0.001                   # the smallest a region's size is made
 DEFAULT_LINKS = ({'channel': 'x', 'property': position.MARGIN_PATHS['h']},
                  {'channel': 'y', 'property': position.MARGIN_PATHS['v']})
 REGION_LINKS = ({'channel': 'x', 'property': 'region.x'},
@@ -112,23 +129,50 @@ def _clean_box(box):
     return [round(value, 5) for value in found]
 
 
+def scalar_target(target):
+    """The registered Property `target` names when a link may drive it as
+    one number (not a margin or the region's), else None."""
+    if target in TARGETS:
+        return None
+    found = keyframes.registered(target)
+    return found if found is not None and found.type in UNITS else None
+
+
+def drivable(target):
+    return target in TARGETS or scalar_target(target) is not None
+
+
+def factor_of(link):
+    return link.get('factor', 1.0)
+
+
 def clean_links(links):
-    """The links as a track holds them: one per channel at most, each to a
-    property a channel may drive."""
+    """The links as a track holds them: one per channel and property, each
+    to a property a channel may drive, its factor said only when not 1."""
     held, seen = [], set()
     for link in links if isinstance(links, list) else []:
         if not isinstance(link, dict):
             continue
         channel, target = link.get('channel'), link.get('property')
-        if channel in CHANNELS and target in TARGETS and channel not in seen:
-            seen.add(channel)
-            held.append({'channel': channel, 'property': target})
+        if channel not in CHANNELS or not isinstance(target, str) or not drivable(target) \
+                or (channel, target) in seen:
+            continue
+        seen.add((channel, target))
+        made = {'channel': channel, 'property': target}
+        factor = _number(link.get('factor'), -FACTOR_LIMIT, FACTOR_LIMIT) if 'factor' in link else None
+        if factor is not None and abs(factor - 1.0) > 1e-9:
+            made['factor'] = round(factor, 4)
+        held.append(made)
     return held
 
 
 def targets_for(cue):
-    """The properties a channel of `cue` may drive."""
-    return REGION_TARGETS if cue_kinds.kind_of(cue) == cue_kinds.VIDEO else MARGIN_TARGETS
+    """The properties a channel of `cue` may drive: its margins or its
+    region, then the registered one-number properties its kind may animate."""
+    kind = cue_kinds.kind_of(cue)
+    own = REGION_TARGETS if kind == cue_kinds.VIDEO else MARGIN_TARGETS
+    return own + tuple(found.path for found in keyframes.properties(kind)
+                       if found.path not in own and scalar_target(found.path) is not None)
 
 
 def default_links(cue):
@@ -148,6 +192,12 @@ def _clean_anchor(anchor):
     region = cue_kinds.clean_region(anchor.get('region'))
     if region:
         held['region'] = region
+    found = anchor.get('values')
+    if isinstance(found, dict):
+        found = {path: round(value, 6) for path, value in ((path, _number(value)) for path, value in found.items())
+                 if isinstance(path, str) and value is not None}
+        if found:
+            held['values'] = found
     return held or None
 
 
@@ -328,30 +378,28 @@ def gaps(tracking):
 
 
 def path(tracking):
-    """[(t, x, y)] of the centre with its lost stretches filled in: a short
-    one bridged by a straight line, a long one holding the last place found
-    (the first found, before any was)."""
+    """[(t, x, y, w, h)] of the box with its lost stretches filled in: a
+    short one bridged by a straight line, a long one holding the last box
+    found (the first found, before any was)."""
     samples = tracking['samples']
     good = [index for index, sample in enumerate(samples) if sample[5] > 0]
     if not good:
-        return [(sample[0], sample[1], sample[2]) for sample in samples]
+        return [tuple(sample[:5]) for sample in samples]
     out = []
     for index, sample in enumerate(samples):
         if sample[5] > 0:
-            out.append((sample[0], sample[1], sample[2]))
+            out.append(tuple(sample[:5]))
             continue
         before = next((other for other in reversed(good) if other < index), None)
         after = next((other for other in good if other > index), None)
         if before is None:
-            held = samples[after]
-            out.append((sample[0], held[1], held[2]))
+            out.append((sample[0],) + tuple(samples[after][1:5]))
         elif after is None or samples[after][0] - samples[before][0] > BRIDGE_SECONDS + 1e-6:
-            held = samples[before]
-            out.append((sample[0], held[1], held[2]))
+            out.append((sample[0],) + tuple(samples[before][1:5]))
         else:
             a, b = samples[before], samples[after]
             share = (sample[0] - a[0]) / max(b[0] - a[0], 1e-9)
-            out.append((sample[0], a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share))
+            out.append((sample[0],) + tuple(a[i] + (b[i] - a[i]) * share for i in range(1, 5)))
     return out
 
 
@@ -407,60 +455,83 @@ def _at(times, values, at):
     return values[low] + (values[high] - values[low]) * share
 
 
-def movement(tracking):
-    """(times, dx, dy): how far the centre moved since the reference frame,
-    in fractions of the picture's width and height (right and down), after
-    the lost stretches are filled in and the smoothing."""
+def changes(tracking, wanted=CHANNELS):
+    """(times, {channel: [change]}): how much each channel in `wanted`
+    changed since the reference frame, in fractions of the picture's width
+    and height (right, down, wider, taller), after the lost stretches are
+    filled in and the smoothing."""
     filled = path(tracking)
-    times = [t for t, _, _ in filled]
-    xs = smooth([x for _, x, _ in filled], times, tracking['smoothing'])
-    ys = smooth([y for _, _, y in filled], times, tracking['smoothing'])
-    x_ref, y_ref = _at(times, xs, tracking['reference']), _at(times, ys, tracking['reference'])
-    return times, [x - x_ref for x in xs], [y - y_ref for y in ys]
+    times = [sample[0] for sample in filled]
+    out = {}
+    for channel in wanted:
+        index = CHANNELS.index(channel) + 1
+        found = smooth([sample[index] for sample in filled], times, tracking['smoothing'])
+        at_reference = _at(times, found, tracking['reference'])
+        out[channel] = [value - at_reference for value in found]
+    return times, out
+
+
+def movement(tracking):
+    """(times, dx, dy): how far the centre moved since the reference frame."""
+    times, found = changes(tracking, ('x', 'y'))
+    return times, found['x'], found['y']
+
+
+def _summed(links, found, index, target):
+    """What the links to `target` add up to at sample `index`."""
+    return sum(found[link['channel']][index] * factor_of(link) for link in links if link['property'] == target)
 
 
 def values(tracking, cue, safe=(0.1, 0.1)):
-    """{path: (times, [percent of the picture])} of each linked margin: the
-    cue's anchor moved by its channel's movement, as position.dragged moves
-    it for the cue's alignment."""
+    """{path: (times, [value])} of each property the links drive: a margin
+    in percent of the picture, the cue's anchor moved as position.dragged
+    moves it for the cue's alignment; 'region' a rect; any other the
+    number its keys hold."""
     links = tracking['links']
     if not links:
         return {}
-    if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
-        return _region_values(tracking, cue)
-    keypad = keypad_of(cue)
+    times, found = changes(tracking, tuple(sorted({link['channel'] for link in links}, key=CHANNELS.index)))
     anchor = tracking.get('anchor') or anchor_of(cue, tracking['reference'], safe)
-    base = position.of(cue)._replace(h=anchor.get('h', ''), v=anchor.get('v', ''))
-    times, dx, dy = movement(tracking)
-    channel = {'x': dx, 'y': dy}
-    out = {link['property']: [] for link in links}
-    for index in range(len(times)):
-        across = sum(channel[link['channel']][index] for link in links if link['property'] == position.MARGIN_PATHS['h'])
-        down = sum(channel[link['channel']][index] for link in links if link['property'] == position.MARGIN_PATHS['v'])
-        place = position.dragged(base, keypad, across, down, safe)
-        for link in links:
-            axis = 'h' if link['property'] == position.MARGIN_PATHS['h'] else 'v'
-            out[link['property']].append(position.as_percent(getattr(place, axis)))
-    return {target: (times, found) for target, found in out.items()}
+    out = {}
+    margins = [link for link in links if link['property'] in MARGIN_TARGETS]
+    if margins and cue_kinds.kind_of(cue) != cue_kinds.VIDEO:
+        keypad = keypad_of(cue)
+        base = position.of(cue)._replace(h=anchor.get('h', ''), v=anchor.get('v', ''))
+        lists = {link['property']: [] for link in margins}
+        for index in range(len(times)):
+            place = position.dragged(base, keypad, _summed(margins, found, index, position.MARGIN_PATHS['h']),
+                                     _summed(margins, found, index, position.MARGIN_PATHS['v']), safe)
+            for target in lists:
+                axis = 'h' if target == position.MARGIN_PATHS['h'] else 'v'
+                lists[target].append(position.as_percent(getattr(place, axis)))
+        out.update({target: (times, made) for target, made in lists.items()})
+    region = [link for link in links if link['property'] in REGION_TARGETS]
+    if region and anchor.get('region'):
+        out['region'] = (times, [_region_at(anchor['region'], region, found, index) for index in range(len(times))])
+    for target in {link['property'] for link in links} - set(TARGETS):
+        found_property = scalar_target(target)
+        start = (anchor.get('values') or {}).get(target)
+        if found_property is None or start is None:
+            continue
+        unit = UNITS[found_property.type]
+        made = [start + _summed(links, found, index, target) * unit for index in range(len(times))]
+        if found_property.clamp:
+            low, high = found_property.clamp
+            made = [min(max(value, low), high) for value in made]
+        out[target] = (times, made)
+    return out
 
 
-def _region_values(tracking, cue):
-    """{'region': (times, [rect])}: the region on the reference frame (its
-    anchor) moved by its linked channels; its size stays."""
-    links = [link for link in tracking['links'] if link['property'] in REGION_TARGETS]
-    anchor = (tracking.get('anchor') or anchor_of(cue, tracking['reference'])).get('region')
-    if not links or not anchor:
-        return {}
-    times, dx, dy = movement(tracking)
-    channel = {'x': dx, 'y': dy}
-    rects = []
-    for index in range(len(times)):
-        rect = dict(anchor)
-        for link in links:
-            axis = link['property'].split('.')[1]
-            rect[axis] = round(rect[axis] + channel[link['channel']][index], 5)
-        rects.append(rect)
-    return {'region': (times, rects)}
+def _region_at(anchor, links, found, index):
+    """The region on the reference frame (`anchor`) moved and sized by its
+    links at sample `index`: a size about the region's centre."""
+    rect = dict(anchor)
+    for axis, size in (('x', 'w'), ('y', 'h')):
+        grown = max(MIN_SIDE, anchor[size] + _summed(links, found, index, f'region.{size}'))
+        rect[axis] = round(anchor[axis] + _summed(links, found, index, f'region.{axis}')
+                           - (grown - anchor[size]) / 2.0, 5)
+        rect[size] = round(grown, 5)
+    return rect
 
 
 # -- From values to keys -----------------------------------------------------
@@ -519,15 +590,16 @@ def _fit_handles(times, values, first, last):
     return (r1 * s22 - r2 * s12) / determinant, (s11 * r2 - s12 * r1) / determinant
 
 
-def keys_for(times, values, tolerance, free=True):
-    """Keys of a length (values in percent of the picture) that follow
-    `values` within `tolerance` (a fraction of the picture): the points
-    `reduce` keeps, with free handles fitted between them so the curve
-    follows the values between keys and not only a straight line."""
+def keys_for(times, values, tolerance, free=True, kind=keyframes.LENGTH):
+    """Keys of a `kind` (a length's values in percent of the picture) that
+    follow `values` within `tolerance` (a fraction of the picture, in the
+    kind's UNITS): the points `reduce` keeps, with free handles fitted
+    between them so the curve follows the values between keys and not
+    only a straight line."""
     if not times:
         return []
-    kept = reduce(times, values, tolerance * 100.0)
-    keys = [{'t': round(times[index], 4), 'value': keyframes.from_scalar(keyframes.LENGTH, values[index])}
+    kept = reduce(times, values, tolerance * UNITS.get(kind, 1.0))
+    keys = [{'t': round(times[index], 4), 'value': keyframes.from_scalar(kind, values[index])}
             for index in kept]
     if not free:
         return keys
@@ -548,8 +620,10 @@ def region_keys(times, rects, tolerance):
     between them."""
     if not times:
         return []
-    kept = sorted(set(reduce(times, [rect['x'] for rect in rects], tolerance))
-                  | set(reduce(times, [rect['y'] for rect in rects], tolerance)))
+    kept = set()
+    for axis in ('x', 'y', 'w', 'h'):
+        kept |= set(reduce(times, [rect[axis] for rect in rects], tolerance))
+    kept = sorted(kept)
     return [{'t': round(times[index], 4), 'value': dict(rects[index])} for index in kept]
 
 
@@ -578,17 +652,39 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
         remove_keys(cue, previous)
     if 'anchor' not in tracking:
         tracking['anchor'] = anchor_of(cue, tracking['reference'], safe)
+    _anchor_values(cue, tracking)
     store(cue, tracking)
     first, last = span(tracking)
     duration = _duration(cue)
     animation = keyframes.of(cue) or {}
     for target, (times, found) in values(tracking, cue, safe).items():
         kept = _outside(animation.get(target, []), first, last, duration)
-        made = region_keys(times, found, tracking['tolerance']) if target == 'region' \
-            else keys_for(times, found, tracking['tolerance'], free)
+        if target == 'region':
+            made = region_keys(times, found, tracking['tolerance'])
+        else:
+            found_property = scalar_target(target)
+            made = keys_for(times, found, tracking['tolerance'], free,
+                            found_property.type if found_property else keyframes.LENGTH)
         animation = keyframes.set_track(animation, target, kept + made) or {}
     keyframes.store(cue, animation)
     return cue
+
+
+def _anchor_values(cue, tracking):
+    """The values on the reference frame of the one-number properties the
+    links drive that the anchor does not hold yet, read from the cue (whose
+    keys from an earlier track are already taken away)."""
+    anchor = tracking.setdefault('anchor', {})
+    held = dict(anchor.get('values') or {})
+    for link in tracking['links']:
+        found_property = scalar_target(link['property'])
+        if found_property is None or link['property'] in held:
+            continue
+        value = keyframes.scalar(found_property.type, keyframes.value_at(cue, link['property'], tracking['reference']))
+        if value is not None:
+            held[link['property']] = value
+    if held:
+        anchor['values'] = held
 
 
 def remove_keys(cue, tracking=None):

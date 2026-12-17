@@ -167,6 +167,31 @@ of the track its span covers (below), with the guide's id; drawn masks can
 follow too, through their region. A subtitle tracked before guides keeps
 its own track and works as before.
 
+## Links to any one-number property (2026-12-17)
+
+The user chose to keep links **baked into keys** (not computed live at
+render time): the keys stay editable by hand and export like any other.
+A link is now `{'channel', 'property', 'factor'}`:
+
+- **channels**: `x`, `y` (the centre) and `w`, `h` (the tracked box's
+  size), each as its change since the reference frame.
+- **targets**: a subtitle's margins, a drawn mask's region (`region.x`,
+  `.y`, `.w`, `.h`; a size grows about the region's centre), or any
+  registered keyframes property of a number, an angle or a length that the
+  cue's kind may animate (`tracking.targets_for`). Its value on the
+  reference frame is kept in the anchor's `values`; a whole picture of
+  change is 1 of a number, 360 degrees, 100 % of a length (`tracking.UNITS`),
+  times the factor, clamped as the property says.
+- **factor**: 1 when not said; negative goes the other way. One link per
+  channel and property; several links on one property add up.
+
+The link dialog lists one row per link (from the track, what it drives,
+the amount, remove) with Add a link. Today only the margins and the region
+are registered for keys, so more targets (opacity, rotation, scale, a
+title's transform, effect settings) each need registering with
+`keyframes.register` and the renderer reading them; a property with no base
+value on the cue is not linked until it has one.
+
 ## The track, kept with the cue
 
 A cue that was tracked has a `tracking` dict, absent otherwise, so a cue
@@ -218,9 +243,8 @@ use it), like keyframes.py:
      channel linked across (x to `position.v`) moves that margin by the same
      fraction of the picture (decision 4 with decision 3): 0.1 of the width
      moves `v` by 10 % of the height.
-   - no other targets for now (decision 7); an angle or a number would need
-     a factor, since a fraction of the picture has no natural number of
-     degrees.
+   - a drawn mask's region, or any registered one-number property, with
+     a factor (Links to any one-number property, above).
 5. **Keys**: the per-sample values reduced to the fewest keys that stay
    within `tolerance` (fractions of the picture, default 0.002, about 2 px
    across 1080p), by Ramer-Douglas-Peucker on each property, then free
