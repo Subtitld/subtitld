@@ -43,6 +43,7 @@ from subtitld.modules import review
 from subtitld.modules import tracking
 from subtitld.modules import video_layer_chain
 from subtitld.modules import video_layer_masks
+from subtitld.modules import video_layer_place
 from subtitld.modules import xmltree
 from subtitld.modules.video_link import web_link
 from subtitld.modules.segment import EFFECTS, LEVELS, text_of, timed_pieces
@@ -894,6 +895,9 @@ def _video_layer_element(layer):
         body['region'] = region
     if keyframes.of(layer):
         body['animation'] = keyframes.of(layer)
+    # Its turn (modules.video_layer_place): an older app lays it unturned.
+    if video_layer_place.rotation(layer):
+        body['rotation'] = video_layer_place.rotation(layer)
     # A guide's track, or the copy a mask follows (modules.guides).
     if tracking.tracked(layer):
         body['tracking'] = tracking.stored(layer)
@@ -940,6 +944,9 @@ def _read_video_layer(element):
     if element.attrs.get('id'):
         layer['id'] = element.attrs['id']
     keyframes.store(layer, body.get('animation'))
+    video_layer_place.adopt(layer)
+    if isinstance(body.get('rotation'), (int, float)) and not isinstance(body.get('rotation'), bool):
+        video_layer_place.set_rotation(layer, body['rotation'])
     tracking.store(layer, body.get('tracking'))
     if body.get('role') == cue_kinds.GUIDE_ROLE:
         layer['role'] = cue_kinds.GUIDE_ROLE

@@ -54,10 +54,12 @@ holds a copy of the part of it its span covers, with the guide's id
 ('guide'), its own links and its anchor. A cue may follow several guides,
 each property linked to one at most: its 'tracking' is then a list of
 such copies, one a guide (a cue that follows one, or holds a track of its
-own, has the dict alone, as before). A drawn mask follows through its
-region: the channels drive 'region.x', 'region.y', 'region.w' and
-'region.h', and the keys are the 'region' property's (a rect); a size
-grows or shrinks about the region's centre, and a size not linked stays.
+own, has the dict alone, as before). A video layer follows through where
+it is laid (modules.video_layer_place): the channels drive 'region.x',
+'region.y', 'region.w' and 'region.h', each keyed on its own; a size
+grows or shrinks about the region's centre (so a linked width keys x
+too), and a size not linked stays. Its turn is a one-number property like
+any other.
 
 Pure Python, standard library only, with nothing from Qt, like
 modules.keyframes.
@@ -66,13 +68,13 @@ modules.keyframes.
 import copy
 import math
 
-from subtitld.modules import cue_kinds, keyframes, markup, position
+from subtitld.modules import cue_kinds, keyframes, markup, position, video_layer_place
 from subtitld.modules.segment import text_of
 
 CHANNELS = ('x', 'y', 'w', 'h', 's')
 # The properties a channel may drive besides any registered one-number
-# property: a subtitle's two margins, and a video layer's region (the
-# 'region' property's x, y, w and h).
+# property: a subtitle's two margins, and a video layer's region's x, y,
+# w and h (worked out together, a size about the centre).
 MARGIN_TARGETS = tuple(position.MARGIN_PATHS.values())
 REGION_TARGETS = ('region.x', 'region.y', 'region.w', 'region.h')
 TARGETS = MARGIN_TARGETS + REGION_TARGETS
@@ -185,16 +187,26 @@ def default_links(cue):
     return REGION_LINKS if cue_kinds.kind_of(cue) == cue_kinds.VIDEO else DEFAULT_LINKS
 
 
+def properties_of(target):
+    """The animated properties a link's target keys: a region's width or
+    height its x or y too (it grows about its centre)."""
+    if target == 'region.w':
+        return ('region.w', 'region.x')
+    if target == 'region.h':
+        return ('region.h', 'region.y')
+    return (target,)
+
+
 def property_of(target):
-    """The animated property a link's target keys: 'region' for region.x and .y."""
-    return 'region' if target in REGION_TARGETS else target
+    """The animated property a link's target keys first (its own)."""
+    return properties_of(target)[0]
 
 
 def _clean_anchor(anchor):
     if not isinstance(anchor, dict):
         return None
     held = {axis: str(anchor[axis]) for axis in ('h', 'v') if position.length(anchor.get(axis))}
-    region = cue_kinds.clean_region(anchor.get('region'))
+    region = video_layer_place.clean_rect(anchor.get('region'))
     if region:
         held['region'] = region
     found = anchor.get('values')
@@ -351,8 +363,7 @@ def anchor_of(cue, into, safe=(0.1, 0.1)):
     """{'h', 'v'} the margins `cue` stands at `into` seconds from its start,
     each a number; for a video layer {'region'}, its region there."""
     if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
-        region = cue_kinds.clean_region(keyframes.value_at(cue, 'region', into))
-        return {'region': region} if region else {}
+        return {'region': video_layer_place.region_at(cue, into)}
     keypad = keypad_of(cue)
     across, down = position.margins(position.at(cue, into), keypad, safe)
     return {'h': position.percent(across), 'v': position.percent(down)}
@@ -560,8 +571,8 @@ def _summed(links, found, index, target):
 def values(tracking, cue, safe=(0.1, 0.1)):
     """{path: (times, [value])} of each property the links drive: a margin
     in percent of the picture, the cue's anchor moved as position.dragged
-    moves it for the cue's alignment; 'region' a rect; any other the
-    number its keys hold."""
+    moves it for the cue's alignment; a region's x, y, w and h in
+    fractions of the picture; any other the number its keys hold."""
     links = tracking['links']
     if not links:
         return {}
@@ -582,7 +593,10 @@ def values(tracking, cue, safe=(0.1, 0.1)):
         out.update({target: (times, made) for target, made in lists.items()})
     region = [link for link in links if link['property'] in REGION_TARGETS]
     if region and anchor.get('region'):
-        out['region'] = (times, [_region_at(anchor['region'], region, found, index) for index in range(len(times))])
+        rects = [_region_at(anchor['region'], region, found, index) for index in range(len(times))]
+        for target in sorted({path for link in region for path in properties_of(link['property'])}):
+            axis = target.split('.')[1]
+            out[target] = (times, [rect[axis] for rect in rects])
     for target in {link['property'] for link in links} - set(TARGETS):
         found_property = scalar_target(target)
         start = (anchor.get('values') or {}).get(target)
@@ -689,19 +703,6 @@ def keys_for(times, values, tolerance, free=True, kind=keyframes.LENGTH):
     return keys
 
 
-def region_keys(times, rects, tolerance):
-    """Keys of a rect that follow `rects` within `tolerance` (a fraction of
-    the picture): the points `reduce` keeps for x or for y, straight lines
-    between them."""
-    if not times:
-        return []
-    kept = set()
-    for axis in ('x', 'y', 'w', 'h'):
-        kept |= set(reduce(times, [rect[axis] for rect in rects], tolerance))
-    kept = sorted(kept)
-    return [{'t': round(times[index], 4), 'value': dict(rects[index])} for index in kept]
-
-
 def _outside(track, first, last, duration):
     """The keys of `track` that fall outside [first, last] seconds."""
     return [key for key in track
@@ -737,12 +738,9 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
     animation = keyframes.of(cue) or {}
     for target, (times, found) in values(tracking, cue, safe).items():
         kept = _outside(animation.get(target, []), first, last, duration)
-        if target == 'region':
-            made = region_keys(times, found, tracking['tolerance'])
-        else:
-            found_property = scalar_target(target)
-            made = keys_for(times, found, tracking['tolerance'], free,
-                            found_property.type if found_property else keyframes.LENGTH)
+        found_property = keyframes.registered(target)
+        made = keys_for(times, found, tracking['tolerance'], free,
+                        found_property.type if found_property else keyframes.LENGTH)
         animation = keyframes.set_track(animation, target, kept + made) or {}
     keyframes.store(cue, animation)
     return cue
@@ -775,7 +773,7 @@ def remove_keys(cue, tracking=None):
         return cue
     first, last = span(tracking)
     duration = _duration(cue)
-    for target in {property_of(link['property']) for link in tracking['links']}:
+    for target in {path for link in tracking['links'] for path in properties_of(link['property'])}:
         if target in animation:
             animation = keyframes.set_track(animation, target,
                                             _outside(animation[target], first, last, duration)) or {}

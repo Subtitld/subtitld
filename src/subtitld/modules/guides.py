@@ -64,14 +64,14 @@ def free_layer(segments, start, end):
 
 
 def can_follow(cue):
-    """Whether `cue` can follow a guide: a subtitle, or a drawn mask (one
-    an effect makes is drawn by it, not by its region)."""
-    from subtitld.modules import video_layer_masks
+    """Whether `cue` can follow a guide: a subtitle, or a picture layer or a
+    mask, through where it is laid (modules.video_layer_place)."""
+    from subtitld.modules import video_layer_place
     if not isinstance(cue, dict):
         return False
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return True
-    return cue_kinds.is_mask(cue) and not video_layer_masks.generated(cue)
+    return video_layer_place.placeable(cue)
 
 
 def guide_id(cue):

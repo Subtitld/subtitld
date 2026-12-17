@@ -225,9 +225,8 @@ def keep_track(window, cue, target, new, made):
 # --------------------------------------------------------------------------- #
 def linkable(cue, path):
     """Whether the value at `path` of `cue` may be linked to a guide: a
-    subtitle's value a track can drive."""
-    return isinstance(cue, dict) and cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE \
-        and path in tracking.targets_for(cue)
+    subtitle's, a picture layer's or a mask's value a track can drive."""
+    return guides.can_follow(cue) and path in tracking.targets_for(cue)
 
 
 def guides_for(cue, path, moment):

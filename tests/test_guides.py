@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
 from subtitld.modules import (cue_ids, cue_kinds, guides, history, keyframes, position, session, subtitles, tracking,
-                              usf, video_layer_builtin, video_layer_chain)
+                              usf, video_layer_builtin, video_layer_chain, video_layer_place)
 from subtitld.modules.segment import Subtitle
 
 fails = []
@@ -67,8 +67,8 @@ mask = dict(cue_kinds.new_video_layer(10.5, 12.0, layer=1, region={'x': 0.2, 'y'
 made_mask = dict(cue_kinds.new_video_layer(10, 12, layer=4, effect=video_layer_builtin.SHAPES), id='m2', role='mask')
 far = {'start': 30.0, 'end': 31.0, 'text': 'Later', 'id': 's2'}
 mark = {'kind': 'mark', 'start': 11.0, 'end': 11.0, 'text': 'x', 'id': 'k1'}
-check('who can follow: a subtitle, a drawn mask; not a mask an effect makes, a picture layer, a mark',
-      [guides.can_follow(c) for c in (sub, mask, made_mask, picture, mark)], [True, True, False, False, False])
+check('who can follow: a subtitle, any mask, a picture layer (where it is laid); not a mark, not a guide',
+      [guides.can_follow(c) for c in (sub, mask, made_mask, picture, mark, guide)], [True, True, True, True, False, False])
 segments = [guide, picture, sub, mask, far]
 check('offered where its track meets the span', ([g['id'] for g in guides.offered(sub, segments)],
                                                 guides.offered(far, segments)), (['g1'], []))
@@ -92,7 +92,7 @@ link = guides.follow(mask, guide, links=tracking.default_links(mask))
 check('through its region', link['links'], list(tracking.REGION_LINKS))
 tracking.apply(mask, link)
 check('its region keyed, its size kept',
-      [{k: round(v, 2) for k, v in keyframes.value_at(mask, 'region', t).items()} for t in (0.5, 1.0)],
+      [{k: round(v, 2) for k, v in video_layer_place.region_at(mask, t).items()} for t in (0.5, 1.0)],
       [{'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}, {'x': 0.25, 'y': 0.2, 'w': 0.2, 'h': 0.2}])
 check('the region\'s anchor kept on the track', tracking.of(mask)['anchor'], {'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}})
 check('both follow it', [c['id'] for c in guides.followers(guide, segments)], ['s1', 'm1'])
@@ -113,7 +113,7 @@ check('a follower moved past the track: it stops following, its keys gone',
 check('the place it had stays', sub['position'], {'h': '10%', 'v': '10%'})
 guide.pop('tracking')
 check('the guide\'s track gone: the mask stops following', ([c['id'] for c in guides.refresh(guide, segments)],
-                                                            tracking.tracked(mask), keyframes.animates(mask, 'region')),
+                                                            tracking.tracked(mask), keyframes.animates(mask)),
       (['m1'], False, False))
 
 print('kept in USF')

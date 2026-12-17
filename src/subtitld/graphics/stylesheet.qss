@@ -1904,6 +1904,11 @@ QLabel#video_layer_shapes_hint {
     font-size: 11px;
 }
 
+/* A layer's placement fields: room for "-400.0 %" besides the arrows. */
+#video_layer_place_box QDoubleSpinBox {
+    min-width: 62px;
+}
+
 QPushButton#video_layer_mask_invert_button {
     background: transparent;
     border: 0;

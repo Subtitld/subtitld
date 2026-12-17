@@ -462,6 +462,36 @@ one effect.
   `latest`), and a frame not read yet shows what was drawn for it: no
   blink out and back.
 
+## Placement (2026-12-17, modules/video_layer_place.py)
+
+The user's call: every video layer but a guide (picture layers and masks)
+has keyframeable x, y, width, height and rotation. They are where the layer
+is **laid**, not what it is made for: a render (or a live pile, or a drawn
+mask's shape) is made for the layer's own region, as before, and its
+patches are carried, frame by frame, to the region the keys give then,
+sized to it and turned about its centre, before its mask is applied. So
+moving a layer never makes it again.
+
+    'region.x', 'region.y', 'region.w', 'region.h'   numbers, fractions of
+        the picture, their base values the region's own; keys may take the
+        layer off the picture (-4..5) and grow it to four times (0.001..4)
+    'rotation'   an angle in degrees, clockwise; on the cue only when not 0
+
+- Laid in the four places patches are laid: the preview
+  (video_layer_patches), a render's layers below (write_frames), the export
+  (video_layer_export.layer_track) and a mask's matte (drawn, made or live).
+- A layer that moves may be anywhere: `cue_kinds.below` counts it under
+  every layer above it, and those layers' render keys say where it is laid
+  (`video_layers._below_entry`'s 'place'); its own key does not.
+- The panel: X, Y, Width, Height and Rotation under the pile, as the layer
+  stands at the playhead, each with its key button, so each may be linked
+  to a guide from that button's menu (MOTION_TRACKING_PLAN.md). The
+  preview's region outline is drawn where the layer is laid, turned; a drag
+  keys the values that move and sets the region's own for the others.
+- A mask's region was keyed as one 'region' track of rects (unreleased):
+  `video_layer_place.adopt` splits a file's into the four tracks.
+- USF: `rotation` in the video layer's body.
+
 ## Milestones
 
 1. **Model**: `role`, `mask_shape`, `mask_points`, `mask`; cleaning and

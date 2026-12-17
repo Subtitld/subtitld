@@ -242,12 +242,22 @@ print('A region sized about its centre')
 mask = {'start': 0.0, 'end': 4.0, 'kind': 'video', 'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}}
 tracking.apply(mask, sized(ws, hs, [{'channel': 'w', 'property': 'region.w'},
                                     {'channel': 'w', 'property': 'region.h', 'factor': 0.5}]))
-end = keyframes.value_at(mask, 'region', 1.96)
+from subtitld.modules import video_layer_place  # noqa: E402
+end = video_layer_place.region_at(mask, 1.96)
 near('wider', end['w'], 0.4, 0.002)
 near('taller by half as much', end['h'], 0.3, 0.002)
 near('about the centre, across', end['x'] + end['w'] / 2, 0.3, 0.002)
 near('and down', end['y'] + end['h'] / 2, 0.3, 0.002)
-check('two keys for a straight change', len(keyframes.of(mask)['region']), 2)
+check('each value keyed on its own: a size keys its side and where it starts', sorted(keyframes.of(mask)),
+      ['region.h', 'region.w', 'region.x', 'region.y'])
+check('two keys for a straight change', len(keyframes.of(mask)['region.w']), 2)
+tracking.remove(mask)
+check('removed: all four go', keyframes.animates(mask), False)
+picture = {'start': 0.0, 'end': 4.0, 'kind': 'video', 'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}}
+check('a picture layer may drive its region and its turn', tracking.targets_for(picture),
+      ('region.x', 'region.y', 'region.w', 'region.h', 'rotation'))
+tracking.apply(picture, track(xs, ys, links=[{'channel': 'x', 'property': 'rotation'}]))
+near('a turn from a track: a picture across is 360 degrees', video_layer_place.rotation_at(picture, 1.96), 36.0, 0.5)
 
 print('Any registered one-number property')
 keyframes.register('test.spin', keyframes.ANGLE, cues=('subtitle',))

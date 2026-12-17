@@ -222,6 +222,12 @@ Follow a guide in their menu, with the rows dialog, until they get key
 buttons; a subtitle's own track from before guides keeps Edit the
 tracking….
 
+Since the placement (2026-12-17, VIDEO_LAYERS_PLAN.md), every picture
+layer and mask has key buttons for x, y, width, height and rotation, and
+may follow guides from them like a subtitle; the four region values are
+keyed one by one ('region.x' …), a width or height linked keys x or y too
+(it grows about its centre), and the turn is a one-number property.
+
 ## The track, kept with the cue
 
 A cue that was tracked has a `tracking` dict, absent otherwise, so a cue

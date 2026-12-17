@@ -235,11 +235,13 @@ def below(cue, segments):
     may be masked by it, which would be a loop."""
     if is_mask(cue) or is_guide(cue):
         return []
+    # A layer that moves may be anywhere (modules.video_layer_place).
+    from subtitld.modules.video_layer_place import reach
     start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
     return [other for other in picture_layers(segments)
             if other is not cue and layer_of(other) < layer
             and float(other['start']) < end and float(other['end']) > start
-            and regions_meet(cue.get('region'), other.get('region'))]
+            and regions_meet(reach(cue), reach(other))]
 
 
 # --------------------------------------------------------------------------- #

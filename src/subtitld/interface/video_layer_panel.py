@@ -22,6 +22,14 @@ layer has the mask it is laid through (none, or one of the project's
 masks) and Invert. Feather has no control: a file's is kept. A layer's region, and the whole picture when
 it has none, stay the app's own (no choice of them here).
 
+Placement (modules.video_layer_place): under the pile, where a picture
+layer or a mask is laid, as it stands at the playhead: its region's x, y,
+width and height in percent of the picture, and its turn in degrees, each
+with its key button (interface.keyframe_widgets), so each may move and be
+linked to a guide from the button's menu. A change is a key at the
+playhead for a value that moves, else the layer's own; changes in a row
+are one step to undo.
+
 Guides (modules.guides): the type makes the layer a guide, never drawn. In
 the pile's place, what it holds (a motion track, or nothing yet), how many
 cues follow it, Track motion… and Remove the track. Its pile, if it had
@@ -29,15 +37,22 @@ one, waits unused until it is a picture layer or a mask again.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
+                               QVBoxLayout, QWidget)
 
-from subtitld.interface import theme, utils
+from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.translation import _
-from subtitld.modules import (cue_kinds, guides, history, session, tracking, video_layer_chain, video_layer_effects,
-                              video_layer_masks, video_layer_render)
+from subtitld.modules import (cue_kinds, guides, history, keyframes, session, tracking, video_layer_chain,
+                              video_layer_effects, video_layer_masks, video_layer_place, video_layer_render)
 
 PICTURE, MASK, GUIDE = 'picture', 'mask', 'guide'
+# The placement's fields: (its key, path, unit shown, suffix, lowest, highest), in rows.
+PLACE_FIELDS = (
+    (('x', video_layer_place.X, 100.0, ' %', -400.0, 500.0), ('y', video_layer_place.Y, 100.0, ' %', -400.0, 500.0),
+     ('rotation', video_layer_place.ROTATION, 1.0, ' °', -3600.0, 3600.0)),
+    (('w', video_layer_place.W, 100.0, ' %', 0.1, 400.0), ('h', video_layer_place.H, 100.0, ' %', 0.1, 400.0)),
+)
 
 
 class _Choice(utils.LabeledComboBox):
@@ -142,6 +157,41 @@ class VideoLayerPanel(QWidget):
         self.state_label.setVisible(False)
         self.layout().addWidget(self.state_label)
 
+        # Where it is laid, each value with its key button.
+        self.place_box = QWidget()
+        self.place_box.setObjectName('video_layer_place_box')
+        place_grid = QGridLayout(self.place_box)
+        place_grid.setContentsMargins(4, 0, 4, 2)
+        place_grid.setHorizontalSpacing(4)
+        place_grid.setVerticalSpacing(2)
+        self.place_labels, self.place_spins, self.place_keys, self.place_paths = {}, {}, {}, {}
+        for row, fields in enumerate(PLACE_FIELDS):
+            for column, (key, path, unit, suffix, low, high) in enumerate(fields):
+                label = QLabel()
+                spin = QDoubleSpinBox()
+                spin.setObjectName(f'video_layer_place_{key}')
+                spin.setDecimals(1)
+                spin.setSuffix(suffix)
+                spin.setKeyboardTracking(False)
+                spin.blockSignals(True)
+                spin.setRange(low, high)
+                spin.blockSignals(False)
+                spin.valueChanged.connect(lambda _value=0, k=key: self._set_place(k))
+                label.setBuddy(spin)
+                button = keyframe_widgets.KeyframeButton(path, self._placed_layer)
+                button.changed.connect(self._place_keys_changed)
+                place_grid.addWidget(label, row, column * 3)
+                place_grid.addWidget(spin, row, column * 3 + 1)
+                place_grid.addWidget(button, row, column * 3 + 2)
+                self.place_labels[key], self.place_spins[key], self.place_keys[key] = label, spin, button
+                self.place_paths[key] = (path, unit)
+        place_grid.setColumnStretch(1, 1)
+        place_grid.setColumnStretch(4, 1)
+        place_grid.setColumnStretch(7, 1)
+        self._place_step = None
+        self._place_cue = None
+        self._place_follows = None
+
         # Its effects, first to last.
         from subtitld.interface.video_layer_pile import EffectPile
         self.pile = EffectPile(self._current)
@@ -153,6 +203,8 @@ class VideoLayerPanel(QWidget):
         self.pile_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.pile_scroll.setWidget(self.pile)
         self.layout().addWidget(self.pile_scroll, 1)
+        # Under it, where the layer is laid.
+        self.layout().addWidget(self.place_box)
 
         # A guide's: what it holds, and tracking it, in the pile's place.
         self.guide_box = QWidget()
@@ -205,8 +257,70 @@ class VideoLayerPanel(QWidget):
             return cue
         return None
 
+    def _placed_layer(self):
+        cue = self._current()
+        return cue if video_layer_place.placeable(cue) else None
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._follow_playhead()
+        self.refresh_place()
+
+    def _follow_playhead(self):
+        """Its placement shows the layer at the playhead: refreshed as it moves."""
+        preview = getattr(self.window(), 'preview_panel_player', None)
+        signal = getattr(preview, 'position_changed_signal', None)
+        if signal is not None and self._place_follows is not preview:
+            signal.connect(self.refresh_place)
+            self._place_follows = preview
+
+    def _into(self, cue):
+        return keyframes.time_in(cue, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
+
+    def refresh_place(self):
+        """The placement's fields as the shown layer stands at the playhead."""
+        cue = self._placed_layer()
+        self.place_box.setVisible(cue is not None)
+        if cue is None or not self.isVisible():
+            return
+        if cue is not self._place_cue:
+            self._place_cue, self._place_step = cue, None
+        into = self._into(cue)
+        for key, spin in self.place_spins.items():
+            path, unit = self.place_paths[key]
+            if spin.hasFocus() and spin.lineEdit().isModified():
+                continue
+            spin.blockSignals(True)
+            spin.setValue(video_layer_place.value_at(cue, path, into) * unit)
+            spin.blockSignals(False)
+        for button in self.place_keys.values():
+            button.refresh()
+
+    def _set_place(self, key):
+        cue = self._placed_layer()
+        if cue is None:
+            return
+        path, unit = self.place_paths[key]
+        value = self.place_spins[key].value() / unit
+        into = self._into(cue)
+        if abs(video_layer_place.value_at(cue, path, into) - value) < 1e-7:
+            return
+        if self._place_step is None or self._place_step is not history.top_snapshot():
+            history.history_append(session.SUBTITLE.segments)
+            self._place_step = history.top_snapshot()
+        video_layer_place.set_value(cue, path, into, value)
+        self.refresh_place()
+        self.changed.emit()
+
+    def _place_keys_changed(self):
+        self._place_step = None
+        self.refresh_place()
+        self.changed.emit()
+
     def retranslate(self):
         """The interface language changed: every text again, hidden or not."""
+        for button in self.place_keys.values():
+            button.refresh()                # its words too
         if self._current() is not None:
             self.refresh()
             self.pile.refresh(force=True)
@@ -251,6 +365,10 @@ class VideoLayerPanel(QWidget):
         self.mask_box.setVisible(not self.isHidden() and self._offers_masks())
         self.pile_scroll.setVisible(not guide)
         self.guide_box.setVisible(guide)
+        for key, label in self.place_labels.items():
+            label.setText(_(f'video_layer.place_{key}'))
+            self.place_spins[key].setToolTip(_('video_layer.place_tip'))
+        self.refresh_place()
         if guide:
             self.refresh_guide()
         else:

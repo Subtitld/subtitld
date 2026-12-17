@@ -10,9 +10,10 @@ effect finds its own place) shows a dashed frame around the whole picture.
 A mask (modules.video_layer_masks) shows its shape in its region, tinted. A
 polygon's points have handles of their own: dragged, they move (inside the
 region); a double-click on the outline adds one there, a double-click on a
-point takes it away (three are always left). A mask whose region is
-keyframed shows it where it is at the frame on screen, and a change to it
-is a key there (modules.keyframes).
+point takes it away (three are always left). A layer whose placement
+moves (modules.video_layer_place: its region's x, y, width and height,
+and its turn) shows it where it is at the frame on screen, turned, and a
+change to a value that moves is a key there (modules.keyframes).
 
 While the layer's Shapes effect is open in its pile
 (interface.video_layer_shapes.editing), its shapes are edited instead of
@@ -32,7 +33,7 @@ import math
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainterPath, QPen, QPolygonF
 
-from subtitld.modules import cue_kinds, history, keyframes, session, video_layer_masks, video_layers
+from subtitld.modules import cue_kinds, history, keyframes, session, video_layer_masks, video_layer_place, video_layers
 
 HANDLE = 7          # a handle's side, in pixels
 GRAB = 9            # how near a handle the pointer takes it
@@ -114,11 +115,34 @@ class RegionEditor:
         picture_time = getattr(self.preview, '_picture_time', None)
         return picture_time() if picture_time is not None else (session.SUBTITLE.position or 0.0)
 
+    def _into(self, layer):
+        return self._now() - float(layer.get('start') or 0.0)
+
     def region_of(self, layer):
-        """The layer's region as it stands on screen (a mask's may be keyframed)."""
-        if cue_kinds.is_mask(layer) and keyframes.animates(layer, 'region'):
-            return video_layer_masks.region_at(layer, self._now())
+        """The layer's region as it stands on screen (its placement may move)."""
+        if video_layer_place.animates(layer):
+            return video_layer_place.region_at(layer, self._into(layer))
         return cue_kinds.clean_region(layer.get('region'))
+
+    def turn_of(self, layer):
+        """The layer's turn on screen, in degrees."""
+        return video_layer_place.rotation_at(layer, self._into(layer))
+
+    def _local(self, layer, point, centre=None):
+        """`point` in the layer's own unturned frame: turned back about
+        `centre` (its rect's, by default)."""
+        turn = self.turn_of(layer)
+        if abs(turn) < 1e-9:
+            return point
+        if centre is None:
+            rect = self.current_rect(layer)
+            if rect is None:
+                return point
+            centre = rect.center()
+        angle = math.radians(-turn)
+        dx, dy = point.x() - centre.x(), point.y() - centre.y()
+        return QPointF(centre.x() + dx * math.cos(angle) - dy * math.sin(angle),
+                       centre.y() + dx * math.sin(angle) + dy * math.cos(angle))
 
     def current_rect(self, layer):
         if self.drag is not None and self.drag['layer'] is layer and self.drag['rect'] is not None:
@@ -174,8 +198,14 @@ class RegionEditor:
             painter.drawRect(self.video.adjusted(1, 1, -2, -2))
             painter.restore()
             return
-        # The rest of the picture a little darker, the region clear.
-        shade = QColor(0, 0, 0, 70)
+        turn = self.turn_of(layer)
+        if abs(turn) > 1e-9:
+            # Turned about its centre, as it is laid.
+            painter.translate(rect.center())
+            painter.rotate(turn)
+            painter.translate(-rect.center())
+        # The rest of the picture a little darker, the region clear (unturned).
+        shade = QColor(0, 0, 0, 70 if abs(turn) < 1e-9 else 0)
         for part in (QRectF(self.video.left(), self.video.top(), self.video.width(), rect.top() - self.video.top()),
                      QRectF(self.video.left(), rect.bottom(), self.video.width(), self.video.bottom() - rect.bottom()),
                      QRectF(self.video.left(), rect.top(), rect.left() - self.video.left(), rect.height()),
@@ -240,6 +270,10 @@ class RegionEditor:
         if shapes is not None:
             return self._shapes_event(viewport, event, shapes, point)
         drag = self.drag
+        # Handles and points are found, and dragged, in the layer's own
+        # unturned frame; a move goes as the pointer does.
+        raw = point
+        point = self._local(layer, point, drag['start'].center() if drag is not None and drag.get('start') else None)
         if etype == QEvent.MouseButtonDblClick:
             return event.button() == Qt.LeftButton and self._edit_point(layer, point)
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
@@ -252,7 +286,7 @@ class RegionEditor:
             if what is None:
                 return False
             rect = self.current_rect(layer)
-            self.drag = {'mode': what, 'origin': point, 'start': QRectF(rect) if rect is not None else None,
+            self.drag = {'mode': what, 'origin': point, 'raw': raw, 'start': QRectF(rect) if rect is not None else None,
                          'rect': QRectF(rect) if rect is not None else None, 'layer': layer, 'points': None}
             if what.startswith('point'):
                 self.drag['points'] = [list(p) for p in video_layer_masks.points_of(layer)]
@@ -277,9 +311,9 @@ class RegionEditor:
                     drag['points'][int(mode[5:])] = [min(max((point.x() - box.x()) / box.width(), 0.0), 1.0),
                                                      min(max((point.y() - box.y()) / box.height(), 0.0), 1.0)]
             elif mode == 'draw':
-                drag['rect'] = QRectF(drag['origin'], point).normalized().intersected(self.video)
+                drag['rect'] = QRectF(drag['raw'], raw).normalized().intersected(self.video)
             elif mode == 'move':
-                delta = point - drag['origin']
+                delta = raw - drag['raw']
                 moved = drag['start'].translated(delta)
                 # Kept inside the picture, its size unchanged.
                 dx = max(self.video.left() - moved.left(), 0) - max(moved.right() - self.video.right(), 0)
@@ -551,13 +585,17 @@ class RegionEditor:
 
 
 def set_region(layer, region, now):
-    """Set a layer's region: a key at `now` (seconds of the video) when it is a
-    mask whose region is keyframed, else the region itself."""
-    if cue_kinds.is_mask(layer) and keyframes.animates(layer, 'region'):
-        at = keyframes.time_in(layer, now, video_layers.fps())
-        keyframes.edit_value(layer, 'region', at, region)
-    else:
-        layer['region'] = region
+    """Set a layer's region with the playhead at `now` (seconds of the
+    video): a key there of each of its x, y, width and height that moves
+    (modules.video_layer_place), the region itself for the others."""
+    at = keyframes.time_in(layer, now, video_layers.fps())
+    base = video_layer_place.base_region(layer) if layer.get('region') else dict(region)
+    for path, axis in zip(video_layer_place.REGION_PATHS, ('x', 'y', 'w', 'h')):
+        if keyframes.animates(layer, path):
+            keyframes.edit_value(layer, path, at, round(region[axis], 6))
+        else:
+            base[axis] = region[axis]
+    layer['region'] = cue_kinds.clean_region(base) or layer.get('region')
 
 
 def _distance_to_segment(point, start, end):

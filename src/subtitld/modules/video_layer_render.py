@@ -43,7 +43,7 @@ from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtGui import QImage, QPainter
 
 from subtitld.modules import (cue_kinds, session, video_layer_chain, video_layer_effects, video_layer_masks,
-                              video_layer_store, video_layers)
+                              video_layer_place, video_layer_store, video_layers)
 
 log = logging.getLogger(__name__)
 
@@ -108,9 +108,11 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
     """Frames `first` up to `end` of `video_path`, scaled to `scale` (width,
     height) when given, of the area `rect` of that picture, as an FFV1 video
     at `out_path`, with the patches of the renders `below` (keys in `store`,
-    lowest first) laid over them. An entry of `below` may be (key, matte):
-    that layer is laid through its mask (video_layer_masks.Matte) on a
-    picture of `size` (width, height). With `scaled` (width, height), the
+    lowest first) laid over them. An entry of `below` may be (key, matte)
+    or (key, matte, placement): that layer is laid where its placement
+    says (video_layer_place.Placement) and through its mask
+    (video_layer_masks.Matte), either None, on a picture of `size` (width,
+    height). With `scaled` (width, height), the
     frames are made that size after cropping (with nothing laid over them:
     `below` must be empty). The number of frames written (fewer than asked
     where the video ends)."""
@@ -131,7 +133,8 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
                '-s', f'{w}x{h}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgr0', str(out_path)]
     processes = processes if processes is not None else []
     size_bytes = w * h * 4
-    layers = [entry if isinstance(entry, tuple) else (entry, None) for entry in below]
+    layers = [(tuple(entry) + (None, None))[:3] if isinstance(entry, tuple) else (entry, None, None)
+              for entry in below]
     written = 0
     decode = encode = None
     try:
@@ -146,15 +149,22 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
             if len(data) < size_bytes:
                 break
             frame = first + written
-            patches = [(found, matte) for found, matte in ((store.patch(key, frame), matte) for key, matte in layers)
+            patches = [(found, matte, placement)
+                       for found, matte, placement in ((store.patch(key, frame), matte, placement)
+                                                       for key, matte, placement in layers)
                        if found] if store else []
             if patches:
                 image = QImage(data, w, h, w * 4, QImage.Format_RGBA8888).copy()
                 painter = QPainter(image)
-                for (px, py, pw, ph, codec, patch), matte in patches:
+                whole = size or (x + w, y + h)
+                for (px, py, pw, ph, codec, patch), matte, placement in patches:
                     picture = QImage.fromData(patch, codec.upper())
-                    if not picture.isNull() and matte is not None:
-                        picture = matte.apply(picture, px, py, frame, *(size or (x + w, y + h)))
+                    if not picture.isNull() and placement is not None:
+                        picture, px, py = placement.lay(picture, px, py, frame, *whole)
+                        if picture is not None:
+                            pw, ph = picture.width(), picture.height()
+                    if picture is not None and not picture.isNull() and matte is not None:
+                        picture = matte.apply(picture, px, py, frame, *whole)
                     if picture is not None and not picture.isNull():
                         painter.drawImage(QRect(px - x, py - y, pw, ph), picture)
                 painter.end()
@@ -383,9 +393,11 @@ class Job(QObject):
         self.full = bool(full)
         self.key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
         self.store = video_layer_store.for_media(fingerprint)
-        # The layers below, each laid through its mask when it has one (as the preview shows them).
+        # The layers below, each where it is laid and through its mask when it
+        # has one (as the preview shows them).
         self.below = [(video_layers.render_key(other, segments, fingerprint, rate, full=full),
-                       video_layer_masks.matte_for(other, segments, rate, self.store, fingerprint, full=full))
+                       video_layer_masks.matte_for(other, segments, rate, self.store, fingerprint, full=full),
+                       video_layer_place.placement_for(other, rate))
                       for other in cue_kinds.below(cue, segments) if video_layer_chain.has_effects(other)]
         # Kept while the project still uses them; the preview render this one replaces goes.
         self.keys_in_use = set(video_layers.keys(segments, fingerprint, rate).values()) if not full else set()

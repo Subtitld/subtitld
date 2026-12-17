@@ -19,7 +19,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
-from subtitld.modules import (cue_kinds, keyframes, session, subtitles, usf, video_layer_export, video_layer_masks,
+from subtitld.modules import (cue_kinds, video_layer_place, keyframes, session, subtitles, usf, video_layer_export, video_layer_masks,
                               video_layer_render, video_layer_store, video_layers)
 from subtitld.modules.segment import Subtitle
 
@@ -128,12 +128,22 @@ check('the link', read['p1'].get('mask'), {'id': 'm1'})
 check('no mask, no field', 'mask' in read['p2'], False)
 polygon = layer('m2', 0, 2, 5, role='mask', mask_shape='polygon', mask_points=[[0, 0], [1, 0], [0.5, 1]],
                 mask={'id': 'm1'})
-keyframes.store(polygon, {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5}},
-                                     {'t': 2, 'value': {'x': 0.5, 'y': 0.5, 'w': 0.5, 'h': 0.5}}]})
+keyframes.store(polygon, {'region.x': [{'t': 0, 'value': 0.0}, {'t': 2, 'value': 0.5}],
+                          'region.y': [{'t': 0, 'value': 0.0}, {'t': 2, 'value': 0.5}]})
+video_layer_place.set_rotation(polygon, 12.5)
 linked = layer('p5', 0, 2, 6, effect='mock/e', mask={'id': 'm2', 'invert': True, 'feather': 12.5})
 read = {c['id']: c for c in usf.USFReader().read(usf.USFWriter().write([polygon, linked])) if c.get('kind') == 'video'}
 check('polygon points', read['m2'].get('mask_points'), [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]])
-check('its keyed region', keyframes.of(read['m2']) == keyframes.of(polygon), True)
+check('its keyed region and its turn', (keyframes.of(read['m2']) == keyframes.of(polygon), read['m2'].get('rotation')),
+      (True, 12.5))
+old = layer('m9', 0, 2, 5, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
+old['animation'] = {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5}, 'ease': 'ease-in'},
+                               {'t': 2, 'value': {'x': 0.5, 'y': 0.25, 'w': 0.5, 'h': 0.5}}]}
+adopted = usf.USFReader().read(usf.USFWriter().write([old]))[0]
+check('a file from before: its region keys split in four, eases kept',
+      ({path: [key['value'] for key in keys] for path, keys in keyframes.of(adopted).items()},
+       keyframes.of(adopted)['region.x'][0].get('ease')),
+      ({'region.x': [0.0, 0.5], 'region.y': [0.0, 0.25], 'region.w': [0.5, 0.5], 'region.h': [0.5, 0.5]}, 'ease-in'))
 check('a mask keeps no link', 'mask' in read['m2'], False)
 check('invert and feather', read['p5'].get('mask'), {'id': 'm2', 'invert': True, 'feather': 12.5})
 
@@ -194,8 +204,8 @@ check('outside its time: no matte, nothing shows',
 check('outside its time, inverted too', matte_of(drawn('rect', quarter, start=1, end=2), {'invert': True}).image(10, 100, 100),
       None)
 moving = drawn('rect', {'x': 0, 'y': 0, 'w': 0.2, 'h': 0.2})
-keyframes.store(moving, {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.2, 'h': 0.2}},
-                                    {'t': 4, 'value': {'x': 0.8, 'y': 0.8, 'w': 0.2, 'h': 0.2}}]})
+keyframes.store(moving, {'region.x': [{'t': 0, 'value': 0.0}, {'t': 4, 'value': 0.8}],
+                         'region.y': [{'t': 0, 'value': 0.0}, {'t': 4, 'value': 0.8}]})
 follows = matte_of(moving)
 first, last = follows.image(0, 100, 100), follows.image(99, 100, 100)
 check('keyframed region: it follows', (alpha(first, 10, 10), alpha(first, 90, 90), alpha(last, 10, 10), alpha(last, 90, 90)),
@@ -296,13 +306,13 @@ print('editing a region on the preview')
 from subtitld.interface import video_layer_region
 still = layer('ms', 0, 4, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
 video_layer_region.set_region(still, {'x': 0.1, 'y': 0.1, 'w': 0.5, 'h': 0.5}, 2.0)
-check('not keyframed: the region itself', (still['region']['x'], keyframes.animates(still, 'region')), (0.1, False))
+check('not keyframed: the region itself', (still['region']['x'], keyframes.animates(still)), (0.1, False))
 keyed = layer('mk', 0, 4, 9, role='mask', mask_shape='rect', region={'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5})
-keyframes.store(keyed, {'region': [{'t': 0, 'value': {'x': 0, 'y': 0, 'w': 0.5, 'h': 0.5}}]})
+keyframes.store(keyed, {'region.x': [{'t': 0, 'value': 0.0}]})
 video_layer_region.set_region(keyed, {'x': 0.4, 'y': 0.4, 'w': 0.5, 'h': 0.5}, 2.0)
-check('keyframed: a key at the frame on screen, the base kept',
-      ([key['t'] for key in keyframes.of(keyed)['region']], keyed['region']['x'],
-       video_layer_masks.region_at(keyed, 2.0)['x']), ([0.0, 2.0], 0.0, 0.4))
+check('x keyframed: a key of x at the frame on screen, its base kept; y not keyed, the region\'s own',
+      ([key['t'] for key in keyframes.of(keyed)['region.x']], keyed['region']['x'], keyed['region']['y'],
+       video_layer_masks.region_at(keyed, 2.0)['x']), ([0.0, 2.0], 0.0, 0.4, 0.4))
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QMouseEvent

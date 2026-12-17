@@ -40,8 +40,9 @@ MAX_FEATHER = 200.0
 REFERENCE_HEIGHT = 1080.0
 MATTES_KEPT = 24
 
-# The region of a mask may be keyframed: it then follows what it masks.
-keyframes.register('region', 'rect', cues=(cue_kinds.VIDEO,), label='Region')
+# Where a mask is laid (its region's x, y, size and turn) may move: it then
+# follows what it masks (modules.video_layer_place).
+from subtitld.modules import video_layer_place  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -153,10 +154,17 @@ def points_of(mask):
 
 
 def region_at(mask, seconds):
-    """The mask's region `seconds` into the video (it may be keyframed);
-    None for the whole picture."""
+    """The region the mask is laid at `seconds` into the video (it may
+    move, and leave the picture); None for the whole picture, unmoved."""
     into = float(seconds) - float(mask.get('start', 0))
-    return cue_kinds.clean_region(keyframes.value_at(mask, 'region', into))
+    if not video_layer_place.animates(mask):
+        return cue_kinds.clean_region(mask.get('region'))
+    return video_layer_place.region_at(mask, into)
+
+
+def placement_at(mask, seconds):
+    """Where the mask is laid `seconds` into the video (video_layer_place.placement_at)."""
+    return video_layer_place.placement_at(mask, float(seconds) - float(mask.get('start', 0)))
 
 
 def signature(cue, segments, fingerprint, rate=None, full=False):
@@ -175,10 +183,11 @@ def signature(cue, segments, fingerprint, rate=None, full=False):
     else:
         what['shape'] = shape_of(mask) or ''
         what['region'] = cue_kinds.clean_region(mask.get('region'))
-        track = (keyframes.of(mask) or {}).get('region')
-        if track:
-            what['keys'] = track
-        if what['shape'] == POLYGON:
+    placed = video_layer_place.signature(mask)
+    if placed:
+        what['place'] = placed
+    if not generated(mask):
+        if shape_of(mask) == POLYGON:
             what['points'] = points_of(mask)
     return what
 
@@ -216,12 +225,18 @@ class Matte:
         """Whether the mask shows at `frame`: outside it, the layer shows nothing."""
         return self.first <= int(frame) < self.end
 
+    def _placed(self, frame):
+        """Where the mask is laid at `frame`, as a key; None where it was made."""
+        placed = placement_at(self.mask, frame / self.rate)
+        return None if placed is None else (tuple(sorted(placed[0].items())), tuple(sorted(placed[1].items())),
+                                            round(placed[2], 4))
+
     def _drawn_key(self, frame, width, height):
         shape = shape_of(self.mask)
-        region = region_at(self.mask, frame / self.rate)
+        region = cue_kinds.clean_region(self.mask.get('region'))
         points = points_of(self.mask) if shape == POLYGON else None
         return ('drawn', shape, None if region is None else tuple(sorted(region.items())),
-                None if points is None else tuple(map(tuple, points)), width, height)
+                None if points is None else tuple(map(tuple, points)), width, height, self._placed(frame))
 
     def image(self, frame, width, height):
         """The matte at `frame` on a `width` x `height` picture: a QImage
@@ -229,7 +244,7 @@ class Matte:
         if self.mask is None or not self.covers(frame):
             return None
         if self.live is not None:
-            marker = ('live', width, height)
+            marker = ('live', width, height, self._placed(frame))
         else:
             marker = ('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)
         with self.lock:
@@ -242,6 +257,7 @@ class Matte:
             image = video_layer_builtin.live_image(self.live, width, height).convertToFormat(QImage.Format_Alpha8)
         else:
             image = self._made(frame, width, height) if self.key else self._drawn(frame, width, height)
+        image = self._laid(image, frame, width, height)
         feather = float(self.link.get('feather') or 0) * height / REFERENCE_HEIGHT
         if feather >= 0.5:
             image = soften(image, feather)
@@ -259,6 +275,22 @@ class Matte:
         image.fill(0)
         return image
 
+    def _laid(self, image, frame, width, height):
+        """The matte made where the mask was made, carried where it is laid
+        at `frame` (moved, sized, turned)."""
+        placed = placement_at(self.mask, frame / self.rate)
+        if placed is None:
+            return image
+        from PySide6.QtGui import QPainter
+        out = self._blank(width, height)
+        painter = QPainter(out)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setTransform(video_layer_place.transform(placed, width, height))
+        painter.drawImage(0, 0, image)
+        painter.end()
+        return out
+
     def _drawn(self, frame, width, height):
         from PySide6.QtCore import QPointF, QRectF, Qt
         from PySide6.QtGui import QColor, QPainter, QPolygonF
@@ -266,7 +298,8 @@ class Matte:
         shape = shape_of(self.mask)
         if shape is None:
             return image
-        region = region_at(self.mask, frame / self.rate) or {'x': 0.0, 'y': 0.0, 'w': 1.0, 'h': 1.0}
+        # Drawn where it was made; carried where it is laid by `_laid`.
+        region = cue_kinds.clean_region(self.mask.get('region')) or dict(video_layer_place.WHOLE)
         box = QRectF(region['x'] * width, region['y'] * height, region['w'] * width, region['h'] * height)
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing)

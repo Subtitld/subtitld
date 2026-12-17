@@ -34,7 +34,7 @@ from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QImage
 
 from subtitld.modules import (cue_kinds, session, video_layer_builtin, video_layer_chain, video_layer_masks,
-                              video_layer_render, video_layer_store, video_layers)
+                              video_layer_place, video_layer_render, video_layer_store, video_layers)
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def _signature(segments):
     return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'),
                   repr(video_layer_chain.key_part(cue)), repr(cue_kinds.clean_region(cue.get('region'))),
                   cue.get('id'), cue.get('role'), cue.get('mask_shape'), repr(cue.get('mask_points')),
-                  repr(cue.get('mask')), repr(cue.get('animation')))
+                  repr(cue.get('mask')), repr(cue.get('animation')), cue.get('rotation'))
                  for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO))
 
 
@@ -74,6 +74,7 @@ class PatchPainter(QObject):
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
         self.mattes = {}                # id(cue) -> the video_layer_masks.Matte a masked layer is laid through
         self.masked = OrderedDict()     # (key, frame, id(matte)) -> the patch through its matte, or None
+        self.placed = OrderedDict()     # (key, frame, placement) -> the patch where it is laid, or None
         self.asked = set()
         self.fingerprint = None         # None: not worked out yet
         self.fingerprint_for = None     # the media path it is of
@@ -98,12 +99,15 @@ class PatchPainter(QObject):
                 self.images.clear()
                 self.asked.clear()
                 self.masked.clear()
+                self.placed.clear()
                 self.shown.clear()
             else:
                 for item in [item for item in self.images if item[0] == key]:
                     del self.images[item]
                 for item in [item for item in self.masked if item[0] == key]:
                     del self.masked[item]
+                for item in [item for item in self.placed if item[0] == key]:
+                    del self.placed[item]
                 self.asked = {item for item in self.asked if item[0] != key}
             # A generated mask's render may be the one made again.
             self.keys_for = None
@@ -206,6 +210,8 @@ class PatchPainter(QObject):
                 if found:
                     self.shown[cue.get('id')] = (frame, found, key)
             if found:
+                found = self._laid(cue, key, frame, found)
+            if found:
                 matte = self.mattes.get(id(cue))
                 if matte is not None:
                     found = self._through(matte, key, frame, found)
@@ -242,6 +248,27 @@ class PatchPainter(QObject):
         else:
             self.live_images.move_to_end(item)
         return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
+
+    def _laid(self, cue, key, frame, found):
+        """A patch where its layer is laid at `frame` (modules.video_layer_place):
+        kept, as the preview paints the same frame many times."""
+        placed = video_layer_place.placement_at(cue, frame / video_layers.fps() - float(cue.get('start') or 0.0))
+        if placed is None:
+            return found
+        item = (key, frame, repr(placed))
+        with self.lock:
+            if item in self.placed:
+                self.placed.move_to_end(item)
+                return self.placed[item]
+        _rect, image, (x, y, width, height) = found
+        image, x, y = video_layer_place.lay(image, x, y, placed, width, height)
+        result = None if image is None else (QRectF(x / width, y / height, image.width() / width,
+                                                    image.height() / height), image, (x, y, width, height))
+        with self.lock:
+            self.placed[item] = result
+            while len(self.placed) > PATCHES_KEPT:
+                self.placed.popitem(last=False)
+        return result
 
     def _through(self, matte, key, frame, found):
         """A patch laid through its layer's mask at `frame`: kept, as the

@@ -124,12 +124,21 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
 
 
 def _below_entry(other, segments, fingerprint, rate, seen, full=False):
-    """A layer below as a render key takes it in: its own key, and what decides
-    its mask when it has one (modules.video_layer_masks: it is laid through it)."""
-    from subtitld.modules import video_layer_masks
+    """A layer below as a render key takes it in: its own key, what decides
+    its mask when it has one (modules.video_layer_masks: it is laid through
+    it), and where it is laid when it moves (modules.video_layer_place)."""
+    from subtitld.modules import video_layer_masks, video_layer_place
     key = render_key(other, segments, fingerprint, rate, seen, full=full)
     masked = video_layer_masks.signature(other, segments, fingerprint, rate, full=full)
-    return key if masked is None else {'key': key, 'mask': masked}
+    placed = video_layer_place.signature(other)
+    if masked is None and placed is None:
+        return key
+    entry = {'key': key}
+    if masked is not None:
+        entry['mask'] = masked
+    if placed is not None:
+        entry['place'] = placed
+    return entry
 
 
 def keys(segments, fingerprint, rate=None, full=False):

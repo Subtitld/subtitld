@@ -133,7 +133,7 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'role', 'mask_shape')
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'role', 'mask_shape', 'rotation')
               if key in cue}
     if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
         from subtitld.modules import video_layer_chain
