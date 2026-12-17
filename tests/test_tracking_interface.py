@@ -142,6 +142,21 @@ if overlay.samples:
 check('then the link dialog', wait(lambda: opened, 60), True)
 check('on the subtitle, a new track', (opened[0][0] is cue, opened[0][2]), (True, True))
 check('the bar goes', (overlay.mode, overlay.bar.isVisible()), ('idle', False))
+
+from PySide6.QtWidgets import QVBoxLayout, QWidget  # noqa: E402
+host = QWidget()
+host.left_panel_subtitleslist_bottom_panel = QWidget(host)
+host.left_panel_subtitleslist_bottom_panel.setLayout(QVBoxLayout())
+host.left_panel_subtitleslist_bottom_panel.layout().addWidget(QWidget())
+real_window = motion_tracking._window
+motion_tracking._window = lambda widget: host
+overlay.begin(cue)
+panel = host.left_panel_subtitleslist_bottom_panel
+check('with a subtitle list: the bar at the top of its bottom area',
+      (overlay.bar.parent() is panel, panel.layout().indexOf(overlay.bar)), (True, 0))
+check('and no longer above the picture', player.layout().indexOf(overlay.bar), -1)
+overlay.cancel()
+motion_tracking._window = real_window
 made = opened[0][1]
 check('the reference is the frame on screen', made['reference'], 0.4)
 from subtitld.modules import cue_kinds, guides  # noqa: E402

@@ -263,29 +263,35 @@ def remove(widget, cue):
 
 
 # --------------------------------------------------------------------------- #
-# The bar above the picture                                                   #
+# The bar, at the top of the subtitle list's bottom area                      #
 # --------------------------------------------------------------------------- #
 class TrackBar(QFrame):
-    """What to do while asking for a box, and how far the tracker has gone."""
+    """What to do while asking for a box, and how far the tracker has gone:
+    the hint, then the tracker, the progress and the buttons under it."""
 
     def __init__(self, overlay, parent=None):
         super().__init__(parent)
         self.overlay = overlay
         self.setObjectName('tracking_bar')
-        row = QHBoxLayout(self)
-        row.setContentsMargins(10, 6, 10, 6)
-        row.setSpacing(8)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(10, 8, 10, 8)
+        column.setSpacing(6)
         self.hint = QLabel()
+        self.hint.setObjectName('tracking_hint')
         self.hint.setWordWrap(True)
-        row.addWidget(self.hint, 1)
+        column.addWidget(self.hint)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        column.addLayout(row)
         self.trackers = QComboBox()
         self.trackers.setObjectName('tracking_trackers')
-        row.addWidget(self.trackers)
+        row.addWidget(self.trackers, 1)
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)
         self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(160)
-        row.addWidget(self.progress)
+        row.addWidget(self.progress, 1)
+        row.addStretch(1)
         self.track_button = QPushButton()
         self.track_button.setObjectName('tracking_track')
         self.track_button.clicked.connect(overlay.track)
@@ -296,6 +302,17 @@ class TrackBar(QFrame):
         row.addWidget(self.cancel_button)
         self.retranslate()
         self.hide()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_hint()
+
+    def _fit_hint(self):
+        """The hint as tall as its wrapped words, so a short area squeezes
+        what is under the bar, not the hint."""
+        width = self.hint.width()
+        if width > 0:
+            self.hint.setMinimumHeight(self.hint.heightForWidth(width))
 
     def retranslate(self):
         """Its words in the interface language, also when it changes live."""
@@ -313,6 +330,7 @@ class TrackBar(QFrame):
 
     def asking(self, trackers, chosen=None, ready=False):
         self.hint.setText(_('tracking.draw_hint'))
+        self._fit_hint()
         self.trackers.clear()
         for found in trackers:
             self.trackers.addItem(found.name, found.id)
@@ -331,6 +349,7 @@ class TrackBar(QFrame):
 
     def tracking(self):
         self.hint.setText(_('tracking.tracking'))
+        self._fit_hint()
         self.trackers.hide()
         self.track_button.hide()
         self.progress.setValue(0)
@@ -365,6 +384,22 @@ class TrackOverlay:
         if layout is not None:
             layout.insertWidget(0, self.bar)
 
+    def _place_bar(self):
+        """The bar at the top of the subtitle list's bottom area, where the
+        selected cue's own choices are; above the picture without one."""
+        window = _window(self.preview)
+        panel = getattr(window, 'left_panel_subtitleslist_bottom_panel', None) if window is not None else None
+        try:
+            layout = panel.layout() if panel is not None else None
+        except RuntimeError:
+            layout = None
+        if layout is None or self.bar.parent() is panel:
+            return
+        old = self.bar.parentWidget().layout() if self.bar.parentWidget() is not None else None
+        if old is not None:
+            old.removeWidget(self.bar)
+        layout.insertWidget(0, self.bar)
+
     # ------------------------------------------------------------- the steps
     def begin(self, cue):
         self.cancel()
@@ -372,6 +407,7 @@ class TrackOverlay:
         found = tracking.of(cue)
         self.box = list(found['box']) if found and found.get('box') else None
         chosen = found['tracker'] if found else None
+        self._place_bar()
         self.bar.asking(tracking_job.available(), chosen, ready=self.box is not None)
         viewport = self.preview._graphics_view.viewport()
         viewport.setCursor(Qt.CrossCursor)
