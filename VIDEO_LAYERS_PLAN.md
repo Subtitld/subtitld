@@ -435,8 +435,7 @@ one effect.
   in the timeline, the followers are made again; one the track no longer
   meets stops following. The panel shows, in the pile's place, how long
   the track is, how many follow it, Track motion… and Remove the track.
-  The timeline dashes a guide's box and draws its track across it, and
-  outlines a guide and its followers while either is selected. Not yet:
+  The timeline dashes a guide's box and draws its track across it. Not yet:
   titles and picture layers following (titles' transforms are not
   registered; a rendered layer would need a region per frame in
   `video.patch`), Shapes inside an effect following, the timing fields
