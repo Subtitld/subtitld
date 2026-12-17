@@ -31,6 +31,7 @@ import os
 import re
 
 from subtitld.modules import canvas as canvas_module
+from subtitld.modules import appearance
 from subtitld.modules import cue_kinds
 from subtitld.modules import glossary
 from subtitld.modules import karaoke
@@ -88,6 +89,9 @@ SUBTITLDCC_BIDI = 'subtitldcc:bidi'
 # Written down the picture, in columns (modules.position). USF has no word
 # for it either.
 SUBTITLDCC_WRITING = 'subtitldcc:writing'
+# How opaque and how big it is drawn (modules.appearance), when not 1.
+SUBTITLDCC_OPACITY = 'subtitldcc:opacity'
+SUBTITLDCC_SCALE = 'subtitldcc:scale'
 # A subtitle timed word by word (modules.segment) is a <karaoke>, each piece
 # after a <k t="…"/> giving its length in milliseconds, a <k> with no text
 # after it a pause, as USF has it. How a piece lights up and the level it
@@ -684,6 +688,9 @@ class USFReader():
             subtitle['bidi'] = element.attrs[SUBTITLDCC_BIDI]
         if element.attrs.get(SUBTITLDCC_WRITING) in subtitld_position.WRITING_MODES:
             subtitle['writing'] = element.attrs[SUBTITLDCC_WRITING]
+        for key, attribute in ((appearance.OPACITY, SUBTITLDCC_OPACITY), (appearance.SCALE, SUBTITLDCC_SCALE)):
+            if element.attrs.get(attribute):
+                appearance.store(subtitle, key, element.attrs[attribute])
         if element.attrs.get(SUBTITLDCC_LOOK):
             try:
                 subtitld_look.store(subtitle, json.loads(element.attrs[SUBTITLDCC_LOOK]))
@@ -1040,6 +1047,8 @@ class USFWriter():
                        or subtitle.get('hidden') or subtitle.get('look')
                        or subtitle.get('direction') or subtitle.get('bidi')
                        or subtitld_position.writing(subtitle)
+                       or subtitle.get('animation') or subtitle.get('tracking')
+                       or appearance.drawn(subtitle) is not None
                        for subtitle in subtitles) \
                 or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url) or canvas:
             usf['xmlns:subtitldcc'] = SUBTITLDCC_NAMESPACE
@@ -1161,6 +1170,10 @@ class USFWriter():
             new_sub[SUBTITLDCC_BIDI] = subtitle['bidi']
         if text_override is None and subtitld_position.writing(subtitle):
             new_sub[SUBTITLDCC_WRITING] = subtitld_position.writing(subtitle)
+        if text_override is None and appearance.opacity(subtitle) != 1.0:
+            new_sub[SUBTITLDCC_OPACITY] = f'{appearance.opacity(subtitle):g}'
+        if text_override is None and appearance.scale(subtitle) != 1.0:
+            new_sub[SUBTITLDCC_SCALE] = f'{appearance.scale(subtitle):g}'
         if text_override is None and subtitld_look.of(subtitle):
             new_sub[SUBTITLDCC_LOOK] = json.dumps(subtitld_look.of(subtitle), separators=(',', ':'), sort_keys=True)
         kind = cue_kinds.kind_of(subtitle)

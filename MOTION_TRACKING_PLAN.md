@@ -186,11 +186,18 @@ A link is now `{'channel', 'property', 'factor'}`:
   channel and property; several links on one property add up.
 
 The link dialog lists one row per link (from the track, what it drives,
-the amount, remove) with Add a link. Today only the margins and the region
-are registered for keys, so more targets (opacity, rotation, scale, a
-title's transform, effect settings) each need registering with
-`keyframes.register` and the renderer reading them; a property with no base
-value on the cue is not linked until it has one.
+the amount, remove) with Add a link.
+
+A subtitle's opacity, scale and turn (`modules/appearance.py`: 'opacity'
+and 'scale' fields kept only when not 1, the turn `position.rotate.z`) are
+registered too, with defaults (a registered property now says what a cue
+that does not say it holds), drawn by the page (`host.js`, scaled about the
+middle), keyed by hand from the position menu (a key button on each row)
+and kept by USF (`subtitldcc:opacity`, `subtitldcc:scale`). A fifth
+channel, 's', is how many times bigger the tracked box is, less 1: linked
+to the scale with an amount of 1, the subtitle grows as the box does. Not
+yet: titles (their own transform is not registered), effect settings, ASS
+writing opacity and scale.
 
 ## The track, kept with the cue
 

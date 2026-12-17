@@ -201,6 +201,13 @@
         // axis runs the other way, so x and z are negated.
         cue.style.transform = `perspective(1000px) rotateX(${-turnX}deg) rotateY(${turnY}deg) rotateZ(${-turnZ}deg)`;
       }
+      // How opaque and how big it is (modules.appearance): sized about its
+      // middle, before it is turned.
+      const drawn = job.appearance;
+      if (drawn) {
+        if (drawn.scale !== 1) cue.style.transform = `scale(${drawn.scale}) ${cue.style.transform || ''}`.trim();
+        if (drawn.opacity !== 1) cue.style.opacity = String(drawn.opacity);
+      }
       // A title's own move, turn and size (modules.title_themes), on top of
       // what its theme draws: moved by a share of the picture, turned
       // clockwise and sized about the cue's middle (the picture's, for a

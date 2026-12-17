@@ -164,9 +164,10 @@ check('defaults: across to h, down to v',
       [(row['channel'].currentData(), row['target'].currentData()) for row in dialog.rows],
       [('x', 'position.h'), ('y', 'position.v')])
 check('the targets a subtitle may drive', [dialog.rows[0]['target'].itemData(i)
-                                           for i in range(dialog.rows[0]['target'].count())], ['position.h', 'position.v'])
+                                           for i in range(dialog.rows[0]['target'].count())],
+      ['position.h', 'position.v', 'opacity', 'scale', 'position.rotate.z'])
 check('the channels', [dialog.rows[0]['channel'].itemData(i) for i in range(dialog.rows[0]['channel'].count())],
-      ['x', 'y', 'w', 'h'])
+      ['x', 'y', 'w', 'h', 's'])
 dialog.rows[0]['target'].setCurrentIndex(dialog.rows[0]['target'].findData('position.v'))
 dialog.rows[1]['remove'].click()
 dialog.timer.timeout.emit()

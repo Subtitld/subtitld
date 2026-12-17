@@ -22,8 +22,9 @@ like a key, so moving the cue moves its track; x and y the centre of the
 tracked box and w and h its size, all fractions of the picture's width and
 height; confidence 0 to 1, 0 when the tracker lost it there.
 
-The channels are 'x' and 'y', the box's centre, and 'w' and 'h', its
-size. A link is relative: on the reference frame the cue stands where the
+The channels are 'x' and 'y', the box's centre, 'w' and 'h', its size,
+and 's', how many times bigger it is (the square root of its area's ratio)
+less 1, so linked to a scale it grows as the box does. A link is relative: on the reference frame the cue stands where the
 user placed it (its 'anchor'), and only how much the channel changed since
 that frame is added, times the link's 'factor' (1 when it says none; -1
 the other way, 0.5 half as far). A channel may drive several properties
@@ -65,7 +66,7 @@ import math
 from subtitld.modules import cue_kinds, keyframes, markup, position
 from subtitld.modules.segment import text_of
 
-CHANNELS = ('x', 'y', 'w', 'h')
+CHANNELS = ('x', 'y', 'w', 'h', 's')
 # The properties a channel may drive besides any registered one-number
 # property: a subtitle's two margins, and a video layer's region (the
 # 'region' property's x, y, w and h).
@@ -167,10 +168,11 @@ def clean_links(links):
 
 
 def targets_for(cue):
-    """The properties a channel of `cue` may drive: its margins or its
-    region, then the registered one-number properties its kind may animate."""
+    """The properties a channel of `cue` may drive: a subtitle's margins or
+    a video layer's region, then the registered one-number properties its
+    kind may animate."""
     kind = cue_kinds.kind_of(cue)
-    own = REGION_TARGETS if kind == cue_kinds.VIDEO else MARGIN_TARGETS
+    own = REGION_TARGETS if kind == cue_kinds.VIDEO else MARGIN_TARGETS if kind == cue_kinds.SUBTITLE else ()
     return own + tuple(found.path for found in keyframes.properties(kind)
                        if found.path not in own and scalar_target(found.path) is not None)
 
@@ -464,6 +466,12 @@ def changes(tracking, wanted=CHANNELS):
     times = [sample[0] for sample in filled]
     out = {}
     for channel in wanted:
+        if channel == 's':
+            found = smooth([math.sqrt(max(sample[3] * sample[4], 0.0)) for sample in filled], times,
+                           tracking['smoothing'])
+            at_reference = _at(times, found, tracking['reference'])
+            out[channel] = [value / at_reference - 1.0 if at_reference > 1e-9 else 0.0 for value in found]
+            continue
         index = CHANNELS.index(channel) + 1
         found = smooth([sample[index] for sample in filled], times, tracking['smoothing'])
         at_reference = _at(times, found, tracking['reference'])

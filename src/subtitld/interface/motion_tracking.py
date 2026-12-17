@@ -53,7 +53,7 @@ TARGET_WORDS = {'position.h': 'tracking.target_horizontal', 'position.v': 'track
                 'region.x': 'guide.target_across', 'region.y': 'guide.target_down',
                 'region.w': 'guide.target_width', 'region.h': 'guide.target_height'}
 CHANNEL_WORDS = (('x', 'tracking.source_x'), ('y', 'tracking.source_y'),
-                 ('w', 'tracking.source_w'), ('h', 'tracking.source_h'))
+                 ('w', 'tracking.source_w'), ('h', 'tracking.source_h'), ('s', 'tracking.source_s'))
 PICTURE_PIXELS = 1080   # a tolerance is shown in pixels of a 1080-tall picture
 
 
