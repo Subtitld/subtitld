@@ -76,7 +76,7 @@ check('its samples, counted from the follower\'s start', [s[0] for s in guides.s
       [guides.samples_for(guide, sub)[-1][0]], [0.0, 0.1, 0.2, 2.0])
 
 print('a subtitle follows')
-link = guides.follow(sub, guide)
+link = guides.follow(sub, guide, links=tracking.default_links(sub))
 check('a copy of the part it covers, with the guide\'s id and the margins linked',
       (link['guide'], len(link['samples']), link['links'], 'anchor' in link),
       ('g1', 21, list(tracking.DEFAULT_LINKS), False))
@@ -88,7 +88,7 @@ check('it follows the guide', (guides.guide_of(sub, segments) is guide, guides.f
       (True, True))
 
 print('a mask follows')
-link = guides.follow(mask, guide)
+link = guides.follow(mask, guide, links=tracking.default_links(mask))
 check('through its region', link['links'], list(tracking.REGION_LINKS))
 tracking.apply(mask, link)
 check('its region keyed, its size kept',
@@ -120,9 +120,9 @@ print('kept in USF')
 guide = tracked_guide()
 mask = dict(cue_kinds.new_video_layer(10.5, 12.0, layer=1, region={'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}),
             id='m1', role='mask', mask_shape='rect')
-tracking.apply(mask, guides.follow(mask, guide))
+tracking.apply(mask, guides.follow(mask, guide, links=tracking.default_links(mask)))
 sub = {'start': 11.0, 'end': 13.0, 'text': 'Look', 'id': 's1'}
-tracking.apply(sub, guides.follow(sub, guide))
+tracking.apply(sub, guides.follow(sub, guide, links=tracking.default_links(sub)))
 back = {c.get('id'): c for c in usf.USFReader().read(usf.USFWriter().write([guide, mask, sub]))}
 check('the guide, its role and track', (back['g1'].get('role'), guides.track_of(back['g1']) == guides.track_of(guide)),
       ('guide', True))
@@ -131,6 +131,37 @@ check('the mask follows it, keys and all', (tracking.of(back['m1']) == tracking.
 check('the subtitle too', tracking.of(back['s1']) == tracking.of(sub), True)
 check('and they still find it', [guides.guide_of(back[k], list(back.values())) is back['g1'] for k in ('m1', 's1')],
       [True, True])
+
+print('two guides, a value each')
+one, two = tracked_guide(gid='g1'), tracked_guide(layer=3, gid='g2')
+two['tracking']['samples'] = [[i / 10, 0.5, 0.4, 0.1 * (1 + i / 40), 0.1 * (1 + i / 40), 1.0] for i in range(41)]
+sub = {'start': 11.0, 'end': 13.0, 'text': 'Look', 'id': 's1', 'position': {'h': '10%', 'v': '10%'}}
+segments = [one, two, sub]
+check('no links: following it is nothing', guides.follow(sub, one)['links'], [])
+tracking.apply(sub, guides.follow(sub, one))
+check('so it does not follow', tracking.tracked(sub), False)
+tracking.apply(sub, guides.follow(sub, one, links=[{'channel': 'x', 'property': 'position.h'}]))
+tracking.apply(sub, guides.follow(sub, two, links=[{'channel': 's', 'property': 'scale'}]))
+check('one copy a guide', (guides.guide_ids(sub), isinstance(sub['tracking'], list)), (['g1', 'g2'], True))
+check('each value from its own', (tracking.key_of(tracking.linked(sub, 'position.h')[0]),
+                                  tracking.key_of(tracking.linked(sub, 'scale')[0]), tracking.linked(sub, 'opacity')),
+      ('g1', 'g2', (None, None)))
+check('both keyed', (keyframes.animates(sub, 'position.h'), keyframes.animates(sub, 'scale')), (True, True))
+check('a follower of both', (guides.followers(one, segments) == [sub], guides.followers(two, segments) == [sub]), (True, True))
+two['start'] += 0.5
+two['end'] += 0.5
+guides.refresh(two, segments)
+check('one guide moved: only its copy made again (its reference half a second later)',
+      (tracking.of(sub, 'g2')['reference'], tracking.of(sub, 'g1')['reference']), (0.5, 0.0))
+back = usf.USFReader().read(usf.USFWriter().write(segments))
+check('USF keeps both', [tracking.key_of(e) for e in tracking.entries(back[2])], ['g1', 'g2'])
+first, second = tracking.split(sub, 1.0)
+check('cut: each half both copies', ([tracking.key_of(e) for e in first], [tracking.key_of(e) for e in second]),
+      (['g1', 'g2'], ['g1', 'g2']))
+tracking.remove(sub, 'g2')
+check('one taken away: its keys go, the other stays', (guides.guide_ids(sub), keyframes.animates(sub, 'scale'),
+                                                      keyframes.animates(sub, 'position.h'), isinstance(sub['tracking'], dict)),
+      (['g1'], False, True, True))
 
 print('cut')
 session.SUBTITLE = Subtitle(segments=[tracked_guide()])
@@ -167,7 +198,7 @@ check('nothing tracked yet: said, Track motion offered, nothing to remove',
       (_('guide.empty'), _('tracking.track_motion'), False))
 tracking.store(layer, tracking.make('mock/steady', 0.5, [0.45, 0.35, 0.1, 0.1], 10.0,
                                     [[i / 10, 0.5, 0.4, 0.1, 0.1, 1.0] for i in range(21)], links=[]))
-tracking.apply(follower, guides.follow(follower, layer))
+tracking.apply(follower, guides.follow(follower, layer, links=tracking.default_links(follower)))
 panel.refresh()
 check('tracked: how long, who follows; removable',
       (panel.guide_state.text(), panel.guide_remove_button.isVisible()),

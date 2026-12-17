@@ -114,14 +114,26 @@ def _say(window, title, message):
 # The menu                                                                    #
 # --------------------------------------------------------------------------- #
 def add_actions(menu, widget, cue):
-    """Track motion…; for a cue that can follow a guide, Follow a guide and,
-    once it follows one, Edit the tracking… and Remove the tracking; for a
-    tracked guide, Remove the track; on `menu`."""
+    """Track motion…; for a subtitle linked to guides, Unlink from all
+    guides (each value is linked from its key button: link_property); for
+    a drawn mask, Follow a guide and, once it follows one, Edit the
+    tracking… and Remove the tracking; for a tracked guide, Remove the
+    track; on `menu`."""
     if not trackable(cue):
         return []
     actions = [menu.addAction(_('tracking.track_motion'))]
     actions[0].triggered.connect(lambda _checked=False: start(widget, cue))
-    if guides.can_follow(cue):
+    if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
+        if tracking.of(cue, '') is not None:
+            # A track of its own, from before guides: its links as they were.
+            edit_action = menu.addAction(_('tracking.edit'))
+            edit_action.triggered.connect(lambda _checked=False: edit(widget, cue))
+            actions.append(edit_action)
+        if tracking.tracked(cue):
+            remove_action = menu.addAction(_('guide.unlink_all'))
+            remove_action.triggered.connect(lambda _checked=False: remove(widget, cue))
+            actions.append(remove_action)
+    elif guides.can_follow(cue):
         offered = guides.offered(cue, session.SUBTITLE.segments)
         if offered:
             submenu = menu.addMenu(_('guide.follow'))
@@ -181,9 +193,9 @@ def _refresh_window(window):
 
 def keep_track(window, cue, target, new, made):
     """The tracker found `made` for the guide `target` (`new`: not in the
-    project yet): it goes into the guide, one step to undo, its followers
-    are made again, and when tracking started from `cue` (not the guide)
-    the link dialog opens on it. Returns the guide, or None."""
+    project yet): it goes into the guide, one step to undo, and its
+    followers are made again. Nothing is linked to it here: a value is
+    linked from its key button (link_property). Returns the guide, or None."""
     segments = session.SUBTITLE.segments
     history.history_append()
     if new:
@@ -205,12 +217,74 @@ def keep_track(window, cue, target, new, made):
     guides.refresh(target, segments, _safe())
     session.set_unsaved(True)
     _refresh_window(window)
-    if cue is not target and cue in segments:
-        found = guides.follow(cue, target)
-        if found is not None:
-            LinkDialog.edit(cue, found, window, new=True)
-            _refresh_window(window)
     return target
+
+
+# --------------------------------------------------------------------------- #
+# A value linked to a guide, from its key button                              #
+# --------------------------------------------------------------------------- #
+def linkable(cue, path):
+    """Whether the value at `path` of `cue` may be linked to a guide: a
+    subtitle's value a track can drive."""
+    return isinstance(cue, dict) and cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE \
+        and path in tracking.targets_for(cue)
+
+
+def guides_for(cue, path, moment):
+    """The guides `link_property` offers: the tracked guides under the
+    playhead (`moment`) whose track meets the cue, and the one the value is
+    linked to now, first."""
+    segments = session.SUBTITLE.segments
+    entry, _link = tracking.linked(cue, path)
+    current = guides.by_id(tracking.key_of(entry), segments) if entry else None
+    found = [current] if current is not None else []
+    found += [guide for guide in guides.at(segments, moment)
+              if guide is not current and guides.samples_for(guide, cue)]
+    return found
+
+
+def link_property(widget, cue, path, moment=None):
+    """The dialog linking the value at `path` of `cue` to a guide. Whether
+    OK kept it."""
+    window = _window(widget)
+    if not linkable(cue, path) or _locked(cue):
+        return False
+    if moment is None:
+        from subtitld.interface import keyframe_widgets
+        moment = keyframe_widgets.playhead()
+    offered = guides_for(cue, path, moment)
+    if not offered:
+        return False
+    kept = PropertyLinkDialog.edit(cue, path, offered, window)
+    _refresh_window(window)
+    return kept
+
+
+def unlink(cue, path, safe=(0.1, 0.1)):
+    """The value at `path` of `cue` no longer linked: its keys from the
+    guide go, the guide's other links stay."""
+    entry, _link = tracking.linked(cue, path)
+    if entry is None:
+        return cue
+    tracking.apply(cue, dict(entry, links=[link for link in entry['links'] if link['property'] != path]), safe)
+    return cue
+
+
+def unlink_property(widget, cue, path):
+    """Unlink the value at `path`, one step to undo."""
+    if tracking.linked(cue, path)[0] is None or _locked(cue):
+        return False
+    history.history_append()
+    unlink(cue, path, _safe())
+    session.set_unsaved(True)
+    _refresh_window(_window(widget))
+    return True
+
+
+# What a value is linked to by default: across to across, down to down, a
+# size to how much bigger the box is.
+DEFAULT_CHANNELS = {'position.h': 'x', 'position.v': 'y', 'region.x': 'x', 'region.y': 'y',
+                    'region.w': 'w', 'region.h': 'h', 'scale': 's'}
 
 
 def follow(widget, cue, guide):
@@ -909,4 +983,216 @@ class LinkDialog(utils.SimpleDialog):
         """Open it on `cue` with the track `found`. Whether OK kept it."""
         from subtitld.interface import animation_dialog
         dialog = cls(cue, found, window, new)
+        return animation_dialog.run(dialog, window)
+
+
+class PropertyLinkDialog(utils.SimpleDialog):
+    """One value of a cue linked to a guide: which guide, what of its
+    track, how much, and the smoothing and tolerance of the cue's copy of
+    that guide's track (shared by its other values linked to it). The keys
+    live in the preview, OK keeps them (one step to undo), Cancel puts the
+    cue back; Unlink takes the link away."""
+
+    def __init__(self, cue, path, offered, window=None, parent=None):
+        super().__init__(parent, title=_('guide.link_title'))
+        self.setObjectName('guide_link_dialog')
+        self.cue = cue
+        self.path = path
+        self.host = window
+        self.offered = list(offered)
+        self.original = {key: copy.deepcopy(cue[key]) for key in ('tracking', 'animation') if key in cue}
+        self.was_unsaved = session.UNSAVED
+        self.step = None
+        self.unlinked = False
+        entry, link = tracking.linked(cue, path)
+        self.was_linked = entry is not None
+        if entry is None and self.offered:
+            # Not linked yet: the smoothing and tolerance of the cue's copy
+            # of the first guide offered, when it follows it for another value.
+            entry = tracking.of(cue, str(self.offered[0].get('id') or ''))
+
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(15, 10, 15, 10)
+        column.setSpacing(10)
+        what = QLabel(_('guide.link_what').format(value=target_word(path)))
+        what.setObjectName('guide_link_what')
+        what.setWordWrap(True)
+        column.addWidget(what)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(6)
+
+        def row(number, word, widget):
+            label = QLabel(_(word))
+            label.setProperty('class', 'widget_label')
+            label.setBuddy(widget)
+            grid.addWidget(label, number, 0)
+            grid.addWidget(widget, number, 1)
+
+        self.guide_box = QComboBox()
+        self.guide_box.setObjectName('guide_link_guide')
+        for guide in self.offered:
+            self.guide_box.addItem(guides.label(guide, _), str(guide.get('id') or ''))
+        row(0, 'guide.type', self.guide_box)
+        self.channel_box = QComboBox()
+        self.channel_box.setObjectName('guide_link_channel')
+        for value, word in CHANNEL_WORDS:
+            self.channel_box.addItem(_(word), value)
+        channel = link['channel'] if link else DEFAULT_CHANNELS.get(path, 'x')
+        self.channel_box.setCurrentIndex(max(0, self.channel_box.findData(channel)))
+        row(1, 'tracking.column_source', self.channel_box)
+        self.factor = QDoubleSpinBox()
+        self.factor.setObjectName('guide_link_amount')
+        self.factor.setToolTip(_('tracking.amount_tip'))
+        self.factor.setDecimals(2)
+        self.factor.setRange(-tracking.FACTOR_LIMIT, tracking.FACTOR_LIMIT)
+        self.factor.setSingleStep(0.1)
+        self.factor.setPrefix('× ')
+        self.factor.setKeyboardTracking(False)
+        self.factor.setValue(tracking.factor_of(link) if link else 1.0)
+        row(2, 'tracking.column_amount', self.factor)
+        self.smoothing = QSlider(Qt.Horizontal)
+        self.smoothing.setObjectName('guide_link_smoothing')
+        self.smoothing.setRange(0, 100)
+        self.smoothing.setValue(int(round((entry or {}).get('smoothing', tracking.DEFAULT_SMOOTHING) * 100)))
+        row(3, 'tracking.smoothing', self.smoothing)
+        self.tolerance = QDoubleSpinBox()
+        self.tolerance.setObjectName('guide_link_tolerance')
+        self.tolerance.setDecimals(1)
+        self.tolerance.setRange(0.5, 20.0)
+        self.tolerance.setSingleStep(0.5)
+        self.tolerance.setSuffix(' px')
+        self.tolerance.setKeyboardTracking(False)
+        self.tolerance.setValue(round((entry or {}).get('tolerance', tracking.DEFAULT_TOLERANCE) * PICTURE_PIXELS, 1))
+        row(4, 'tracking.tolerance', self.tolerance)
+        grid.setColumnStretch(1, 1)
+        column.addLayout(grid)
+        hint = QLabel(_('guide.link_hint'))
+        hint.setObjectName('guide_link_hint')
+        hint.setWordWrap(True)
+        hint.setProperty('class', 'units_label')
+        column.addWidget(hint)
+        self.summary = QLabel()
+        self.summary.setObjectName('guide_link_summary')
+        self.summary.setWordWrap(True)
+        self.summary.setProperty('class', 'units_label')
+        column.addWidget(self.summary)
+        if self.was_linked:
+            self.unlink_button = QPushButton(_('keyframes.unlink_guide'))
+            self.unlink_button.setObjectName('guide_link_unlink')
+            self.unlink_button.clicked.connect(self._unlink)
+            buttons = QHBoxLayout()
+            buttons.addWidget(self.unlink_button)
+            buttons.addStretch(1)
+            column.addLayout(buttons)
+        self.content.layout().addWidget(body)
+        self.resize(480, 360)
+        for widget in (self.guide_box, self.channel_box):
+            widget.currentIndexChanged.connect(self._changed)
+        for widget in (self.factor, self.tolerance, self.smoothing):
+            widget.valueChanged.connect(self._changed)
+        self.guide_box.currentIndexChanged.connect(self._guide_changed)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(60)
+        self.timer.timeout.connect(self._apply)
+        self._apply()
+
+    def guide(self):
+        return self.offered[self.guide_box.currentIndex()] if self.offered else None
+
+    def _guide_changed(self, *_args):
+        """Another guide: its smoothing and tolerance, if the cue follows it already."""
+        entry = tracking.of({'tracking': self.original.get('tracking')}, self.guide_box.currentData() or '')
+        if entry is None:
+            return
+        for widget, value in ((self.smoothing, int(round(entry['smoothing'] * 100))),
+                              (self.tolerance, round(entry['tolerance'] * PICTURE_PIXELS, 1))):
+            widget.blockSignals(True)
+            widget.setValue(value)
+            widget.blockSignals(False)
+
+    def _changed(self, *_args):
+        self.timer.start()
+
+    def _restore(self):
+        for key in ('tracking', 'animation'):
+            if key in self.original:
+                self.cue[key] = copy.deepcopy(self.original[key])
+            else:
+                self.cue.pop(key, None)
+
+    def _apply(self):
+        """The link as the dialog says it, from the cue as it was."""
+        if self.step is None:
+            history.history_append()
+            self.step = history.top_snapshot()
+        self._restore()
+        unlink(self.cue, self.path, _safe())
+        guide = self.guide()
+        if guide is not None:
+            current = tracking.of(self.cue, str(guide.get('id') or ''))
+            links = [link for link in (current or {}).get('links', []) if link['property'] != self.path]
+            links.append({'channel': self.channel_box.currentData(), 'property': self.path,
+                          'factor': self.factor.value()})
+            made = guides.follow(self.cue, guide, links=links, smoothing=self.smoothing.value() / 100.0,
+                                 tolerance=self.tolerance.value() / PICTURE_PIXELS)
+            if made is not None:
+                tracking.apply(self.cue, made, _safe())
+        session.set_unsaved(True)
+        entry, _link = tracking.linked(self.cue, self.path)
+        animation = keyframes.of(self.cue) or {}
+        if entry is not None:
+            words = _('tracking.summary').format(keys=len(animation.get(tracking.property_of(self.path), [])),
+                                                 samples=len(entry['samples']))
+            lost = sum(last - first for first, last, bridged in tracking.gaps(entry) if not bridged)
+            if lost > 0:
+                words += ' ' + _('tracking.summary_lost').format(seconds=f'{lost:.1f}')
+            self.summary.setText(words)
+        else:
+            self.summary.setText('')
+        _redraw(self.host)
+
+    def _unlink(self):
+        self.timer.stop()
+        self._restore()
+        unlink(self.cue, self.path, _safe())
+        self.unlinked = True
+        session.set_unsaved(True)
+        _redraw(self.host)
+        super().accept()
+
+    def accept(self):
+        if self.timer.isActive():
+            self.timer.stop()
+            self._apply()
+        _redraw(self.host)
+        super().accept()
+
+    def reject(self):
+        """The cue as it was before the dialog, and no step to undo."""
+        self.timer.stop()
+        if self.step is not None:
+            self._restore()
+            session.capture_changes()
+            if history.top_snapshot() is self.step:
+                history.ALL_HISTORY.pop()
+            session.set_unsaved(self.was_unsaved)
+            self.step = None
+            _redraw(self.host)
+        super().reject()
+
+    def _restyle(self, _name=None):
+        try:
+            if self.host is not None:
+                self.setStyleSheet(self.host.styleSheet())
+        except RuntimeError:
+            pass
+
+    @classmethod
+    def edit(cls, cue, path, offered, window=None):
+        """Open it on the value at `path` of `cue`. Whether OK kept it."""
+        from subtitld.interface import animation_dialog
+        dialog = cls(cue, path, offered, window)
         return animation_dialog.run(dialog, window)

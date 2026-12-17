@@ -14,8 +14,10 @@ now what it holds is a motion track (modules.tracking), the guide's own
 A cue follows a guide by holding a copy of the part of the guide's track
 its span covers, re-based to its own start, with the guide's id ('guide')
 and its own links, smoothing, tolerance and anchor; its keys are made from
-that copy as from any track. A subtitle follows through its margins, a
-drawn mask through its region. When the guide is tracked again, or either
+that copy as from any track. Each of a subtitle's values is linked on its
+own, from its key button, to a guide under the playhead, so a subtitle may
+follow several guides, one copy each; a drawn mask follows one through
+its region. When the guide is tracked again, or either
 is moved in time, the followers are made again from the guide
 (`refresh`); one whose span the track no longer covers stops following.
 
@@ -73,17 +75,29 @@ def can_follow(cue):
 
 
 def guide_id(cue):
-    """The id of the guide `cue` follows, or ''."""
-    found = tracking.of(cue) if isinstance(cue, dict) else None
-    return (found or {}).get('guide', '')
+    """The id of the (first) guide `cue` follows, or ''."""
+    return next(iter(guide_ids(cue)), '')
+
+
+def guide_ids(cue):
+    """The ids of every guide `cue` follows."""
+    return [tracking.key_of(entry) for entry in tracking.entries(cue) if tracking.key_of(entry)]
+
+
+def by_id(wanted, segments):
+    """The guide of `segments` whose id is `wanted`, or None."""
+    return next((other for other in guides(segments) if wanted and str(other.get('id') or '') == wanted), None)
+
+
+def at(segments, moment):
+    """The tracked guides `moment` (seconds) falls inside."""
+    return [guide for guide in guides(segments)
+            if track_of(guide) and float(guide['start']) - EPSILON <= moment <= float(guide['end']) + EPSILON]
 
 
 def guide_of(cue, segments):
     """The guide `cue` follows, there in `segments`, or None."""
-    wanted = guide_id(cue)
-    if not wanted:
-        return None
-    return next((other for other in guides(segments) if str(other.get('id') or '') == wanted), None)
+    return by_id(guide_id(cue), segments)
 
 
 def followers(guide, segments):
@@ -91,7 +105,7 @@ def followers(guide, segments):
     wanted = str(guide.get('id') or '') if isinstance(guide, dict) else ''
     if not wanted:
         return []
-    return [cue for cue in segments or [] if cue is not guide and guide_id(cue) == wanted]
+    return [cue for cue in segments or [] if cue is not guide and wanted in guide_ids(cue)]
 
 
 def samples_for(guide, cue):
@@ -116,18 +130,18 @@ def offered(cue, segments):
 
 def follow(cue, guide, links=None, smoothing=None, tolerance=None):
     """The tracking `cue` holds to follow `guide` (its links, smoothing and
-    tolerance those given, else those it has, else the defaults), with no
-    anchor yet (tracking.apply finds it); None when the guide's track does
-    not meet the cue's span."""
+    tolerance those given, else those it has from it, else none and the
+    defaults), with no anchor yet (tracking.apply finds it); None when the
+    guide's track does not meet the cue's span."""
     found = track_of(guide)
     samples = samples_for(guide, cue)
     if not found or not samples:
         return None
-    previous = tracking.of(cue) or {}
+    previous = tracking.of(cue, str(guide.get('id') or '')) or {}
     reference = float(guide['start']) + found['reference'] - float(cue['start'])
     reference = min(max(reference, samples[0][0]), samples[-1][0])
     if links is None:
-        links = previous.get('links') if previous else tracking.default_links(cue)
+        links = previous.get('links') or []
     made = tracking.make(found['tracker'], reference, found.get('box') or [0, 0, 1, 1], found.get('rate') or 0,
                          samples, links=list(links),
                          smoothing=previous.get('smoothing', tracking.DEFAULT_SMOOTHING) if smoothing is None
@@ -147,13 +161,19 @@ def refresh(guide, segments, safe=(0.1, 0.1)):
     followers changed."""
     changed = []
     for cue in followers(guide, segments):
-        made = follow(cue, guide)
-        if made is None:
-            tracking.remove(cue)
-        else:
-            tracking.apply(cue, made, safe)
+        _again(cue, guide, safe)
         changed.append(cue)
     return changed
+
+
+def _again(cue, guide, safe):
+    """`cue`'s copy of `guide`'s track made again, or taken away (and its
+    keys) when the track no longer meets it."""
+    made = follow(cue, guide)
+    if made is None:
+        tracking.remove(cue, str(guide.get('id') or ''))
+    else:
+        tracking.apply(cue, made, safe)
 
 
 def refresh_moved(cues, segments, safe=(0.1, 0.1)):
@@ -167,21 +187,19 @@ def refresh_moved(cues, segments, safe=(0.1, 0.1)):
                 if id(follower) not in done:
                     done.add(id(follower))
                     changed.append(follower)
-        guide = guide_of(cue, segments)
-        if guide is not None and id(cue) not in done:
+        followed = [guide for guide in map(lambda wanted: by_id(wanted, segments), guide_ids(cue)) if guide]
+        if followed and id(cue) not in done:
             done.add(id(cue))
-            made = follow(cue, guide)
-            if made is None:
-                tracking.remove(cue)
-            else:
-                tracking.apply(cue, made, safe)
+            for guide in followed:
+                _again(cue, guide, safe)
             changed.append(cue)
     return changed
 
 
-def stop_following(cue):
-    """`cue` no longer follows anything: its tracking and the keys it made go."""
-    tracking.remove(cue)
+def stop_following(cue, guide=None):
+    """`cue` no longer follows `guide` (an id; anything, when not said):
+    that tracking and the keys it made go."""
+    tracking.remove(cue, guide)
     return cue
 
 

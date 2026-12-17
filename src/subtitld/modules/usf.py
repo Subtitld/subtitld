@@ -895,8 +895,8 @@ def _video_layer_element(layer):
     if keyframes.of(layer):
         body['animation'] = keyframes.of(layer)
     # A guide's track, or the copy a mask follows (modules.guides).
-    if tracking.of(layer):
-        body['tracking'] = tracking.of(layer)
+    if tracking.tracked(layer):
+        body['tracking'] = tracking.stored(layer)
     # Guides: an older app reads one as a layer with no effect, drawing nothing.
     if cue_kinds.is_guide(layer):
         body['role'] = cue_kinds.GUIDE_ROLE
@@ -1181,8 +1181,8 @@ class USFWriter():
             new_sub[SUBTITLDCC_THEME] = subtitle['theme']
         if text_override is None and keyframes.of(subtitle):
             new_sub[SUBTITLDCC_ANIMATION] = _json(keyframes.of(subtitle))
-        if text_override is None and tracking.of(subtitle):
-            new_sub[SUBTITLDCC_TRACKING] = _json(tracking.of(subtitle))
+        if text_override is None and tracking.tracked(subtitle):
+            new_sub[SUBTITLDCC_TRACKING] = _json(tracking.stored(subtitle))
         if text_override is None and review.states(subtitle):
             new_sub[SUBTITLDCC_REVIEW] = json.dumps(review.states(subtitle), separators=(',', ':'), sort_keys=True,
                                                     ensure_ascii=False)

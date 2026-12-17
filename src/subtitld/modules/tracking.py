@@ -51,7 +51,10 @@ A cue that was never tracked has no 'tracking', so it is as it always was.
 A track is made on a guide (modules.guides), a video layer that is never
 drawn: the guide holds it with no links, and a cue that follows the guide
 holds a copy of the part of it its span covers, with the guide's id
-('guide'), its own links and its anchor. A drawn mask follows through its
+('guide'), its own links and its anchor. A cue may follow several guides,
+each property linked to one at most: its 'tracking' is then a list of
+such copies, one a guide (a cue that follows one, or holds a track of its
+own, has the dict alone, as before). A drawn mask follows through its
 region: the channels drive 'region.x', 'region.y', 'region.w' and
 'region.h', and the keys are the 'region' property's (a rect); a size
 grows or shrinks about the region's centre, and a size not linked stays.
@@ -239,23 +242,73 @@ def clean(tracking):
     return held
 
 
-def of(cue):
-    """The clean tracking a cue holds, or None."""
-    return clean(cue.get('tracking')) if isinstance(cue, dict) else None
+def key_of(tracking):
+    """What tells a cue's tracks apart: the guide's id, '' for its own."""
+    return str((tracking or {}).get('guide') or '')
+
+
+def _clean_all(value):
+    """The clean tracks of a 'tracking' (a dict or a list of them), one a
+    guide (the last said wins)."""
+    raw = value if isinstance(value, list) else [value]
+    held = {}
+    for found in map(clean, raw):
+        if found:
+            held[key_of(found)] = found
+    return list(held.values())
+
+
+def entries(cue):
+    """Every clean track a cue holds: one for each guide it follows (and
+    its own, if it has one)."""
+    return _clean_all(cue.get('tracking')) if isinstance(cue, dict) else []
+
+
+def of(cue, guide=None):
+    """The clean track a cue holds from `guide` (an id; '' its own), or
+    with no guide said its first; None when it holds none."""
+    found = entries(cue)
+    if guide is None:
+        return found[0] if found else None
+    return next((entry for entry in found if key_of(entry) == guide), None)
 
 
 def store(cue, tracking):
-    """Put `tracking` on a cue, or take it away when it is not one."""
-    found = clean(tracking)
-    if found:
+    """Put `tracking` (a track, or a list of them) on a cue, or take it
+    away when it is none: the dict alone when it is one."""
+    found = _clean_all(tracking)
+    if len(found) == 1:
+        cue['tracking'] = found[0]
+    elif found:
         cue['tracking'] = found
     else:
         cue.pop('tracking', None)
     return cue
 
 
+def stored(cue):
+    """The cue's tracking as a file keeps it: a dict, a list, or None."""
+    found = entries(cue)
+    return None if not found else found[0] if len(found) == 1 else found
+
+
+def _put(cue, tracking):
+    """`tracking` in place of the cue's track from the same guide."""
+    others = [entry for entry in entries(cue) if key_of(entry) != key_of(tracking)]
+    return store(cue, others + [tracking])
+
+
 def tracked(cue):
-    return of(cue) is not None
+    return bool(entries(cue))
+
+
+def linked(cue, target):
+    """(track, link) of the link that drives `target` on `cue`, or (None, None)."""
+    for entry in entries(cue):
+        for link in entry['links']:
+            if link['property'] == target:
+                return entry, link
+    return None, None
 
 
 def span(tracking):
@@ -313,13 +366,19 @@ def keypad_of(cue):
 
 def split(cue, at):
     """(the first half's tracking, the second's) of a cue cut `at` seconds
-    into it; None for a half with no samples. The second half's samples
-    count from its own start; its reference moves to its first sample when
-    the reference fell in the first half, and its anchor is where the cue
-    stood there."""
-    found = of(cue)
-    if not found:
-        return None, None
+    into it: each track cut (a list when it follows several guides); None
+    for a half with no samples. The second half's samples count from its
+    own start; its reference moves to its first sample when the reference
+    fell in the first half, and its anchor is where the cue stood there."""
+    halves = [_split_one(cue, found, at) for found in entries(cue)]
+    if len(halves) <= 1:
+        return halves[0] if halves else (None, None)
+    first = [half for half, _ in halves if half]
+    second = [half for _, half in halves if half]
+    return first or None, second or None
+
+
+def _split_one(cue, found, at):
     first = dict(found, samples=[sample for sample in found['samples'] if sample[0] < at])
     second = dict(found, samples=[[round(sample[0] - at, 4)] + sample[1:] for sample in found['samples']
                                   if sample[0] >= at])
@@ -339,14 +398,22 @@ def split(cue, at):
 
 def join(first_cue, second_cue):
     """The tracking of the cue joining `first_cue` and the later
-    `second_cue` makes: both tracks one after the other when both were
-    tracked with the same tracker and links, else the first's (or the
-    second's, moved, when only it was tracked)."""
-    first, second = of(first_cue), of(second_cue)
+    `second_cue` makes, track by track (by guide): both one after the other
+    when both were tracked with the same tracker and links, else the
+    first's (or the second's, moved, when only it was tracked)."""
     try:
         offset = float(second_cue.get('start', 0)) - float(first_cue.get('start', 0))
     except (TypeError, ValueError):
         offset = 0.0
+    firsts, seconds = entries(first_cue), entries(second_cue)
+    keys = [key_of(entry) for entry in firsts] + [key_of(entry) for entry in seconds
+                                                  if key_of(entry) not in {key_of(other) for other in firsts}]
+    made = [_join_one(of(first_cue, key), of(second_cue, key), offset) for key in keys]
+    made = [entry for entry in made if entry]
+    return None if not made else made[0] if len(made) == 1 else made
+
+
+def _join_one(first, second, offset):
     if second and not first:
         moved = dict(second, reference=second['reference'] + offset,
                      samples=[[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']])
@@ -655,13 +722,16 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
     tracking = clean(tracking) if tracking is not None else of(cue)
     if not tracking:
         return cue
-    previous = of(cue)
+    previous = of(cue, key_of(tracking))
     if previous:
         remove_keys(cue, previous)
+    if key_of(tracking) and not tracking['links']:
+        # A guide nothing is linked to any more: not followed.
+        return remove(cue, key_of(tracking))
     if 'anchor' not in tracking:
         tracking['anchor'] = anchor_of(cue, tracking['reference'], safe)
     _anchor_values(cue, tracking)
-    store(cue, tracking)
+    _put(cue, tracking)
     first, last = span(tracking)
     duration = _duration(cue)
     animation = keyframes.of(cue) or {}
@@ -713,8 +783,14 @@ def remove_keys(cue, tracking=None):
     return cue
 
 
-def remove(cue):
-    """The tracking taken away, and the keys it made; the base place stays."""
-    remove_keys(cue)
-    cue.pop('tracking', None)
+def remove(cue, guide=None):
+    """The tracking taken away (only the track from `guide`, an id, when
+    said), and the keys it made; the base place stays."""
+    for entry in entries(cue):
+        if guide is None or key_of(entry) == guide:
+            remove_keys(cue, entry)
+    if guide is None:
+        cue.pop('tracking', None)
+    else:
+        store(cue, [entry for entry in entries(cue) if key_of(entry) != guide])
     return cue

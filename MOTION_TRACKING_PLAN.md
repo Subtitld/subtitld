@@ -199,6 +199,29 @@ to the scale with an amount of 1, the subtitle grows as the box does. Not
 yet: titles (their own transform is not registered), effect settings, ASS
 writing opacity and scale.
 
+## Linking a value from its key button (2026-12-17)
+
+The user's call: tracking links nothing by itself. Track motion… only
+fills a guide (a new one over the subtitle's span when it follows none
+under the playhead), and a value is linked on its own: right-click its key
+button, **Link to a guide…**, which offers the tracked guides under the
+playhead (the one it is linked to first). The dialog picks the guide, what
+of its track (across, down, width, height, how many times bigger), the
+amount, and the smoothing and tolerance, which are shared by the cue's
+other values linked to the same guide; the keys are made live, OK keeps
+them in one step, Cancel puts the cue back, and **Unlink from the guide**
+takes that one link away. Any key button gets this (KeyframeButton), so a
+value made keyframeable later can be linked with nothing more, once
+`tracking.targets_for` offers it.
+
+A cue may now follow several guides, one value each at most: its
+'tracking' is a list of copies, one a guide (the dict alone when there is
+one, so files of one guide read as before). Moving or re-tracking a guide
+remakes only its copies. Drawn masks still follow one guide through
+Follow a guide in their menu, with the rows dialog, until they get key
+buttons; a subtitle's own track from before guides keeps Edit the
+tracking….
+
 ## The track, kept with the cue
 
 A cue that was tracked has a `tracking` dict, absent otherwise, so a cue
