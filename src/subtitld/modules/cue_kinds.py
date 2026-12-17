@@ -63,6 +63,7 @@ SUBTITLE = 'subtitle'
 MARK = 'mark'
 TITLE = 'title'
 VIDEO = 'video'
+_OTHER_KINDS = frozenset((MARK, TITLE, VIDEO))
 KINDS = (SUBTITLE, MARK, TITLE, VIDEO)
 # The kinds drawn as text over the picture.
 TEXT_KINDS = (SUBTITLE, TITLE)
@@ -100,12 +101,22 @@ def draws_text(segment):
 def subtitles(segments):
     """The subtitles of `segments`, without its marks, titles and video
     layers."""
-    return [segment for segment in segments or [] if kind_of(segment) == SUBTITLE]
+    # Gone through on every paint: the cues' own 'kind' read straight, for
+    # the dictionaries they are (kind_of for anything else).
+    try:
+        return [segment for segment in segments or [] if segment.get('kind') not in _OTHER_KINDS]
+    except (AttributeError, TypeError):
+        return [segment for segment in segments or [] if kind_of(segment) == SUBTITLE]
 
 
 def of_kind(segments, kind):
     """The cues of `segments` of `kind`, in their order."""
-    return [segment for segment in segments or [] if kind_of(segment) == kind]
+    if kind == SUBTITLE:
+        return subtitles(segments)
+    try:
+        return [segment for segment in segments or [] if segment.get('kind') == kind]
+    except (AttributeError, TypeError):
+        return [segment for segment in segments or [] if kind_of(segment) == kind]
 
 
 def new_mark(start, text='', category=None, end=None):

@@ -1536,6 +1536,15 @@ class Timeline(QWidget):
                 widget._box_paints_for, widget._box_paints = (look, widget.subtitle_alignment), {}
             box_paints = widget._box_paints
             dirty_rect = QRectF(ev_rect)
+            # The strips a dragged playhead left and went to come as one
+            # paint: a cue between them, in neither, is not drawn.
+            dirty_region = event.region()
+            if dirty_region.rectCount() > 1:
+                def in_dirty(rect):
+                    return dirty_region.intersects(rect.toAlignedRect())
+            else:
+                def in_dirty(rect):
+                    return rect.intersects(dirty_rect)
             painted_kind = None
             current_selected = session.SUBTITLE.selected
 
@@ -1620,7 +1629,7 @@ class Timeline(QWidget):
                 # Wholly outside what is being painted (while the video plays,
                 # a strip around the playhead): none of it shows, but for a
                 # dub clip, which can reach past it, and the live take's cue.
-                if not subtitle_rect.adjusted(-2, -2, 2, 2).intersects(dirty_rect) \
+                if not in_dirty(subtitle_rect.adjusted(-2, -2, 2, 2)) \
                         and not (dubbing_enabled and subtitle.get('dubbing')) and subtitle is not _live_sub:
                     continue
 
@@ -3487,8 +3496,13 @@ class Timeline(QWidget):
 
         if (widget.is_cursor_pressing and emit_drag_work
                 and not (widget.subtitle_start_is_clicked or widget.subtitle_end_is_clicked or widget.subtitle_is_clicked)):
+            old_x = (session.SUBTITLE.position or 0.0) * widget.width_proportion
             session.SUBTITLE.position = (event.pos().x() / widget.width()) * session.VIDEO.get('duration', 60)
             widget.seek.emit(session.SUBTITLE.position or 0)
+            # Only the playhead moved: where it was and where it is are
+            # drawn again, not every cue in view.
+            widget.update_playhead(old_x)
+            return
 
         # Repaint on every move when the user is actively dragging
         # (edges, body, playhead — anything that sets is_cursor_pressing),
@@ -3499,6 +3513,13 @@ class Timeline(QWidget):
         # state changes, so the cursor/hover visuals stay correct.
         if is_paused or (widget.is_cursor_pressing and emit_drag_work):
             widget.update()
+
+    def update_playhead(widget, old_x):
+        """Draw again the strips the playhead left (at `old_x`) and is in."""
+        pad_left, pad_right = widget.playhead_reach()
+        height = widget.height()
+        for x in {int(old_x), int((session.SUBTITLE.position or 0.0) * widget.width_proportion)}:
+            widget.update(QRect(x - int(pad_left) - 1, 0, int(pad_left + pad_right) + 2, height))
 
     def mouseDoubleClickEvent(widget, event):
         # A key of an animated cue: its animation, fine-tuned.
@@ -3621,7 +3642,10 @@ class Timeline(QWidget):
         ('video', n) for each layer its video layers are on (and the one a
         video layer being dragged left, until it is let go: the lanes do not
         move under the pointer)."""
-        kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
+        try:                    # every paint: the cues' own 'kind' read straight
+            kinds = {cue.get('kind') for cue in session.SUBTITLE.segments}
+        except (AttributeError, TypeError):
+            kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
         present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
         if cue_kinds.VIDEO in kinds:
             present.add(cue_kinds.VIDEO)
@@ -4046,7 +4070,7 @@ class Timeline(QWidget):
         painter.save()
         painter.setPen(Qt.NoPen)
         for cue in cues:
-            if cue_kinds.kind_of(cue) != cue_kinds.MARK or not first - 1 <= cue['start'] <= last:
+            if cue.get('kind') != cue_kinds.MARK or not first - 1 <= cue['start'] <= last:
                 continue
             color = QColor(cue_kinds.category(cue.get('category'))['color']).darker(170)
             color.setAlpha(255)

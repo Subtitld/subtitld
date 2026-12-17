@@ -194,6 +194,11 @@ Done in M5 (2026-12-12), modules/video_layer_export.py:
 
 ## Later: proxies and our own playback
 
+2026-12-17: scrubbed frames now come from a small all-intra copy read with
+OpenCV, and the player's frames are made ready to draw off the GUI thread;
+the engine stays QMediaPlayer for now (PERFORMANCE.md, which also says when
+to revisit an own player).
+
 Not in these milestones, but the design leaves room:
 
 - A paused or scrubbed frame decoded by FFmpeg and composited by us, so a
