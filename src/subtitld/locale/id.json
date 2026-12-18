@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} kunci dipilih",
     "keyframes.graph_help": "Seret kunci dan pegangan. Klik ganda menambah kunci; Delete menghapus. Roda memperbesar (Ctrl: nilai); Shift+roda atau seret dengan tombol tengah menggeser. Alt memisahkan pegangan sebuah kunci.",
     "shortcuts.next_keyframe": "Ke keyframe berikutnya",
-    "shortcuts.previous_keyframe": "Ke keyframe sebelumnya"
+    "shortcuts.previous_keyframe": "Ke keyframe sebelumnya",
+    "shortcuts.next_frame": "Maju satu bingkai",
+    "shortcuts.previous_frame": "Mundur satu bingkai"
 }

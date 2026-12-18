@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "Wybrane klucze: {count}",
     "keyframes.graph_help": "Przeciągaj klucze i uchwyty. Dwuklik dodaje klucz; Delete usuwa. Kółko przybliża (Ctrl: wartości); Shift+kółko lub przeciąganie środkowym przyciskiem przesuwa. Alt rozdziela uchwyty klucza.",
     "shortcuts.next_keyframe": "Przejdź do następnej klatki kluczowej",
-    "shortcuts.previous_keyframe": "Przejdź do poprzedniej klatki kluczowej"
+    "shortcuts.previous_keyframe": "Przejdź do poprzedniej klatki kluczowej",
+    "shortcuts.next_frame": "Klatka do przodu",
+    "shortcuts.previous_frame": "Klatka do tyłu"
 }

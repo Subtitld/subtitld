@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "키 {count}개 선택됨",
     "keyframes.graph_help": "키와 핸들을 끌어 옮깁니다. 두 번 클릭하면 키를 추가하고 Delete로 지웁니다. 휠로 확대/축소(Ctrl: 값), Shift+휠 또는 가운데 버튼 끌기로 이동합니다. Alt를 누르면 키의 핸들이 분리됩니다.",
     "shortcuts.next_keyframe": "다음 키프레임으로 이동",
-    "shortcuts.previous_keyframe": "이전 키프레임으로 이동"
+    "shortcuts.previous_keyframe": "이전 키프레임으로 이동",
+    "shortcuts.next_frame": "한 프레임 앞으로",
+    "shortcuts.previous_frame": "한 프레임 뒤로"
 }

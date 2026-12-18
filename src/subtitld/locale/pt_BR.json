@@ -2080,5 +2080,7 @@
     "keyframes.keys_selected": "{count} chaves selecionadas",
     "keyframes.graph_help": "Arraste chaves e alças. Clique duplo adiciona uma chave; Delete remove. A roda aproxima (Ctrl: valores); Shift+roda ou arrastar com o botão do meio move. Alt separa as alças de uma chave.",
     "shortcuts.next_keyframe": "Ir para o próximo quadro-chave",
-    "shortcuts.previous_keyframe": "Ir para o quadro-chave anterior"
+    "shortcuts.previous_keyframe": "Ir para o quadro-chave anterior",
+    "shortcuts.next_frame": "Avançar um quadro",
+    "shortcuts.previous_frame": "Voltar um quadro"
 }

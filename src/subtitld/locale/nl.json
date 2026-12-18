@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} sleutels geselecteerd",
     "keyframes.graph_help": "Sleep sleutels en grepen. Dubbelklik voegt een sleutel toe; Delete verwijdert. Het wiel zoomt (Ctrl: waarden); Shift+wiel of slepen met de middelste knop verschuift. Alt maakt de grepen van een sleutel los.",
     "shortcuts.next_keyframe": "Naar de volgende keyframe",
-    "shortcuts.previous_keyframe": "Naar de vorige keyframe"
+    "shortcuts.previous_keyframe": "Naar de vorige keyframe",
+    "shortcuts.next_frame": "Eén beeld vooruit",
+    "shortcuts.previous_frame": "Eén beeld terug"
 }

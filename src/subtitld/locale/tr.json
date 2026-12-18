@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} anahtar seçili",
     "keyframes.graph_help": "Anahtarları ve tutamaçları sürükleyin. Çift tıklama anahtar ekler; Delete kaldırır. Tekerlek yakınlaştırır (Ctrl: değerler); Shift+tekerlek veya orta tuşla sürükleme kaydırır. Alt bir anahtarın tutamaçlarını ayırır.",
     "shortcuts.next_keyframe": "Sonraki anahtar kareye git",
-    "shortcuts.previous_keyframe": "Önceki anahtar kareye git"
+    "shortcuts.previous_keyframe": "Önceki anahtar kareye git",
+    "shortcuts.next_frame": "Bir kare ileri",
+    "shortcuts.previous_frame": "Bir kare geri"
 }

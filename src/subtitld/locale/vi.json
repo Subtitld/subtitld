@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "Đã chọn {count} khóa",
     "keyframes.graph_help": "Kéo khóa và tay nắm. Nhấp đúp để thêm khóa; Delete để xóa. Con lăn để phóng to (Ctrl: giá trị); Shift+con lăn hoặc kéo bằng nút giữa để di chuyển. Alt tách hai tay nắm của một khóa.",
     "shortcuts.next_keyframe": "Đến khung hình chính tiếp theo",
-    "shortcuts.previous_keyframe": "Đến khung hình chính trước đó"
+    "shortcuts.previous_keyframe": "Đến khung hình chính trước đó",
+    "shortcuts.next_frame": "Tiến một khung hình",
+    "shortcuts.previous_frame": "Lùi một khung hình"
 }

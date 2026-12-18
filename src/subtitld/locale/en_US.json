@@ -2129,5 +2129,7 @@
     "keyframes.keys_selected": "{count} keys selected",
     "keyframes.graph_help": "Drag keys and handles. Double-click adds a key; Delete removes. Wheel zooms (Ctrl: values); Shift+wheel or middle drag moves. Alt breaks a key's handles.",
     "shortcuts.next_keyframe": "Go to the next key",
-    "shortcuts.previous_keyframe": "Go to the previous key"
+    "shortcuts.previous_keyframe": "Go to the previous key",
+    "shortcuts.next_frame": "Go one frame forward",
+    "shortcuts.previous_frame": "Go one frame back"
 }

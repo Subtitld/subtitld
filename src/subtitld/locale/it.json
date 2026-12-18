@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} chiavi selezionate",
     "keyframes.graph_help": "Trascina chiavi e maniglie. Il doppio clic aggiunge una chiave; Canc la rimuove. La rotella ingrandisce (Ctrl: valori); Maiusc+rotella o trascinare col tasto centrale sposta. Alt separa le maniglie di una chiave.",
     "shortcuts.next_keyframe": "Vai al fotogramma chiave successivo",
-    "shortcuts.previous_keyframe": "Vai al fotogramma chiave precedente"
+    "shortcuts.previous_keyframe": "Vai al fotogramma chiave precedente",
+    "shortcuts.next_frame": "Avanti di un fotogramma",
+    "shortcuts.previous_frame": "Indietro di un fotogramma"
 }

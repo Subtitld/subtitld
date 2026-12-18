@@ -1,3 +1,4 @@
+import math
 import os
 import time
 
@@ -26,6 +27,19 @@ from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules.segment import text_of
     
+
+def frame_step_position(position, fps, frames=1):
+    """Where a step of `frames` frames from `position` lands: the start of
+    that frame, a millisecond in. The player seeks to whole milliseconds,
+    cutting the rest off, so a seek to the exact start would show the frame
+    before it."""
+    fps = float(fps) if fps and fps > 0 else 25.0
+    shown = math.floor(position * fps + 1e-6)
+    frame = shown + frames
+    if frame <= 0:
+        return 0.0
+    return frame / fps + 0.001
+
 
 class PlayerWidget(QWidget):
     position_changed_signal = Signal()
@@ -471,11 +485,17 @@ class PlayerWidget(QWidget):
             fps = session.VIDEO.get('framerate') or 25
         return float(fps)
 
-    def frameStep(widget):
-        widget._media_player.setPosition(widget._media_player.position() + int(1000/widget._frame_rate()))
+    def frameStep(widget, frames=1):
+        """One frame on (or `frames`, negative to go back), snapped to the
+        frame grid so steps never drift, sound and timeline moving along."""
+        target = frame_step_position(session.SUBTITLE.position or 0, widget._frame_rate(), frames)
+        duration = widget._media_player.duration()
+        if duration > 0:
+            target = min(target, duration / 1000)
+        widget.seek(target)
 
     def frameBackStep(widget):
-        widget._media_player.setPosition(widget._media_player.position() - int(1000/widget._frame_rate()))
+        widget.frameStep(-1)
 
     def seek(widget, pos=0.0, method='absolute+exact', keep_repeat=False):
         """Function to seek at some position. If the backing media

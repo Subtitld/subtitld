@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} Schlüssel ausgewählt",
     "keyframes.graph_help": "Schlüssel und Anfasser ziehen. Doppelklick fügt einen Schlüssel hinzu; Entf entfernt. Mausrad zoomt (Strg: Werte); Umschalt+Mausrad oder Ziehen mit der mittleren Taste verschiebt. Alt trennt die Anfasser eines Schlüssels.",
     "shortcuts.next_keyframe": "Zum nächsten Keyframe",
-    "shortcuts.previous_keyframe": "Zum vorigen Keyframe"
+    "shortcuts.previous_keyframe": "Zum vorigen Keyframe",
+    "shortcuts.next_frame": "Ein Bild vor",
+    "shortcuts.previous_frame": "Ein Bild zurück"
 }

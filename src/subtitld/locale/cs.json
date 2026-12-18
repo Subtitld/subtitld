@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "Vybrané klíče: {count}",
     "keyframes.graph_help": "Táhněte klíče a úchyty. Dvojklik přidá klíč; Delete odebere. Kolečko přibližuje (Ctrl: hodnoty); Shift+kolečko nebo tažení prostředním tlačítkem posouvá. Alt rozpojí úchyty klíče.",
     "shortcuts.next_keyframe": "Přejít na další klíčový snímek",
-    "shortcuts.previous_keyframe": "Přejít na předchozí klíčový snímek"
+    "shortcuts.previous_keyframe": "Přejít na předchozí klíčový snímek",
+    "shortcuts.next_frame": "Přejít o snímek vpřed",
+    "shortcuts.previous_frame": "Přejít o snímek zpět"
 }

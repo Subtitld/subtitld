@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "已选择 {count} 个关键帧",
     "keyframes.graph_help": "拖动关键帧和控制柄。双击添加关键帧；Delete 删除。滚轮缩放（Ctrl：数值）；Shift+滚轮或中键拖动以平移。Alt 可分离关键帧的控制柄。",
     "shortcuts.next_keyframe": "转到下一个关键帧",
-    "shortcuts.previous_keyframe": "转到上一个关键帧"
+    "shortcuts.previous_keyframe": "转到上一个关键帧",
+    "shortcuts.next_frame": "前进一帧",
+    "shortcuts.previous_frame": "后退一帧"
 }

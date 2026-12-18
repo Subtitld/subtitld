@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} clés sélectionnées",
     "keyframes.graph_help": "Faites glisser clés et poignées. Un double-clic ajoute une clé ; Suppr la retire. La molette zoome (Ctrl : valeurs) ; Maj+molette ou glisser avec le bouton du milieu déplace. Alt sépare les poignées d'une clé.",
     "shortcuts.next_keyframe": "Aller à l'image clé suivante",
-    "shortcuts.previous_keyframe": "Aller à l'image clé précédente"
+    "shortcuts.previous_keyframe": "Aller à l'image clé précédente",
+    "shortcuts.next_frame": "Avancer d'une image",
+    "shortcuts.previous_frame": "Reculer d'une image"
 }

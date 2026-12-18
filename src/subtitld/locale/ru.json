@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "Выбрано ключей: {count}",
     "keyframes.graph_help": "Перетаскивайте ключи и маркеры. Двойной щелчок добавляет ключ; Delete удаляет. Колесо масштабирует (Ctrl: значения); Shift+колесо или перетаскивание средней кнопкой сдвигает. Alt разъединяет маркеры ключа.",
     "shortcuts.next_keyframe": "К следующему ключевому кадру",
-    "shortcuts.previous_keyframe": "К предыдущему ключевому кадру"
+    "shortcuts.previous_keyframe": "К предыдущему ключевому кадру",
+    "shortcuts.next_frame": "На кадр вперёд",
+    "shortcuts.previous_frame": "На кадр назад"
 }

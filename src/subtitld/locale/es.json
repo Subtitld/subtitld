@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "{count} claves seleccionadas",
     "keyframes.graph_help": "Arrastra claves y manejadores. Doble clic añade una clave; Supr la quita. La rueda acerca (Ctrl: valores); Mayús+rueda o arrastrar con el botón central desplaza. Alt separa los manejadores de una clave.",
     "shortcuts.next_keyframe": "Ir al siguiente fotograma clave",
-    "shortcuts.previous_keyframe": "Ir al fotograma clave anterior"
+    "shortcuts.previous_keyframe": "Ir al fotograma clave anterior",
+    "shortcuts.next_frame": "Avanzar un fotograma",
+    "shortcuts.previous_frame": "Retroceder un fotograma"
 }

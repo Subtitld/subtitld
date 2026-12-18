@@ -1710,5 +1710,7 @@
     "keyframes.keys_selected": "Вибрано ключів: {count}",
     "keyframes.graph_help": "Перетягуйте ключі та маркери. Подвійне клацання додає ключ; Delete видаляє. Коліщатко масштабує (Ctrl: значення); Shift+коліщатко або перетягування середньою кнопкою зсуває. Alt роз'єднує маркери ключа.",
     "shortcuts.next_keyframe": "До наступного ключового кадру",
-    "shortcuts.previous_keyframe": "До попереднього ключового кадру"
+    "shortcuts.previous_keyframe": "До попереднього ключового кадру",
+    "shortcuts.next_frame": "На кадр уперед",
+    "shortcuts.previous_frame": "На кадр назад"
 }
