@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Hareketli",
     "html_theme_store.slots": "Metinler: {slots}",
     "addons_dialog.filter.task.web": "Web videoları",
+    "addons_dialog.filter.task.track": "Hareket izleme",
     "addons_dialog.task_name.media.download": "Web sitelerinden videolar",
     "startscreen.open_link": "Bağlantı aç",
     "startscreen.open_link_tooltip": "İnternetten bir video aç: bir video dosyasının ya da bir video sitesindeki bir sayfanın bağlantısı",

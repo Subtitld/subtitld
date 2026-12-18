@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Анимированная",
     "html_theme_store.slots": "Тексты: {slots}",
     "addons_dialog.filter.task.web": "Веб-видео",
+    "addons_dialog.filter.task.track": "Отслеживание движения",
     "addons_dialog.task_name.media.download": "Видео с сайтов",
     "startscreen.open_link": "Открыть ссылку",
     "startscreen.open_link_tooltip": "Открыть видео из интернета: ссылку на видеофайл или на страницу видеосайта",

@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "애니메이션",
     "html_theme_store.slots": "텍스트: {slots}",
     "addons_dialog.filter.task.web": "웹 동영상",
+    "addons_dialog.filter.task.track": "모션 트래킹",
     "addons_dialog.task_name.media.download": "웹사이트 동영상",
     "startscreen.open_link": "링크 열기",
     "startscreen.open_link_tooltip": "인터넷 동영상 열기: 동영상 파일 링크 또는 동영상 사이트의 페이지 링크",

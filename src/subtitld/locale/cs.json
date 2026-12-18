@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Animovaný",
     "html_theme_store.slots": "Texty: {slots}",
     "addons_dialog.filter.task.web": "Webová videa",
+    "addons_dialog.filter.task.track": "Sledování pohybu",
     "addons_dialog.task_name.media.download": "Videa z webů",
     "startscreen.open_link": "Otevřít odkaz",
     "startscreen.open_link_tooltip": "Otevřít video z internetu: odkaz na videosoubor nebo na stránku na videowebu",

@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "アニメーション",
     "html_theme_store.slots": "テキスト: {slots}",
     "addons_dialog.filter.task.web": "Web 動画",
+    "addons_dialog.filter.task.track": "モーショントラッキング",
     "addons_dialog.task_name.media.download": "Web サイトの動画",
     "startscreen.open_link": "リンクを開く",
     "startscreen.open_link_tooltip": "インターネット上の動画を開きます: 動画ファイルへのリンク、または動画サイトのページへのリンク",
