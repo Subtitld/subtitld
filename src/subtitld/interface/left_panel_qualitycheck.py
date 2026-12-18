@@ -172,18 +172,20 @@ def load(self):
     self.qc_list.itemDoubleClicked.connect(lambda _item: _fix_selected(self))
     group.layout().addWidget(self.qc_list)
 
-    self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox = QCheckBox()
+    # Sentences, so they wrap: in German this one alone was wider than the
+    # panel and pushed everything above it past its right edge.
+    row, self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox = _wrapping_check('')
     self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox.clicked.connect(
         lambda: _save_switches(self))
-    page.layout().addWidget(self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox)
+    page.layout().addWidget(row)
 
     # -- spelling as the user types, and the dictionaries ------------------- #
     page.layout().addSpacing(10)
     self.left_panel_qualitycheck_spelling_label = _widget_label()
     page.layout().addWidget(self.left_panel_qualitycheck_spelling_label)
-    self.left_panel_qualitycheck_spelling_typing_checkbox = QCheckBox()
+    row, self.left_panel_qualitycheck_spelling_typing_checkbox = _wrapping_check('')
     self.left_panel_qualitycheck_spelling_typing_checkbox.clicked.connect(spelling_highlighter.set_enabled)
-    page.layout().addWidget(self.left_panel_qualitycheck_spelling_typing_checkbox)
+    page.layout().addWidget(row)
     self.left_panel_qualitycheck_spelling_dictionaries = []
     for language in (spelling.subtitle_language, spelling.translation_language):
         line = QHBoxLayout()
@@ -427,7 +429,10 @@ def _button_grid(*buttons):
     grid.setContentsMargins(0, 0, 0, 0)
     grid.setSpacing(5)
     for index, button in enumerate(buttons):
-        grid.addWidget(button, index // 2, index % 2)
+        # A last button on its own takes both columns: alone in the first,
+        # a long one ("Record as a note") widened it past the panel.
+        span = 2 if index == len(buttons) - 1 and index % 2 == 0 else 1
+        grid.addWidget(button, index // 2, index % 2, 1, span)
     grid.setColumnStretch(2, 1)
     return grid
 
@@ -445,10 +450,20 @@ def _wrapping_check(text):
     label = QLabel(text)
     label.setProperty('class', 'check_label')
     label.setWordWrap(True)
-    label.mousePressEvent = lambda event: box.toggle() if box.isEnabled() else None
+    # A click on the text ticks the box as a click on the box does (clicked
+    # too, which is what the panel's switches listen to).
+    label.mousePressEvent = lambda event: box.click() if box.isEnabled() else None
+    # Its text can change with the interface's language: _set_check_text.
+    box.text_label = label
     row.layout().addWidget(box, 0, Qt.AlignTop)
     row.layout().addWidget(label, 1)
     return row, box
+
+
+def _set_check_text(box, text):
+    """The text of a check box _wrapping_check made."""
+    box.text_label.setText(text)
+    box.setAccessibleName(text)
 
 
 def _param_control(self, rule_id, param, value):
@@ -860,10 +875,10 @@ def update_spelling(self):
 def translate(self):
     self.global_panel_tabwidget_show_statistics_checkbox.setText(_('qualitycontrol.show_statistics'))
     self.global_panel_tabwidget_quality_enable_groupbox.setTitle(_('qualitycontrol.quality_check'))
-    self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox.setText(
-        _('qualitycontrol.break_text_when_sending_text_to_adjacent'))
+    _set_check_text(self.left_panel_qualitycheck_break_text_when_sending_text_to_adjacent_checkbox,
+                    _('qualitycontrol.break_text_when_sending_text_to_adjacent'))
     self.left_panel_qualitycheck_spelling_label.setText(_('spelling.title'))
-    self.left_panel_qualitycheck_spelling_typing_checkbox.setText(_('spelling.check_while_typing'))
+    _set_check_text(self.left_panel_qualitycheck_spelling_typing_checkbox, _('spelling.check_while_typing'))
     self.qc_track_label.setText(_('quality_check.track'))
     self.qc_preset_label.setText(_('quality_check.preset'))
     self.qc_save_as.setText(_('quality_check.save_as'))

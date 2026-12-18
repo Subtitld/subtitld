@@ -871,7 +871,9 @@ class CollapsibleSection(QWidget):
         self.header.layout().setContentsMargins(10, 0, 2, 0)
         self.header.layout().setSpacing(6)
 
-        self.title_label = QLabel()
+        # Elided: the header is one 22px line, and a long title (Vietnamese
+        # "Quality presets from subtitld.cc") would widen the whole panel.
+        self.title_label = _ElidingLabel()
         self.title_label.setObjectName('speaker_option_section_title')
         self.header.layout().addWidget(self.title_label, 1)
 
@@ -900,7 +902,8 @@ class CollapsibleSection(QWidget):
 
     def set_title(self, text):
         # Uppercased here rather than trusting QSS text-transform.
-        self.title_label.setText((text or '').upper())
+        self.title_label.setFullText((text or '').upper())
+        self.header.setToolTip(text or '')
         # The arrow opens and closes the section: named after it for screen readers.
         self.toggle_button.setAccessibleName(text or '')
 
