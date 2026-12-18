@@ -8,6 +8,7 @@ import html
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit, QWidget
 
 from subtitld.interface import spelling_highlighter, utils
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import glossary, session, spelling
 
@@ -28,7 +29,7 @@ def language_name(code):
     code = glossary.normal_language(code)
     if code in ('', '*'):
         return _('glossary.any_language')
-    names = {glossary.normal_language(value): name for name, value in session.LANGUAGE_DICT_LIST.items()}
+    names = {glossary.normal_language(value): translation.language_name(value) for value in session.LANGUAGE_DICT_LIST.values()}
     if code in names:
         return names[code]
     for value, name in sorted(names.items()):
@@ -143,7 +144,7 @@ class GlossaryDialog(utils.SimpleDialog):
     def _languages(selected):
         box = QComboBox()
         box.addItem(_('glossary.any_language'), '*')
-        for name, code in sorted(session.LANGUAGE_DICT_LIST.items()):
+        for name, code in translation.languages():
             box.addItem(name, glossary.normal_language(code))
         index = box.findData(glossary.normal_language(selected))
         if index < 0 and '-' in str(selected):

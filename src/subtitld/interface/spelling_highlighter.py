@@ -17,6 +17,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QSyntaxHighlighter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QMenu, QToolTip
 
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import glossary, history, session, spelling
 
@@ -39,8 +40,7 @@ def answers():
 
 
 def language_name(language):
-    names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
-    return names.get(language, language)
+    return translation.language_name(language)
 
 
 def file_size(size):

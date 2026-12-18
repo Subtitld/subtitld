@@ -8,6 +8,7 @@ from subtitld.interface import theme
 from subtitld.interface import left_panel
 from subtitld.interface import utils
 from subtitld.interface import spelling_highlighter
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.interface.scope_selector import ScopeFooter, SlantProgressBar
 from subtitld.modules import session
@@ -19,8 +20,6 @@ from subtitld.modules import addons
 from subtitld.modules.segment import text_of
 from subtitld.modules.addons.provider import TASK_TRANSLATE
 
-LANGUAGE_DESCRIPTIONS = session.LANGUAGE_DICT_LIST.keys()
-INVERTED_LANGUAGES = {v: k for k, v in session.LANGUAGE_DICT_LIST.items()}
 
 # The engine picker's entry while no translation add-on is installed.
 _NO_ENGINE = 'no-engine'
@@ -248,7 +247,8 @@ def load(self):
     content_layout.addWidget(self.global_panel_translation_show_translations_button)
 
     self.global_panel_translation_target_language_combobox = utils.LabeledComboBox()
-    self.global_panel_translation_target_language_combobox.addItems(LANGUAGE_DESCRIPTIONS)
+    # Named in the interface's language, the code as each one's data.
+    translation.fill_language_combobox(self.global_panel_translation_target_language_combobox.combobox)
     self.global_panel_translation_target_language_combobox.activated.connect(lambda: global_panel_translation_target_language_combobox_activated(self))
     content_layout.addWidget(self.global_panel_translation_target_language_combobox, 1)
 
@@ -322,8 +322,8 @@ def show(self):
     
 
 def update(self):
-    selected_language_name = INVERTED_LANGUAGES[session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us')]
-    self.global_panel_translation_target_language_combobox.setCurrentText(selected_language_name)
+    combobox = self.global_panel_translation_target_language_combobox.combobox
+    combobox.setCurrentIndex(max(0, combobox.findData(session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us'))))
     self.global_panel_translation_show_translations_button.setChecked(session.CONFIG['translation'].get('engine_options', {}).get('show_translations', False))
 
     target_language = session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us')
@@ -455,7 +455,7 @@ def global_panel_translation_show_translations_button_clicked(self):
 def global_panel_translation_target_language_combobox_activated(self):
     if not 'engine_options' in session.CONFIG['translation']:
         session.CONFIG['translation']['engine_options'] = {}
-    session.CONFIG['translation']['engine_options']['target_language'] = session.LANGUAGE_DICT_LIST[self.global_panel_translation_target_language_combobox.currentText()]
+    session.CONFIG['translation']['engine_options']['target_language'] = self.global_panel_translation_target_language_combobox.combobox.currentData()
     # The translation box is checked in the new language.
     spelling_highlighter.refresh()
     self.timeline_widget.update()
@@ -580,7 +580,7 @@ def _source_differs_from_target(self):
     dialog = utils.SimpleDialog(self, title=_('translation_panel.same_language_title'))
     if source == target:
         text = _('translation_panel.same_language_text').format(
-            language=INVERTED_LANGUAGES.get(target, target))
+            language=translation.language_name(target))
         dialog.content.layout().addWidget(QLabel(text + '\n\n' + where))
         dialog.reject_button.setVisible(False)
         dialog.exec()
@@ -588,7 +588,7 @@ def _source_differs_from_target(self):
     # Two variants of one language (en-us / en-gb, zh-cn / zh-tw): some
     # engines treat them as one and return the text as-is, so ask.
     text = _('translation_panel.same_language_variant_text').format(
-        source=INVERTED_LANGUAGES.get(source, source), target=INVERTED_LANGUAGES.get(target, target))
+        source=translation.language_name(source), target=translation.language_name(target))
     dialog.content.layout().addWidget(QLabel(text + '\n\n' + where))
     dialog.accept_button.setText(_('translation_panel.translate_anyway'))
     dialog.exec()
@@ -602,6 +602,7 @@ def hide(self):
 def translate(self):
     self.global_panel_translation_start_translation_button.setText(_('translation_panel.start_translation'))
     self.global_panel_translation_target_language_combobox.setLabel(_('translation_panel.target_language'))
+    translation.fill_language_combobox(self.global_panel_translation_target_language_combobox.combobox)
     self.global_panel_translation_target_language_combobox.setToolTip(_('translation_panel.target_language'))
     self.global_panel_translation_engine_combobox.setLabel(_('translation_panel.engine'))
     self.global_panel_translation_show_translations_button.setText(_('translation_panel.show_translations'))

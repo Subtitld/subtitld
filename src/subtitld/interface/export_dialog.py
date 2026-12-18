@@ -18,6 +18,7 @@ from PySide6.QtGui import QTextCharFormat, QPixmap, QPainter, QPainterPath, QCol
 
 from subtitld.interface import theme
 from subtitld.interface import utils
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import audio_report
 from subtitld.modules import bdn
@@ -135,7 +136,7 @@ class _SubtitlesPanel(QWidget):
         self.text_combo = utils.LabeledComboBox()
         self.text_combo.setLabel(_('export_dialog.text'))
         self.text_combo.combobox.addItem(_('export_dialog.text_original'), ('original', ''))
-        names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
+        names = {code: translation.language_name(code) for code in session.LANGUAGE_DICT_LIST.values()}
         for language in export_options.translation_languages(session.SUBTITLE.segments):
             name = names.get(language, language)
             self.text_combo.combobox.addItem(_('export_dialog.text_translation').format(language=name), ('translation', language))
@@ -657,7 +658,7 @@ class _SubtitlesPanel(QWidget):
         self.text_options.setVisible(fmt in export_options.TEXT_FORMATS)
         self.srt_options.setVisible(fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS + LAYOUT_TEXT)
         # SAMI and FCPXML write the original and the translation as two languages.
-        names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
+        names = {code: translation.language_name(code) for code in session.LANGUAGE_DICT_LIST.values()}
         combo = self.text_combo.combobox
         for index in range(combo.count()):
             text, language = combo.itemData(index)
@@ -1097,7 +1098,7 @@ class _DocumentsPanel(QWidget):
         self.languages_combo = utils.LabeledComboBox()
         self.languages_combo.setLabel(_('export_dialog.document_languages'))
         self.languages_combo.combobox.addItem(_('export_dialog.document_languages_all'), '')
-        names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
+        names = {code: translation.language_name(code) for code in session.LANGUAGE_DICT_LIST.values()}
         for language in documents.languages_of(session.SUBTITLE.segments):
             self.languages_combo.combobox.addItem(names.get(language, language), language)
         self.layout().addWidget(self.languages_combo)
@@ -1232,7 +1233,7 @@ class _MarksPanel(QWidget):
         self.text_combo = utils.LabeledComboBox()
         self.text_combo.setLabel(_('export_dialog.text'))
         self.text_combo.combobox.addItem(_('export_dialog.text_original'), '')
-        names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
+        names = {code: translation.language_name(code) for code in session.LANGUAGE_DICT_LIST.values()}
         for language in export_options.translation_languages(marks):
             self.text_combo.combobox.addItem(_('export_dialog.text_translation').format(language=names.get(language, language)),
                                              language)
