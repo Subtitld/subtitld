@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Penghalusan",
     "tracking.tolerance": "Kunci mengikuti dalam",
     "tracking.summary": "{keys} kunci dari {samples} bingkai yang dilacak.",
-    "tracking.summary_lost": "Hilang selama {seconds} dtk: subtitel tetap di tempatnya di sana."
+    "tracking.summary_lost": "Hilang selama {seconds} dtk: subtitel tetap di tempatnya di sana.",
+    "shortcuts.next_frame": "Maju satu bingkai",
+    "shortcuts.previous_frame": "Mundur satu bingkai"
 }

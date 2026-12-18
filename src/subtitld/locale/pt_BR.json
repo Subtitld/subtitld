@@ -2160,5 +2160,7 @@
     "tracking.smoothing": "Suavização",
     "tracking.tolerance": "As chaves seguem dentro de",
     "tracking.summary": "{keys} chaves de {samples} quadros rastreados.",
-    "tracking.summary_lost": "Perdido por {seconds} s: a legenda mantém sua posição ali."
+    "tracking.summary_lost": "Perdido por {seconds} s: a legenda mantém sua posição ali.",
+    "shortcuts.next_frame": "Avançar um quadro",
+    "shortcuts.previous_frame": "Voltar um quadro"
 }

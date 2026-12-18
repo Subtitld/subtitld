@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "부드럽게",
     "tracking.tolerance": "키 허용 오차",
     "tracking.summary": "추적한 {samples}개 프레임에서 키 {keys}개.",
-    "tracking.summary_lost": "{seconds}초 동안 놓쳤습니다: 그동안 자막은 제자리에 있습니다."
+    "tracking.summary_lost": "{seconds}초 동안 놓쳤습니다: 그동안 자막은 제자리에 있습니다.",
+    "shortcuts.next_frame": "한 프레임 앞으로",
+    "shortcuts.previous_frame": "한 프레임 뒤로"
 }

@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Afvlakking",
     "tracking.tolerance": "Sleutels volgen binnen",
     "tracking.summary": "{keys} sleutels uit {samples} gevolgde beelden.",
-    "tracking.summary_lost": "{seconds} s kwijt: de ondertitel blijft daar op zijn plek."
+    "tracking.summary_lost": "{seconds} s kwijt: de ondertitel blijft daar op zijn plek.",
+    "shortcuts.next_frame": "Eén beeld vooruit",
+    "shortcuts.previous_frame": "Eén beeld terug"
 }

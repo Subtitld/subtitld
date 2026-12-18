@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Vyhlazení",
     "tracking.tolerance": "Klíče sledují s přesností",
     "tracking.summary": "{keys} klíčů z {samples} sledovaných snímků.",
-    "tracking.summary_lost": "Ztraceno na {seconds} s: titulek tam drží své místo."
+    "tracking.summary_lost": "Ztraceno na {seconds} s: titulek tam drží své místo.",
+    "shortcuts.next_frame": "Přejít o snímek vpřed",
+    "shortcuts.previous_frame": "Přejít o snímek zpět"
 }

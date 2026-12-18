@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Lissage",
     "tracking.tolerance": "Les clés suivent à moins de",
     "tracking.summary": "{keys} clés pour {samples} images suivies.",
-    "tracking.summary_lost": "Perdu pendant {seconds} s : le sous-titre garde sa place."
+    "tracking.summary_lost": "Perdu pendant {seconds} s : le sous-titre garde sa place.",
+    "shortcuts.next_frame": "Avancer d'une image",
+    "shortcuts.previous_frame": "Reculer d'une image"
 }

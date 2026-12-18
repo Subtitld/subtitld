@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Glättung",
     "tracking.tolerance": "Schlüssel folgen auf",
     "tracking.summary": "{keys} Schlüssel aus {samples} verfolgten Bildern.",
-    "tracking.summary_lost": "{seconds} s verloren: der Untertitel bleibt dort an seinem Platz."
+    "tracking.summary_lost": "{seconds} s verloren: der Untertitel bleibt dort an seinem Platz.",
+    "shortcuts.next_frame": "Ein Bild vor",
+    "shortcuts.previous_frame": "Ein Bild zurück"
 }

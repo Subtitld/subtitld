@@ -2323,6 +2323,39 @@ def previous_keyframe_command(self):
     keyframe_widgets.go_to_key(self, backwards=True)
 
 
+# What arrow keys move in the widget that has them: a list's row, a
+# slider, a combo's item. The frame step leaves the key to those.
+_ARROW_WIDGETS = ('QAbstractItemView', 'QAbstractSlider', 'QComboBox', 'QAbstractSpinBox',
+                  'QLineEdit', 'QTextEdit', 'QPlainTextEdit', 'QTabBar')
+
+
+def _frame_step_or_arrow(self, frames):
+    """Step the playhead a frame, unless the focused widget moves with the
+    arrows: the shortcut is the window's, so pass the key on to it."""
+    from PySide6 import QtWidgets
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    fw = self.focusWidget()
+    if fw is not None and isinstance(fw, tuple(getattr(QtWidgets, name) for name in _ARROW_WIDGETS)):
+        key = Qt.Key_Right if frames > 0 else Qt.Key_Left
+        modifiers = QApplication.keyboardModifiers()
+        for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(fw, QKeyEvent(kind, key, modifiers))
+        return
+    self.preview_panel_player.frameStep(frames)
+    self.timeline_widget.update()
+
+
+@shortcut('next_frame', 'shortcuts.next_frame', ['Right'])
+def next_frame_command(self):
+    _frame_step_or_arrow(self, 1)
+
+
+@shortcut('previous_frame', 'shortcuts.previous_frame', ['Left'])
+def previous_frame_command(self):
+    _frame_step_or_arrow(self, -1)
+
+
 @shortcut('add_mark_to_current_position', 'shortcuts.add_mark_to_current_position', ['M'])
 def add_mark_command(self):
     if self.focusWidget() is not self.timeline_widget:

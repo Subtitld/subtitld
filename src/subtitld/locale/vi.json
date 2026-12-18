@@ -1790,5 +1790,7 @@
     "tracking.smoothing": "Làm mượt",
     "tracking.tolerance": "Khóa bám trong khoảng",
     "tracking.summary": "{keys} khóa từ {samples} khung hình đã theo dõi.",
-    "tracking.summary_lost": "Mất dấu {seconds} giây: phụ đề giữ nguyên vị trí ở đó."
+    "tracking.summary_lost": "Mất dấu {seconds} giây: phụ đề giữ nguyên vị trí ở đó.",
+    "shortcuts.next_frame": "Tiến một khung hình",
+    "shortcuts.previous_frame": "Lùi một khung hình"
 }
