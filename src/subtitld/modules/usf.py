@@ -898,6 +898,9 @@ def _video_layer_element(layer):
     # Its turn (modules.video_layer_place): an older app lays it unturned.
     if video_layer_place.rotation(layer):
         body['rotation'] = video_layer_place.rotation(layer)
+    # Its opacity: an older app lays it opaque.
+    if video_layer_place.opacity(layer) < 1.0:
+        body['opacity'] = video_layer_place.opacity(layer)
     # A guide's track, or the copy a mask follows (modules.guides).
     if tracking.tracked(layer):
         body['tracking'] = tracking.stored(layer)
@@ -947,6 +950,8 @@ def _read_video_layer(element):
     video_layer_place.adopt(layer)
     if isinstance(body.get('rotation'), (int, float)) and not isinstance(body.get('rotation'), bool):
         video_layer_place.set_rotation(layer, body['rotation'])
+    if isinstance(body.get('opacity'), (int, float)) and not isinstance(body.get('opacity'), bool):
+        appearance.store(layer, video_layer_place.OPACITY, body['opacity'])
     tracking.store(layer, body.get('tracking'))
     if body.get('role') == cue_kinds.GUIDE_ROLE:
         layer['role'] = cue_kinds.GUIDE_ROLE

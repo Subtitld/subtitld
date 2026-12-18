@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Wysokość",
     "video_layer.place_rotation": "Obrót",
     "video_layer.place_tip": "Gdzie leży warstwa, w miejscu głowicy: położenie i rozmiar jej obszaru w procentach obrazu oraz jej obrót w stopniach. Każda wartość może się zmieniać: jej przycisk klucza wstawia klucz w miejscu głowicy, a jej menu łączy ją z prowadnicą.",
+    "video_layer.place_opacity": "Krycie",
+    "video_layer.opacity_tip": "Ile warstwy widać przy głowicy, w procentach: 100 całą, 0 nic. W przypadku maski: ile maskowanej warstwy przez nią widać. Może się zmieniać: przycisk klucza stawia klucz przy głowicy, a jego menu łączy je z prowadnicą.",
     "video_layer.invert_mask": "Odwróć: pokaż tę warstwę wszędzie poza jej maską",
     "collab.renders_share": "Udostępniaj rendery warstw wideo",
     "collab.renders_share_tip": "Warstwa wideo wygenerowana na jednym komputerze trafia do pozostałych osób w projekcie, bezpośrednio i szyfrowana, więc nikt nie musi jej generować ponownie. Wyłączone: ten komputer ich nie wysyła ani nie odbiera, generuje własne.",

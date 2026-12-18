@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Cao",
     "video_layer.place_rotation": "Xoay",
     "video_layer.place_tip": "Nơi lớp được đặt, tại đầu phát: vị trí và kích thước vùng của nó tính theo phần trăm khung hình, và góc xoay tính bằng độ. Mỗi giá trị có thể chuyển động: nút khóa đặt một khóa tại đầu phát, và menu của nó liên kết với một đường dẫn.",
+    "video_layer.place_opacity": "Độ mờ đục",
+    "video_layer.opacity_tip": "Lớp hiện ra bao nhiêu tại đầu phát, tính theo phần trăm: 100 là toàn bộ, 0 là không chút nào. Với mặt nạ, là lớp được nó che hiện qua nó bao nhiêu. Giá trị có thể thay đổi: nút khóa đặt một khóa tại đầu phát, và menu của nó liên kết với một đường dẫn.",
     "video_layer.invert_mask": "Đảo ngược: hiện lớp này ở mọi nơi trừ mặt nạ của nó",
     "collab.renders_share": "Chia sẻ bản kết xuất lớp video",
     "collab.renders_share_tip": "Lớp video tạo trên một máy được gửi trực tiếp và mã hóa đến những người khác trong dự án, để không ai phải tạo lại. Khi tắt, máy này không gửi cũng không nhận: tự tạo lấy.",

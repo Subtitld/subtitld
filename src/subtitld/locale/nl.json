@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Hoogte",
     "video_layer.place_rotation": "Draaiing",
     "video_layer.place_tip": "Waar de laag ligt, bij de afspeelkop: plaats en grootte van haar gebied in procent van het beeld, en haar draaiing in graden. Elke waarde kan bewegen: de sleutelknop zet een sleutel bij de afspeelkop, en het menu koppelt haar aan een gids.",
+    "video_layer.place_opacity": "Dekking",
+    "video_layer.opacity_tip": "Hoeveel van de laag te zien is bij de afspeelkop, in procenten: 100 is alles, 0 niets. Bij een masker: hoeveel van de laag die het maskeert erdoorheen te zien is. Het kan veranderen: de sleutelknop zet een sleutel bij de afspeelkop en het menu koppelt het aan een hulplijn.",
     "video_layer.invert_mask": "Omkeren: deze laag overal tonen behalve in het masker",
     "collab.renders_share": "Renders van videolagen delen",
     "collab.renders_share_tip": "Een videolaag die op één computer is gemaakt, gaat direct en versleuteld naar de anderen in het project, zodat niemand hem opnieuw hoeft te maken. Uit: deze computer verstuurt of ontvangt ze niet en maakt ze zelf.",

@@ -51,7 +51,8 @@ PICTURE, MASK, GUIDE = 'picture', 'mask', 'guide'
 PLACE_FIELDS = (
     (('x', video_layer_place.X, 100.0, ' %', -400.0, 500.0), ('y', video_layer_place.Y, 100.0, ' %', -400.0, 500.0),
      ('rotation', video_layer_place.ROTATION, 1.0, ' °', -3600.0, 3600.0)),
-    (('w', video_layer_place.W, 100.0, ' %', 0.1, 400.0), ('h', video_layer_place.H, 100.0, ' %', 0.1, 400.0)),
+    (('w', video_layer_place.W, 100.0, ' %', 0.1, 400.0), ('h', video_layer_place.H, 100.0, ' %', 0.1, 400.0),
+     ('opacity', video_layer_place.OPACITY, 100.0, ' %', 0.0, 100.0)),
 )
 
 
@@ -367,7 +368,7 @@ class VideoLayerPanel(QWidget):
         self.guide_box.setVisible(guide)
         for key, label in self.place_labels.items():
             label.setText(_(f'video_layer.place_{key}'))
-            self.place_spins[key].setToolTip(_('video_layer.place_tip'))
+            self.place_spins[key].setToolTip(_('video_layer.opacity_tip' if key == 'opacity' else 'video_layer.place_tip'))
         self.refresh_place()
         if guide:
             self.refresh_guide()

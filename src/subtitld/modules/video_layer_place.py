@@ -11,6 +11,10 @@ was made unless its placement says otherwise:
     'rotation'
              an angle in degrees, clockwise, about the region's centre; a
              cue keeps it only when it is not 0
+    'opacity'
+             0 to 1, how much of what it lays shows (a mask: how much of
+             its matte); a cue keeps it only when it is not 1. The same
+             path as a subtitle's (modules.appearance)
 
 Moving a layer does not make it again: what its render (or a live pile, or
 a drawn mask's shape) made for its region is carried to the region it has
@@ -18,6 +22,10 @@ at that moment, sized to it and turned about its centre, where its patches
 are laid (`Placement`), before a mask they show through. A drawn mask is
 drawn where its region is, turned. Its render key and those of the layers
 above say the placement (`signature`), as they read what it laid.
+
+Its opacity fades what it lays as it is laid (`fade`), after it is moved
+and before its mask; a mask's fades its matte. Its render key and those of
+the layers above say it too.
 
 A guide has no placement: it is never drawn.
 
@@ -31,10 +39,11 @@ laid.
 import copy
 import math
 
-from subtitld.modules import cue_kinds, keyframes
+from subtitld.modules import appearance, cue_kinds, keyframes
 
 X, Y, W, H = 'region.x', 'region.y', 'region.w', 'region.h'
 ROTATION = 'rotation'
+OPACITY = appearance.OPACITY      # registered there, for subtitles and video elements
 REGION_PATHS = (X, Y, W, H)
 PATHS = REGION_PATHS + (ROTATION,)
 _AXES = {X: 'x', Y: 'y', W: 'w', H: 'h'}
@@ -99,6 +108,27 @@ def set_rotation(cue, value):
     return cue
 
 
+def opacity(cue):
+    """How opaque a cue says it is, 0 to 1 (1 when it says none)."""
+    return appearance.opacity(cue)
+
+
+def opacity_at(cue, into):
+    """How opaque `cue` is `into` seconds from its start, 0 to 1."""
+    if keyframes.animates(cue, OPACITY):
+        try:
+            found = float(keyframes.value_at(cue, OPACITY, into))
+        except (TypeError, ValueError):
+            return opacity(cue)
+        return min(max(found, 0.0), 1.0) if math.isfinite(found) else opacity(cue)
+    return opacity(cue)
+
+
+def fades(cue):
+    """Whether what the cue lays is ever less than opaque."""
+    return placeable(cue) and (keyframes.animates(cue, OPACITY) or opacity(cue) < 1.0 - 1e-9)
+
+
 def animates(cue):
     """Whether any of the placement moves."""
     return any(keyframes.animates(cue, path) for path in PATHS)
@@ -141,6 +171,8 @@ def value_at(cue, path, into):
     a number."""
     if path == ROTATION:
         return rotation_at(cue, into)
+    if path == OPACITY:
+        return opacity_at(cue, into)
     return region_at(cue, into)[_AXES[path]]
 
 
@@ -154,6 +186,8 @@ def set_value(cue, path, into, value):
         keyframes.edit_value(cue, path, into, round(min(max(float(value), low), high), 6))
     elif path == ROTATION:
         set_rotation(cue, value)
+    elif path == OPACITY:
+        appearance.store(cue, OPACITY, value)
     else:
         region = base_region(cue)
         region[_AXES[path]] = float(value)
@@ -178,12 +212,20 @@ def placement_at(cue, into):
 
 
 def signature(cue):
-    """What decides where a cue's patches are laid, for the render keys of
-    the layers above it; None when they are laid where they were made."""
-    if not moves(cue):
+    """What decides where and how a cue's patches are laid, for the render
+    keys of the layers above it; None when they are laid where they were
+    made, opaque."""
+    moved, faded = moves(cue), fades(cue)
+    if not moved and not faded:
         return None
     animation = keyframes.of(cue) or {}
-    return {'rotation': rotation(cue), 'keys': {path: animation[path] for path in PATHS if path in animation}}
+    out = {'rotation': rotation(cue), 'keys': {path: animation[path] for path in PATHS if path in animation}}
+    if faded:
+        # Only when it fades: the keys of layers over one that only moves stay as they were.
+        out['opacity'] = opacity(cue)
+        if OPACITY in animation:
+            out['keys'][OPACITY] = animation[OPACITY]
+    return out
 
 
 def reach(cue):
@@ -245,6 +287,26 @@ def transform(placed, width, height):
     return out
 
 
+def fade(picture, amount):
+    """`picture` (a QImage) as it shows at `amount` opacity, 0 to 1: the
+    same when opaque, None when it shows nothing. An Alpha8 picture (a
+    matte) stays one."""
+    if picture is None or amount >= 1.0 - 1e-6:
+        return picture
+    if amount <= 1e-6:
+        return None
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
+    alpha = picture.format() == QImage.Format_Alpha8
+    out = QImage(picture.width(), picture.height(), QImage.Format_Alpha8 if alpha else QImage.Format_ARGB32_Premultiplied)
+    out.fill(0 if alpha else Qt.transparent)
+    painter = QPainter(out)
+    painter.setOpacity(float(amount))
+    painter.drawImage(0, 0, picture)
+    painter.end()
+    return out
+
+
 def lay(picture, x, y, placed, width, height):
     """(QImage, x, y): `picture`, laid at `x`, `y` of a `width` x `height`
     picture, carried where `placed` says: a new image at its new place (a
@@ -272,22 +334,30 @@ def lay(picture, x, y, placed, width, height):
 
 
 class Placement:
-    """Where a layer's patches are laid frame by frame, from a copy of the
-    cue taken now (a render being made goes on while the project changes)."""
+    """Where and how opaque a layer's patches are laid frame by frame, from
+    a copy of the cue taken now (a render being made goes on while the
+    project changes)."""
 
     def __init__(self, cue, rate):
         self.cue = {key: copy.deepcopy(cue.get(key)) for key in ('start', 'end', 'region', 'animation', ROTATION,
-                                                                   'kind', 'role')}
+                                                                   OPACITY, 'kind', 'role')}
         self.rate = float(rate)
 
+    def _into(self, frame):
+        return int(frame) / self.rate - float(self.cue.get('start') or 0.0)
+
     def at(self, frame):
-        into = int(frame) / self.rate - float(self.cue.get('start') or 0.0)
-        return placement_at(self.cue, into)
+        return placement_at(self.cue, self._into(frame))
+
+    def opacity(self, frame):
+        return opacity_at(self.cue, self._into(frame))
 
     def lay(self, picture, x, y, frame, width, height):
-        return lay(picture, x, y, self.at(frame), width, height)
+        picture, x, y = lay(picture, x, y, self.at(frame), width, height)
+        return fade(picture, self.opacity(frame)), x, y
 
 
 def placement_for(cue, rate):
-    """A Placement for `cue`, or None when it is laid where it was made."""
-    return Placement(cue, rate) if moves(cue) else None
+    """A Placement for `cue`, or None when it is laid where it was made,
+    opaque."""
+    return Placement(cue, rate) if moves(cue) or fades(cue) else None
