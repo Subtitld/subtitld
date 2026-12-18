@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "平滑",
     "tracking.tolerance": "关键帧偏差不超过",
     "tracking.summary": "来自 {samples} 个跟踪帧的 {keys} 个关键帧。",
-    "tracking.summary_lost": "丢失 {seconds} 秒：字幕在此期间保持原位。"
+    "tracking.summary_lost": "丢失 {seconds} 秒：字幕在此期间保持原位。",
+    "shortcuts.next_frame": "前进一帧",
+    "shortcuts.previous_frame": "后退一帧"
 }

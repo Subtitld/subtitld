@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "Wygładzanie",
     "tracking.tolerance": "Klucze trzymają się w granicach",
     "tracking.summary": "{keys} kluczy z {samples} śledzonych klatek.",
-    "tracking.summary_lost": "Zgubiony na {seconds} s: napis zostaje tam na swoim miejscu."
+    "tracking.summary_lost": "Zgubiony na {seconds} s: napis zostaje tam na swoim miejscu.",
+    "shortcuts.next_frame": "Klatka do przodu",
+    "shortcuts.previous_frame": "Klatka do tyłu"
 }

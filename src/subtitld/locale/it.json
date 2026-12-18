@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "Smussatura",
     "tracking.tolerance": "Le chiavi seguono entro",
     "tracking.summary": "{keys} chiavi da {samples} fotogrammi tracciati.",
-    "tracking.summary_lost": "Perso per {seconds} s: il sottotitolo resta lì al suo posto."
+    "tracking.summary_lost": "Perso per {seconds} s: il sottotitolo resta lì al suo posto.",
+    "shortcuts.next_frame": "Avanti di un fotogramma",
+    "shortcuts.previous_frame": "Indietro di un fotogramma"
 }

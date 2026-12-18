@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "Сглаживание",
     "tracking.tolerance": "Ключи следуют с точностью до",
     "tracking.summary": "{keys} ключей из {samples} отслеженных кадров.",
-    "tracking.summary_lost": "Потеряно на {seconds} с: субтитр там остаётся на месте."
+    "tracking.summary_lost": "Потеряно на {seconds} с: субтитр там остаётся на месте.",
+    "shortcuts.next_frame": "На кадр вперёд",
+    "shortcuts.previous_frame": "На кадр назад"
 }

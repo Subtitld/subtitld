@@ -2155,5 +2155,7 @@
     "tracking.smoothing": "Smoothing",
     "tracking.tolerance": "Keys follow within",
     "tracking.summary": "{keys} keys from {samples} tracked frames.",
-    "tracking.summary_lost": "Lost for {seconds} s: the subtitle holds its place there."
+    "tracking.summary_lost": "Lost for {seconds} s: the subtitle holds its place there.",
+    "shortcuts.next_frame": "Go one frame forward",
+    "shortcuts.previous_frame": "Go one frame back"
 }

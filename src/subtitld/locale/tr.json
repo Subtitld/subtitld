@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "Yumuşatma",
     "tracking.tolerance": "Anahtarlar şu kadar yakın izler",
     "tracking.summary": "{samples} izlenen kareden {keys} anahtar.",
-    "tracking.summary_lost": "{seconds} sn kayıp: altyazı orada yerinde kalır."
+    "tracking.summary_lost": "{seconds} sn kayıp: altyazı orada yerinde kalır.",
+    "shortcuts.next_frame": "Bir kare ileri",
+    "shortcuts.previous_frame": "Bir kare geri"
 }

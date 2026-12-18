@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "スムージング",
     "tracking.tolerance": "キーの許容誤差",
     "tracking.summary": "追跡した {samples} フレームから {keys} 個のキー。",
-    "tracking.summary_lost": "{seconds} 秒間見失いました: その間、字幕は位置を保ちます。"
+    "tracking.summary_lost": "{seconds} 秒間見失いました: その間、字幕は位置を保ちます。",
+    "shortcuts.next_frame": "1フレーム進む",
+    "shortcuts.previous_frame": "1フレーム戻る"
 }

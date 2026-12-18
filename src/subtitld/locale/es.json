@@ -1736,5 +1736,7 @@
     "tracking.smoothing": "Suavizado",
     "tracking.tolerance": "Las claves siguen dentro de",
     "tracking.summary": "{keys} claves de {samples} fotogramas seguidos.",
-    "tracking.summary_lost": "Perdido durante {seconds} s: el subtítulo mantiene su lugar ahí."
+    "tracking.summary_lost": "Perdido durante {seconds} s: el subtítulo mantiene su lugar ahí.",
+    "shortcuts.next_frame": "Avanzar un fotograma",
+    "shortcuts.previous_frame": "Retroceder un fotograma"
 }
