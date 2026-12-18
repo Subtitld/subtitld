@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fcpxml version="1.8">
+  <resources>
+    <format height="1024" width="1980" frameDuration="1/25s" id="r1" />
+    <effect id="r2" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti" name="Basic Title" />
+  </resources>
+  <library location="">
+    <event name="Title">
+      <project name="SUBTITLES">
+        <sequence duration="[SEQUENCE_DURATION]s" format="r1" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <gap name="Gap" offset="0s" duration="[SEQUENCE_DURATION]s" start="0s">
+              <title name="Hello world." lane="1" offset="2500000/2500000s" ref="r2" duration="6300000/2500000s" start="2500000/2500000s" />
+              <title name="Two lines here,&#xA;second line." lane="1" offset="10000000/2500000s" ref="r2" duration="5600000/2500000s" start="10000000/2500000s" />
+              <title name="Italic text." lane="1" offset="26200000/2500000s" ref="r2" duration="3800000/2500000s" start="26200000/2500000s" />
+              <title name="Past an hour." lane="1" offset="9307600000/2500000s" ref="r2" duration="6200000/2500000s" start="9307600000/2500000s" />
+            </gap>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

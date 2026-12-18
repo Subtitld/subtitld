@@ -5,7 +5,7 @@
 import os
 import secrets
 from bisect import bisect
-from subtitld.modules import cue_ids, cue_kinds, history, markup, review, session
+from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session, tracking
 from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import set_text, text_of, timed_pieces
 
@@ -26,14 +26,16 @@ def _insert(cue):
     return session.SUBTITLE.segments[index]
 
 
-def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, kind_fields=None):
+def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, kind_fields=None, record=True):
     """Function to add a subtitle to the main subtitle list. `kind_fields`
     makes it a cue of another kind (modules.cue_kinds: 'kind' and what that
-    kind keeps), placed among the cues of its kind."""
-    history.history_append(session.SUBTITLE.segments)
+    kind keeps), placed among the cues of its kind. `record=False` leaves the
+    undo history alone, for an edit that is part of one already recorded."""
+    if record:
+        history.history_append(session.SUBTITLE.segments)
 
-    kind = cue_kinds.kind_of(kind_fields or {})
-    segments = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
+    # Among the cues of its lane: its kind's, a video layer's layer's.
+    segments = lane_segments(kind_fields or {})
     subt = [item['start'] for item in segments]
     index = bisect(subt, position)
 
@@ -81,6 +83,20 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
 
         new_duration = session.SUBTITLE.segments[index]['end'] - position_to_cut
 
+        # Its keyframes (modules.keyframes) cut where it is cut, so the two
+        # move as the one did.
+        animated = keyframes.animates(session.SUBTITLE.segments[index])
+        # So is its track (modules.tracking), each half keeping its part.
+        tracked = tracking.tracked(session.SUBTITLE.segments[index])
+        if tracked:
+            first_track, second_track = tracking.split(
+                session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
+            tracking.store(session.SUBTITLE.segments[index], first_track)
+        if animated:
+            first_animation, second_animation = keyframes.split(
+                session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
+            keyframes.store(session.SUBTITLE.segments[index], first_animation)
+
         session.SUBTITLE.segments[index]['end'] = position_to_cut - 0.001
 
         # A subtitle timed word by word is cut where the time is: each
@@ -103,8 +119,13 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
         else:
             session.SUBTITLE.segments[index]['text'] = last_text
 
-        add_subtitle(position=position_to_cut, duration=new_duration, text=next_text,
-                     kind_fields=_kind_fields(session.SUBTITLE.segments[index]))
+        # One undo step for the cut, not one for each half.
+        later = add_subtitle(position=position_to_cut, duration=new_duration, text=next_text,
+                             kind_fields=_kind_fields(session.SUBTITLE.segments[index]), record=False)
+        if animated:
+            keyframes.store(later, second_animation)
+        if tracked:
+            tracking.store(later, second_track)
 
 
 def _kind_fields(cue):
@@ -112,10 +133,13 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme') if key in cue}
-    for key in ('title_settings', 'title_transform'):
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect', 'role', 'mask_shape')
+              if key in cue}
+    for key in ('title_settings', 'title_transform', 'effect_settings', 'region', 'mask'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
+    if isinstance(cue.get('mask_points'), list):
+        fields['mask_points'] = [list(point) for point in cue['mask_points']]
     return fields
 
 
@@ -196,18 +220,29 @@ def _merge_translations(first_subtitle, second_subtitle):
     return merged
 
 
+def _join_animation(first_subtitle, second_subtitle):
+    """Give `first_subtitle`, about to take in the later `second_subtitle`,
+    the keyframes of both (modules.keyframes), each part moving as it did.
+    Call it before the first's end changes."""
+    if tracking.tracked(first_subtitle) or tracking.tracked(second_subtitle):
+        tracking.store(first_subtitle, tracking.join(first_subtitle, second_subtitle))
+    if keyframes.animates(first_subtitle) or keyframes.animates(second_subtitle):
+        keyframes.store(first_subtitle, keyframes.join(first_subtitle, second_subtitle))
+
+
 def merge_back_subtitle(selected_subtitle=False):
     """Function to merge a subtitle to one subtitle back in the main subtitle list"""
     if selected_subtitle and session.SUBTITLE.segments.index(selected_subtitle):
         history.history_append(session.SUBTITLE.segments)
 
-        # Among its own kind.
-        same = cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.kind_of(selected_subtitle))
+        # Among its own lane (its kind, a video layer its layer).
+        same = lane_segments(selected_subtitle)
         subt = sorted([subtitle['end'] for subtitle in same if subtitle['end'] <= selected_subtitle['start']])
         if not subt:
             return None
         nearest_subttile = [subtitle for subtitle in same if subtitle['end'] == subt[-1]][0]
 
+        _join_animation(nearest_subttile, selected_subtitle)
         nearest_subttile['end'] = selected_subtitle['end']
         nearest_subttile['text'] = segment_text.joined(nearest_subttile, selected_subtitle)
 
@@ -231,12 +266,13 @@ def merge_next_subtitle(selected_subtitle=False):
     if selected_subtitle and session.SUBTITLE.segments.index(selected_subtitle) < len(session.SUBTITLE.segments) - 1:
         history.history_append(session.SUBTITLE.segments)
 
-        same = cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.kind_of(selected_subtitle))
+        same = lane_segments(selected_subtitle)
         subt = sorted([item['start'] for item in same if item['start'] >= selected_subtitle['end']])
         if not subt:
             return None
         nearest_subttile = [subtitle for subtitle in same if subtitle['start'] == subt[0]][0]
 
+        _join_animation(selected_subtitle, nearest_subttile)
         selected_subtitle['end'] = nearest_subttile['end']
         selected_subtitle['text'] = segment_text.joined(selected_subtitle, nearest_subttile)
 
@@ -302,9 +338,13 @@ def speaker_lane(tracks_shown):
 def lane_segments(subtitle, lane=None):
     """The cues on the same lane as `subtitle`, in order: those of its kind
     (modules.cue_kinds), and for a subtitle, those `lane` puts with it
-    (the timeline's speaker tracks; without it every subtitle shares one)."""
+    (the timeline's speaker tracks; without it every subtitle shares one).
+    A video layer's lane is its layer's."""
     kind = cue_kinds.kind_of(subtitle)
     segments = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
+    if kind == cue_kinds.VIDEO:
+        layer = cue_kinds.layer_of(subtitle)
+        return [item for item in segments if cue_kinds.layer_of(item) == layer]
     if lane is None or kind != cue_kinds.SUBTITLE:
         return segments
     key = lane(subtitle)
@@ -646,6 +686,16 @@ def add_mark(position=0.0, category=None, text=''):
     cue = cue_kinds.new_mark(position, text, category)
     cue['id'] = cue_ids.new_id()
     return _insert(cue)
+
+
+def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
+    """A video layer from `position` on `layer` (VIDEO_LAYERS_PLAN.md), with
+    no effect and no region yet, among that layer's as a subtitle is among
+    subtitles."""
+    fields = cue_kinds.new_video_layer(position, position + duration, layer=layer)
+    return add_subtitle(position=position, duration=duration, text=text,
+                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effect', 'effect_settings',
+                                                                  'region')})
 
 
 def add_title(position=0.0, duration=3.0, text=''):

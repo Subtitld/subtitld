@@ -50,8 +50,27 @@ def _seconds(hours, minutes, seconds, fraction):
     return round(value, 3)
 
 
-def parse(text):
-    """The subtitles in SBV text: [{'start', 'end', 'text'[, 'speaker']}], by start."""
+# Subtitle Edit's "Unknown 4" (.sub): SubViewer 2's blocks with a space
+# after the comma between the times and no header, "|" between lines and
+# SSA's {\i1} {\i0} for italics.
+_SPACED_TIMING = re.compile(r'^\d\d:\d\d:\d\d\.\d+, \d\d:\d\d:\d\d\.\d+\s*$', re.M)
+_SSA_CODE = re.compile(r'\{\\([ibu])([01]?)\}')
+
+
+def bars_for_lines(text):
+    """Whether `text` is SubViewer 2 written Subtitle Edit's "Unknown 4"
+    way, whose "|" breaks a line: spaced times and no [INFORMATION]."""
+    return '[INFORMATION]' not in text[:4096].upper() and bool(_SPACED_TIMING.search(text[:4096]))
+
+
+def _ssa_codes(body):
+    return _SSA_CODE.sub(lambda code: f'<{"/" if code.group(2) != "1" else ""}{code.group(1)}>', body)
+
+
+def parse(text, bars=False):
+    """The subtitles in SBV text: [{'start', 'end', 'text'[, 'speaker']}],
+    by start. With `bars`, a "|" breaks a line and {\\i1} codes are tags
+    (bars_for_lines)."""
     lines = text.split('\n')
     timings = [(index, match) for index, line in enumerate(lines) if (match := _TIMING.match(line))]
     segments = []
@@ -61,6 +80,8 @@ def parse(text):
         # of their own are its look, not its text.
         body = '\n'.join(line.strip() for line in lines[index + 1:stop]
                          if not _STYLE_LINE.match(line)).replace('[br]', '\n')
+        if bars:
+            body = _ssa_codes(body.replace('|', '\n'))
         body = '\n'.join(line.strip() for line in body.split('\n') if line.strip())
         if not markup.plain(body).strip():
             continue

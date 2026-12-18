@@ -1,7 +1,8 @@
-"""Kinds of cue: subtitles, marks and titles, all in SUBTITLE.segments.
+"""Kinds of cue: subtitles, marks, titles and video layers, all in
+SUBTITLE.segments.
 
 A cue's 'kind' says which it is: none (or 'subtitle') for a subtitle,
-'mark' for a mark, 'title' for a title. Each kind has its own lane in the
+'mark' for a mark, 'title' for a title, 'video' for a video layer. Each kind has its own lane in the
 timeline (modules.timeline_style draws them by kind) and a flag in the
 subtitles list; what is only for subtitles — the quality check, speech
 recognition, dubbing, the formats of subtitles — takes `subtitles()`.
@@ -27,6 +28,21 @@ moved, turned and sized on top of what the theme draws.
     {'kind': 'title', 'start': 3.0, 'end': 8.0, 'text': 'Lisbon, 1755',
      'title_theme': 'subtitld.plain', 'title_settings': {'font_size': 72}}
 
+A video layer is a stretch of the video an effect changes (VIDEO_LAYERS_
+PLAN.md): its 'layer' (1 the lowest; layers are applied bottom to top,
+under the titles and subtitles), its 'effect' ('<add-on id>/<effect>', or
+'subtitld/<effect>' for one of Subtitld's own; '' while none is chosen) with
+the 'effect_settings' the effect declares, and the 'region' of the picture
+it may change ({'x', 'y', 'w', 'h'}, 0..1 of the picture; None when the
+effect finds its own). Its 'text' is a plain label the user gives it. It
+draws no text: `draws_text()` is false for it, as for a mark. One whose
+'role' is 'mask' is a mask: it changes nothing itself and says where the
+layers that use it show (modules.video_layer_masks).
+
+    {'kind': 'video', 'start': 12.0, 'end': 15.4, 'text': 'Logo', 'layer': 1,
+     'effect': '', 'effect_settings': {},
+     'region': {'x': 0.8, 'y': 0.05, 'w': 0.15, 'h': 0.1}}
+
 Mark categories are the app's (CONFIG['marks']['categories']): four built
 in (BUILTIN_CATEGORIES), and those the user adds. A project carries the
 ones its marks use, with their names and colours, as its
@@ -44,7 +60,10 @@ from subtitld.modules import session
 SUBTITLE = 'subtitle'
 MARK = 'mark'
 TITLE = 'title'
-KINDS = (SUBTITLE, MARK, TITLE)
+VIDEO = 'video'
+KINDS = (SUBTITLE, MARK, TITLE, VIDEO)
+# The kinds drawn as text over the picture.
+TEXT_KINDS = (SUBTITLE, TITLE)
 
 # The built-in categories: their names are translated (marks.category.<id>)
 # unless the user renamed them.
@@ -61,17 +80,24 @@ _COLOR = re.compile(r'#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})')
 
 
 def kind_of(segment):
-    """The kind of cue `segment` is: SUBTITLE, MARK or TITLE."""
+    """The kind of cue `segment` is: SUBTITLE, MARK, TITLE or VIDEO."""
     kind = segment.get('kind') if hasattr(segment, 'get') else None
-    return kind if kind in (MARK, TITLE) else SUBTITLE
+    return kind if kind in (MARK, TITLE, VIDEO) else SUBTITLE
 
 
 def is_subtitle(segment):
     return kind_of(segment) == SUBTITLE
 
 
+def draws_text(segment):
+    """Whether `segment` is drawn as text over the picture: a subtitle or a
+    title, not a mark or a video layer."""
+    return kind_of(segment) in TEXT_KINDS
+
+
 def subtitles(segments):
-    """The subtitles of `segments`, without its marks and titles."""
+    """The subtitles of `segments`, without its marks, titles and video
+    layers."""
     return [segment for segment in segments or [] if kind_of(segment) == SUBTITLE]
 
 
@@ -101,6 +127,103 @@ def new_title(start, end, text='', theme=None):
         theme = title_themes.current_id()
     return {'kind': TITLE, 'start': round(float(start), 3), 'end': round(float(end), 3), 'text': str(text or ''),
             'title_theme': theme, 'title_settings': {}}
+
+
+def new_video_layer(start, end, layer=1, effect='', settings=None, region=None, text=''):
+    """A video layer from `start` to `end` on `layer`."""
+    return {'kind': VIDEO, 'start': round(float(start), 3), 'end': round(float(end), 3), 'text': str(text or ''),
+            'layer': layer_number(layer), 'effect': str(effect or ''),
+            'effect_settings': dict(settings) if isinstance(settings, dict) else {},
+            'region': clean_region(region)}
+
+
+# --------------------------------------------------------------------------- #
+# Video layers                                                                 #
+# --------------------------------------------------------------------------- #
+MAX_LAYER = 99
+
+
+def layer_number(value):
+    """A layer number, 1..MAX_LAYER (1 for anything that is not one)."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 1
+    return min(max(number, 1), MAX_LAYER)
+
+
+def layer_of(cue):
+    """The layer a video layer is on."""
+    return layer_number(cue.get('layer') if hasattr(cue, 'get') else None)
+
+
+def clean_region(region):
+    """{'x', 'y', 'w', 'h'} of a region, 0..1 of the picture and inside it,
+    or None for no region (or one that is not one, or has no area)."""
+    if not isinstance(region, dict):
+        return None
+    try:
+        x, y, w, h = (float(region[key]) for key in ('x', 'y', 'w', 'h'))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if any(value != value for value in (x, y, w, h)):  # NaN
+        return None
+    x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    w, h = min(max(w, 0.0), 1.0 - x), min(max(h, 0.0), 1.0 - y)
+    if w <= 0 or h <= 0:
+        return None
+    return {key: round(value, 6) for key, value in (('x', x), ('y', y), ('w', w), ('h', h))}
+
+
+def video_layers(segments):
+    """The video layers of `segments`, lowest layer first, then by start."""
+    return sorted(of_kind(segments, VIDEO), key=lambda cue: (layer_of(cue), float(cue.get('start', 0))))
+
+
+# A video layer whose role is a mask says where other layers show; it is never
+# drawn as picture (VIDEO_LAYERS_PLAN.md, Masks; modules.video_layer_masks).
+MASK_ROLE = 'mask'
+
+
+def is_mask(cue):
+    """Whether `cue` is a video layer used as a mask."""
+    return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == MASK_ROLE
+
+
+def picture_layers(segments):
+    """The video layers of `segments` that change the picture (not masks),
+    lowest layer first, then by start."""
+    return [cue for cue in video_layers(segments) if not is_mask(cue)]
+
+
+def layer_numbers(segments):
+    """The layer numbers the video layers of `segments` are on, lowest first."""
+    return sorted({layer_of(cue) for cue in of_kind(segments, VIDEO)})
+
+
+def regions_meet(one, other):
+    """Whether two regions share any of the picture; a missing region (the
+    effect finds its own place) may be anywhere, so it meets every one."""
+    one, other = clean_region(one), clean_region(other)
+    if one is None or other is None:
+        return True
+    return (one['x'] < other['x'] + other['w'] and other['x'] < one['x'] + one['w']
+            and one['y'] < other['y'] + other['h'] and other['y'] < one['y'] + one['h'])
+
+
+def below(cue, segments):
+    """The video layers of `segments` under `cue` that overlap it in time and
+    in the picture, lowest first: what it is applied over
+    (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below.
+    A mask reads the video as it is, with nothing below it: the layers below
+    may be masked by it, which would be a loop."""
+    if is_mask(cue):
+        return []
+    start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
+    return [other for other in picture_layers(segments)
+            if other is not cue and layer_of(other) < layer
+            and float(other['start']) < end and float(other['end']) > start
+            and regions_meet(cue.get('region'), other.get('region'))]
 
 
 # --------------------------------------------------------------------------- #

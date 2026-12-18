@@ -4,7 +4,7 @@
 
 None of them is published. What is here follows Subtitle Edit's readers
 and writers (libse, NciCaption.cs, CapMakerPlus.cs, CaptionsInc.cs and
-Ultech130.cs, GPL-3 as Subtitld is), worked out from files. All four time
+Ultech130.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), worked out from files. All four time
 in HH:MM:SS:FF whose frames count within the second at a rate the files do
 not say: the video's, else 25 (Subtitle Edit's default too). A caption a
 file gives no end ends where the next starts, the last when it has been on

@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt, QAbstractListModel, QRect, QMargins, QSize, Signa
 from PySide6.QtGui import QColor, QFontMetrics, QFont, QPainter, QPainterPath, QPixmap
 
 from subtitld.interface import theme
+from subtitld.interface import memory_ui
 from subtitld.interface import utils
 from subtitld.interface import left_panel
 from subtitld.interface import preview_panel
@@ -14,6 +15,7 @@ from subtitld.interface import editor_selector
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.overflow_bar import OverflowBar
 from subtitld.interface.title_panel import TitlePanel
+from subtitld.interface.video_layer_panel import VideoLayerPanel
 from subtitld.interface.title_slots_panel import TitleSlotsPanel
 from subtitld.interface import word_alignment
 from subtitld.interface.translation import _
@@ -65,12 +67,17 @@ class _TextEditHistoryFilter(QObject):
 KIND_LABEL_HEIGHT = 14
 # The titles' colour in the list, as the timeline's default title boxes.
 TITLE_COLOR = '#ff8f7ad6'
+# The video layers' colour in the list.
+VIDEO_COLOR = '#ff3fa6a0'
 
 
 def kind_color(segment, for_text=False):
-    """The colour a mark (its category's) or a title is flagged in."""
+    """The colour a mark (its category's), a title or a video layer is
+    flagged in."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         color = QColor(cue_kinds.category(segment.get('category'))['color'])
+    elif cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        color = QColor(VIDEO_COLOR)
     else:
         color = QColor(TITLE_COLOR)
     if not for_text:
@@ -79,15 +86,18 @@ def kind_color(segment, for_text=False):
 
 
 def kind_label(segment):
-    """What a mark or a title is called in the list: its category, "Title"."""
+    """What a mark, a title or a video layer is called in the list: its
+    category, "Title", "Video layer 2"."""
     if cue_kinds.kind_of(segment) == cue_kinds.MARK:
         return cue_kinds.display_name(segment.get('category'), _)
+    if cue_kinds.kind_of(segment) == cue_kinds.VIDEO:
+        return _('subtitles_panel_widget_qlistwidget.video_layer').format(layer=cue_kinds.layer_of(segment))
     return _('subtitles_panel_widget_qlistwidget.title')
 
 
 def paint_kind_glyph(painter, rect, kind):
-    """A flag for a mark, a T for a title, in the middle of the number's
-    column at the row's top."""
+    """A flag for a mark, a T for a title, a strip of film for a video
+    layer, in the middle of the number's column at the row's top."""
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setPen(Qt.NoPen)
@@ -102,6 +112,15 @@ def paint_kind_glyph(painter, rect, kind):
         path.lineTo(x + 10, y + 6)
         path.lineTo(x + 1.5, y + 6)
         path.closeSubpath()
+    elif kind == cue_kinds.VIDEO:
+        # A frame of film: its outline, with a hole on each side.
+        path.addRect(x - 1, y, 12, 11)
+        inner = QPainterPath()
+        inner.addRect(x + 2, y + 2, 6, 7)
+        for hole_y in (y + 2, y + 6):
+            inner.addRect(x, hole_y, 1, 2)
+            inner.addRect(x + 9, hole_y, 1, 2)
+        path = path.subtracted(inner)
     else:
         path.addRect(x, y, 10, 2)
         path.addRect(x + 4, y, 2, 11)
@@ -406,9 +425,11 @@ def load(self):
     self.left_panel_subtitleslist_textedit.textChanged.connect(lambda: left_panel_subtitleslist_textedit_changed(self))
     self.left_panel_subtitleslist_textedit.installEventFilter(_TextEditHistoryFilter(self, self.left_panel_subtitleslist_textedit))
     self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_textedit)
-    # Misspelled words underlined, in the subtitles' language.
+    # Misspelled words underlined, in the subtitles' language, and the
+    # glossary's terms (modules.glossary), their translations a click away.
     self.left_panel_subtitleslist_textedit_spelling = spelling_highlighter.attach(
-        self.left_panel_subtitleslist_textedit, spelling.subtitle_language)
+        self.left_panel_subtitleslist_textedit, spelling.subtitle_language, glossary_terms=True,
+        insert_translation=_translation_inserter(self))
 
     # A title's other parts, under its text: one field for each slot of its
     # theme (a role, a logo, a list of names).
@@ -440,6 +461,10 @@ def load(self):
     # And in the translation's.
     self.left_panel_subtitleslist_translation_textedit_spelling = spelling_highlighter.attach(
         self.left_panel_subtitleslist_translation_textedit, spelling.translation_language)
+    # Under it, what the translation memory suggests (Ctrl+1, 2, 3 take one).
+    self.left_panel_subtitleslist_memory_strip = memory_ui.MemoryStrip(self.left_panel_subtitleslist_translation_textedit)
+    self.left_panel_subtitleslist_bottom_panel.layout().addWidget(self.left_panel_subtitleslist_memory_strip)
+    memory_ui.listen(lambda: self.left_panel_subtitleslist_memory_strip.refresh())
     # The quality check's spelling answers arrive after the list and the
     # timeline are drawn: they are drawn again then.
     spelling_highlighter.answers().arrived.connect(lambda _language: _spelling_answered(self))
@@ -571,6 +596,13 @@ def load(self):
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel, 0, Qt.AlignRight | Qt.AlignBottom)
 
+    # A video layer's layer, effect and region (interface.video_layer_panel).
+    self.left_panel_subtitleslist_video_layer_panel = VideoLayerPanel(lambda: session.SUBTITLE.selected)
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(False)
+    self.left_panel_subtitleslist_video_layer_panel.changed.connect(lambda: video_layer_changed(self))
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel, 0,
+                                                                 Qt.AlignRight | Qt.AlignBottom)
+
     # A subtitle's theme, right before its speaker: one strip with it. The
     # project's, or one of its own (modules.subtitle_styles).
     self.left_panel_subtitleslist_subtitle_theme = EditorSelector()
@@ -662,6 +694,13 @@ def load(self):
     self.subtitles_panel_simplelist_left_panel_subtitleslist_textedit_timings_row.addWidget(self.subtitles_panel_simplelist_properties_ending_timing_qlineedit, 1)
 
     self.subtitles_panel_simplelist_properties_duration_timing_lock_button.raise_()
+    self.subtitles_panel_simplelist_properties_duration_timing_lock_button.setToolTip(_('left_panel_subtitleslist.lock_duration'))
+    self.subtitles_panel_simplelist_properties_duration_timing_lock_button.setAccessibleName(_('left_panel_subtitleslist.lock_duration'))
+    # Typed times (timing_edited): Enter or leaving the field.
+    for which, field in (('start', self.subtitles_panel_simplelist_properties_start_timing_qlineedit),
+                         ('duration', self.subtitles_panel_simplelist_properties_duration_timing_qlineedit),
+                         ('end', self.subtitles_panel_simplelist_properties_ending_timing_qlineedit)):
+        field.editingFinished.connect(lambda which=which: timing_edited(self, which))
 
     self.left_panel_subtitleslist_bottom_panel.layout().addLayout(self.subtitles_panel_simplelist_left_panel_subtitleslist_textedit_timings_row)
 
@@ -742,6 +781,7 @@ def left_panel_subtitleslist_textedit_changed(self):
         set_text(session.SUBTITLE.selected, text)
         self.left_panel_subtitleslist_timed_text.refresh()
         show_text_or_pieces(self)
+        self.left_panel_subtitleslist_memory_strip.refresh()
         # In a shared project, the others leave this text be while it is typed in.
         collab_service.typing(session.SUBTITLE.selected.get('id'))
         session.set_unsaved(True)
@@ -772,6 +812,93 @@ def title_changed(self, slots=True):
         self.left_panel_subtitleslist_title_slots.refresh()
     self.timeline_widget.update()
     self.preview_panel_player.update()
+
+
+def show_timing(self):
+    """The selected cue's start, duration and end in their fields."""
+    cue = session.SUBTITLE.selected
+    if not isinstance(cue, dict):
+        return
+    self.subtitles_panel_simplelist_properties_start_timing_qlineedit.setText(modules_utils.get_timeline_time_str(cue['start'], ms=True))
+    self.subtitles_panel_simplelist_properties_duration_timing_qlineedit.setText(modules_utils.get_timeline_time_str((cue['end'] - cue['start']), ms=True))
+    self.subtitles_panel_simplelist_properties_ending_timing_qlineedit.setText(modules_utils.get_timeline_time_str(cue['end'], ms=True))
+
+
+def new_times(start, end, which, value, keep_duration):
+    """The (start, end) a cue takes when `which` ('start', 'duration' or
+    'end') is typed as `value` seconds; None when that is no cue's.
+    A start keeps the end, or with `keep_duration` the length (the cue
+    moves); an end keeps the start, or with `keep_duration` the length;
+    a duration moves the end."""
+    duration = end - start
+    if which == 'start':
+        found = (value, value + duration) if keep_duration else (value, end)
+    elif which == 'duration':
+        found = (start, start + value)
+    else:
+        found = (value - duration, value) if keep_duration else (start, value)
+    found = (round(found[0], 3), round(found[1], 3))
+    if found[0] < 0 or found[1] - found[0] < 0.001:
+        return None
+    return found
+
+
+def timing_edited(self, which):
+    """A start, duration or end typed in its field and let go: the selected
+    cue takes it as one undo step, as a drag on the timeline does. What is
+    not a time, or not a cue's, gives the field back its value."""
+    cue = session.SUBTITLE.selected
+    fields = {'start': self.subtitles_panel_simplelist_properties_start_timing_qlineedit,
+              'duration': self.subtitles_panel_simplelist_properties_duration_timing_qlineedit,
+              'end': self.subtitles_panel_simplelist_properties_ending_timing_qlineedit}
+    if not isinstance(cue, dict) or fields[which].isReadOnly():
+        return
+    value = modules_utils.parse_timeline_time_str(fields[which].text())
+    found = None
+    if value is not None and not cue.get('locked'):
+        keep = self.subtitles_panel_simplelist_properties_duration_timing_lock_button.isChecked()
+        found = new_times(cue['start'], cue['end'], which, value, keep)
+    if found is None or found == (round(cue['start'], 3), round(cue['end'], 3)):
+        show_timing(self)
+        return
+    start, end = found
+    history.history_append(session.SUBTITLE.segments)
+    if round(end - start, 3) == round(cue['end'] - cue['start'], 3):
+        subtitles.move_subtitle(selected_subtitle=cue, absolute_time=start, record=False)
+        cue['end'] = end
+    else:
+        if start != round(cue['start'], 3):
+            subtitles.move_start_subtitle(selected_subtitle=cue, absolute_time=start, record=False)
+        if end != round(cue['end'], 3):
+            subtitles.move_end_subtitle(selected_subtitle=cue, absolute_time=end, record=False)
+    # The list is in start order (subtitles._insert); a cue typed past
+    # another takes its place.
+    starts = [item['start'] for item in session.SUBTITLE.segments]
+    if starts != sorted(starts):
+        session.SUBTITLE.segments.sort(key=lambda item: item['start'])
+    session.set_unsaved(True)
+    update(self)
+    self.subtitles_panel_qlistwidget.update_content()
+    self.timeline_widget._apply_geometry()
+    self.timeline_widget.update()
+    _update_preview(self)
+
+
+def video_layer_changed(self, panel=False):
+    """The selected video layer's layer, effect or region changed."""
+    session.set_unsaved(True)
+    if panel:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    self.subtitles_panel_qlistwidget.update_content()
+    self.timeline_widget._apply_geometry()
+    self.timeline_widget.update()
+    _update_preview(self)
+
+
+def _update_preview(self):
+    item = getattr(getattr(self, 'preview_panel_player', None), '_graphics_video_item', None)
+    if item is not None:
+        item.update()
 
 
 def show_kind_controls(self):
@@ -817,6 +944,11 @@ def show_kind_controls(self):
         combo.setCurrentIndex(combo.findData(current))
         combo.blockSignals(False)
         self.left_panel_subtitleslist_mark_category_selector.fit()
+    self.left_panel_subtitleslist_video_layer_panel.setVisible(kind == cue_kinds.VIDEO)
+    if kind == cue_kinds.VIDEO:
+        self.left_panel_subtitleslist_video_layer_panel.refresh()
+    # The region of a video layer selected (or no longer) on the picture.
+    _update_preview(self)
     if not is_subtitle:
         self.left_panel_subtitleslist_regenerate_dub_button.setVisible(False)
         self.properties_information.setVisible(False)
@@ -891,11 +1023,39 @@ def refresh_lock(self):
     self.left_panel_subtitleslist_translation_textedit.setReadOnly(barred)
     self.left_panel_subtitleslist_formatting_bar.setEnabled(not holder and not barred)
     self.left_panel_subtitleslist_timed_text.setEnabled(not holder and not barred)
+    # Times: not for a reviewer or a viewer, nor for a locked cue.
+    fixed = barred or bool(isinstance(selected, dict) and selected.get('locked'))
+    for field in (self.subtitles_panel_simplelist_properties_start_timing_qlineedit,
+                  self.subtitles_panel_simplelist_properties_duration_timing_qlineedit,
+                  self.subtitles_panel_simplelist_properties_ending_timing_qlineedit):
+        field.setReadOnly(fixed)
     self.left_panel_subtitleslist_locked_notice.setVisible(bool(holder) or barred)
     if holder:
         self.left_panel_subtitleslist_locked_notice.setText(_('collab.typing_here').format(handle=holder.get('handle', '')))
     elif barred:
         self.left_panel_subtitleslist_locked_notice.setText(_(f'collab.role_note.{role}'))
+
+
+def _translation_inserter(self):
+    """What puts a glossary term's translation where the translation's
+    cursor is, as one undo step; `.can()` whether it can now."""
+    def insert(text):
+        if not insert.can():
+            return
+        box = self.left_panel_subtitleslist_translation_textedit
+        history.history_append()
+        cursor = box.textCursor()
+        cursor.beginEditBlock()
+        cursor.insertText(text)
+        cursor.endEditBlock()
+        box.setFocus()
+
+    def can():
+        box = self.left_panel_subtitleslist_translation_textedit
+        return bool(session.SUBTITLE.selected) and box.isVisible() and not box.isReadOnly()
+
+    insert.can = can
+    return insert
 
 
 def left_panel_subtitleslist_translation_textedit_changed(self):
@@ -961,6 +1121,7 @@ def update(self):
         self.left_panel_subtitleslist_translation_textedit.blockSignals(True)
         self.left_panel_subtitleslist_translation_textedit.setPlainText(session.SUBTITLE.selected.get('translations', {}).get(session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us'), ''))
         self.left_panel_subtitleslist_translation_textedit.blockSignals(False)
+        self.left_panel_subtitleslist_memory_strip.refresh()
 
         # setAlignment edits the document, so it emits textChanged as well:
         # unblocked, it would write the text back, add an empty translation
@@ -990,9 +1151,7 @@ def update(self):
         self.left_panel_subtitleslist_regenerate_dub_button.setVisible(dubbing_enabled and has_dub)
         show_kind_controls(self)
 
-        self.subtitles_panel_simplelist_properties_start_timing_qlineedit.setText(modules_utils.get_timeline_time_str(session.SUBTITLE.selected['start'], ms=True))
-        self.subtitles_panel_simplelist_properties_duration_timing_qlineedit.setText(modules_utils.get_timeline_time_str((session.SUBTITLE.selected['end'] - session.SUBTITLE.selected['start']), ms=True))
-        self.subtitles_panel_simplelist_properties_ending_timing_qlineedit.setText(modules_utils.get_timeline_time_str(session.SUBTITLE.selected['end'], ms=True))
+        show_timing(self)
         refresh_animation_notice(self)
                 
         show_statistics = session.CONFIG.get('quality_check', {}).get('show_statistics', False) \
@@ -1267,8 +1426,11 @@ def translate(self):
     self.subtitles_panel_simplelist_properties_duration_timing_label.setText(_('left_panel_subtitleslist.duration'))
     self.subtitles_panel_simplelist_properties_ending_timing_label.setText(_('left_panel_subtitleslist.end'))
     self.left_panel_subtitleslist_speaker_selector.label.setText(_('left_panel_subtitleslist.speaker'))
+    self.subtitles_panel_simplelist_properties_duration_timing_lock_button.setToolTip(_('left_panel_subtitleslist.lock_duration'))
+    self.subtitles_panel_simplelist_properties_duration_timing_lock_button.setAccessibleName(_('left_panel_subtitleslist.lock_duration'))
     self.left_panel_subtitleslist_formatting_bar.retranslate()
     self.left_panel_subtitleslist_timed_text.retranslate()
+    self.left_panel_subtitleslist_video_layer_panel.retranslate()
     self.left_panel_subtitleslist_regenerate_dub_button.setToolTip(_('left_panel_subtitleslist.regenerate_dub_tooltip'))
     self.subtitles_panel_empty_state_label.setText(_('left_panel_subtitleslist.empty_state_label'))
     self.subtitles_panel_empty_state_button.setToolTip(_('left_panel_subtitleslist.empty_state_button'))

@@ -88,6 +88,7 @@ def _netflix_presets():
             **_netflix_timing(),
             'line_breaks': {},
             'spelling': {},
+            'glossary': {},
         }
         if languages[0] == 'en':
             # "Text should usually be kept to one line, unless it exceeds
@@ -128,6 +129,7 @@ def _amazon_presets():
                              'end_before': {'frames': 3}, 'end_after': {'frames': 3},
                              'end_gap': {'frames': 2}, 'crossing': False},
             'spelling': {},
+            'glossary': {},
         }
     general = rules(17)
     general['line_breaks'] = {}
@@ -157,6 +159,7 @@ def _bbc_presets():
                              'end_gap': {'frames': 0}, 'crossing': True},
             'line_breaks': {},
             'spelling': {},
+            'glossary': {},
         }
     broadcast = rules()
     broadcast['line_length'] = {'characters': 37, 'width_percent': 0, 'half_width': False}
@@ -178,6 +181,7 @@ def _dcmp_presets():
         'overlap': {},
         'line_breaks': {},
         'spelling': {},
+        'glossary': {},
     }, {'middle_level': {'reading_speed': {'wpm': 140}}, 'lower_level': {'reading_speed': {'wpm': 130}}})]
 
 
@@ -190,6 +194,7 @@ def _subtitld_presets():
         'duration': {'minimum': {'seconds': 0.7}, 'maximum': {'seconds': 7}},
         'overlap': {},
         'spelling': {},
+        'glossary': {},
     })]
 
 

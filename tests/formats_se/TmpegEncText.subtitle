@@ -1,0 +1,17 @@
+[LayoutData]
+"Picture bottom layout",4,Tahoma,0.069,17588159451135,0,0,0,0,1,2,0,1,0.00345,0
+"Picture top layout",4,Tahoma,0.1,17588159451135,0,0,0,0,1,0,0,1,0.005,0
+"Picture left layout",4,Tahoma,0.1,17588159451135,0,0,0,0,0,1,1,1,0.005,0
+"Picture right layout",4,Tahoma,0.1,17588159451135,0,0,0,0,2,1,1,1,0.005,0
+
+[LayoutDataEx]
+1,0
+1,0
+1,0
+1,1
+
+[ItemData]
+1,1,"00:00:01,000","00:00:03,520",0,"Hello world."
+2,1,"00:00:04,000","00:00:06,240",0,"Two lines here,\nsecond line."
+3,1,"00:00:10,480","00:00:12,000",0,"<i>Italic text.</i>"
+4,1,"01:02:03,040","01:02:05,520",0,"Past an hour."

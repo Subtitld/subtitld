@@ -116,7 +116,7 @@ check('every English caption, where its parents put it, from the timeline start;
     (6.006, 7.007, '{\\an7}<font background="#00000080">In a storyline,<b>\nbold</b></font>'),
     (12.012, 15.015, '{\\an6}After the clip', {'fr': 'Après le clip'})])
 check('its rate, drop-frame, start and languages', settings,
-      {'fps': 23.976, 'drop': False, 'start': '01:00:00:00', 'languages': ['en', 'fr']})
+      {'fps': 23.976, 'drop': False, 'start': '01:00:00:00', 'layout': 'captions', 'languages': ['en', 'fr']})
 check('a storyline whose items count from 0', cues(PROJECT.replace('<gap name="Gap" offset="120120/24000s"', '<gap name="Gap" offset="0s"'))[0][1][0:2],
       (6.006, 7.007))
 check('a storyline item with no offset follows the one before', cues(PROJECT.replace(
@@ -132,7 +132,7 @@ check('CEA-608: its row of fifteen and its alignment are its place', [
     for position, alignment in (('4 15', 'left'), ('0 1', 'right'), ('0 8', 'center'))],
       ['{\\an1}Roll', '{\\an9}Roll', '{\\an5}Roll'])
 check('CEA-608: its settings', cues(CEA608.format(position='0 15', alignment='center'))[1],
-      {'fps': 29.97, 'drop': True, 'start': '00:00:00:00', 'languages': ['en-US']})
+      {'fps': 29.97, 'drop': True, 'start': '00:00:00:00', 'layout': 'captions', 'languages': ['en-US']})
 check('a timeline at 00:00:00:00', cues(PROJECT.replace('tcStart="86486400/24000s"', 'tcStart="0s"')
                                         .replace('offset="86486400/24000s"', 'offset="0s"')
                                         .replace('offset="86726640/24000s"', 'offset="240240/24000s"'))[1]['start'],
@@ -178,7 +178,7 @@ TITLES = '''<?xml version="1.0" encoding="UTF-8"?>
 '''
 print('titles, where there are no captions')
 check('a project of titles', cues(TITLES), ([(1.0, 3.0, 'A title'), (4.0, 10.0, 'Second, <i>leaning</i>')],
-                                           {'fps': 25.0, 'drop': False, 'start': '00:00:00:00', 'languages': []}))
+                                           {'fps': 25.0, 'drop': False, 'start': '00:00:00:00', 'layout': 'titles-1.9', 'languages': []}))
 check('captions win over titles', len(cues(PROJECT.replace('</gap>\n                    </spine>', TITLES.split('<gap name="Gap" offset="0s" start="3600s" duration="10s">')[1].split('</gap>')[0] + '</gap>\n                    </spine>', 1))[0]), 3)
 for name, data in (('another XML', '<?xml version="1.0"?><tt xmlns="http://www.w3.org/ns/ttml"/>'), ('not XML', 'Hello')):
     try:
@@ -224,7 +224,7 @@ check('read back', cues(written), ([
     (1.0, 3.6, '{\\an8}Hello <i>there</i>\nsecond <font color="#ff0000">red</font>', {'pt-BR': 'Olá'}),
     (3.0, 5.0, 'Overlap & <b>bold</b> <u>under</u>'),
     (6.0, 6.04, '{\\an1}<font background="#00000080">A box</font>')],
-    {'fps': 25.0, 'drop': False, 'start': '00:00:00:00', 'languages': ['en', 'pt-BR']}))
+    {'fps': 25.0, 'drop': False, 'start': '00:00:00:00', 'layout': 'captions', 'languages': ['en', 'pt-BR']}))
 at_2997 = fcpxml.write([('en', SEGMENTS[:1])], 29.97, start='01:00:00:00', width=1280, height=720)
 check('29.97 drop-frame from 01:00:00;00 (107892 frames), on frames', (
     ET.fromstring(at_2997.split('\n', 3)[3]).find('.//sequence').get('tcStart'),
@@ -234,7 +234,7 @@ check('29.97 drop-frame from 01:00:00;00 (107892 frames), on frames', (
       ('107999892/30000s', 'DF', 'FFVideoFormat720p2997', '30030/30000s'))
 check('read back: the hour taken off, times on frames', cues(at_2997), (
     [(1.001, 3.604, '{\\an8}Hello <i>there</i>\nsecond <font color="#ff0000">red</font>')],
-    {'fps': 29.97, 'drop': True, 'start': '01:00:00:00', 'languages': ['en']}))
+    {'fps': 29.97, 'drop': True, 'start': '01:00:00:00', 'layout': 'captions', 'languages': ['en']}))
 check('23.976 not drop-frame, an odd size unnamed', (
     lambda r: (r.find('.//sequence').get('tcFormat'), r.find('.//format').get('name'), r.find('.//format').get('frameDuration')))(
     ET.fromstring(fcpxml.write([('en', SEGMENTS[:1])], 23.976, width=1000, height=500).split('\n', 3)[3])),

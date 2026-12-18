@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/">
+      <xmpDM:Tracks>
+        <rdf:Bag>
+          <rdf:li rdf:parseType="Resource">
+            <xmpDM:frameRate>f25</xmpDM:frameRate>
+            <xmpDM:markers>
+              <rdf:Seq>
+                <rdf:li rdf:parseType="Resource">
+                  <xmpDM:comment>Hello world.</xmpDM:comment>
+                  <xmpDM:duration>63</xmpDM:duration>
+                  <xmpDM:startTime>25</xmpDM:startTime>
+                </rdf:li>
+                <rdf:li rdf:parseType="Resource">
+                  <xmpDM:comment>Two lines here,
+second line.</xmpDM:comment>
+                  <xmpDM:duration>56</xmpDM:duration>
+                  <xmpDM:startTime>100</xmpDM:startTime>
+                </rdf:li>
+                <rdf:li rdf:parseType="Resource">
+                  <xmpDM:comment>&lt;i&gt;Italic text.&lt;/i&gt;</xmpDM:comment>
+                  <xmpDM:duration>38</xmpDM:duration>
+                  <xmpDM:startTime>262</xmpDM:startTime>
+                </rdf:li>
+                <rdf:li rdf:parseType="Resource">
+                  <xmpDM:comment>Past an hour.</xmpDM:comment>
+                  <xmpDM:duration>62</xmpDM:duration>
+                  <xmpDM:startTime>93076</xmpDM:startTime>
+                </rdf:li>
+              </rdf:Seq>
+            </xmpDM:markers>
+            <xmpDM:trackName>Comment</xmpDM:trackName>
+            <xmpDM:trackType>Comment</xmpDM:trackType>
+          </rdf:li>
+        </rdf:Bag>
+      </xmpDM:Tracks>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>

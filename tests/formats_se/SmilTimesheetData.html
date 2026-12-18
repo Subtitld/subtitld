@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>SMIL Timesheet</title>
+</head>
+<body>
+	<div id="media" data-timecontainer="excl" data-timeaction="display">
+		<video data-syncmaster="true" data-timeaction="none" controls="true" preload="auto">
+			<source type="video/webm" src="Oracle.webm"/>
+			<source type="video/ogg"  src="Oracle.ogv" />
+			<source type="video/mp4"  src="Oracle.mp4" />
+			Your browser does not support the HTML5 &lt;video&gt; tag
+		</video>
+
+		<p data-begin="0:01.00" data-end="0:03.52">
+Hello world.
+</p>
+		<p data-begin="0:04.00" data-end="0:06.24">
+Two lines here,
+second line.
+</p>
+		<p data-begin="0:10.48" data-end="0:12.00">
+<i>Italic text.</i>
+</p>
+		<p data-begin="01:02:03.04" data-end="01:02:05.52">
+Past an hour.
+</p>
+	</div>
+</body>
+</html>

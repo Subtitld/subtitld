@@ -45,6 +45,16 @@ is rendered ahead, and the helper keeps a view for urgent jobs alone.
 Rendering ahead (the subtitles after the playhead, so each is ready when it
 comes) starts again from wherever the playhead goes.
 
+A cue with keyframes (modules.keyframes) is drawn as it stands at the
+moment: its job is made from the cue with every animated property at its
+value then, so the key tells its frames apart by what they show, and two
+frames that show the same (a value held) are one layer. The preview takes
+the moment on a grid of frames from the cue's start, as it does for an
+animated style, so what was rendered ahead is what is asked for; an export
+of a video takes it as it comes (KEYFRAMES_EXACT), and one of pictures,
+which cannot move, the cue's base values (KEYFRAMES_BASE). A cue whose
+keyframes move is rendered ahead a frame at a time, as an animated style's.
+
 A project just opened is rendered whole (render_all), to disk only, while
 the helper has nothing else to do: every cue whose layers the disk does not
 have yet, one job at a time, so playing it later reads them from disk
@@ -70,7 +80,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRectF, QTime
 from PySide6.QtGui import QImage
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
-from subtitld.modules import cue_kinds, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
+from subtitld.modules import cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
 from subtitld.modules.segment import EFFECTS, text_of, timed_pieces
 
 log = logging.getLogger(__name__)
@@ -88,6 +98,13 @@ SIZE_SETTLE_MS = 200         # a size has to hold this long before layers are re
 RESTARTS = 3                 # times the helper is started again after it stops
 POP = 0.15                   # seconds a piece popping in takes to appear
 NO_SANDBOX_EXIT = 75         # subtitle_render_worker: Chromium's sandbox cannot start here
+# How a cue's keyframes are drawn (SubtitleRenderer.keyframes): at the frame
+# of the cue's own grid the moment falls in (the preview), at the moment
+# itself (an export of a video), or not at all, the cue's base values (an
+# export of pictures).
+KEYFRAMES_FRAMES = 'frames'
+KEYFRAMES_EXACT = 'exact'
+KEYFRAMES_BASE = 'base'
 
 
 def available():
@@ -259,6 +276,7 @@ class SubtitleRenderer(QObject):
         self.style_id = None            # the style drawn with: the current one when None (an export may ask another)
         self.fps = None                 # frames a second animations are drawn at: the video's when None
         self.one_style = False          # style_id for every subtitle, its own theme or not (an export's choice)
+        self.keyframes = KEYFRAMES_FRAMES  # how a cue's keyframes are drawn (KEYFRAMES_*)
         self.pending_size = None
         self.size_timer = QTimer(self)
         self.size_timer.setSingleShot(True)
@@ -563,8 +581,22 @@ class SubtitleRenderer(QObject):
         part = (own.id, self._template_digest(template) if template else None, variables, attributes)
         return own, variables, attributes, template, part
 
+    def _at_moment(self, segment, at):
+        """`segment` as it stands at `at` seconds, its keyframes worked out
+        (modules.keyframes) as `keyframes` says; itself when it has none."""
+        if not keyframes.animates(segment):
+            return segment
+        if self.keyframes == KEYFRAMES_BASE:
+            return keyframes.base(segment)
+        into = at - float(segment['start'])
+        if self.keyframes != KEYFRAMES_EXACT:
+            fps = self.frame_rate()
+            into = math.floor(into * fps + 1e-6) / fps
+        return keyframes.resolved(segment, max(0.0, into))
+
     def _job(self, segment, at, style, variables, attributes):
         """What renders `segment` at `at` seconds, keyed."""
+        segment = self._at_moment(segment, at)
         if cue_kinds.kind_of(segment) == cue_kinds.TITLE:
             return self._title_job(segment, at)
         style, own_variables, own_attributes, template, own_part = self._own_style(segment, style)
@@ -692,6 +724,10 @@ class SubtitleRenderer(QObject):
         self.schedule()
 
     def _animated(self, segment, style):
+        """Whether `segment` is drawn a frame at a time: its theme moves, or
+        its keyframes do."""
+        if self.keyframes != KEYFRAMES_BASE and keyframes.moves(segment):
+            return True
         is_title = cue_kinds.kind_of(segment) == cue_kinds.TITLE
         return title_themes.of(segment).animated if is_title else self._own_style(segment, style)[0].animated
 
@@ -735,7 +771,7 @@ class SubtitleRenderer(QObject):
                 return None
             segment = self.backlog[self.backlog_at]
             self.backlog_at += 1
-            if cue_kinds.kind_of(segment) == cue_kinds.MARK or self._animated(segment, style):
+            if not cue_kinds.draws_text(segment) or self._animated(segment, style):
                 continue
             end = float(segment['end'])
             self.backlog_jobs = [self._job(segment, moment, style, variables, attributes)

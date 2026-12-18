@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from subtitld.interface import theme
 from subtitld.interface.account_header import AccountHeader
 from subtitld.interface.translation import _
-from subtitld.modules import collab_service, collab_state, session
+from subtitld.modules import collab_service, collab_state, glossary, session
 from subtitld.modules import subtitldcc_service as service
 
 
@@ -439,6 +439,9 @@ class LiveCard(QWidget):
         self.share_media = QCheckBox()
         self.share_media.toggled.connect(collab_service.set_sharing_media)
         self.media_card.box.addWidget(self.share_media)
+        self.share_renders = QCheckBox()
+        self.share_renders.toggled.connect(collab_service.set_sharing_renders)
+        self.media_card.box.addWidget(self.share_renders)
         self.media_note = _text()
         self.media_card.box.addWidget(self.media_note)
         self.media_box = QVBoxLayout()
@@ -516,6 +519,11 @@ class LiveCard(QWidget):
             left_panel_review.refresh(window)
         if kind in ('document', 'dubs') and not self._editor_refresh.isActive():
             self._editor_refresh.start()
+        if kind == 'document' and glossary.revision() != getattr(self, '_glossary_revision', None):
+            # A collaborator changed the project's glossaries: their terms underlined and listed here too.
+            from subtitld.interface import glossary_ui
+            glossary_ui.changed(window)
+            self._glossary_revision = glossary.revision()
         if kind == 'stems':
             self._take_stems()
         if kind in ('shared', 'failed'):
@@ -652,6 +660,10 @@ class LiveCard(QWidget):
         self.share_media.setChecked(collab_service.sharing_media())
         self.share_media.blockSignals(False)
         self.share_media.setEnabled(available)
+        self.share_renders.blockSignals(True)
+        self.share_renders.setChecked(collab_service.sharing_renders())
+        self.share_renders.blockSignals(False)
+        self.share_renders.setEnabled(available)
         self.media_note.setVisible(not available)
         self.media_note.setText(_('collab.media_no_links'))
         self.media_card.setVisible(bool(rows) or available)
@@ -992,6 +1004,8 @@ class LiveCard(QWidget):
         self.sign_in_button.setText(_('collab.sign_in_again'))
         self.share_media.setText(_('collab.media_share'))
         self.share_media.setToolTip(_('collab.media_share_tip'))
+        self.share_renders.setText(_('collab.renders_share'))
+        self.share_renders.setToolTip(_('collab.renders_share_tip'))
         self.confirm_no.setText(_('subtitldcc.cancel'))
         self.refresh(load=False)
 

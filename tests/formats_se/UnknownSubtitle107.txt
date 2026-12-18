@@ -1,0 +1,17 @@
+@ This file written with Closed Caption Converter V3
+
+<begin subtitles>
+00;00;01;00 00;00;03;16
+Hello world.
+
+00;00;04;00 00;00;06;07
+Two lines here,
+second line.
+
+00;00;10;14 00;00;12;00
+Italic text.
+
+01;02;03;01 01;02;05;16
+Past an hour.
+
+<end subtitles>

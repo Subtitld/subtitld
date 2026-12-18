@@ -73,16 +73,10 @@ class Segment(dict):
     __slots__ = ()
 
     def kind(self):
-        """Which kind of cue it is: a subtitle, a mark or a title
+        """Which kind of cue it is: 'subtitle', 'mark', 'title' or 'video'
         (modules.cue_kinds)."""
         kind = self.get('kind')
-        return kind if kind in ('mark', 'title') else 'subtitle'
-
-    def kind(self):
-        """Which kind of cue it is: 'subtitle', 'mark' or 'title'
-        (modules.cue_kinds)."""
-        kind = self.get('kind')
-        return kind if kind in ('mark', 'title') else 'subtitle'
+        return kind if kind in ('mark', 'title', 'video') else 'subtitle'
 
     def text(self):
         """Its words, a string whether its text is timed or not."""
@@ -570,6 +564,7 @@ class Subtitle:
         quality          what the quality check checks it by, per track
                          (modules.quality_check.presets)
         review_settings  the project's review settings (modules.review)
+        glossaries       copies of the glossaries it uses (modules.glossary)
         current          the subtitle under the playhead
         video_url        the web page or file link its video was
                          downloaded from (interface/open_url.py), to get
@@ -585,7 +580,7 @@ class Subtitle:
     """
 
     FIELDS = ('position', 'language', 'source_language', 'filepath', 'metadata', 'origin', 'translations', 'attachments',
-              'mark_categories', 'theme', 'quality', 'review_settings', 'current', 'video_url', 'canvas')
+              'mark_categories', 'theme', 'quality', 'review_settings', 'glossaries', 'current', 'video_url', 'canvas')
     _NAMES = ('segments', 'selected') + FIELDS
 
     def __init__(self, fields=None, **more):

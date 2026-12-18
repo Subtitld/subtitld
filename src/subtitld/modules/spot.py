@@ -2,7 +2,7 @@
 of the Spot subtitling software, read only.
 
 Neither format is published. What is here follows Subtitle Edit's
-readers (libse, Spt.cs and Sptx.cs, GPL-3 as Subtitld is), worked out
+readers (libse, Spt.cs and Sptx.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt), worked out
 from files. Subtitle Edit writes neither (its Spt writer is a stub that
 puts no subtitle in the file), so neither does Subtitld.
 

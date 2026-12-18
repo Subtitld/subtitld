@@ -8,6 +8,7 @@ work on the open project.
 import hashlib
 import logging
 import os
+import threading
 import time
 
 from subtitld.modules import collab_chat, collab_state, cue_ids, docops, history, session
@@ -37,6 +38,11 @@ _transfers = None        # collab_transfer.Manager, while connected (where libda
 _transfer_timer = None
 _dub_registering = None  # the background call putting dub files on the media list
 _dub_asked = set()       # dub files asked for in this connection
+_renders = {}            # render key -> its bundle's hash, on the media list (video layer renders made here)
+_render_registering = None  # the background call writing, describing and listing bundles
+_render_asked = set()    # bundles asked for in this connection
+_renders_refused = False  # subtitld.cc does not take renders on the media list (one older than them)
+_fingerprinting = set()  # videos whose fingerprint is being worked out for the renders
 _chat_asked = set()      # collaborators asked for the chat so far, in this connection
 _call = None             # the voice call, while this person is in it (modules.collab_voice)
 CHAT_HISTORY_SENT = 500  # messages sent to someone who asks for the conversation
@@ -80,6 +86,11 @@ def _stop():
     global _connection, _editing, _last_presence, _media_files, _transfers, _media_listed
     _editing, _last_presence, _media_files, _media_listed = None, None, [], False
     _dub_asked.clear()
+    _render_asked.clear()
+    _renders.clear()
+    global _renders_refused
+    _renders_refused = False
+    _set_receiving(set())
     _chat_asked.clear()
     voice_leave()
     if _transfer_timer is not None:
@@ -192,6 +203,7 @@ def _transfer_tick():
     if _transfers is not None:
         _transfers.tick()
         sync_dubs()
+        sync_renders()
 
 
 # --- Dub clips: shared by everyone in the project, fetched by themselves --------------------------------------
@@ -249,6 +261,129 @@ def sync_dubs():
                        lambda error, h=file_hash: (_dub_asked.discard(h), log.warning('collab: dub file %s: %s', h[:12], error)))
 
 
+# --- Video layer renders: made once, sent to the co-editors who need them (VIDEO_LAYERS_PLAN.md, M6) ---------
+
+
+def _render_folder():
+    return os.path.join(str(session.PATH_SUBTITLD_USER_CACHE), 'collab', 'video_layers')
+
+
+def _project_renders():
+    """(fingerprint, {render key: made here}) of the open project's video layers with an effect, for the
+    video open here."""
+    from subtitld.modules import cue_kinds, video_layer_store, video_layers
+    path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
+    fingerprint = video_layers.known_fingerprint(path) if path else None
+    segments = session.SUBTITLE.segments
+    if path and fingerprint is None and path not in _fingerprinting and any(
+            cue.get('effect') for cue in cue_kinds.video_layers(segments)):
+        # Nothing here has worked it out yet (the preview does when it shows a layer, making a render
+        # does): read off the GUI thread, a later tick has it.
+        _fingerprinting.add(path)
+        threading.Thread(target=video_layers.media_fingerprint, args=(path,), daemon=True).start()
+    store = video_layer_store.for_media(fingerprint) if fingerprint else None
+    if store is None:
+        return None, {}
+    keys = {}
+    for cue in cue_kinds.video_layers(segments):
+        if cue.get('effect'):
+            key = video_layers.render_key(cue, segments, fingerprint)
+            keys[key] = store.ready(key)
+    return fingerprint, keys
+
+
+def _set_receiving(keys):
+    from subtitld.modules import video_layer_render
+    video_layer_render.set_receiving(keys)
+
+
+def sync_renders():
+    """Video layer renders, when the person shares them (sharing_renders, apart from the media): the renders
+    made here are put on the project's media list (as render bundles, by their hash) and announced, and a
+    layer's render missing here comes from whoever has it."""
+    global _render_registering
+    from subtitld.modules import collab_media, video_layer_bundles
+    if _connection is None or _transfers is None or not collab_state.shared():
+        return
+    if not sharing_renders():
+        _set_receiving(set())
+        return
+    engine = _connection.engine
+    fingerprint, keys = _project_renders()
+    if fingerprint is None:
+        return
+    made = [key for key, here in keys.items() if here and key not in _renders]
+    if made and not _renders_refused and not service.running(_render_registering):
+        doc_id = collab_state.STATE['doc']
+        folder = _render_folder()
+
+        def work():
+            from subtitld.modules import video_layer_store
+            client = service.client()
+            store = video_layer_store.for_media(fingerprint)
+            os.makedirs(folder, exist_ok=True)
+            listed = {}
+            for key in made:
+                path = os.path.join(folder, video_layer_bundles.file_name(key))
+                if not os.path.isfile(path):
+                    video_layer_bundles.write(store, key, path, fingerprint)
+                description = collab_media.index().known(path) or collab_media.describe(path)
+                collab_media.index().remember(path, description)
+                entry = client.add_project_media(
+                    doc_id, hash=description['hash'], kind='video_layer', size=description['size'],
+                    chunk_size=description['chunk_size'], chunks=description['chunks'], fingerprint='', name=key)
+                listed[key] = (description['hash'], entry)
+            return listed
+
+        def done(listed):
+            for key, (file_hash, entry) in listed.items():
+                _renders[key] = file_hash
+                if _connection is not None:
+                    _connection.engine.media[file_hash] = entry
+            _announce()
+
+        def failed(error):
+            global _renders_refused
+            # An older subtitld.cc knows no such kind of media: renders stay on this computer.
+            _renders_refused = True
+            log.warning('collab: video layer renders not listed: %s', error)
+
+        _render_registering = service.call(work, done, failed)
+    # The missing ones, from whoever has them.
+    by_key = {entry.get('name'): file_hash for file_hash, entry in engine.media.items()
+              if entry.get('kind') == 'video_layer'}
+    receiving = set()
+    for key, here in keys.items():
+        file_hash = by_key.get(key)
+        if here or not file_hash:
+            continue
+        download = _transfers.downloads.get(file_hash)
+        if download is not None and download.state in ('waiting', 'downloading', 'checking'):
+            receiving.add(key)
+            continue
+        if file_hash in _render_asked or not engine.holders(file_hash):
+            continue
+        _render_asked.add(file_hash)
+        receiving.add(key)
+        destination = os.path.join(_render_folder(), 'received', video_layer_bundles.file_name(key))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        download_media(file_hash, destination,
+                       lambda error, h=file_hash: (_render_asked.discard(h),
+                                                   log.warning('collab: render %s: %s', h[:12], error)))
+    _set_receiving(receiving)
+
+
+def _render_came(path):
+    """A render bundle came whole and checked: read into the store, its layer shows it."""
+    from subtitld.modules import video_layer_bundles, video_layer_render
+    try:
+        key = video_layer_bundles.bring_in(path)
+    except (OSError, ValueError) as error:
+        log.warning('collab: a render that came could not be read: %s', error)
+        return
+    video_layer_render.came(key)
+
+
 def dubs_status():
     """{'missing', 'coming'}: dub files of the project not here yet, and how many of those are coming in."""
     from subtitld.modules import collab_media
@@ -276,11 +411,28 @@ def set_sharing_media(on):
     _tell('media')
 
 
+def sharing_renders():
+    """Whether video layer renders go between this computer and the collaborators (both ways)."""
+    return bool(collab_state.STATE.get('share_renders', True))
+
+
+def set_sharing_renders(on):
+    """The person's choice for this project (saved with it). Off, renders made here are not announced, and
+    those missing here are made here, not fetched."""
+    collab_state.STATE['share_renders'] = bool(on)
+    session.set_unsaved(True)
+    if not on:
+        _set_receiving(set())
+    _announce()
+    _tell('media')
+
+
 def _announce():
     """What this app can send: the project's dub files here, and its other media when the person shares them."""
     if _connection is not None:
         media = [item['hash'] for item in _media_files] if sharing_media() else []
-        _connection.engine.have(sorted(set(media) | set(_dub_hashes_here())))
+        renders = list(_renders.values()) if sharing_renders() else []
+        _connection.engine.have(sorted(set(media) | set(renders) | set(_dub_hashes_here())))
 
 
 def _shareable(file_hash):
@@ -303,13 +455,19 @@ def _received(file_hash, path):
         description = {'hash': file_hash, 'size': download.size, 'chunk_size': download.chunk_size,
                        'chunks': download.chunks}
         collab_media.index().remember(path, description)
-        if entry.get('kind') != 'video':
+        if entry.get('kind') not in ('video', 'video_layer'):
+            # (renders are announced by themselves, under their own switch: sync_renders)
             _media_files = [f for f in _media_files if f['hash'] != file_hash] + [
                 dict(description, kind=entry.get('kind'), name=entry.get('name'), path=path, fingerprint='')]
         if entry.get('kind') == 'dub' or download.kind == 'dub':
             # A dub file came: the subtitles that name it play it now.
             collab_media.resolve_dubs(session.SUBTITLE.segments)
             _tell('dubs')
+        if entry.get('kind') == 'video_layer':
+            # A video layer's render came: read in, the layer shows it (and this app can pass it on).
+            _render_came(path)
+            if entry.get('name'):
+                _renders[entry['name']] = file_hash
         if entry.get('kind') == 'stem':
             # Separated audio for the video open here: the player takes it once all of it is here.
             _tell('stems')
@@ -367,7 +525,8 @@ def media_status():
                      'size': entry.get('size') or 0, 'state': state, 'fraction': fraction, 'holders': len(holders),
                      'path': path, 'fingerprint': entry.get('fingerprint') or '',
                      'source_url': web_link(entry.get('source_url'))})
-    rows = [row for row in rows if row['kind'] != 'dub']  # dub files come by themselves (dubs_status)
+    # Dub files and video layer renders come by themselves (dubs_status, sync_renders).
+    rows = [row for row in rows if row['kind'] not in ('dub', 'video_layer')]
     order = {'video': 0, 'waveform': 1, 'stem': 2}
     return sorted(rows, key=lambda row: (order.get(row['kind'], 9), row['name']))
 

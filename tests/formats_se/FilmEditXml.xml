@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<filmeditxml>
+  <font>Arial</font>
+  <points>22</points>
+  <width>720</width>
+  <height>576</height>
+  <virtualwidth>586</virtualwidth>
+  <virtualheight>330</virtualheight>
+  <par>1420</par>
+  <fps>25</fps>
+  <dropped>False</dropped>
+  <subtitle>
+    <num>0</num>
+    <dur>02:13</dur>
+    <text>Hello world.</text>
+    <in>00:00:01:00</in>
+    <out>00:00:03:13</out>
+    <align>C</align>
+    <posx>0</posx>
+    <posy>308</posy>
+    <memo />
+  </subtitle>
+  <subtitle>
+    <num>1</num>
+    <dur>02:06</dur>
+    <text>Two lines here,\Nsecond line.</text>
+    <in>00:00:04:00</in>
+    <out>00:00:06:06</out>
+    <align>C</align>
+    <posx>0</posx>
+    <posy>308</posy>
+    <memo />
+  </subtitle>
+  <subtitle>
+    <num>2</num>
+    <dur>01:13</dur>
+    <text>Italic text.</text>
+    <in>00:00:10:12</in>
+    <out>00:00:12:00</out>
+    <align>C</align>
+    <posx>0</posx>
+    <posy>308</posy>
+    <memo />
+  </subtitle>
+  <subtitle>
+    <num>3</num>
+    <dur>02:12</dur>
+    <text>Past an hour.</text>
+    <in>01:02:03:01</in>
+    <out>01:02:05:13</out>
+    <align>C</align>
+    <posx>0</posx>
+    <posy>308</posy>
+    <memo />
+  </subtitle>
+</filmeditxml>

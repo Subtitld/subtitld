@@ -1,0 +1,4 @@
+0:00:01	Hello world.
+0:00:04	Two lines here, second line.
+0:00:10	<i>Italic text.</i>
+1:02:03	Past an hour.

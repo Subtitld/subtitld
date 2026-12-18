@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<captions>
+  <caption time_in="1" time_out="3.52"><![CDATA[Hello world.]]></caption>
+  <caption time_in="4" time_out="6.24"><![CDATA[Two lines here,
+second line.]]></caption>
+  <caption time_in="10.48" time_out="12"><![CDATA[Italic text.]]></caption>
+  <caption time_in="3723.04" time_out="3725.52"><![CDATA[Past an hour.]]></caption>
+</captions>

@@ -292,7 +292,8 @@ session.CONFIG.pop('export_project', None)
 session.CONFIG.setdefault('selected_language', 'en')
 panel = export_dialog._ProjectPanel()
 check('everything offered, the video\'s sound under it', panel.export_choices(),
-      ('KDENLIVE', {'audio': 'original', 'video': True, 'speeches': True, 'subtitles': True, 'translations': True}))
+      ('KDENLIVE', {'audio': 'original', 'video': True, 'speeches': True, 'subtitles': True, 'translations': True,
+                    'video_layers': False}))
 panel.subtitles_check.setChecked(False)
 check('no subtitles: no translations', (panel.translations_check.isHidden(), panel.export_choices()[1]['translations']),
       (True, False))
@@ -308,7 +309,8 @@ check('an audio editor: no video offered', (panel.video_check.isHidden(), panel.
 session.VIDEO = {}
 bare = export_dialog._ProjectPanel()
 check('no video: neither the video nor its sound offered', bare.export_choices()[1],
-      {'audio': 'none', 'video': False, 'speeches': True, 'subtitles': False, 'translations': False})
+      {'audio': 'none', 'video': False, 'speeches': True, 'subtitles': False, 'translations': False,
+       'video_layers': False})
 session.VIDEO = video
 session.CONFIG.pop('export_project', None)
 dialog = export_dialog.ExportDialog(initial_category='project')

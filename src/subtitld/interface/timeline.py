@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, QRect, QRectF, QPointF, QLineF, QThread, Signal, 
 
 from subtitld.interface import theme
 from subtitld.modules import cue_kinds
+from subtitld.modules import video_layer_render
 from subtitld.modules import themes
 from subtitld.modules import config
 from subtitld.modules import session
@@ -29,6 +30,8 @@ from subtitld.modules.segment import text_of, timed_pieces
 
 from subtitld.interface import left_panel
 from subtitld.interface import playercontrols
+from subtitld.interface import keyframe_widgets
+from subtitld.interface import motion_tracking
 from subtitld.interface import review_marks
 from subtitld.interface import timeline_edges
 from subtitld.interface import timeline_pieces
@@ -1483,7 +1486,8 @@ class Timeline(QWidget):
             if widget._present_kinds() != getattr(widget, '_kinds_present', None):
                 widget._apply_geometry()
             # The kinds of cue hidden from the timeline (its buttons).
-            hidden_kinds = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if not cue_kinds.shown(kind)}
+            hidden_kinds = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO)
+                            if not cue_kinds.shown(kind)}
             # Each theme's timing looked up once a paint.
             timings = {}
 
@@ -1521,6 +1525,8 @@ class Timeline(QWidget):
             # with each mark).
             if cue_kinds.MARK not in hidden_kinds and look.box(timeline_style.MARK)['start_line'] == 'across':
                 widget._paint_mark_lines(painter, ordered_segments, visible_start_sec, visible_end_sec)
+            if cue_kinds.VIDEO not in hidden_kinds:
+                widget._paint_video_lanes(painter, scroll_position, visible_right)
             speakers_keys = list(session.SPEAKERS.keys()) if widget.show_speaker_tracks and session.SPEAKERS else []
             speakers_index = {name: i for i, name in enumerate(speakers_keys)}
             speakers_count = len(speakers_keys)
@@ -1595,12 +1601,17 @@ class Timeline(QWidget):
                 subtitle_track = [0, 1]
                 if speakers_count and speaker_name:
                     subtitle_track = [speakers_index.get(speaker_name, 0), speakers_count]
+                cue_lane_y, cue_lane_height = lane_y, lane_height
+                if kind == timeline_style.VIDEO:
+                    # A video layer in its layer's lane.
+                    cue_lane_y, cue_lane_height = widget.video_lanes.get(cue_kinds.layer_of(subtitle),
+                                                                         (lane_y, lane_height))
 
                 subtitle_rect = QRectF(
                     subtitle['start'] * widget.width_proportion,
-                    lane_y + ((lane_height / subtitle_track[1]) * subtitle_track[0]),
+                    cue_lane_y + ((cue_lane_height / subtitle_track[1]) * subtitle_track[0]),
                     (subtitle['end'] - subtitle['start']) * widget.width_proportion,
-                    lane_height / subtitle_track[1]
+                    cue_lane_height / subtitle_track[1]
                 )
                 if kind == timeline_style.MARK and not cue_kinds.has_end(subtitle):
                     # A mark with no end is its label alone.
@@ -1684,6 +1695,11 @@ class Timeline(QWidget):
                                               widget.devicePixelRatioF(), frame_name, speaker_hex, box_color.alphaF())
                 else:
                     painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
+                    # Where the layer's render is (modules.video_layer_render).
+                    _paint_video_state(painter, box_rect, subtitle)
+                    # Masks hatched; a layer and its mask marked while either is selected.
+                    _paint_mask(painter, box_rect, box_radius, subtitle, current_selected)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
@@ -1699,6 +1715,11 @@ class Timeline(QWidget):
                 if timing and box_rect.intersects(dirty_rect):
                     _paint_animation_zones(painter, box_rect, box_radius, timing,
                                            float(subtitle['end']) - float(subtitle['start']), widget.width_proportion)
+                # Its keyframes (modules.keyframes): a mark for each key,
+                # as the look draws them, filled on the selected cue.
+                if subtitle.get('animation') and box_rect.intersects(dirty_rect):
+                    keyframe_widgets.paint_keys(painter, box_rect, subtitle, look.box(kind),
+                                                current_selected is subtitle, widget.devicePixelRatioF())
                 if kind == timeline_style.MARK and box_look['start_line'] != 'none':
                     # Where the mark is: its start, a line in its colour, darker.
                     edge_color = QColor(fill_now.darker(170))
@@ -3464,6 +3485,15 @@ class Timeline(QWidget):
             widget.update()
 
     def mouseDoubleClickEvent(widget, event):
+        # A key of an animated cue: its animation, fine-tuned.
+        found = keyframe_widgets.key_under(widget, event.position()) if event.button() == Qt.LeftButton else None
+        if found is not None:
+            event.accept()
+            cue, at = found
+            session.SUBTITLE.selected = cue
+            keyframe_widgets.edit_animation(widget.window(), cue, None, at)
+            widget.update()
+            return
         if timeline_pieces.double_click(widget, event):
             return
         widget.update()
@@ -3497,10 +3527,28 @@ class Timeline(QWidget):
         top, lane_height = widget.lanes[timeline_style.SUBTITLE]
         bottom = top + lane_height
         for kind, (band_top, band_height) in widget.lanes.items():
-            if kind not in present or not cue_kinds.shown(kind) or band_height >= height:
+            if kind == timeline_style.VIDEO or kind not in present or not cue_kinds.shown(kind) \
+                    or band_height >= height:
                 continue
             if band_top < (top + bottom) / 2 and band_top + band_height + 2 > top:
                 top = band_top + band_height + 2
+        # The video layers' lanes (VIDEO_LAYERS_PLAN.md), one a layer, layer 1
+        # lowest, stacked up from the subtitles' bottom edge, which they push up.
+        widget.video_lanes = {}
+        numbers = sorted(item[1] for item in present if isinstance(item, tuple)) \
+            if cue_kinds.shown(cue_kinds.VIDEO) else []
+        if numbers:
+            box = look.box(timeline_style.VIDEO)
+            lane_height = max(6, box['height'] or 14)
+            lane_bottom = bottom - box['bottom']
+            # Never more of the band than half of it: lanes shrink first.
+            room = max(10, (bottom - top) / 2)
+            lane_height = min(lane_height, max(4, room / len(numbers) - 2))
+            for number in numbers:
+                widget.video_lanes[number] = (lane_bottom - lane_height, lane_height)
+                lane_bottom -= lane_height + 2
+            widget.lanes[timeline_style.VIDEO] = (lane_bottom + 2, bottom - lane_bottom - 2)
+            bottom = lane_bottom
         widget.lanes[timeline_style.SUBTITLE] = (top, max(10, bottom - top))
         widget.subtitle_y, widget.subtitle_height = widget.lanes[timeline_style.SUBTITLE]
         widget.waveform_y = look['waveform_top']
@@ -3508,9 +3556,14 @@ class Timeline(QWidget):
 
     @staticmethod
     def _present_kinds():
-        """The kinds of cue other than subtitles the project has."""
-        return frozenset(kind for kind in (cue_kinds.MARK, cue_kinds.TITLE)
-                         if any(cue_kinds.kind_of(cue) == kind for cue in session.SUBTITLE.segments))
+        """The kinds of cue other than subtitles the project has, and
+        ('video', n) for each layer its video layers are on."""
+        kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
+        present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
+        if cue_kinds.VIDEO in kinds:
+            present.add(cue_kinds.VIDEO)
+            present.update((cue_kinds.VIDEO, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments))
+        return frozenset(present)
 
     def lane(widget, kind):
         """The top and height of the band a kind of cue's boxes are in."""
@@ -3521,6 +3574,9 @@ class Timeline(QWidget):
         the look's gap off its sides."""
         kind = timeline_style.kind_of(subtitle)
         lane_y, lane_height = widget.lane(kind)
+        if kind == timeline_style.VIDEO:
+            lane_y, lane_height = getattr(widget, 'video_lanes', {}).get(cue_kinds.layer_of(subtitle),
+                                                                         (lane_y, lane_height))
         row, rows = 0, 1
         if widget.show_speaker_tracks and session.SPEAKERS and kind == timeline_style.SUBTITLE:
             speakers = list(session.SPEAKERS.keys())
@@ -3947,6 +4003,27 @@ class Timeline(QWidget):
         text = markup.plain(text_of(mark)).replace('\n', ' ').strip()
         return max(12.0, QFontMetrics(box.font).horizontalAdvance(text) + 2 * box['padding_x'] + 2)
 
+    def _paint_video_lanes(widget, painter, left, right):
+        """Each video layer's lane a faint band, its number at the left of
+        what is in view, behind the layer's boxes."""
+        lanes = getattr(widget, 'video_lanes', {})
+        if not lanes:
+            return
+        painter.save()
+        color = QColor(timeline_style.current().box(timeline_style.VIDEO)['fill_color'])
+        band = QColor(color)
+        band.setAlpha(28)
+        label = QColor(color)
+        label.setAlpha(150)
+        font = QFont('Montserrat', 6)
+        font.setBold(True)
+        painter.setFont(font)
+        for number, (top, height) in lanes.items():
+            painter.fillRect(QRectF(left, top, right - left, height), band)
+            painter.setPen(label)
+            painter.drawText(QRectF(left + 3, top, 24, height), Qt.AlignLeft | Qt.AlignVCenter, str(number))
+        painter.restore()
+
     def cue_row(widget, cue):
         """(top, height) of the row a cue's box is in: its kind's lane, and
         for a subtitle its speaker's track when speakers have tracks."""
@@ -3968,6 +4045,17 @@ class Timeline(QWidget):
             if found:
                 # The latest to start: an open-ended one under it is longer.
                 return max(found, key=lambda item: item['start'])
+        if cue_kinds.shown(cue_kinds.VIDEO):
+            for number, (band_top, band_height) in getattr(widget, 'video_lanes', {}).items():
+                if not band_top <= pos.y() < band_top + band_height:
+                    continue
+                found = [item for item in session.SUBTITLE.segments
+                         if cue_kinds.kind_of(item) == cue_kinds.VIDEO and cue_kinds.layer_of(item) == number
+                         and item['start'] <= position < item['end']]
+                if found:
+                    return max(found, key=lambda item: item['start'])
+                # An empty stretch of a layer's lane takes no subtitle.
+                return False
         lane = widget.subtitle_lane()
         if lane is not None and widget.subtitle_y <= pos.y() < widget.subtitle_y + widget.subtitle_height:
             track = int((pos.y() - widget.subtitle_y) / (widget.subtitle_height / len(session.SPEAKERS)))
@@ -4368,6 +4456,10 @@ class Timeline(QWidget):
                                      playercontrols.add_mark(window, position, category_id))
         menu.addAction(_('timeline.add_title_here')).triggered.connect(
             lambda: playercontrols.add_title(window, position))
+        if motion_tracking.trackable(under):
+            # Following something in the picture (interface.motion_tracking).
+            menu.addSeparator()
+            motion_tracking.add_actions(menu, widget, under)
         if review_marks.is_reviewed(under):
             menu.addSeparator()
             review_marks.add_menu(menu, window, under)
@@ -4881,3 +4973,80 @@ def update(self):
 
     self.timeline_widget.update()
 
+
+
+_VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
+                       'receiving': '#ff7fd3c9'}
+
+
+MASK_COLOR = QColor('#3fa6a0')
+
+
+def _paint_mask(painter, rect, radius, cue, selected):
+    """Masks (modules.video_layer_masks) hatched across their box; a picture
+    layer that uses one has a small mask in its corner. While a mask or a
+    layer that uses it is selected, the other is outlined too."""
+    from subtitld.modules import video_layer_masks
+    if rect.width() < 3:
+        return
+    segments = session.SUBTITLE.segments
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    if cue_kinds.is_mask(cue):
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        painter.setClipPath(clip)
+        hatch = QColor(MASK_COLOR)
+        hatch.setAlpha(110)
+        painter.setPen(QPen(hatch, 1.2))
+        step = 6.0
+        x = rect.left() - rect.height()
+        while x < rect.right():
+            painter.drawLine(QPointF(x, rect.bottom()), QPointF(x + rect.height(), rect.top()))
+            x += step
+        painter.setClipping(False)
+        linked = isinstance(selected, dict) and selected is not cue and \
+            video_layer_masks.mask_of(selected, segments) is cue
+    else:
+        mask = video_layer_masks.mask_of(cue, segments)
+        if mask is not None and rect.width() > 18 and rect.height() > 10:
+            glyph = QRectF(rect.right() - 13, rect.top() + 3, 10, 7)
+            path = QPainterPath()
+            path.addRect(glyph)
+            path.addEllipse(glyph.adjusted(2, 1, -2, -1))
+            path.setFillRule(Qt.OddEvenFill)
+            painter.fillPath(path, MASK_COLOR)
+        linked = mask is not None and selected is mask
+    if linked:
+        painter.setPen(QPen(MASK_COLOR, 2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
+    painter.restore()
+
+
+def _paint_video_state(painter, rect, cue):
+    """A line along the bottom of a video layer's box: how far its render
+    has come while it is made, amber when it is out of date, dotted when it
+    has an effect but was never made, dashed while a co-editor sends it;
+    none once made."""
+    state = video_layer_render.state(cue)
+    color = _VIDEO_STATE_COLORS.get(state)
+    if color is None or rect.width() < 4:
+        return
+    painter.save()
+    bar = QRectF(rect.left() + 1, rect.bottom() - 2.5, rect.width() - 2, 2)
+    if state == video_layer_render.MAKING:
+        job = video_layer_render.job_for(cue)
+        painter.fillRect(bar, QColor('#40000000'))
+        bar.setWidth(bar.width() * (job.value if job is not None else 0))
+        painter.fillRect(bar, QColor(color))
+    elif state == video_layer_render.OUT_OF_DATE:
+        painter.fillRect(bar, QColor(color))
+    elif state == video_layer_render.RECEIVING:
+        painter.setPen(QPen(QColor(color), 2, Qt.DashLine))
+        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
+    else:
+        pen = QPen(QColor(color), 1.5, Qt.DotLine)
+        painter.setPen(pen)
+        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
+    painter.restore()

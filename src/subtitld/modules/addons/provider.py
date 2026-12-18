@@ -34,6 +34,8 @@ TASK_OCR_RECOGNIZE = 'ocr.recognize'
 SOURCE_ENGINES = frozenset({'import', 'captions', 'subtitles'})
 TASK_VIDEO_LIPSYNC = 'video.lipsync'
 TASK_MEDIA_DOWNLOAD = 'media.download'
+TASK_VIDEO_PATCH = 'video.patch'
+TASK_VIDEO_TRACK = 'video.track'
 
 
 class Provider(QObject):
@@ -390,9 +392,19 @@ class OCRProvider(Provider):
 
 
 class TranslationProvider(Provider):
-    """Translation provider stub for v1. Declared now so v0 add-on manifests
-    can already advertise `translate.text` capability without breaking the
-    discovery code."""
+    """Translates one subtitle at a time (`translate.text`).
+
+    `hints` may carry what helps a translation, each sent only to an engine
+    whose manifest lists it in "features":
+
+    - "glossary": the project's glossary terms in this line,
+      [{"source", "found", "targets", "forbidden"?}] (modules/glossary.hints):
+      the term, the words as the line has them, the translations to use and
+      the words never to use.
+    - "context": the subtitles around it, {"previous": "...", "next": "..."}.
+
+    An engine that does not use them leaves them out of its manifest; one
+    that does still translates without them (a project with no glossary)."""
 
     translation_ready = Signal(str, str)  # (request_id, translated_text)
     error = Signal(str, str)              # (request_id, message)
@@ -402,8 +414,13 @@ class TranslationProvider(Provider):
         return [TASK_TRANSLATE]
 
     def translate(self, request_id: str, text: str, source: str, target: str,
-                  options: dict | None = None) -> None:
+                  options: dict | None = None, hints: dict | None = None) -> None:
         raise NotImplementedError
+
+    @property
+    def features(self) -> list[str]:
+        """Which of `translate`'s hints this engine uses ("glossary", "context")."""
+        return []
 
 
 class VideoLipsyncProvider(Provider):
@@ -440,6 +457,87 @@ class VideoLipsyncProvider(Provider):
         (from the manifest ``config_schema``) and may carry a ``face_box`` the
         host detected, quality/model knobs, etc. Report progress and finish
         with ``lipsync_ready`` or ``error``."""
+        raise NotImplementedError
+
+    def cancel(self, request_id: str | None = None) -> None:
+        """Best-effort cancellation. Default is a no-op."""
+
+
+class VideoPatchProvider(Provider):
+    """The effects of video layers (VIDEO_LAYERS_PLAN.md): given a stretch
+    of the picture, write patches (a rectangle and an image with alpha, a
+    frame) that change it.
+
+    The effects it offers are in ``effects``: ``[{id, name, settings,
+    needs_region, needs_audio}]``, ``settings`` being fields as a
+    ``config_schema`` has them.
+
+    Signals
+    -------
+    patches_ready(request_id: str, manifest_path: str)
+        The patches are written; ``manifest_path`` is their patches.json.
+    error(request_id: str, message: str)
+    progress(request_id: str, value: float, message: str)
+    """
+
+    patches_ready = Signal(str, str)
+    error = Signal(str, str)
+    progress = Signal(str, float, str)
+
+    @property
+    def tasks(self) -> list[str]:
+        return [TASK_VIDEO_PATCH]
+
+    @property
+    def effects(self) -> list[dict]:
+        return []
+
+    def patch(self, request_id: str, params: dict) -> None:
+        """Make the patches ``params`` asks for (see the add-on protocol in
+        ``AddonVideoPatchProvider``); finish with ``patches_ready`` or
+        ``error``."""
+        raise NotImplementedError
+
+    def cancel(self, request_id: str | None = None) -> None:
+        """Best-effort cancellation. Default is a no-op."""
+
+
+class VideoTrackProvider(Provider):
+    """Motion tracking (MOTION_TRACKING_PLAN.md): given a stretch of the
+    picture and a box on one of its frames, follow what the box holds
+    through the stretch, both ways from that frame.
+
+    The trackers it offers are in ``trackers``: ``[{id, name, kind, speed,
+    frames}]``, ``kind`` 'surface' (flat, rigid things) or 'object', ``speed``
+    'fast' or 'slow', ``frames`` 'ffv1' or 'gray' (how it reads them).
+
+    Signals
+    -------
+    samples(request_id: str, samples: list)
+        Some samples found so far, ``[frame, x, y, w, h, confidence]`` each,
+        in fractions of the picture, for the preview to draw.
+    tracked(request_id: str, samples: list)
+        All of them, once it is done.
+    error(request_id: str, message: str)
+    progress(request_id: str, value: float, message: str)
+    """
+
+    samples = Signal(str, list)
+    tracked = Signal(str, list)
+    error = Signal(str, str)
+    progress = Signal(str, float, str)
+
+    @property
+    def tasks(self) -> list[str]:
+        return [TASK_VIDEO_TRACK]
+
+    @property
+    def trackers(self) -> list[dict]:
+        return []
+
+    def track(self, request_id: str, params: dict) -> None:
+        """Track what ``params`` asks for (see the add-on protocol in
+        ``AddonVideoTrackProvider``); finish with ``tracked`` or ``error``."""
         raise NotImplementedError
 
     def cancel(self, request_id: str | None = None) -> None:

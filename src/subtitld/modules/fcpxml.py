@@ -59,6 +59,19 @@ from subtitld.modules.srt import decode
 
 VERSION = '1.10'
 DEFAULT_FPS = 25.0
+# What a project is written as (the export's fcpxml_layout): captions, or
+# titles, the text drawn into the picture, in the shapes Subtitle Edit
+# writes them (and reads them back).
+LAYOUTS = {
+    'captions': 'Captions (FCPXML 1.10)',
+    **{f'titles-1.{minor}': f'Titles, FCPXML 1.{minor}' for minor in range(5, 15)},
+    'text-1.4': 'Titles, FCPXML 1.4',
+    'name': 'Titles named by their text, FCPXML 1.8',
+    'gap': 'Titles over a gap, FCPXML 1.2',
+    'titles-1.1': 'Titles on clips, FCPXML 1.1',
+}
+_BASIC_TITLE = '.../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti'
+_CUSTOM_TITLE = '.../Titles.localized/Build In:Out.localized/Custom.localized/Custom.moti'
 STARTS = avid_subcap.STARTS
 # The bundle's file: an .fcpxmld is a folder with the document in it.
 BUNDLE_DOCUMENT = 'Info.fcpxml'
@@ -196,10 +209,13 @@ def _keypad(element, alignment):
 class _Walker:
     """Every caption and title of a timeline, where its parents put it."""
 
-    def __init__(self, definitions):
+    def __init__(self, definitions, titles_at=None):
         self.definitions = definitions
         self.captions = []          # (start, end, role, text)
         self.titles = []
+        # Where a title's offset is a time on the project's timeline (as
+        # Subtitle Edit's writers put them), what that timeline's 0 is.
+        self.titles_at = titles_at
 
     def storyline(self, spine, shift):
         """The items of a storyline whose own time `t` is `t + shift`."""
@@ -218,8 +234,14 @@ class _Walker:
         if element.get('enabled') == '0':
             return
         duration = _time(element.get('duration')) or Fraction(0)
+        if element.tag == 'title' and self.titles_at is not None:
+            at = (_time(element.get('offset')) or Fraction(0)) + self.titles_at
         if element.tag in ('caption', 'title'):
             text, alignment = _text_of(element, self.definitions)
+            if element.tag == 'title' and element.find('text') is None and element.get('name'):
+                # A title with no text of its own (Subtitle Edit's "Name"
+                # layout): its name is the words it shows.
+                text = markup.tidy([(element.get('name').replace('\r\n', '\n'), markup.PLAIN)])
             if markup.plain(text).strip():
                 text = markup.with_alignment('', _keypad(element, alignment)) + text
                 found = (at, at + duration, element.get('role') or '', text)
@@ -242,6 +264,31 @@ class _Walker:
             elif child.tag in _TIMED:
                 offset = _time(child.get('offset'))
                 self.item(child, shift + (offset or 0))
+
+
+def _titles_on_timeline(sequence):
+    """Whether the titles of a sequence give their offsets as times on its
+    timeline, wherever they are anchored: Subtitle Edit's writers do, and
+    start each title where its offset is. Final Cut Pro's own titles start
+    where their generator's media does (3600s, usually), so a sequence
+    whose every title starts at its offset is one of Subtitle Edit's."""
+    titles = list(sequence.iter('title'))
+    return bool(titles) and all(title.get('start') is not None and title.get('start') == title.get('offset')
+                                for title in titles)
+
+
+def _title_layout(root, sequence):
+    """Which of the title layouts (LAYOUTS) a document of titles is
+    closest to, to be written again as one."""
+    version = root.get('version') or ''
+    if root.find('project') is not None:
+        return 'titles-1.1' if sequence.find('spine/clip/title') is not None else 'gap'
+    titles = list(sequence.iter('title'))
+    if titles and all(title.find('text') is None for title in titles):
+        return 'name'
+    if version == '1.4':
+        return 'text-1.4'
+    return f'titles-{version}' if f'titles-{version}' in LAYOUTS else 'titles-1.14'
 
 
 def _role(role):
@@ -285,8 +332,8 @@ def parse(data):
     chosen = None
     sequences = [project.find('sequence') for project in root.iter('project')]
     for sequence in [sequence for sequence in sequences if sequence is not None]:
-        walker = _Walker(definitions)
         tc_start = _time(sequence.get('tcStart')) or Fraction(0)
+        walker = _Walker(definitions, -tc_start if _titles_on_timeline(sequence) else None)
         spine = sequence.find('spine')
         if spine is not None:
             walker.storyline(spine, -tc_start)
@@ -295,7 +342,7 @@ def parse(data):
         if walker.captions:
             break
     if chosen is None:
-        return [], {'fps': None, 'drop': False, 'start': STARTS[0], 'languages': []}
+        return [], {'fps': None, 'drop': False, 'start': STARTS[0], 'languages': [], 'layout': 'captions'}
     sequence, walker = chosen
 
     found_format = formats.get(sequence.get('format'))
@@ -306,8 +353,10 @@ def parse(data):
     hour = avid_subcap.frame_of(1, 0, 0, 0, nominal, drop and nominal in (30, 60)) * frame_length
     settings = {'fps': fps, 'drop': drop, 'start': STARTS[1] if abs(tc_start - hour) < frame_length / 2 else STARTS[0]}
 
+    settings['layout'] = 'captions'
     if not walker.captions:
         settings['languages'] = []
+        settings['layout'] = _title_layout(root, sequence)
         return _segments(walker.titles), settings
     roles = []
     for _start, _end, role, _text in walker.captions:
@@ -372,9 +421,11 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
 
     With `media`, a project of the files too: {'video': the video's clip or
     None, 'muted': whether its sound is left out, 'lanes': lists of clips,
-    a lane each}, a clip being (path, at, source_in, length, has_video,
+    a lane each, 'video_lanes': lists of picture clips, a lane each, lowest
+    first}, a clip being (path, at, source_in, length, has_video,
     has_audio) in seconds. The video is the storyline and the captions are
-    anchored to it; each lane's clips are connected under it."""
+    anchored to it; each lane's clips are connected under it, each video
+    lane's over it (the video layers, lanes 1 on, the captions above them)."""
     fps, (numerator, denominator) = _frame_duration(fps)
     nominal, _length = avid_subcap.rate(fps)
     drop = bool(drop) and numerator == 1001 and nominal in (30, 60)
@@ -401,7 +452,9 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
     media = media or {}
     video = media.get('video')
     sound_lanes = [lane for lane in media.get('lanes') or [] if lane]
-    for clip in ([video] if video else []) + [clip for lane in sound_lanes for clip in lane]:
+    video_lanes = [lane for lane in media.get('video_lanes') or [] if lane]
+    every_clip = ([video] if video else []) + [clip for lane in sound_lanes + video_lanes for clip in lane]
+    for clip in every_clip:
         length = max(length, frames(clip[1]) + max(1, frames(clip[3])))
 
     root = ET.Element('fcpxml', version=VERSION)
@@ -435,7 +488,7 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
                           src='file://' + quote(os.path.abspath(path).replace(os.sep, '/')))
         return assets[path]
 
-    for clip in ([video] if video else []) + [clip for lane in sound_lanes for clip in lane]:
+    for clip in every_clip:
         asset_of(clip)
     library = ET.SubElement(root, 'library')
     event = ET.SubElement(library, 'event', name='Subtitld')
@@ -461,6 +514,13 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
                 'ref': asset_of(clip), 'lane': str(-number), 'name': os.path.splitext(os.path.basename(path))[0],
                 'offset': when(frames(at)), 'start': when(frames(first)), 'duration': when(max(1, frames(size))),
                 'audioRole': 'dialogue'})
+    for number, lane in enumerate(video_lanes, start=1):
+        for clip in lane:
+            path, at, first, size, _has_video, _has_audio = clip
+            ET.SubElement(gap, 'asset-clip', {
+                'ref': asset_of(clip), 'lane': str(number), 'name': os.path.splitext(os.path.basename(path))[0],
+                'offset': when(frames(at)), 'start': when(frames(first)),
+                'duration': when(max(1, frames(size)))})
 
     lanes = []                                      # the frame each lane is free from
     style_number = 0
@@ -474,7 +534,8 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
         keypad = markup.alignment(lead)
         runs = [(text, style) for text, style in markup.without_readings(markup.spans(body)) if text]
         caption = ET.SubElement(gap, 'caption', {
-            'name': _plain_name(body), 'lane': str(lane + 1), 'offset': when(first), 'duration': when(last - first),
+            'name': _plain_name(body), 'lane': str(len(video_lanes) + lane + 1), 'offset': when(first),
+            'duration': when(last - first),
             'role': f'iTT?captionFormat=ITT.{export_options.language_tag(language)}'})
         text = ET.SubElement(caption, 'text', placement={7: 'top', 8: 'top', 9: 'top', 4: 'left', 6: 'right'}.get(
             keypad, 'bottom'))
@@ -506,12 +567,111 @@ def write(tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles'
             + ET.tostring(root, encoding='unicode') + '\n')
 
 
+def _title_runs(segment):
+    """A subtitle's text as (text, markup.Style) runs, its place left out."""
+    _lead, body = markup.split_lead(str(segment.get('text') or ''))
+    body = '\n'.join(line.strip() for line in body.split('\n') if line.strip())
+    return [(text, style) for text, style in markup.without_readings(markup.spans(body)) if text]
+
+
+def write_titles(segments, layout='titles-1.14', fps=DEFAULT_FPS, title='Subtitles', width=1920, height=1080):
+    """FCPXML text of `segments` as titles, in one of the title layouts
+    (LAYOUTS): each subtitle a Basic Title on the frames of `fps`.
+
+    The titles are anchored to one gap (or, in 1.1, one clip) that starts
+    where the timeline does, at 0, so a title's offset is its time on the
+    timeline both as Final Cut Pro reads it and as Subtitle Edit does (it
+    takes the offset alone); each title starts where its offset is, as
+    Subtitle Edit writes them. 'name' leaves the text out and names each
+    title by it, 'gap' and 'titles-1.1' give the text plain, with the
+    "Subtitles" role; the others style it (italic, bold) with text-styles."""
+    if layout not in LAYOUTS or layout == 'captions':
+        raise ValueError(f'not a title layout: {layout}')
+    fps, (numerator, denominator) = _frame_duration(fps)
+
+    def when(seconds):
+        count = max(0, int(round(Fraction(float(seconds)).limit_denominator(10 ** 6) * denominator / numerator)))
+        value = count * numerator
+        return f'{value // denominator}s' if value % denominator == 0 else f'{value}/{denominator}s'
+
+    shown = [segment for segment in sorted(segments, key=lambda s: (float(s.get('start', 0)), float(s.get('end', 0))))
+             if _title_runs(segment) and markup.plain(''.join(text for text, _style in _title_runs(segment))).strip()]
+    length = when(max([float(segment.get('end', 0)) for segment in shown] + [1.0]))
+    old = layout in ('gap', 'titles-1.1')
+    version = {'gap': '1.2', 'titles-1.1': '1.1', 'name': '1.8', 'text-1.4': '1.4'}.get(layout) or layout.split('-')[1]
+    root = ET.Element('fcpxml', version=version)
+    if old:
+        # Before 1.2's libraries a document is one project and its resources.
+        holder = ET.SubElement(root, 'project', name=title or 'Subtitles')
+    else:
+        holder = root
+    resources = ET.SubElement(holder, 'resources')
+    ET.SubElement(resources, 'format', {'id': 'r1', 'frameDuration': f'{numerator}/{denominator}s',
+                                        'width': str(int(width or 1920)), 'height': str(int(height or 1080))})
+    ET.SubElement(resources, 'effect', {'id': 'r2', 'name': 'Custom' if old else 'Basic Title',
+                                        'uid': _CUSTOM_TITLE if old else _BASIC_TITLE})
+    if not old:
+        event = ET.SubElement(ET.SubElement(root, 'library'), 'event', name='Title')
+        holder = ET.SubElement(event, 'project', name=title or 'Subtitles')
+    sequence = ET.SubElement(holder, 'sequence', {'duration': length, 'format': 'r1', 'tcStart': '0s',
+                                                  'tcFormat': 'NDF', 'audioLayout': 'stereo', 'audioRate': '48k'})
+    spine = ET.SubElement(sequence, 'spine')
+    parent = ET.SubElement(spine, 'clip' if layout == 'titles-1.1' else 'gap',
+                           {'name': 'Subtitles' if layout == 'titles-1.1' else 'Gap', 'offset': '0s',
+                            'duration': length, 'start': '0s'})
+    for number, segment in enumerate(shown, 1):
+        runs = _title_runs(segment)
+        words = ''.join(text for text, _style in runs).replace('\r\n', '\n')
+        attributes = {'name': words if layout in ('name', 'gap', 'titles-1.1') else f'Basic Title: {_plain_name(words)}',
+                      'lane': '1', 'offset': when(segment.get('start', 0)), 'ref': 'r2',
+                      'duration': when(max(0.0, float(segment.get('end', 0)) - float(segment.get('start', 0)))),
+                      'start': when(segment.get('start', 0))}
+        if old:
+            attributes['role'] = 'Subtitles'
+        element = ET.SubElement(parent, 'title', attributes)
+        if layout == 'name':
+            continue
+        text = ET.SubElement(element, 'text')
+        if old:
+            text.text = words
+            continue
+        definitions = []
+        styles = {}
+        for content, style in runs:
+            key = (style.italic, style.bold)
+            if key not in styles:
+                styles[key] = f'ts{number}-{len(styles) + 1}'
+                definition = ET.Element('text-style-def', id=styles[key])
+                attributes = {'font': 'Helvetica', 'fontSize': '60', 'fontFace': 'Regular', 'fontColor': '1 1 1 1',
+                              'alignment': 'center'}
+                if style.italic:
+                    attributes['italic'] = '1'
+                if style.bold:
+                    attributes['bold'] = '1'
+                ET.SubElement(definition, 'text-style', attributes)
+                definitions.append(definition)
+            ET.SubElement(text, 'text-style', ref=styles[key]).text = content
+        element.extend(definitions)
+    ET.indent(root, space='    ')
+    for text in root.iter('text'):
+        for run in text:
+            run.tail = None
+        if len(text):
+            text.text = None
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n' + ET.tostring(root, encoding='unicode') + '\n'
+
+
 def save(path, tracks, fps=DEFAULT_FPS, drop=True, start=STARTS[0], title='Subtitles', width=1920, height=1080,
-         media=None):
+         media=None, layout='captions'):
     """Write `tracks` (and `media`, see `write`) to `path` as FCPXML; a path
     ending in .fcpxmld is a bundle, a folder with the document in it."""
     if path.lower().rstrip('/\\').endswith('.fcpxmld'):
         os.makedirs(path, exist_ok=True)
         path = os.path.join(path, BUNDLE_DOCUMENT)
+    if layout in LAYOUTS and layout != 'captions':
+        # Titles are one language's: the first track's.
+        text = write_titles(tracks[0][1] if tracks else [], layout, fps, title, width, height)
+    else:
+        text = write(tracks, fps, drop, start, title, width, height, media)
     with open(path, 'w', encoding='utf-8', newline='\n') as fcpxml_file:
-        fcpxml_file.write(write(tracks, fps, drop, start, title, width, height, media))
+        fcpxml_file.write(text)

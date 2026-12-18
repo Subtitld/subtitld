@@ -1,0 +1,37 @@
+{
+  "job": {
+    "lang": "en",
+    "user_id": "0",
+    "name": "Oracle",
+    "duration": "3725.52",
+    "created_at": "",
+    "id": "0",
+  },
+  "speakers": [
+  {
+    "duration": "2.52",
+    "confidence": null,
+    "name": "Hello world.",
+    "time": "1"
+  }, 
+  {
+    "duration": "2.24",
+    "confidence": null,
+    "name": "Two lines here,<br />second line.",
+    "time": "4"
+  }, 
+  {
+    "duration": "1.52",
+    "confidence": null,
+    "name": "<i>Italic text.</i>",
+    "time": "10.48"
+  }, 
+  {
+    "duration": "2.48",
+    "confidence": null,
+    "name": "Past an hour.",
+    "time": "3723.04"
+  }
+  ],
+  "format": "1.0"
+}

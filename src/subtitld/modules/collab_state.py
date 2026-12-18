@@ -44,13 +44,15 @@ CHAT_MEMBER = 'chat.json'
 _RUN = secrets.token_hex(6)
 
 # share_media: the person lets collaborators get this project's media from this computer (on by default;
-# they can turn it off).
+# they can turn it off). share_renders: video layer renders go between this computer and the collaborators,
+# both ways (on by default; off, each computer makes its own).
 # chat: the editors' chat as this app has it (modules.collab_chat), chat_outbox: messages not sent yet,
 # chat_read: when this person last read it (ms), save_chat: keep the chat in the project file (off by default).
 # features: what the server said it takes in its last welcome (docops.FEATURES); [] until it has said.
 # role: this person's in the project as the server last said (docops ROLES); None: a server without roles, or
 # not said yet (everything goes, the server decides). handle: theirs, as the server knows them.
 STATE = {'doc': None, 'server': None, 'seq': 0, 'base': None, 'pending': [], 'share_media': True,
+         'share_renders': True,
          'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False, 'features': [], 'role': None,
          'handle': ''}
 _counter = 0
@@ -69,13 +71,15 @@ def start(doc, server, seq=0, base=None):
     server's change `seq`, when its document was `base` (a docops document;
     None until the server sends it)."""
     STATE.update({'doc': doc, 'server': server, 'seq': int(seq), 'base': copy.deepcopy(base), 'pending': [],
-                  'share_media': True, 'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False,
+                  'share_media': True, 'share_renders': True, 'chat': [], 'chat_outbox': [], 'chat_read': 0,
+                  'save_chat': False,
                   'features': [], 'role': None, 'handle': ''})
 
 
 def clear():
     """The open project is not shared (any more)."""
     STATE.update({'doc': None, 'server': None, 'seq': 0, 'base': None, 'pending': [], 'share_media': True,
+                  'share_renders': True,
                   'chat': [], 'chat_outbox': [], 'chat_read': 0, 'save_chat': False, 'features': [],
                   'role': None, 'handle': ''})
 
@@ -99,18 +103,32 @@ def may(action):
     return docops.may(role(), action)
 
 
-def queue(ops):
-    """Queue a batch of changes made here, to be sent."""
+def queue(ops, store=None):
+    """Queue a batch of changes made here, to be sent (into `store`, the
+    project's shared state; the session's when not given)."""
     global _counter
+    store = STATE if store is None else store
     _counter += 1
-    STATE['pending'].append({'client_op_id': f'{_RUN}-{_counter}', 'base_seq': STATE['seq'],
+    store['pending'].append({'client_op_id': f'{_RUN}-{_counter}', 'base_seq': store['seq'],
                              'ops': copy.deepcopy(ops)})
+
+
+# Fields of the document a server takes only when it says so in its welcome (docops.FEATURES): field -> feature.
+META_FEATURES = {'glossaries': 'glossaries'}
+
+
+def unsupported(op):
+    """Whether `op` changes a field the server has not said it takes: neither sent to it nor taken from it."""
+    feature = META_FEATURES.get(op.get('field')) if str(op.get('op', '')).startswith('meta.') else None
+    return feature is not None and not supports(feature)
 
 
 def _on_changes(ops, _undo):
     if _muted or not shared():
         return
-    queue(ops)
+    ops = [op for op in ops if not unsupported(op)]
+    if ops:
+        queue(ops)
 
 
 journal.add_listener(_on_changes)
@@ -145,7 +163,8 @@ def export():
         return {}
     save_chat = bool(STATE.get('save_chat'))
     head = {'version': VERSION, 'doc': STATE['doc'], 'server': STATE['server'], 'seq': STATE['seq'],
-            'share_media': bool(STATE.get('share_media')), 'save_chat': save_chat,
+            'share_media': bool(STATE.get('share_media')), 'share_renders': bool(STATE.get('share_renders', True)),
+            'save_chat': save_chat,
             'chat_read': int(STATE.get('chat_read') or 0) if save_chat else 0,
             'features': [str(name) for name in STATE.get('features') or []],
             'role': STATE.get('role'), 'handle': STATE.get('handle') or ''}
@@ -192,6 +211,7 @@ def read(state_bytes, pending_bytes=b'', base_bytes=None, chat_bytes=None):
     save_chat = bool(head.get('save_chat'))
     return {'doc': head['doc'], 'server': head.get('server'), 'seq': int(head.get('seq') or 0) if base else 0,
             'base': base, 'pending': pending, 'share_media': bool(head.get('share_media', True)),
+            'share_renders': bool(head.get('share_renders', True)),
             'chat': collab_chat.read(chat_bytes) if save_chat and chat_bytes else [], 'chat_outbox': [],
             'chat_read': int(head.get('chat_read') or 0) if save_chat else 0, 'save_chat': save_chat,
             'features': [name for name in head.get('features') or [] if isinstance(name, str)]

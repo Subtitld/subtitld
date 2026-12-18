@@ -67,7 +67,7 @@ def is_picture_file(path):
 
 
 # What a TTML file is called; any of them may be in IMSC's Image Profile.
-TTML_EXTENSIONS = ('.ttml', '.dfxp', '.xml', '.itt')
+TTML_EXTENSIONS = ('.ttml', '.dfxp', '.xml', '.itt', '.imscr')
 # The picture a TTML file that gives no size of its own is laid on.
 _IMSC_SCREEN = (1920, 1080)
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<titles>
+  <title id="1">
+    <time start="00:00:01,00" end="00:00:03,520" />
+    <text1>Hello world.</text1>
+  </title>
+  <title id="2">
+    <time start="00:00:04,00" end="00:00:06,240" />
+    <text1>Two lines here,</text1>
+    <text2>second line.</text2>
+  </title>
+  <title id="3">
+    <time start="00:00:10,480" end="00:00:12,00" />
+    <text1>&lt;i&gt;Italic text.&lt;/i&gt;</text1>
+  </title>
+  <title id="4">
+    <time start="01:02:03,40" end="01:02:05,520" />
+    <text1>Past an hour.</text1>
+  </title>
+</titles>

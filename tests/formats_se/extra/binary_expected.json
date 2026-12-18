@@ -1,0 +1,367 @@
+{
+ "AvidStlNumbered.stl": {
+  "class": "AvidStl",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "CanvassSstg1.sdb": {
+  "class": "CanvassSstg1",
+  "cues": [
+   {
+    "end": 3639.469,
+    "start": 3636.533,
+    "text": "最後に追加"
+   },
+   {
+    "end": 3649.312,
+    "start": 3646.476,
+    "text": "テスト　１行目"
+   },
+   {
+    "end": 3654.651,
+    "start": 3649.713,
+    "text": "<i>こんにちは！</i>"
+   },
+   {
+    "end": 3661.158,
+    "start": 3656.353,
+    "text": "きょうは<ruby-container><ruby-base>訛</ruby-base><ruby-text>なま</ruby-text></ruby-container>りだ\n二行目"
+   },
+   {
+    "end": 3663.426,
+    "start": 3661.291,
+    "text": "<i>あいうえおか\nきくけこさしすせそた</i>"
+   },
+   {
+    "end": 4107.37,
+    "start": 4105.234,
+    "text": "オリジナルのみ"
+   },
+   {
+    "end": 4215.178,
+    "start": 4210.973,
+    "text": "<i>スタッフぼしゅう中</i>"
+   }
+  ]
+ },
+ "Chk.chk": {
+  "class": "Chk",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<font color=\"Yellow\">Yellow École.</font>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "ELRStudioClosedCaption.elr": {
+  "class": "ELRStudioClosedCaption",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "Fte.fte": {
+  "class": "Fte",
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3724.08,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "IaiSub.sub": {
+  "class": "IaiSub",
+  "cues": [
+   {
+    "end": 2,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 5.8,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 11.48,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 1102.64,
+    "start": 1101.6,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "PlayCaptionsFreeEditor.tmm": {
+  "class": "PlayCaptionsFreeEditor",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "Pns.pns": {
+  "class": "Pns",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "<i>Italic text.</i>"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "SeImageHtmlIndex.html": {
+  "class": "SeImageHtmlIndex",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "0001.png"
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "0002.png"
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "0003.png"
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "0004.png"
+   }
+  ]
+ },
+ "Ted20.ted": {
+  "class": "Ted20",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 10.456,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ },
+ "TimeLineMvt.mvt": {
+  "class": "TimeLineMvt",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world.\nПривет."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text.\nПривет."
+   },
+   {
+    "end": 725.52,
+    "start": 723.04,
+    "text": "Past an hour.\nПривет."
+   }
+  ]
+ },
+ "VideoCdDat.dat": {
+  "class": "VideoCdDat",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here,\nsecond line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "{\\an8}At the top."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour.\nSame start."
+   }
+  ]
+ },
+ "WinCaps32.w32": {
+  "class": "WinCaps32",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   }
+  ]
+ },
+ "Wsb.wsb": {
+  "class": "Wsb",
+  "cues": [
+   {
+    "end": 3.52,
+    "start": 1,
+    "text": "Hello world."
+   },
+   {
+    "end": 6.24,
+    "start": 4,
+    "text": "Two lines here, second line."
+   },
+   {
+    "end": 12,
+    "start": 10.48,
+    "text": "Italic text."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   },
+   {
+    "end": 3725.52,
+    "start": 3723.04,
+    "text": "Past an hour."
+   }
+  ]
+ }
+}

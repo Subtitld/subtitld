@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Data autoStart="true" contentPath="">
+  <Cue value="1000" lineBreakBefore="true">Hello world.</Cue>
+  <Cue value="4000" lineBreakBefore="true">Two lines here,
+second line.</Cue>
+  <Cue value="10480" lineBreakBefore="true">&lt;i&gt;Italic text.&lt;/i&gt;</Cue>
+  <Cue value="3723040" lineBreakBefore="true">Past an hour.</Cue>
+</Data>

@@ -28,6 +28,13 @@ file that says 'window' still says it after a round trip.
 Rotations are degrees, counter-clockwise about each axis, as USF and ASS
 both count them.
 
+The margins may move (modules.keyframes): each has keys of its own, under
+the paths 'position.h' and 'position.v', so a subtitle can slide in and
+out. What 'position' holds is then the base place, what a format with no
+animation writes; at(segment, into) is where it stands at a moment.
+Changing the nine-place alignment takes the margins' keys away with the
+margins, as they would be counted from another edge.
+
 A subtitle written down the picture, in columns, as Japanese and Chinese
 may be, says so as its 'writing': 'vertical-rl', columns from the right,
 or 'vertical-lr', from the left, as CSS names them (TTML's tts:writingMode
@@ -40,11 +47,18 @@ written across has no 'writing'.
 import re
 from typing import NamedTuple
 
+from subtitld.modules import keyframes
+
 AXES = ('x', 'y', 'z')
 RELATIVE_TO = ('video', 'window')
 WRITING_MODES = ('vertical-rl', 'vertical-lr')
 
 _LENGTH = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$')
+
+# The keyframe paths of the margins, each a length with keys of its own.
+MARGIN_PATHS = {'h': 'position.h', 'v': 'position.v'}
+keyframes.register(MARGIN_PATHS['h'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_horizontal')
+keyframes.register(MARGIN_PATHS['v'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_vertical')
 
 # The picture a pixel margin is counted in: the stage the renderer draws on
 # and the lengths a style's settings are written in.
@@ -231,3 +245,48 @@ def dragged(place, keypad, dx, dy, safe=(0.1, 0.1)):
         down += dy * 100 * (-1 if row == 0 else 1)
         v = percent(max(-50.0, min(50.0, down)) if row == 1 else max(0.0, min(100.0, down)))
     return place._replace(h=h, v=v)
+
+
+# -- Margins that move -------------------------------------------------------
+
+def at(segment, into):
+    """The Place a subtitle stands at `into` seconds from its start: its
+    margins worked out from their keys, if they move."""
+    if not keyframes.animates(segment):
+        return of(segment)
+    return of(keyframes.resolved(segment, into))
+
+
+def moves(segment):
+    """Whether a subtitle's margins have keys."""
+    return any(keyframes.animates(segment, path) for path in MARGIN_PATHS.values())
+
+
+def drop_margin_keys(segment):
+    """The keys of a subtitle's margins taken away; other keys stay."""
+    animation = keyframes.of(segment)
+    if not animation:
+        return segment
+    for path in MARGIN_PATHS.values():
+        if path in (animation or {}):
+            animation = keyframes.remove_track(animation, path)
+    keyframes.store(segment, animation)
+    return segment
+
+
+def set_margins(segment, place, into):
+    """A subtitle's margins set to `place`'s with the playhead `into` seconds
+    from its start: a key there for a margin that moves (only one that
+    changed), its base value for one that does not. The rest of `place`
+    (relative_to, rotation) is the base's."""
+    now = at(segment, into)
+    base = of(segment)
+    for axis, path in MARGIN_PATHS.items():
+        value = getattr(place, axis)
+        if keyframes.animates(segment, path):
+            if value and value != getattr(now, axis):
+                keyframes.edit_value(segment, path, into, value)
+        else:
+            base = base._replace(**{axis: value})
+    store(segment, base._replace(relative_to=place.relative_to, rotate=place.rotate))
+    return segment

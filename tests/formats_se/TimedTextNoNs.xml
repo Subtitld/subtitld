@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt>
+  <body>
+    <div>
+      <p begin="1.0s" end="3.52s">Hello world.</p>
+      <p begin="4.0s" end="6.24s">Two lines here,<br />second line.</p>
+      <p begin="10.48s" end="12.0s">
+        <span>Italic text.</span>
+      </p>
+      <p begin="3723.04s" end="3725.52s">Past an hour.</p>
+    </div>
+  </body>
+</tt>

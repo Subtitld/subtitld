@@ -1,0 +1,5 @@
+00:00:00:00{BC}{W2710}
+00:00:01:00{Bottom}{Open Caption}{Center}{White}{Font Arial GVP Bold}Hello world.
+00:00:04:00{Bottom}{Open Caption}{Center}{White}{Font Arial GVP Bold}Two lines here,{N}second line.
+00:00:10:12{Bottom}{Open Caption}{Center}{White}{Font Arial GVP Bold}Italic text.
+01:02:03:01{Bottom}{Open Caption}{Center}{White}{Font Arial GVP Bold}Past an hour.

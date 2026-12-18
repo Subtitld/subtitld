@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QAbstractSocket, QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
 
-from subtitld.modules import collab_media, collab_state, cue_ids, docops, history, journal, session
+from subtitld.modules import collab_media, collab_state, cue_ids, docops, glossary, history, journal, session
 from subtitld.modules.collab_sync import Engine, Live
 
 log = logging.getLogger(__name__)
@@ -43,8 +43,12 @@ class SessionLive(Live):
         # Not undoable here and not sent back: they are the server's. Undo here no longer reverts what they
         # replaced: the person's earlier change to it is gone.
         history.forget(ops)
+        glossaries = False
         with collab_state.remote(), history.amending(None):
             for op in ops:
+                if collab_state.unsupported(op):
+                    continue
+                glossaries = glossaries or (op.get('op', '').startswith('meta.') and op.get('field') == 'glossaries')
                 try:
                     docops.apply(document, [op])
                 except docops.OpError as error:
@@ -56,6 +60,11 @@ class SessionLive(Live):
                         segment.update(journal.runtime('cue', segment['id']))
             # A collaborator's dubs name their files by content: the copies here, where there are some.
             collab_media.resolve_dubs(document['segments'])
+            if glossaries:
+                # Their terms: underlined here now, and in the library where it has that glossary.
+                session.SUBTITLE.glossaries = glossary.clean_project(session.SUBTITLE.glossaries)
+                glossary.take_project_copies()
+                glossary.changed()
             selected = session.SUBTITLE.selected
             if isinstance(selected, dict) and not any(s is selected for s in document['segments']):
                 session.SUBTITLE.selected = False

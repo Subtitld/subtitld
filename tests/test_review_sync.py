@@ -112,7 +112,7 @@ MARIA, JOAO = ('maria', 'Maria'), ('joao', 'João')
 maria, joao = App('maria', MARIA), App('joao', JOAO)
 server = Server([maria, joao])
 server.connect()
-check('the welcome\'s features are kept', maria.store['features'], ['review'])
+check('the welcome\'s features are kept', maria.store['features'], list(docops.FEATURES))
 
 print('Two people write the first notes on one subtitle at once')
 (first, ops) = maria.edit(lambda app: review.add_note(app.cue('c0'), 'Too literal?', track='pt-br', who=MARIA))

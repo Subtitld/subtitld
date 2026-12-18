@@ -3,7 +3,7 @@ tools, read and written, and its own binary project (.ezt), read.
 
 EZTitles (Eclipse) documents neither in public. What is here follows
 Subtitle Edit's readers and writer (libse, EZTSubtitlesProject.cs and
-EZTitlesBinary.cs, GPL-3 as Subtitld is) and their tests, which were
+EZTitlesBinary.cs, MIT: modules/layouts/SubtitleEdit-LICENSE.txt) and their tests, which were
 worked out from EZTitles 5.3 files and their .eztxml exports.
 
 The XML:

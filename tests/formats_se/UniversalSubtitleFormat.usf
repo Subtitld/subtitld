@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<USFSubtitles version="1.0">
+  <metadata>
+    <title>Oracle</title>
+    <author>
+      <name>SubtitleEdit</name>
+      <email>nikse.dk@gmail.com</email>
+      <url>https://www.nikse.dk/</url>
+    </author>
+    <language code="eng">English</language>
+    <date>2026-12-12</date>
+    <comment>This is a USF file</comment>
+  </metadata>
+  <styles>
+    <!-- Here we redefine the default style -->
+    <style name="Default">
+      <fontstyle face="Arial" size="24" color="#FFFFFF" back-color="#AAAAAA" />
+      <position alignment="BottomCenter" vertical-margin="20%" relative-to="Window" />
+    </style>
+  </styles>
+  <subtitles>
+    <subtitle start="00:00:01.000" stop="00:00:03.520">
+      <text style="Default">Hello world.</text>
+    </subtitle>
+    <subtitle start="00:00:04.000" stop="00:00:06.240">
+      <text style="Default">Two lines here,<br />second line.</text>
+    </subtitle>
+    <subtitle start="00:00:10.480" stop="00:00:12.000">
+      <text style="Default">Italic text.</text>
+    </subtitle>
+    <subtitle start="01:02:03.040" stop="01:02:05.520">
+      <text style="Default">Past an hour.</text>
+    </subtitle>
+  </subtitles>
+</USFSubtitles>

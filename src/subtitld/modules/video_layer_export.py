@@ -1,0 +1,230 @@
+"""Video layers in an exported video (VIDEO_LAYERS_PLAN.md, M5).
+
+The layers whose render is made (its key now ready in the store, as the
+preview draws them) go into the burned-in export as a clear picture track,
+laid over the video under the subtitles and titles: a frame for each of the
+video's frames a layer changes, its layers' patches drawn on it lowest
+first, held for that frame; nothing between them. Like the subtitles'
+track (burned_video.concat_list), an FFmpeg concat list of PNGs.
+
+The patches were made in the colours the preview shows the picture in
+(video_layers.picture_colors); the track is turned back into the video's
+YUV by the same matrix and range before it is laid over, and the video is
+tagged with them (video_tag), so a patch that copies the picture leaves it
+as it was, and the frames no layer changes keep their pixels.
+
+A layer that is not made, or out of date, is left out, as the preview
+leaves it out; `left_out()` counts them for the export dialog to say so.
+A layer with a mask is laid through it (modules.video_layer_masks), in the
+track and in its clip; masks themselves are not layers here.
+
+For a video editor's project (M7, modules.project_export), each layer
+made is a clip of its own instead (`write_clip`): the layer's frames, clear
+where it changes nothing, as long as its render, for the editor to lay over
+the video on a track of its own. ProRes 4444 for the programs of the
+Apple world (Final Cut Pro, DaVinci Resolve), QuickTime Animation for the
+ones that read with FFmpeg (Kdenlive, Shotcut, OpenShot); both keep the
+clear parts clear.
+"""
+
+import os
+import subprocess
+import tempfile
+import shutil
+
+from subtitld.modules import cue_kinds, video_layer_masks, video_layer_store, video_layers
+
+
+def ready_layers(segments, video_path, rate=None):
+    """[{'key', 'store', 'first', 'end', 'width', 'height', 'matte'}] of the
+    picture layers of `segments` whose render is made for `video_path`,
+    lowest layer first; 'matte' is the video_layer_masks.Matte a masked one
+    is laid through, None for one with no mask."""
+    fingerprint = video_layers.media_fingerprint(video_path)
+    store = video_layer_store.for_media(fingerprint)
+    if store is None:
+        return []
+    rate = rate or video_layers.fps()
+    out = []
+    for cue in cue_kinds.picture_layers(segments):
+        if not cue.get('effect'):
+            continue
+        key = video_layers.render_key(cue, segments, fingerprint, rate)
+        render = store.render(key)
+        if render is None or render['state'] != video_layer_store.READY:
+            continue
+        out.append({'key': key, 'store': store, 'first': render['first'], 'end': render['end'],
+                    'width': render['width'], 'height': render['height'],
+                    'matte': video_layer_masks.matte_for(cue, segments, rate, store, fingerprint)})
+    return out
+
+
+def left_out(segments, video_path, rate=None):
+    """How many video layers with an effect are not in `ready_layers()`."""
+    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if cue.get('effect')]
+    if not with_effect:
+        return 0
+    return len(with_effect) - len(ready_layers(segments, video_path, rate))
+
+
+def has_layers(segments):
+    """Whether `segments` has video layers with an effect at all."""
+    return any(cue.get('effect') for cue in cue_kinds.picture_layers(segments or []))
+
+
+def layer_track(layers, size, fps, duration, folder, offset=0.0):
+    """Write in `folder` the clear picture track of `layers` (ready_layers())
+    on frames `size` (width, height) of a video `duration` seconds long that
+    starts `offset` seconds into the media, and its concat list: its path,
+    or None when no layer changes any of its frames."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QImage, QPainter
+    width, height = int(size[0]), int(size[1])
+    rate = float(fps)
+    half = 0.5 / rate
+    duration, offset = float(duration), float(offset)
+    first_frame = max(0, int(round(offset * rate)) - 1)
+    last_frame = int(round((offset + duration) * rate)) + 1
+    frames = sorted({frame for layer in layers
+                     for frame in layer['store'].frames(layer['key']) if first_frame <= frame <= last_frame})
+    if not frames:
+        return None
+    blank = QImage(width, height, QImage.Format_ARGB32)
+    blank.fill(Qt.transparent)
+    blank_path = os.path.join(folder, 'layers_blank.png')
+    blank.save(blank_path, 'PNG')
+    entries = []          # (path, start, end) in the clip's time
+    for frame in frames:
+        begin = max(0.0, frame / rate - offset - half)
+        end = min(duration, frame / rate - offset + half)
+        if end <= begin:
+            continue
+        image = QImage(width, height, QImage.Format_ARGB32)
+        image.fill(Qt.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        drawn = False
+        for layer in layers:
+            found = layer['store'].patch(layer['key'], frame)
+            if found is None or layer['width'] <= 0 or layer['height'] <= 0:
+                continue
+            x, y, w, h, codec, data = found
+            picture = QImage.fromData(data, codec.upper())
+            if picture.isNull():
+                continue
+            if layer.get('matte') is not None:
+                # Laid through its mask (modules.video_layer_masks), as the preview shows it.
+                picture = layer['matte'].apply(picture, x, y, frame, layer['width'], layer['height'])
+                if picture is None:
+                    continue
+            sx, sy = width / layer['width'], height / layer['height']
+            painter.drawImage(QRectF(x * sx, y * sy, w * sx, h * sy), picture)
+            drawn = True
+        painter.end()
+        if not drawn:
+            continue
+        path = os.path.join(folder, f'layers{frame:07d}.png')
+        image.save(path, 'PNG', 80)
+        entries.append((path, begin, end))
+    if not entries:
+        return None
+    lines = ['ffconcat version 1.0']
+    at = 0.0
+    last = blank_path
+    for path, begin, end in entries:
+        if begin > at + 1e-6:
+            lines += [f"file '{_quoted(blank_path)}'", f'duration {begin - at:.6f}']
+        lines += [f"file '{_quoted(path)}'", f'duration {end - max(at, begin):.6f}']
+        at = end
+        last = path
+    if duration > at + 1e-6:
+        lines += [f"file '{_quoted(blank_path)}'", f'duration {duration - at:.6f}']
+        last = blank_path
+    # The concat demuxer takes the last file's duration only when it is
+    # named again after it.
+    lines.append(f"file '{_quoted(last)}'")
+    listed = os.path.join(folder, 'layers.ffconcat')
+    with open(listed, 'w', encoding='utf-8') as handle:
+        handle.write('\n'.join(lines) + '\n')
+    return listed
+
+
+_COLORSPACES = {'bt709': 'bt709', 'bt601': 'smpte170m', 'bt2020': 'bt2020nc', 'smpte240m': 'smpte240m',
+                'fcc': 'fcc'}
+
+
+# The primaries and transfer that go with a matrix, for the clips tagged with all three.
+_PRIMARIES = {'bt709': 'bt709', 'bt601': 'smpte170m'}
+
+
+def video_tag(colors):
+    """The filter that tags the video with the matrix and range it is read
+    with. FFmpeg 8 brings an overlay to the colour space of the picture it
+    is laid on: untagged, that is BT.601, and an HD video's layers came out
+    in the wrong colours (seen 2026-12-12). Tagged, nothing is converted,
+    and the file written says how to read it, as the preview read it."""
+    return f"setparams=colorspace={_COLORSPACES.get(colors['matrix'], 'bt709')}:range={colors['range']}"
+
+
+def to_video_colors(colors):
+    """The filter that turns the layer track (RGBA) into the video's YUV by
+    the matrix and range the preview read it with, its clear parts kept."""
+    return (f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range={colors['range']},"
+            f"format=yuva444p")
+
+
+# How each kind of clip is written: its encoder and what it is made of.
+CLIP_CODECS = {
+    'prores': ['-c:v', 'prores_ks', '-profile:v', '4', '-vendor', 'apl0', '-pix_fmt', 'yuva444p10le'],
+    'qtrle': ['-c:v', 'qtrle', '-pix_fmt', 'argb'],
+}
+
+
+def write_clip(layer, size, rate, path, codec='qtrle', colors=None):
+    """Write the video layer `layer` (one of ready_layers()) at `path` as a
+    clip of its own (a .mov): `size` (width, height) frames at `rate`, from
+    its render's first frame to its last, clear where it changes nothing.
+    `colors` ({'matrix', 'range'}, video_layers.picture_colors) are the
+    video's, which a ProRes clip is turned into and tagged with, so it is
+    read back as the picture the patches were made from. Returns `path`, or
+    None when the layer changes none of its frames."""
+    from subtitld.modules import session
+    rate = float(rate)
+    count = max(1, int(layer['end']) - int(layer['first']))
+    folder = tempfile.mkdtemp(prefix='subtitld_layer_clip_')
+    try:
+        listed = layer_track([layer], size, rate, count / rate, folder, offset=int(layer['first']) / rate)
+        if listed is None:
+            return None
+        command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listed]
+        if codec == 'prores':
+            colors = colors or {'matrix': 'bt709', 'range': 'tv'}
+            # Tagged in the picture: ProRes keeps the tags its frames carry, not those asked of the output.
+            space = _COLORSPACES.get(colors['matrix'], 'bt709')
+            tags = f'colorspace={space}:range=tv'
+            if colors['matrix'] in _PRIMARIES:
+                tags += f":color_primaries={_PRIMARIES[colors['matrix']]}:color_trc={_PRIMARIES[colors['matrix']]}"
+            command += ['-vf', f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range=tv,"
+                               f"format=yuva444p10le,setparams={tags}"]
+        else:
+            command += ['-vf', 'format=rgba']
+        command += ['-r', _rate_text(rate), '-fps_mode', 'cfr', '-frames:v', str(count)] + CLIP_CODECS[codec]
+        command += ['-an', '-f', 'mov', f'{path}.part']
+        run = subprocess.run(command, capture_output=True, text=True, startupinfo=session.STARTUPINFO, check=False)
+        if run.returncode != 0:
+            raise RuntimeError(run.stderr.strip()[-400:] or 'FFmpeg could not write the clip')
+        os.replace(f'{path}.part', path)
+        return path
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _rate_text(rate):
+    """`rate` as FFmpeg takes it: 30000/1001 for 29.97."""
+    from subtitld.modules import project_export
+    fraction = project_export.rate_of(rate)
+    return f'{fraction.numerator}/{fraction.denominator}'
+
+
+def _quoted(path):
+    return path.replace("'", "'\\''")

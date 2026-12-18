@@ -1,0 +1,23 @@
+[INFORMATION]
+[TITLE]Oracle
+[AUTHOR]
+[SOURCE]
+[PRG]
+[FILEPATH]
+[DELAY]0
+[CD TRACK]0
+[COMMENT]
+[END INFORMATION]
+[SUBTITLE]
+[COLF]&H000000,[STYLE]bd,[SIZE]25,[FONT]Arial
+00:00:01.00,00:00:03.52
+Hello world.
+
+00:00:04.00,00:00:06.24
+Two lines here,[br]second line.
+
+00:00:10.48,00:00:12.00
+{\i1}Italic text.{\i0}
+
+01:02:03.04,01:02:05.52
+Past an hour.

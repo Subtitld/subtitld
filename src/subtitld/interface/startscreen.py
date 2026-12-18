@@ -220,6 +220,14 @@ def open_files(self, filepaths, ask=True, offer_download=True):
             selected_video_filepath = filepath
             break
 
+    # A TMX without times is another tool's translation memory, not
+    # subtitles: offered to the user's own memory instead (modules/tmx_memory.py).
+    if selected_subtitle_filepath and selected_subtitle_filepath.lower().endswith('.tmx'):
+        from subtitld.modules import tmx_memory
+        if tmx_memory.is_memory(selected_subtitle_filepath):
+            offer_memory_import(self, selected_subtitle_filepath)
+            return False
+
     if not selected_video_filepath and selected_subtitle_filepath and selected_subtitle_filepath.lower().endswith('.usfx'):
         peeked = file_io.peek_usfx_video(selected_subtitle_filepath)
         if peeked:
@@ -247,6 +255,18 @@ def open_files(self, filepaths, ask=True, offer_download=True):
         session.SUBTITLE.filepath = selected_subtitle_filepath
     load_productionscreen(self)
     return True
+
+
+def offer_memory_import(self, path):
+    """Ask whether to put the translation memory in `path` (a TMX without
+    times) into the user's, and do it on a yes."""
+    from subtitld.interface import memory_ui
+    dialog = utils.SimpleDialog(self, title=_('memory.import_title'))
+    label = QLabel(_('memory.open_offer').format(name=pathlib.Path(path).name))
+    label.setWordWrap(True)
+    dialog.content.layout().addWidget(label)
+    if dialog.exec():
+        memory_ui.import_tmx(self, path)
 
 
 def load_productionscreen(self, collab=None):

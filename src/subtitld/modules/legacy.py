@@ -63,6 +63,7 @@ import xml.etree.ElementTree as ElementTree
 
 from subtitld.modules import dvd_scripts
 from subtitld.modules import markup
+from subtitld.modules import microdvd
 from subtitld.modules.srt import decode
 
 # A subtitle with no end time, and no subtitle after it, lasts this long.
@@ -618,7 +619,11 @@ def _parse_realtext(text, fps=DEFAULT_FPS):
         if _RT_CLEAR.match(piece):
             # <clear/> ends the text on screen but carries no time of its
             # own: the subtitle runs to the next <time>, as a player shows it.
-            pending = None
+            # Straight after a <time> it only empties the window for the
+            # text that follows ("<time begin=1/><clear/>Text", as Subtitle
+            # Edit writes it), which is that time's subtitle.
+            if pending is not None and pending['text']:
+                pending = None
             continue
         time_tag = _RT_TIME.search(piece) if piece.lstrip().lower().startswith('<time') else None
         if time_tag:
@@ -628,9 +633,32 @@ def _parse_realtext(text, fps=DEFAULT_FPS):
             segments.append(pending)
             continue
         if pending is not None and not pending['text']:
-            pending['text'] = _rt_text(piece)
+            body = _rt_text(piece)
+            # A <b> or <center> opened around the whole window is no text.
+            pending['text'] = body if markup.plain(body).strip() else ''
     segments = [segment for segment in segments if segment['text']]
+    for segment in segments:
+        segment['text'] = _rt_balanced(segment['text'])
     return _ends_at_next(_ordered(segments))
+
+
+def _rt_balanced(text):
+    """The text without the b, i and u it closes and never opened (the
+    window's own <b>, closed after the last subtitle), and with the ones it
+    opens and never closes closed."""
+    out, opened = [], []
+    for part in re.split(r'(</?[biu]>)', text):
+        tag = re.fullmatch(r'<(/?)([biu])>', part)
+        if not tag:
+            out.append(part)
+        elif not tag.group(1):
+            opened.append(tag.group(2))
+            out.append(part)
+        elif tag.group(2) in opened:
+            opened.remove(tag.group(2))
+            out.append(part)
+    out.extend(f'</{name}>' for name in reversed(opened))
+    return '\n'.join(line.strip() for line in ''.join(out).split('\n') if line.strip())
 
 
 def _write_realtext(segments, fps=DEFAULT_FPS):
@@ -1055,10 +1083,11 @@ def _captionate_seconds(value, timeformat):
     last = numbers[3]
     if timeformat.endswith('ms'):
         return _rounded(seconds + last / 1000.0)
-    # Declared as frames at 30, but real files written by Manitu's own
-    # converter carry values past 29 — those are hundredths, and reading
-    # them as frames would push a subtitle more than two seconds late.
-    return _rounded(seconds + (last / 100.0 if last >= 30 else last / 30.0))
+    # Declared as frames at 30, but the files there are carry hundredths:
+    # Manitu's own converter writes values past 29, and Subtitle Edit
+    # writes and reads that field as hundredths ("00:00:06:24" 6.24 s).
+    # Read as frames they would land up to two seconds late.
+    return _rounded(seconds + last / 100.0)
 
 
 def _captionate_text(element):
@@ -1106,29 +1135,55 @@ def _parse_captionate(text, fps=DEFAULT_FPS):
     return _ordered(segments)
 
 
-def _write_captionate(segments, fps=DEFAULT_FPS):
-    """Written in milliseconds, which the format takes as its default and
-    which no reader can misread as frames."""
-    lines = ['<captionate>', '  <timeformat>ms</timeformat>',
-             '  <captioninfo>', '    <trackinfo>', '      <track>',
-             '        <displayname>Default</displayname>', '        <type>Caption</type>',
-             '        <languagecode />', '        <targetwpm>140</targetwpm>',
-             '        <stringdata />', '      </track>', '    </trackinfo>',
-             '    <speakerinfo></speakerinfo>', '  </captioninfo>', '  <captions>']
-    for segment in _ordered(segments):
+# How a Captionate file can say its times (the export's captionate_times).
+CAPTIONATE_TIMES = {'ms': 'Milliseconds', 'clock': 'hh:mm:ss:ff/30 (hundredths, as Subtitle Edit writes)'}
+
+
+def _captionate_time(seconds, times):
+    if times == 'clock':
+        hundredths = int(round(float(seconds) * 100))
+        whole, part = divmod(hundredths, 100)
+        return f'{whole // 3600:02d}:{whole // 60 % 60:02d}:{whole % 60:02d}:{part:02d}'
+    return str(int(round(float(seconds) * 1000)))
+
+
+def write_captionate(segments, times='ms'):
+    """Captionate's XML of `segments`, its times as `times` says
+    (CAPTIONATE_TIMES): milliseconds, which the format takes as its
+    default and which no reader can misread as frames; or 'clock', the
+    hh:mm:ss:ff/30 declaration with hundredths in its last field, which is
+    what the files declaring it hold (Subtitle Edit's). A subtitle's end is
+    an empty caption, left out where the next one starts then."""
+    clock = times == 'clock'
+    lines = ['<captionate>', f'  <timeformat>{"hh:mm:ss:ff/30" if clock else "ms"}</timeformat>']
+    if clock:
+        lines.append('  <namesareprefixed>namesareprefixed</namesareprefixed>')
+    lines += ['  <captioninfo>', '    <trackinfo>', '      <track>',
+              '        <displayname>Default</displayname>', '        <type>Caption</type>',
+              '        <languagecode />', '        <targetwpm>140</targetwpm>',
+              '        <stringdata />', '      </track>', '    </trackinfo>',
+              '    <speakerinfo></speakerinfo>', '  </captioninfo>', '  <captions>']
+    header = len(lines)
+    shown = [segment for segment in _ordered(segments) if markup.plain(str(segment.get('text') or '')).strip()]
+    for index, segment in enumerate(shown):
         text_of = markup.plain(str(segment.get('text') or '')).strip()
-        if not text_of:
-            continue
         body = '<br />'.join(_escaped(line.strip()) for line in text_of.split('\n') if line.strip())
-        lines.append(f'    <caption time="{int(round(float(segment.get("start", 0)) * 1000))}">')
+        lines.append(f'    <caption time="{_captionate_time(segment.get("start", 0), times)}">')
         lines.append('      <tracks>')
         lines.append(f'        <track0>{body}</track0>')
         lines.append('      </tracks>')
         lines.append('    </caption>')
-        lines.append(f'    <caption time="{int(round(float(segment.get("end", 0)) * 1000))}" />')
+        following = shown[index + 1] if index + 1 < len(shown) else None
+        end = _captionate_time(segment.get('end', 0), times)
+        if not clock or following is None or end != _captionate_time(following.get('start', 0), times):
+            lines.append(f'    <caption time="{end}" />')
     lines.append('  </captions>')
     lines.append('</captionate>')
-    return '\n'.join(lines) + '\n' if len(lines) > 17 else ''
+    return '\n'.join(lines) + '\n' if len(lines) > header + 2 else ''
+
+
+def _write_captionate(segments, fps=DEFAULT_FPS):
+    return write_captionate(segments, 'ms')
 
 
 # ----------------------------------------------------------------- CMML
@@ -1256,14 +1311,16 @@ def _write_dks(segments, fps=DEFAULT_FPS):
 
 def _parse_powerdivx(text, fps=DEFAULT_FPS):
     """"{00:00:01}{00:00:03}text", whole seconds, "|" between lines. The
-    hour is written with one digit as often as two, so neither is required."""
+    hour is written with one digit as often as two, so neither is required.
+    Its styles are MicroDVD's codes, "{y:i}" for a line in italics and
+    "{Y:i}" for the whole subtitle, as Subtitle Edit writes them."""
     segments = []
     for line in text.split('\n'):
         match = _PSB.match(line)
         if not match:
             continue
-        body = _lines_of(match.group(7))
-        if not body:
+        body = microdvd._text('|'.join(_lines_of(match.group(7)).split('\n')))
+        if not markup.plain(body).strip():
             continue
         start = _clock_seconds(*match.groups()[0:3])
         end = _clock_seconds(*match.groups()[3:6])
@@ -1280,7 +1337,7 @@ def _write_powerdivx(segments, fps=DEFAULT_FPS):
 
     lines = []
     for segment in _ordered(segments):
-        body = _packed(segment)
+        body = microdvd._encode(str(segment.get('text') or '').replace('\r\n', '\n').replace('\r', '\n'))
         if not body:
             continue
         lines.append(f'{mark(segment.get("start", 0))}{mark(segment.get("end", 0))}{body}')

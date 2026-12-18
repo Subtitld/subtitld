@@ -1,0 +1,7 @@
+Marker file version: 1
+Time format: Timecode
+Frame rate: 25,000
+Region 1	00:00:01:00.00	00:00:03:52.00	Hello world.
+Region 2	00:00:04:00.00	00:00:06:24.00	Two lines here,|second line.
+Region 3	00:00:10:48.00	00:00:12:00.00	Italic text.
+Region 4	01:02:03:04.00	01:02:05:52.00	Past an hour.

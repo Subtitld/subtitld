@@ -1,0 +1,10 @@
+#00001000002520
+DG @015 A Hello world.
+#00004000002240
+DG @015 A Two lines here,
+DG @015 A second line.
+#00010480001520
+DG @015 A <i>Italic text.</i>
+#03723040002480
+DG @015 A Past an hour.
+

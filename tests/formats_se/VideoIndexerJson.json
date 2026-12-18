@@ -1,0 +1,44 @@
+{
+  "transcript": [
+    {
+      "id":0,
+      "text": "Hello world.",
+      "instances": [
+        {
+          "start": "00:00:01.000",
+          "end": "00:00:03.520"
+        }
+      ]
+    },
+    {
+      "id":1,
+      "text": "Two lines here,<br />second line.",
+      "instances": [
+        {
+          "start": "00:00:04.000",
+          "end": "00:00:06.240"
+        }
+      ]
+    },
+    {
+      "id":2,
+      "text": "<i>Italic text.</i>",
+      "instances": [
+        {
+          "start": "00:00:10.480",
+          "end": "00:00:12.000"
+        }
+      ]
+    },
+    {
+      "id":3,
+      "text": "Past an hour.",
+      "instances": [
+        {
+          "start": "01:02:03.040",
+          "end": "01:02:05.520"
+        }
+      ]
+    }
+  ]
+}

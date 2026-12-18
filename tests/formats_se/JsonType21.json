@@ -1,0 +1,17 @@
+[
+{
+  "timestamp": [1, 3.52],
+  "text": "Hello world."
+},
+{
+  "timestamp": [4, 6.24],
+  "text": "Two lines here,\nsecond line."
+},
+{
+  "timestamp": [10.48, 12],
+  "text": "<i>Italic text.</i>"
+},
+{
+  "timestamp": [3723.04, 3725.52],
+  "text": "Past an hour."
+}]

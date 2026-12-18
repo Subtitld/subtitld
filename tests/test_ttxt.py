@@ -141,11 +141,9 @@ folder = Path(tempfile.mkdtemp())
 opened, fmt = file_io.process_subtitles_file(str(folder / 'in.ttxt'))
 check('opens as TTXT', (fmt, len(opened), opened[2].get('writing')), ('TTXT', 4, 'vertical-rl'))
 (folder / 'transcript.ttxt').write_bytes(TRANSCRIPT)
-try:
-    file_io.process_subtitles_file(str(folder / 'transcript.ttxt'))
-    check("a CCExtractor transcript's .ttxt: says what it is", None, 'CorruptedProjectFileError')
-except file_io.CorruptedProjectFileError as error:
-    check("a CCExtractor transcript's .ttxt: says what it is", 'CCExtractor' in str(error), True)
+transcript, transcript_format = file_io.process_subtitles_file(str(folder / 'transcript.ttxt'))
+check("a CCExtractor transcript's .ttxt: opened as its own layout", (transcript_format, bool(transcript)),
+      ('CCXTRANSCRIPT', True))
 session.SUBTITLE.segments = trip
 session.VIDEO = {'width': 1280, 'height': 720, 'filepath': '/videos/clip.mp4'}
 session.FORMAT = {'options': {}}

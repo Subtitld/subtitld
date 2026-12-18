@@ -1,0 +1,356 @@
+"""The region of the selected video layer, on the preview (VIDEO_LAYERS_PLAN.md).
+
+While a video layer is selected and the video is paused, its region (the
+part of the picture its effect may change, modules.cue_kinds) is outlined
+over the picture with a handle at each corner and side. Dragged inside, it
+moves; by a handle, it is resized; dragged anywhere else on the picture, a
+new one is drawn. Each drag is one undo step. A layer with no region (its
+effect finds its own place) shows a dashed frame around the whole picture.
+
+A mask (modules.video_layer_masks) shows its shape in its region, tinted. A
+polygon's points have handles of their own: dragged, they move (inside the
+region); a double-click on the outline adds one there, a double-click on a
+point takes it away (three are always left). A mask whose region is
+keyframed shows it where it is at the frame on screen, and a change to it
+is a key there (modules.keyframes).
+
+The preview calls `paint()` from its video item's paint and `event()` from
+its viewport's event filter, before its own subtitle drag. Positions are in
+the video item's coordinates, the region's in 0..1 of the picture.
+"""
+
+import math
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QPainterPath, QPen, QPolygonF
+
+from subtitld.modules import cue_kinds, history, keyframes, session, video_layer_masks, video_layers
+
+HANDLE = 7          # a handle's side, in pixels
+GRAB = 9            # how near a handle the pointer takes it
+MIN_SIDE = 0.01     # the smallest a region is drawn, of the picture's side
+COLOR = QColor('#ff3fa6a0')
+_HANDLES = ('tl', 't', 'tr', 'r', 'br', 'b', 'bl', 'l')
+_CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDiagCursor, 'bl': Qt.SizeBDiagCursor,
+            't': Qt.SizeVerCursor, 'b': Qt.SizeVerCursor, 'l': Qt.SizeHorCursor, 'r': Qt.SizeHorCursor}
+
+
+def selected_layer():
+    """The selected cue when it is a video layer, else None."""
+    selected = session.SUBTITLE.selected if session.SUBTITLE is not None else None
+    if isinstance(selected, dict) and cue_kinds.kind_of(selected) == cue_kinds.VIDEO \
+            and selected in session.SUBTITLE.segments:
+        return selected
+    return None
+
+
+def to_rect(region, video):
+    """A region (0..1) as a rect over `video`, the picture's rect."""
+    return QRectF(video.x() + region['x'] * video.width(), video.y() + region['y'] * video.height(),
+                  region['w'] * video.width(), region['h'] * video.height())
+
+
+def to_region(rect, video):
+    """A rect over `video` as a region, clipped to the picture; None when
+    nothing of it is left."""
+    if video.width() <= 0 or video.height() <= 0:
+        return None
+    rect = rect.normalized().intersected(video)
+    return cue_kinds.clean_region({'x': (rect.x() - video.x()) / video.width(),
+                                   'y': (rect.y() - video.y()) / video.height(),
+                                   'w': rect.width() / video.width(), 'h': rect.height() / video.height()})
+
+
+def handle_points(rect):
+    """{handle: its centre} of a rect."""
+    x0, y0, x1, y1, cx, cy = rect.left(), rect.top(), rect.right(), rect.bottom(), rect.center().x(), rect.center().y()
+    return {'tl': QPointF(x0, y0), 't': QPointF(cx, y0), 'tr': QPointF(x1, y0), 'r': QPointF(x1, cy),
+            'br': QPointF(x1, y1), 'b': QPointF(cx, y1), 'bl': QPointF(x0, y1), 'l': QPointF(x0, cy)}
+
+
+def resized(rect, handle, point):
+    """`rect` with the side(s) `handle` names moved to `point`."""
+    left, top, right, bottom = rect.left(), rect.top(), rect.right(), rect.bottom()
+    if 'l' in handle:
+        left = point.x()
+    if 'r' in handle:
+        right = point.x()
+    if handle.startswith('t'):
+        top = point.y()
+    if handle.startswith('b'):
+        bottom = point.y()
+    return QRectF(QPointF(left, top), QPointF(right, bottom)).normalized()
+
+
+class RegionEditor:
+    """The selected layer's region on one preview."""
+
+    def __init__(self, preview):
+        self.preview = preview
+        self.video = None       # the picture's rect at the last paint
+        self.drag = None        # {'mode': 'move'|'draw'|<handle>, 'origin', 'start', 'rect', 'layer'}
+
+    def active(self):
+        """A layer to edit, the picture painted, and the video paused."""
+        from PySide6.QtMultimedia import QMediaPlayer
+        player = getattr(self.preview, '_media_player', None)
+        if player is not None and player.playbackState() == QMediaPlayer.PlayingState:
+            return None
+        if self.video is None or self.video.width() <= 0:
+            return None
+        return selected_layer()
+
+    def _now(self):
+        """The media time of the frame on screen."""
+        picture_time = getattr(self.preview, '_picture_time', None)
+        return picture_time() if picture_time is not None else (session.SUBTITLE.position or 0.0)
+
+    def region_of(self, layer):
+        """The layer's region as it stands on screen (a mask's may be keyframed)."""
+        if cue_kinds.is_mask(layer) and keyframes.animates(layer, 'region'):
+            return video_layer_masks.region_at(layer, self._now())
+        return cue_kinds.clean_region(layer.get('region'))
+
+    def current_rect(self, layer):
+        if self.drag is not None and self.drag['layer'] is layer and self.drag['rect'] is not None:
+            return self.drag['rect']
+        region = self.region_of(layer)
+        return to_rect(region, self.video) if region else None
+
+    def current_points(self, layer):
+        """A polygon mask's points over the picture, as dragged; [] for any other layer."""
+        if video_layer_masks.shape_of(layer) != video_layer_masks.POLYGON:
+            return []
+        if self.drag is not None and self.drag['layer'] is layer and self.drag.get('points') is not None:
+            points = self.drag['points']
+        else:
+            points = video_layer_masks.points_of(layer)
+        box = self.current_rect(layer) or self.video
+        return [QPointF(box.x() + x * box.width(), box.y() + y * box.height()) for x, y in points]
+
+    def _shape_path(self, layer, rect):
+        """The mask's shape over the picture, or None (not a drawn mask)."""
+        shape = video_layer_masks.shape_of(layer)
+        box = rect if rect is not None else self.video
+        path = QPainterPath()
+        if shape == video_layer_masks.RECT:
+            path.addRect(box)
+        elif shape == video_layer_masks.ELLIPSE:
+            path.addEllipse(box)
+        elif shape == video_layer_masks.POLYGON:
+            path.addPolygon(QPolygonF(self.current_points(layer)))
+            path.closeSubpath()
+        else:
+            return None
+        return path
+
+    # ---------------------------------------------------------------- painting
+    def paint(self, painter, video_rect):
+        self.video = QRectF(video_rect)
+        layer = self.active()
+        if layer is None:
+            return
+        painter.save()
+        painter.setRenderHint(painter.RenderHint.Antialiasing, False)
+        rect = self.current_rect(layer)
+        if rect is None:
+            # No region: the effect may change any of the picture.
+            pen = QPen(COLOR, 1, Qt.DashLine)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRect(self.video.adjusted(1, 1, -2, -2))
+            painter.restore()
+            return
+        # The rest of the picture a little darker, the region clear.
+        shade = QColor(0, 0, 0, 70)
+        for part in (QRectF(self.video.left(), self.video.top(), self.video.width(), rect.top() - self.video.top()),
+                     QRectF(self.video.left(), rect.bottom(), self.video.width(), self.video.bottom() - rect.bottom()),
+                     QRectF(self.video.left(), rect.top(), rect.left() - self.video.left(), rect.height()),
+                     QRectF(rect.right(), rect.top(), self.video.right() - rect.right(), rect.height())):
+            if part.width() > 0 and part.height() > 0:
+                painter.fillRect(part, shade)
+        mask = cue_kinds.is_mask(layer)
+        path = self._shape_path(layer, rect) if mask else None
+        if path is not None:
+            # The mask's shape, tinted; its region a dashed frame around it.
+            painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+            tint = QColor(COLOR)
+            tint.setAlpha(60)
+            painter.setPen(QPen(COLOR, 1.5))
+            painter.setBrush(tint)
+            painter.drawPath(path)
+            painter.setRenderHint(painter.RenderHint.Antialiasing, False)
+        painter.setPen(QPen(COLOR, 1 if path is not None else 1.5, Qt.DashLine if path is not None else Qt.SolidLine))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(rect)
+        painter.setPen(QPen(QColor('#ff0b2a28'), 1))
+        painter.setBrush(COLOR)
+        for point in handle_points(rect).values():
+            painter.drawRect(QRectF(point.x() - HANDLE / 2, point.y() - HANDLE / 2, HANDLE, HANDLE))
+        painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+        painter.setBrush(QColor('#ffffffff'))
+        painter.setPen(QPen(COLOR, 1.5))
+        for point in self.current_points(layer):
+            painter.drawEllipse(point, HANDLE / 2 + 1, HANDLE / 2 + 1)
+        painter.restore()
+
+    # ------------------------------------------------------------------ mouse
+    def _what_at(self, layer, point):
+        for index, centre in enumerate(self.current_points(layer)):
+            if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                return f'point{index}'
+        rect = self.current_rect(layer)
+        if rect is not None:
+            for name, centre in handle_points(rect).items():
+                if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                    return name
+            if rect.contains(point):
+                return 'move'
+        return 'draw' if self.video.contains(point) else None
+
+    def event(self, viewport, event):
+        """Handles a viewport event; True when it was the region's."""
+        etype = event.type()
+        if etype not in (QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonRelease,
+                         QEvent.MouseButtonDblClick):
+            return False
+        layer = self.active()
+        if layer is None:
+            if self.drag is not None:
+                self.drag = None
+            return False
+        from subtitld.modules import collab_service
+        if collab_service.locked_by(layer.get('id')):
+            return False
+        point = self.preview._point_on_item(event.position().toPoint())
+        drag = self.drag
+        if etype == QEvent.MouseButtonDblClick:
+            return event.button() == Qt.LeftButton and self._edit_point(layer, point)
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
+            self.drag = None
+            viewport.unsetCursor()
+            self.preview._graphics_video_item.update()
+            return True
+        if etype == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            what = self._what_at(layer, point)
+            if what is None:
+                return False
+            rect = self.current_rect(layer)
+            self.drag = {'mode': what, 'origin': point, 'start': QRectF(rect) if rect is not None else None,
+                         'rect': QRectF(rect) if rect is not None else None, 'layer': layer, 'points': None}
+            if what.startswith('point'):
+                self.drag['points'] = [list(p) for p in video_layer_masks.points_of(layer)]
+                self.drag['rect'] = None
+            return True
+        if etype == QEvent.MouseMove:
+            if drag is None:
+                what = self._what_at(layer, point)
+                if what == 'move' or what.startswith('point'):
+                    viewport.setCursor(Qt.SizeAllCursor)
+                elif what in _CURSORS:
+                    viewport.setCursor(_CURSORS[what])
+                elif what == 'draw':
+                    viewport.setCursor(Qt.CrossCursor)
+                else:
+                    viewport.unsetCursor()
+                return what is not None
+            mode = drag['mode']
+            if mode.startswith('point'):
+                box = self.current_rect(layer) or self.video
+                if box.width() > 0 and box.height() > 0:
+                    drag['points'][int(mode[5:])] = [min(max((point.x() - box.x()) / box.width(), 0.0), 1.0),
+                                                     min(max((point.y() - box.y()) / box.height(), 0.0), 1.0)]
+            elif mode == 'draw':
+                drag['rect'] = QRectF(drag['origin'], point).normalized().intersected(self.video)
+            elif mode == 'move':
+                delta = point - drag['origin']
+                moved = drag['start'].translated(delta)
+                # Kept inside the picture, its size unchanged.
+                dx = max(self.video.left() - moved.left(), 0) - max(moved.right() - self.video.right(), 0)
+                dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
+                drag['rect'] = moved.translated(dx, dy)
+            else:
+                drag['rect'] = resized(drag['start'], mode, point).intersected(self.video)
+            self.preview._graphics_video_item.update()
+            return True
+        if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
+            self.drag = None
+            if drag['mode'].startswith('point'):
+                points = video_layer_masks.clean_points(drag['points'])
+                if points and points != video_layer_masks.points_of(drag['layer']) \
+                        and drag['layer'] in session.SUBTITLE.segments:
+                    self._set_points(drag['layer'], points)
+                self.preview._graphics_video_item.update()
+                return True
+            rect = drag['rect']
+            small = rect is None or rect.width() < MIN_SIDE * self.video.width() \
+                or rect.height() < MIN_SIDE * self.video.height()
+            if not small and drag['layer'] in session.SUBTITLE.segments:
+                region = to_region(rect, self.video)
+                if region is not None and region != self.region_of(drag['layer']):
+                    history.history_append()
+                    set_region(drag['layer'], region, self._now())
+                    self._changed()
+            self.preview._graphics_video_item.update()
+            return True
+        return False
+
+    def _changed(self):
+        session.set_unsaved(True)
+        changed = getattr(self.preview, 'video_layer_region_changed', None)
+        if changed is not None:
+            changed.emit()
+
+    def _set_points(self, layer, points):
+        history.history_append()
+        layer['mask_points'] = points
+        self._changed()
+
+    def _edit_point(self, layer, point):
+        """A double-click on a polygon mask: a point there taken away, or one
+        added on the outline there. True when it was one of those."""
+        points = self.current_points(layer)
+        if not points:
+            return False
+        stored = video_layer_masks.points_of(layer)
+        for index, centre in enumerate(points):
+            if abs(centre.x() - point.x()) <= GRAB and abs(centre.y() - point.y()) <= GRAB:
+                if len(stored) > 3:
+                    self._set_points(layer, stored[:index] + stored[index + 1:])
+                    self.preview._graphics_video_item.update()
+                return True
+        best = None
+        for index, start in enumerate(points):
+            end = points[(index + 1) % len(points)]
+            distance = _distance_to_segment(point, start, end)
+            if distance <= GRAB and (best is None or distance < best[0]):
+                best = (distance, index)
+        if best is None:
+            return False
+        box = self.current_rect(layer) or self.video
+        if box.width() <= 0 or box.height() <= 0:
+            return False
+        added = [min(max((point.x() - box.x()) / box.width(), 0.0), 1.0),
+                 min(max((point.y() - box.y()) / box.height(), 0.0), 1.0)]
+        self._set_points(layer, stored[:best[1] + 1] + [added] + stored[best[1] + 1:])
+        self.preview._graphics_video_item.update()
+        return True
+
+
+def set_region(layer, region, now):
+    """Set a layer's region: a key at `now` (seconds of the video) when it is a
+    mask whose region is keyframed, else the region itself."""
+    if cue_kinds.is_mask(layer) and keyframes.animates(layer, 'region'):
+        at = keyframes.time_in(layer, now, video_layers.fps())
+        keyframes.edit_value(layer, 'region', at, region)
+    else:
+        layer['region'] = region
+
+
+def _distance_to_segment(point, start, end):
+    dx, dy = end.x() - start.x(), end.y() - start.y()
+    length = dx * dx + dy * dy
+    if length <= 0:
+        return math.hypot(point.x() - start.x(), point.y() - start.y())
+    share = min(max(((point.x() - start.x()) * dx + (point.y() - start.y()) * dy) / length, 0.0), 1.0)
+    return math.hypot(point.x() - start.x() - share * dx, point.y() - start.y() - share * dy)

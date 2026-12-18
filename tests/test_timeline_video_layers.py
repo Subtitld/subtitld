@@ -1,0 +1,172 @@
+"""Video layers on the timeline and the preview (VIDEO_LAYERS_PLAN.md, M2):
+one lane a layer under the subtitles, layer 1 lowest, pushing the
+subtitles up; a click in a lane selects that layer's cue there and nothing
+else; hiding them takes their lanes away; the region editor draws, moves
+and resizes a region, one undo step a drag.
+
+Standalone script, like the other suites here. It puts this checkout's src/
+on the path itself.
+"""
+import os, sys, tempfile, types
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+_xdg = tempfile.mkdtemp()
+for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
+    os.environ[_key] = os.path.join(_xdg, _key.lower())
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
+from PySide6.QtCore import Qt, QPoint, QPointF, QRectF, QEvent
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
+app = QApplication([])
+from subtitld.modules import session, history, cue_kinds, timeline_themes, config
+from subtitld.modules.segment import Subtitle
+from subtitld.interface import timeline, video_layer_region
+
+
+class Player:
+    def seek(self, p): pass
+    def is_paused(self): return True
+
+
+class Host(QWidget):
+    def __init__(self):
+        super().__init__(); self.resize(900, 200)
+        self.setLayout(QVBoxLayout()); self.layout().setContentsMargins(0, 0, 0, 0)
+        self.preview_panel_player = Player()
+        panel = types.SimpleNamespace(update=lambda w: None)
+        self.left_panel_stackedwidgets = types.SimpleNamespace(currentWidget=lambda: panel)
+        self.subtitles_panel_qlistwidget = types.SimpleNamespace(update_content=lambda: None)
+
+
+fails = []
+
+
+def check(name, got, want):
+    ok = got == want
+    print(f'  [{"OK " if ok else "FAIL"}] {name}: {got!r}' + ('' if ok else f'   (want {want!r})'))
+    if not ok:
+        fails.append(name)
+
+
+session.CONFIG = config.Config(); session.CONFIG['timeline_zoom'] = 100
+timeline_themes.apply('subtitld.classic-light')
+session.VIDEO = {'duration': 9.0}
+session.SPEAKERS = {'A': {}}
+segs = [{'start': 1.0, 'end': 3.5, 'text': 'Hello', 'speaker': 'A'}]
+session.SUBTITLE = Subtitle({'segments': segs, 'selected': None, 'position': 8.0})
+history.history_clear()
+host = Host(); timeline.load(host); host.layout().addWidget(host.timeline_scroll); host.show(); QTest.qWait(200)
+w = host.timeline_widget
+w._apply_geometry()
+before = (w.subtitle_y, w.subtitle_height)
+
+print('lanes')
+check('no layers: no lanes', w.video_lanes, {})
+session.SUBTITLE.segments.append(dict(cue_kinds.new_video_layer(0.5, 2.0, layer=1, text='Low'), id='v1'))
+session.SUBTITLE.segments.append(dict(cue_kinds.new_video_layer(1.5, 4.0, layer=3, text='High'), id='v3'))
+w._apply_geometry()
+check('a lane for each layer there is', sorted(w.video_lanes), [1, 3])
+(top1, h1), (top3, h3) = w.video_lanes[1], w.video_lanes[3]
+check('layer 1 lowest', top1 > top3, True)
+check('the subtitles pushed up, top kept', (w.subtitle_y == before[0], w.subtitle_y + w.subtitle_height <= top3),
+      (True, True))
+check('the lanes sit where the subtitles ended', abs((top1 + h1) - (before[0] + before[1])) < 1, True)
+low = session.SUBTITLE.segments[1]
+high = session.SUBTITLE.segments[2]
+check('a box in its layer\'s lane', (w.box_rect(low).top(), w.box_rect(high).top()), (top1, top3))
+
+
+def click(pt):
+    QTest.mouseMove(w, pt); QTest.qWait(20)
+    QTest.mousePress(w, Qt.LeftButton, Qt.NoModifier, pt); QTest.qWait(20)
+    QTest.mouseRelease(w, Qt.LeftButton, Qt.NoModifier, pt); QTest.qWait(20)
+    selected = session.SUBTITLE.selected
+    return selected['text'] if selected else None
+
+
+print('clicking')
+for cue in (low, high):
+    session.SUBTITLE.selected = None
+    check(f'{cue["text"]} selected in its lane', click(w.box_rect(cue).center().toPoint()), cue['text'])
+session.SUBTITLE.selected = None
+empty = QPoint(int(3.0 * w.width_proportion), int(top1 + h1 / 2))
+check('an empty stretch of a lane takes nothing (not the subtitle above it)', click(empty), None)
+hello = session.SUBTITLE.segments[0]
+check('the subtitle still clicks', click(w.box_rect(hello).center().toPoint()), 'Hello')
+
+print('hidden')
+cue_kinds.set_shown(cue_kinds.VIDEO, False)
+w._apply_geometry()
+check('no lanes while hidden, subtitles back', (w.video_lanes, (w.subtitle_y, w.subtitle_height)), ({}, before))
+cue_kinds.set_shown(cue_kinds.VIDEO, True)
+w._apply_geometry()
+
+print('the region editor')
+
+
+class Item:
+    def update(self): pass
+
+
+class Preview:
+    _media_player = None
+    _graphics_video_item = Item()
+
+    def _point_on_item(self, point):
+        return QPointF(point)
+
+
+preview = Preview()
+editor = video_layer_region.RegionEditor(preview)
+editor.video = QRectF(100, 50, 400, 200)
+session.SUBTITLE.selected = low
+history.history_clear()
+
+
+class Viewport:
+    def setCursor(self, c): pass
+    def unsetCursor(self): pass
+
+
+view = Viewport()
+
+
+def mouse(kind, x, y, button=Qt.LeftButton):
+    etype = {'press': QEvent.MouseButtonPress, 'move': QEvent.MouseMove, 'release': QEvent.MouseButtonRelease}[kind]
+    buttons = Qt.NoButton if kind == 'release' else button
+    event = QMouseEvent(etype, QPointF(x, y), QPointF(x, y), button if kind != 'move' else Qt.NoButton, buttons,
+                        Qt.NoModifier)
+    return editor.event(view, event)
+
+
+def drag(x0, y0, x1, y1):
+    mouse('press', x0, y0); mouse('move', (x0 + x1) / 2, (y0 + y1) / 2); mouse('move', x1, y1)
+    return mouse('release', x1, y1)
+
+
+check('drawn on the picture', drag(140, 70, 240, 120), True)
+check('the region, 0..1 of the picture', low['region'], {'x': 0.1, 'y': 0.1, 'w': 0.25, 'h': 0.25})
+steps = len(history.ALL_HISTORY)
+history.history_undo()
+check('one undo step takes it back', low.get('region') if low in session.SUBTITLE.segments else
+      next(c for c in session.SUBTITLE.segments if c.get('id') == 'v1').get('region'), None)
+history.history_redo()
+low = next(c for c in session.SUBTITLE.segments if c.get('id') == 'v1')
+session.SUBTITLE.selected = low
+check('and redo puts it back', low.get('region'), {'x': 0.1, 'y': 0.1, 'w': 0.25, 'h': 0.25})
+drag(190, 95, 590, 95)
+check('moved, kept inside the picture at its size', low['region'], {'x': 0.75, 'y': 0.1, 'w': 0.25, 'h': 0.25})
+drag(400, 120, 300, 200)  # its bottom-left corner
+check('resized by a corner', low['region'], {'x': 0.5, 'y': 0.1, 'w': 0.5, 'h': 0.65})
+drag(120, 60, 121, 61)
+check('a click is no region: the old one stays', low['region'], {'x': 0.5, 'y': 0.1, 'w': 0.5, 'h': 0.65})
+mouse('press', 150, 60); mouse('move', 250, 160); mouse('press', 250, 160, Qt.RightButton)
+mouse('release', 250, 160)
+check('a right click lets a drag go', low['region'], {'x': 0.5, 'y': 0.1, 'w': 0.5, 'h': 0.65})
+session.SUBTITLE.selected = hello
+check('a subtitle selected: nothing to edit', mouse('press', 150, 60), False)
+
+print()
+print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
+sys.exit(1 if fails else 0)

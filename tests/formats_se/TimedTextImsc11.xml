@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xml:lang="en" xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:ittp="http://www.w3.org/ns/ttml/profile/imsc1#parameter" xmlns:itts="http://www.w3.org/ns/ttml/profile/imsc1#styling" ttp:profile="http://www.w3.org/ns/ttml/profile/imsc1.1/text" ttp:contentProfiles="http://www.w3.org/ns/ttml/profile/imsc1.1/text" ttp:frameRate="25" ttp:frameRateMultiplier="1 1" ttp:timeBase="media">
+  <head>
+    <metadata>
+      <ttm:title>Untitled</ttm:title>
+    </metadata>
+    <styling>
+      <style xml:id="style.center" tts:color="#ffffff" tts:opacity="1" tts:fontSize="100%" tts:fontFamily="default" tts:textAlign="center" />
+      <style xml:id="italic" tts:fontStyle="italic" tts:shear="16.6667%" tts:opacity="1" tts:fontSize="100%" />
+    </styling>
+    <layout>
+      <region xml:id="region.topLeft" tts:origin="10% 10%" tts:extent="80% 20%" tts:displayAlign="before" tts:textAlign="start" />
+      <region xml:id="region.topCenter" tts:origin="10% 10%" tts:extent="80% 20%" tts:displayAlign="center" tts:textAlign="center" />
+      <region xml:id="region.topRight" tts:origin="10% 10%" tts:extent="80% 20%" tts:displayAlign="after" tts:textAlign="end" />
+      <region xml:id="region.centerLeft" tts:origin="10% 30%" tts:extent="80% 40%" tts:displayAlign="before" tts:textAlign="start" />
+      <region xml:id="region.centerCenter" tts:origin="10% 30%" tts:extent="80% 40%" tts:displayAlign="center" tts:textAlign="center" />
+      <region xml:id="region.centerRight" tts:origin="10% 30%" tts:extent="80% 40%" tts:displayAlign="after" tts:textAlign="end" />
+      <region xml:id="region.bottomLeft" tts:origin="17.583% 73.414%" tts:extent="64.844% 16.667%" tts:displayAlign="before" tts:textAlign="start" />
+      <region xml:id="region.bottomCenter" tts:origin="17.583% 73.414%" tts:extent="64.844% 16.667%" tts:displayAlign="center" tts:textAlign="center" />
+      <region xml:id="region.bottomRight" tts:origin="17.583% 73.414%" tts:extent="64.844% 16.667%" tts:displayAlign="after" tts:textAlign="end" />
+    </layout>
+  </head>
+  <body>
+    <div xml:id="d0" style="style.center">
+      <p begin="00:00:01.000" end="00:00:03.520" region="region.bottomCenter">Hello world.</p>
+      <p begin="00:00:04.000" end="00:00:06.240" region="region.bottomCenter">Two lines here,<br />second line.</p>
+      <p begin="00:00:10.480" end="00:00:12.000" region="region.bottomCenter">
+        <span style="italic">Italic text.</span>
+      </p>
+      <p begin="01:02:03.040" end="01:02:05.520" region="region.bottomCenter">Past an hour.</p>
+    </div>
+  </body>
+</tt>

@@ -154,6 +154,12 @@ for dialect in jd.WRITABLE:
         check("Google Play's: YouTube's json3, which json_subtitles reads", (tool, [(s['start'], s['end'], s['text']) for s in segments]),
               ('youtube', plain))
         continue
+    if dialect == 'subtitle-edit':
+        from subtitld.modules import json_subtitles
+        check("Subtitle Edit's: a bare array, Subtitld's own JSON to a reader, \"<br />\" between lines",
+              (jd.kind(data), json_subtitles.is_subtitlds(data), [(s['start'], s['end'], s['text']) for s in data]),
+              (None, True, [(1, 2.5, 'Hello you<br />second "line"'), (3, 4, 'Top')]))
+        continue
     found = jd.kind(data)
     got = [(s['start'], s['end'], s['text']) for s in jd.read(data, fps=25)[0]]
     want = plain

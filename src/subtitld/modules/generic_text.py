@@ -107,7 +107,7 @@ _TIME = re.compile(r'''
 _OPEN = ' \t[{<('
 _CLOSE = ' \t]}>)'
 # What stands between two times on a line.
-_BETWEEN = re.compile(r'[\s\]\}>)]*(?:-->|->|=>|=+>|\s-\s|[-–—~,|>=;]|\bto\b)?[\s\[\{<(]*')
+_BETWEEN = re.compile(r'[\s\]\}>)]*(?:-->|->|=>|=+>|\s-\s|(?<=\s):(?=\s)|[-–—~,|>=;]|\bto\b)?[\s\[\{<(]*')
 # The subtitle's number before its times: "12 ", "12: ", "12) ", "#00012\t", "[12] ".
 _INDEX = re.compile(r'\s*(?:#?\d{1,6}a?[.):]?|\[\d{1,6}\])\s+')
 _NUMBER_LINE = re.compile(r'\s*(?:#?\d{1,6}[.):]?|\[\d{1,6}\])\s*$')
@@ -341,7 +341,11 @@ def _read_lines(text, fps):
             seconds_only = all(time[1] == 'seconds' for time in times)
             if seconds_only and len(times) < 2:
                 scanned = None            # "3.5 million ...": a number, not a time
-            elif any(time[1] == 'seconds' for time in times) and not seconds_only:
+            elif any(time[1] == 'seconds' for time in times) and not seconds_only and \
+                    not all(time[0] < 60 for time in times if time[1] == 'seconds'):
+                # Seconds beside a clock are a number and a time, but for
+                # a clock that leaves out the minutes under one
+                # ("59.874 : 1:00.113", Karaoke CDG Creator's text).
                 scanned = None
         if scanned:
             times, body = scanned

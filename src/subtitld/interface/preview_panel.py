@@ -1,3 +1,4 @@
+import math
 import os
 import time
 
@@ -10,6 +11,9 @@ from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 from subtitld.interface import canvas_picture
 from subtitld.interface import subtitle_renderer
 from subtitld.interface import utils
+from subtitld.interface import video_layer_patches
+from subtitld.interface import video_layer_region
+from subtitld.interface import motion_tracking
 from subtitld.interface.translation import _
 
 from subtitld.modules import canvas
@@ -25,8 +29,23 @@ from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules.segment import text_of
     
 
+def frame_step_position(position, fps, frames=1):
+    """Where a step of `frames` frames from `position` lands: the start of
+    that frame, a millisecond in. The player seeks to whole milliseconds,
+    cutting the rest off, so a seek to the exact start would show the frame
+    before it."""
+    fps = float(fps) if fps and fps > 0 else 25.0
+    shown = math.floor(position * fps + 1e-6)
+    frame = shown + frames
+    if frame <= 0:
+        return 0.0
+    return frame / fps + 0.001
+
+
 class PlayerWidget(QWidget):
     position_changed_signal = Signal()
+    # The selected video layer's region was drawn, moved or resized on the picture.
+    video_layer_region_changed = Signal()
     # The player reached the end of a video without showing a single frame:
     # it cannot decode the picture here (AV1 with no GPU to decode it, say).
     # Once per video loaded.
@@ -145,6 +164,20 @@ class PlayerWidget(QWidget):
                 else:
                     video_rect = QRectF(item_rect)
 
+                # The video layers' patches for the very frame painted, lowest
+                # layer first, under the titles and subtitles.
+                patches = outer._video_layer_patches.layers(
+                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState)
+                if patches:
+                    painter.save()
+                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                    for area, image in patches:
+                        painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),
+                                                 video_rect.y() + area.y() * video_rect.height(),
+                                                 area.width() * video_rect.width(),
+                                                 area.height() * video_rect.height()), image)
+                    painter.restore()
+
                 # The subtitle of the very frame painted, as its style renders it.
                 renderer = outer._subtitle_renderer
                 if renderer is not None:
@@ -235,12 +268,22 @@ class PlayerWidget(QWidget):
                     painter.setPen(QPen(QColor(session.CONFIG.get('videoplayer', {}).get('safe_margin_title_color', '#ddff0000')), 1, Qt.SolidLine))
                     painter.drawRect(title_safe_margin_qrect)
 
+                # The selected video layer's region, on top of everything.
+                outer._region_editor.paint(painter, video_rect)
+                # The box to track from, or a tracked subtitle's path.
+                outer._track_overlay.paint(painter, video_rect)
+
         widget._graphics_video_item = graphicsvideoitem()
         # The subtitle on screen, where it was drawn (for the pointer to take
         # it), and one being dragged to a place of its own or just dropped.
         widget._subtitle_hit = None
         widget._subtitle_drag = None
         widget._subtitle_moved = None
+        widget._region_editor = video_layer_region.RegionEditor(widget)
+        widget._track_overlay = motion_tracking.TrackOverlay(widget)
+        widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
+        widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
+        QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
@@ -392,9 +435,9 @@ class PlayerWidget(QWidget):
     def update_subtitle_layer(widget):
         session.SUBTITLE.current = subtitles.subtitle_under_current_position()
         if widget._subtitle_renderer is not None:
-            # The subtitles and the titles ahead; not the marks, which show nothing.
+            # The subtitles and the titles ahead; not the marks or video layers, which draw no text.
             widget._subtitle_renderer.prefetch([item for item in session.SUBTITLE.segments
-                                                if cue_kinds.kind_of(item) != cue_kinds.MARK],
+                                                if cue_kinds.draws_text(item)],
                                                (session.SUBTITLE.position or 0.0))
         widget.update()
 
@@ -446,11 +489,17 @@ class PlayerWidget(QWidget):
             fps = session.VIDEO.get('framerate') or 25
         return float(fps)
 
-    def frameStep(widget):
-        widget._media_player.setPosition(widget._media_player.position() + int(1000/widget._frame_rate()))
+    def frameStep(widget, frames=1):
+        """One frame on (or `frames`, negative to go back), snapped to the
+        frame grid so steps never drift, sound and timeline moving along."""
+        target = frame_step_position(session.SUBTITLE.position or 0, widget._frame_rate(), frames)
+        duration = widget._media_player.duration()
+        if duration > 0:
+            target = min(target, duration / 1000)
+        widget.seek(target)
 
     def frameBackStep(widget):
-        widget._media_player.setPosition(widget._media_player.position() - int(1000/widget._frame_rate()))
+        widget.frameStep(-1)
 
     def seek(widget, pos=0.0, method='absolute+exact', keep_repeat=False):
         """Function to seek at some position. If the backing media
@@ -707,7 +756,8 @@ class PlayerWidget(QWidget):
         if obj is not widget._graphics_view.viewport():
             return super().eventFilter(obj, event)
         if not getattr(widget, '_face_selection_speaker', None):
-            return widget._subtitle_drag_event(obj, event) or super().eventFilter(obj, event)
+            return widget._track_overlay.event(obj, event) or widget._region_editor.event(obj, event) \
+                or widget._subtitle_drag_event(obj, event) or super().eventFilter(obj, event)
 
         etype = event.type()
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton:
@@ -793,13 +843,18 @@ class PlayerWidget(QWidget):
                 return True
             player = session.CONFIG.get('videoplayer', {})
             safe = (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
-            place = subtitle_position.dragged(subtitle_position.of(segment), markup.alignment(text_of(segment)),
+            # From where it stands at the playhead: a margin that moves gets
+            # a key there (modules.keyframes), one that does not its place.
+            from subtitld.interface import keyframe_widgets
+            from subtitld.modules import keyframes
+            into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
+            place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
                                               delta.x() / video.width(), delta.y() / video.height(), safe)
             widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'delta': delta}
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()
-            subtitle_position.store(segment, place)
+            subtitle_position.set_margins(segment, place, into)
             session.set_unsaved(True)
             return True
         return False
@@ -919,4 +974,4 @@ def hide(self):
 
 
 def translate(self):
-    pass
+    self.preview_panel_player._track_overlay.bar.retranslate()

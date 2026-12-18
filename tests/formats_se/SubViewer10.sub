@@ -1,0 +1,30 @@
+[TITLE]
+Oracle
+[AUTHOR]
+[SOURCE]
+[PRG]
+[FILEPATH]
+[DELAY]
+0
+[CD TRACK]
+0
+[BEGIN]
+******** START SCRIPT ********
+[00:00:01]
+Hello world.
+[00:00:03]
+
+[00:00:04]
+Two lines here,|second line.
+[00:00:06]
+
+[00:00:10]
+Italic text.
+[00:00:12]
+
+[01:02:03]
+Past an hour.
+[01:02:05]
+
+[end]
+******** END SCRIPT ********

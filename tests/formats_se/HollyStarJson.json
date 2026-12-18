@@ -1,0 +1,53 @@
+{
+    "SubtitleLanguages": [
+        {
+            "IsForced": false,
+            "ClassName": "en",
+            "Name": "English",
+            "NativeName": "English",
+            "SubtitleItems": [
+		{
+			"TextLines": [
+			"Hello world."
+			],
+			"ClassName": "en", 
+			"ShowTime": 1000, 
+			"HideTime": 3520
+		}
+		,
+		{
+			"TextLines": [
+			"Two lines here,",
+			"second line."
+			],
+			"ClassName": "en", 
+			"ShowTime": 4000, 
+			"HideTime": 6240
+		}
+		,
+		{
+			"TextLines": [
+			"<i>Italic text.</i>"
+			],
+			"ClassName": "en", 
+			"ShowTime": 10480, 
+			"HideTime": 12000
+		}
+		,
+		{
+			"TextLines": [
+			"Past an hour."
+			],
+			"ClassName": "en", 
+			"ShowTime": 3723040, 
+			"HideTime": 3725520
+		}
+
+            ],
+            "ReturnCode": {
+                "Id": 1,
+                "Code": "SUCCESS"
+            }
+        }
+    ]
+}

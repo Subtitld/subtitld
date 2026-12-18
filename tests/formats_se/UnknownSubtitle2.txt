@@ -1,0 +1,19 @@
+Subtitle number: 1
+Start time (or frames): 00:00:01,000:0000000000
+End time (or frames): 00:00:03,520:0000000000
+Subtitle text: Hello world.
+
+Subtitle number: 2
+Start time (or frames): 00:00:04,000:0000000000
+End time (or frames): 00:00:06,240:0000000000
+Subtitle text: Two lines here,|second line.
+
+Subtitle number: 3
+Start time (or frames): 00:00:10,480:0000000000
+End time (or frames): 00:00:12,000:0000000000
+Subtitle text: <i>Italic text.</i>
+
+Subtitle number: 4
+Start time (or frames): 01:02:03,040:0000000000
+End time (or frames): 01:02:05,520:0000000000
+Subtitle text: Past an hour.

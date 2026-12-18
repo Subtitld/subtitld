@@ -27,6 +27,7 @@ from subtitld.modules import ass
 from subtitld.modules import canvas
 from subtitld.modules import chapters
 from subtitld.modules import cue_kinds
+from subtitld.modules import glossary
 from subtitld.modules import title_themes
 from subtitld.modules import themes
 from subtitld.modules import avid_subcap
@@ -59,6 +60,7 @@ from subtitld.modules import karaoke
 from subtitld.modules import kbp
 from subtitld.modules import kate
 from subtitld.modules import lambdacap
+from subtitld.modules import layouts
 from subtitld.modules import aeneas
 from subtitld.modules import annotation
 from subtitld.modules import audacity
@@ -118,7 +120,7 @@ class PictureSubtitlesError(CorruptedProjectFileError):
     `path` is the file,
     `kind` 'vobsub', 'pgs', 'dvdsup', 'bdn', 'imsc', 'dcp', 'cdg', 'kate', or a key
     of picture_indexes.FORMATS in lower case ('scenaristbmp', 'son', 'dost',
-    'spumux', 'timedimages', 'fcpimage', 'rhozet')."""
+    'spumux', 'timedimages', 'fcpimage', 'rhozet', and the read-only 'seimagehtml')."""
 
     def __init__(self, path, kind='vobsub'):
         super().__init__(path)
@@ -844,6 +846,22 @@ def _plain_text_segments(text):
             for index, line in enumerate(line for line in lines if line)]
 
 
+def _open_layout(path, layout):
+    """The subtitles in the file at `path`, read as the layout `layout`
+    (modules.layouts); frames at the video's rate, else 25, kept as the
+    export's rate to save it again so."""
+    fps = session.VIDEO.get('framerate')
+    try:
+        segments_list = layouts.read_file(path, layout, fps)
+    except (ValueError, IndexError, KeyError) as error:
+        raise CorruptedProjectFileError(f'{layout.name}: {error}') from error
+    if layout.frames:
+        session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, fps=float(fps or 25.0))
+    for segment in segments_list:
+        segment.setdefault('speaker', 'A')
+    return segments_list, layout.id
+
+
 def _open_txt(path):
     """The subtitles in a .txt and the format they were in, asked in order:
 
@@ -907,6 +925,11 @@ def _open_txt(path):
     if found:
         # VPlayer, TMPlayer and their kin wrote .txt.
         return legacy.parse(text, found, fps), legacy.SESSION_IDS[found]
+    found = layouts.sniff_text(text, 'txt', 'last')
+    if found:
+        # A layout told only by its shape (modules.layouts), before the
+        # shapes of nobody's format.
+        return _open_layout(path, found)
     detected = generic_text.detect(text, fps)
     if detected:
         # Nobody's format, in a shape it can be read in. Read only, so it
@@ -1004,6 +1027,8 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     session.SUBTITLE.quality = None
     # And its review settings (modules.review).
     session.SUBTITLE.review_settings = None
+    # And the glossaries it uses (modules.glossary).
+    session.SUBTITLE.glossaries = None
     # So are the fonts and pictures it carries (an ASS script's [Fonts] and
     # [Graphics], a USFX's assets/attachments/).
     session.SUBTITLE.attachments = None
@@ -1013,8 +1038,14 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
     # Final Cut Pro's bundle is a folder with the document in it.
     if subtitle_file and os.path.isdir(subtitle_file) and subtitle_file.lower().rstrip('/\\').endswith('.fcpxmld'):
         subtitle_file = subtitle_file.rstrip('/\\')
+    first_layout = layouts.detect(subtitle_file, 'first') if subtitle_file and os.path.isfile(subtitle_file) else None
     if subtitle_file and (os.path.isfile(subtitle_file) or (os.path.isdir(subtitle_file) and subtitle_file.lower().endswith('.fcpxmld'))):
-        if subtitle_file.lower().endswith(('.srt')):
+        if first_layout:
+            # A layout sure of its own (modules.layouts): its marks are
+            # its alone, so it is asked before the readers below.
+            segments_list, subtitle_format = _open_layout(subtitle_file, first_layout)
+
+        elif subtitle_file.lower().endswith(('.srt')):
             segments_list = srt.read(subtitle_file)
             if not segments_list:
                 # MicroDVD saved as .srt, as players and FFmpeg read it by
@@ -1031,6 +1062,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             subtitle_format = 'VTT'
             segments_list = webvtt.read(subtitle_file)
             session.SUBTITLE.video_url = webvtt.read_video_link(subtitle_file)
+            # Its cues numbered, as SRT's are: numbered again when saved.
+            if webvtt.numbered(_text_of(subtitle_file)):
+                session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, vtt_layout='numbered')
 
         elif subtitle_file.lower().endswith('.m3u8'):
             # HLS: the WebVTT segments a playlist lists, as one file again;
@@ -1166,6 +1200,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 segments_list = legacy.parse(_text_of(subtitle_file), 'captionate')
             except ValueError as error:
                 raise CorruptedProjectFileError(str(error)) from error
+            # Its times written again as it wrote them.
+            if re.search(r'<timeformat>\s*hh:mm:ss:ff', _text_of(subtitle_file), re.I):
+                session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, captionate_times='clock')
 
         elif subtitle_file.lower().endswith(('.fcpxml', '.fcpxmld')):
             # Final Cut Pro's captions (its titles, where it has none): the
@@ -1184,6 +1221,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 if 'translations' in segment:
                     segment['translations'] = {codes[tag]: text for tag, text in segment['translations'].items()}
             session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, timeline_start=fcp_settings['start'],
+                                             fcpxml_layout=fcp_settings.get('layout', 'captions'),
                                              timecode='drop' if fcp_settings['drop'] else 'non-drop',
                                              **({'fps': fcp_settings['fps']} if fcp_settings['fps'] else {}))
 
@@ -1197,6 +1235,8 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             except ValueError as error:
                 raise CorruptedProjectFileError(str(error)) from error
             kept = {'dcp_standard': dcp_settings['standard']}
+            if dcp_settings['standard'] == dcp.SMPTE:
+                kept['dcp_smpte'] = dcp_settings.get('generation', '2010')
             if dcp_settings['fps'] in dcp.RATES:
                 kept['dcp_fps'] = dcp_settings['fps']
             session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, **kept)
@@ -1295,8 +1335,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 session.SUBTITLE.metadata = xml_metadata
             session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, xml_dialect=dialect)
 
-        elif subtitle_file.lower().endswith(('.ttml', '.dfxp', '.xml', '.itt')):
+        elif subtitle_file.lower().endswith(('.ttml', '.dfxp', '.xml', '.itt', '.imscr')):
             # TTML in any of its profiles; a .dfxp is saved as DFXP again.
+            # IMSC Rosetta's .imscr is IMSC 1.1 text profile TTML too.
             subtitle_format = 'DFXP' if subtitle_file.lower().endswith('.dfxp') else 'TTML'
             try:
                 segments_list, ttml_language, ttml_metadata = ttml.read(subtitle_file)
@@ -1336,6 +1377,12 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                     session.SPEAKERS.setdefault(segment['speaker'], {'image': None})
             if (ttml_metadata or {}).get('dapt'):
                 session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, profile='dapt')
+            # The 2006-10 draft's namespace, or none, kept for the next save.
+            ttml_head = _text_of(subtitle_file)[:4096]
+            ttml_namespace = 'ttaf2006-10' if '2006/10/ttaf1' in ttml_head else (
+                'none' if re.search(r'<tt[\s>]', ttml_head) and 'xmlns=' not in ttml_head else 'ttml')
+            if ttml_namespace != 'ttml':
+                session.FORMAT['options'] = dict(session.FORMAT.get('options') or {}, ttml_namespace=ttml_namespace)
 
         elif subtitle_file.lower().endswith('.smi') and legacy.kind(_text_of(subtitle_file)) == 'smiltext':
             # SMIL and SAMI both answer to .smi, and only one of them is
@@ -1351,6 +1398,9 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             # others their translations.
             subtitle_format = 'SAMI'
             segments_list, sami_languages = sami.read(subtitle_file)
+            # Its layout (quoted and closed, YouTube's, AVDicPlayer's) kept.
+            session.FORMAT['options'] = dict(session.FORMAT.get('options') or {},
+                                             sami_layout=sami.layout_of(_text_of(subtitle_file)))
             codes = {tag: _known_language(tag) or tag.lower() for tag in sami_languages}
             if sami_languages and _known_language(sami_languages[0]):
                 session.SUBTITLE.language = _known_language(sami_languages[0])
@@ -1397,10 +1447,10 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                 # SubViewer 2 (SBV is YouTube's take on it), saved as
                 # itself under the header it came with.
                 subtitle_format = 'SUBVIEWER2'
-                segments_list = sbv.parse(srt.decode(data))
+                segments_list = sbv.parse(srt.decode(data), bars=sbv.bars_for_lines(srt.decode(data)))
                 session.FORMAT['options'] = dict(session.FORMAT.get('options') or {},
                                                  subviewer_header=sbv.subviewer2_header(srt.decode(data)))
-            elif legacy.kind(data) in ('mpsub', 'subviewer1', 'subsonic'):
+            elif legacy.kind(data) in ('mpsub', 'subviewer1', 'subsonic', 'powerdivx'):
                 # MPSub and SubViewer 1 are .sub as well, and neither is
                 # MicroDVD: counted in frames, the text would come out at
                 # the wrong times and the right ones would look plausible.
@@ -1444,6 +1494,11 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             else:
                 subtitle_format = 'SPRUCE'
                 segments_list = legacy.parse(_text_of(subtitle_file), 'spruce', session.VIDEO.get('framerate'))
+
+        elif subtitle_file.lower().endswith(('.html', '.htm')) and picture_indexes.kind(subtitle_file):
+            # Subtitle Edit's HTML index of the PNGs its OCR window saved:
+            # pictures, for an OCR add-on.
+            raise PictureSubtitlesError(subtitle_file, picture_indexes.kind(subtitle_file).lower())
 
         elif subtitle_file.lower().endswith(('.sst', '.son', '.dost')) and picture_indexes.kind(subtitle_file):
             # Scenarist's and SON's scripts of BMPs or TIFFs, DOST's of PNGs:
@@ -1793,6 +1848,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
             session.SUBTITLE.review_settings = reader.review_settings
+            session.SUBTITLE.glossaries = glossary.adopt(reader.glossaries)[0]
             # Speaker color/dubbing metadata is cheap — set synchronously.
             # Image decode + downscale moves to `_SpeakerImageLoader` so
             # 20 HD face crops don't add 0.5–2 s to the main-thread open.
@@ -1905,6 +1961,7 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             session.SUBTITLE.theme = subtitle_styles.adopt(reader.theme)
             session.SUBTITLE.quality = reader.quality
             session.SUBTITLE.review_settings = reader.review_settings
+            session.SUBTITLE.glossaries = glossary.adopt(reader.glossaries)[0]
 
             # Speaker color/dubbing metadata stays inline; image decode
             # is dispatched to `_SpeakerImageLoader` (same rationale as
@@ -2096,6 +2153,12 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
                     segment.update(cue.meta)
                     segment.setdefault('speaker', 'A')
                     segments_list.append(segment)
+                if isinstance(data, list):
+                    # A bare array is Subtitle Edit's JSON too, whose line
+                    # breaks are "<br />" in the string.
+                    for segment in segments_list:
+                        if isinstance(segment.get('text'), str):
+                            segment['text'] = re.sub(r'<br\s*/?>', '\n', segment['text'], flags=re.I)
                 language = data.get('language') if isinstance(data, dict) else None
             else:
                 limits = _word_limits()
@@ -2117,6 +2180,10 @@ def process_subtitles_file(subtitle_file=False, subtitle_format='SRT'):
             code = _language_like_project(language)
             if code:
                 session.SUBTITLE.language = code
+
+        elif layouts.detect(subtitle_file, 'last'):
+            # A layout told by its shape alone, in a file no reader above took.
+            segments_list, subtitle_format = _open_layout(subtitle_file, layouts.detect(subtitle_file, 'last'))
 
         else:
             # A file of a kind no reader here takes: said so, rather than
@@ -2374,14 +2441,23 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             segments = export_options.prepare(SUBTITLE.segments, options,
                                               karaoke_codes=export_options.karaoke_codes_for(subtitle_format, options))
 
-        if subtitle_format == 'SRT':
+        if subtitle_format in layouts.LAYOUTS:
+            # One of the layouts (modules.layouts): frames at the export's
+            # rate, the video's, else 25.
+            layouts.save(final_file, segments, subtitle_format,
+                         fps=float(options.get('fps') or VIDEO.get('framerate') or 25.0),
+                         encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS else None,
+                         line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'))
+
+        elif subtitle_format == 'SRT':
             srt.save(final_file, segments,
                      encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS else 'utf-8',
                      line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'))
 
         elif subtitle_format == 'VTT':
             # Speakers as voice tags when the export asks for them.
-            webvtt.save(final_file, segments, voices=options.get('speakers') == 'voice', video_url=SUBTITLE.video_url)
+            webvtt.save(final_file, segments, voices=options.get('speakers') == 'voice', video_url=SUBTITLE.video_url,
+                        numbers=options.get('vtt_layout') == 'numbered')
 
         elif subtitle_format == 'HLS':
             # The playlist and its WebVTT segments, in a folder beside it,
@@ -2508,7 +2584,9 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                       agents=options.get('speakers') == 'voice',
                       look=options.get('look') if options.get('look') in ttml.LOOKS else 'clean',
                       preview=subtitle_styles.preview_look(),
-                      profile=profile, metadata=SUBTITLE.metadata, **extra)
+                      profile=profile, metadata=SUBTITLE.metadata,
+                      namespace=options.get('ttml_namespace') if options.get('ttml_namespace') in ttml.NAMESPACES else 'ttml',
+                      **extra)
 
         elif subtitle_format == 'SAMI':
             # A class for each language written: the original's, the
@@ -2527,7 +2605,8 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 tracks = [(written, names.get(written, written), segments)]
             sami.save(final_file, tracks, sources=options.get('speakers') == 'voice',
                       encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS else 'utf-8',
-                      line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'))
+                      line_end=export_options.LINE_ENDS.get(options.get('line_ends'), '\n'),
+                      layout=options.get('sami_layout') if options.get('sami_layout') in sami.LAYOUTS else 'sami')
 
         elif subtitle_format == 'SCC':
             # Captions the way the export asks for them (pop-on, roll-up or
@@ -2622,7 +2701,8 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                         start=options.get('timeline_start') if options.get('timeline_start') in fcpxml.STARTS
                         else fcpxml.STARTS[0],
                         title=os.path.splitext(os.path.basename(VIDEO.get('filepath') or final_file.rstrip('/\\')))[0],
-                        width=VIDEO.get('width') or 1920, height=VIDEO.get('height') or 1080)
+                        width=VIDEO.get('width') or 1920, height=VIDEO.get('height') or 1080,
+                        layout=options.get('fcpxml_layout') if options.get('fcpxml_layout') in fcpxml.LAYOUTS else 'captions')
 
         elif subtitle_format == 'BDN':
             # A Blu-ray's authoring files: each subtitle drawn as the
@@ -2706,6 +2786,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             # else the video.
             dcp.save(final_file, segments,
                      standard=options.get('dcp_standard') if options.get('dcp_standard') in dcp.STANDARDS else dcp.SMPTE,
+                     generation=options.get('dcp_smpte') if options.get('dcp_smpte') in dcp.SMPTE_GENERATIONS else '2010',
                      fps=options.get('dcp_fps') if options.get('dcp_fps') in dcp.RATES else dcp.rate_for(VIDEO.get('framerate')),
                      language=options.get('language') if options.get('text') == 'translation' and options.get('language')
                      else language,
@@ -3010,6 +3091,12 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             metadata.setdefault('title', os.path.splitext(os.path.basename(VIDEO.get('filepath') or final_file))[0])
             kar.save(final_file, segments, metadata=metadata, source=source, lyrics=subtitle_format == 'MIDI')
 
+        elif subtitle_format == 'CAPTIONATE' and options.get('captionate_times') == 'clock':
+            # Captionate's hh:mm:ss:ff/30 layout, as Subtitle Edit writes it.
+            with open(final_file, 'w', encoding=options.get('encoding') if options.get('encoding') in export_options.ENCODINGS
+                      else 'utf-8', newline=export_options.LINE_ENDS.get(options.get('line_ends'), '\n')) as captionate_file:
+                captionate_file.write(legacy.write_captionate(segments, 'clock'))
+
         elif subtitle_format in legacy.SESSION_FORMATS:
             # The player era. The ones counted in frames (AQTitle, Spruce)
             # take the export's rate, or the video's, as MicroDVD does; the
@@ -3034,7 +3121,9 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             # by default); frames at the export's rate, the video's, else 25.
             xml_dialects.save(final_file, segments,
                               options.get('xml_dialect') if options.get('xml_dialect') in xml_dialects.WRITABLE else 'flash',
-                              fps=float(options.get('fps') or VIDEO.get('framerate') or xml_dialects.DEFAULT_FPS))
+                              fps=float(options.get('fps') or VIDEO.get('framerate') or xml_dialects.DEFAULT_FPS),
+                              language=options.get('language') if options.get('text') == 'translation'
+                              and options.get('language') else language)
 
         elif subtitle_format == 'JSONDIALECT':
             # One of the platforms' JSON shapes, the one asked for (Wistia's
@@ -3062,7 +3151,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
             # its timeline (modules.project_export).
             project_export.save(final_file, subtitle_format, SUBTITLE, VIDEO, options.get('project'),
                                 names={key: _(f'export_dialog.project_track_{key}')
-                                       for key in ('video', 'audio', 'background', 'subtitles')})
+                                       for key in ('video', 'audio', 'background', 'subtitles', 'video_layer')})
 
         elif subtitle_format in documents.FORMATS:
             # A document to read, of what the Documents tab chose to hold
@@ -3116,6 +3205,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 theme=subtitle_styles.project_table(SUBTITLE.segments),
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
+                glossaries=SUBTITLE.glossaries,
                 video_url=SUBTITLE.video_url,
                 canvas=SUBTITLE.canvas,
             ))
@@ -3241,6 +3331,7 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                 theme=subtitle_styles.project_table(segments_copy),
                 quality=SUBTITLE.quality,
                 review_settings=SUBTITLE.review_settings,
+                glossaries=SUBTITLE.glossaries,
                 video_url=SUBTITLE.video_url,
                 canvas=SUBTITLE.canvas,
             )

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DCSubtitle Version="1.0">
+  <SubtitleID>38348c61-8661-4440-aad9-a5380beefa42</SubtitleID>
+  <MovieTitle>title</MovieTitle>
+  <ReelNumber>1</ReelNumber>
+  <Language>en</Language>
+  <LoadFont URI="urn:uuid:3dec6dc0-39d0-498d-97d0-928d2eb78391" Id="Font1" />
+    <Font Id="Font1" Color="FFFFFFFF" Effect="border" EffectColor="FF000000" Italic="no" Underlined="no" Script="normal" Size="42">
+    <Subtitle SpotNumber="1" FadeUpTime="0" FadeDownTime="0" TimeIn="00:00:01:000" TimeOut="00:00:03:130">
+      <Text VPosition="8" VAlign="bottom" HAlign="center" Direction="horizontal">Hello world.</Text>
+    </Subtitle>
+    <Subtitle SpotNumber="2" FadeUpTime="0" FadeDownTime="0" TimeIn="00:00:04:000" TimeOut="00:00:06:060">
+      <Text VPosition="14" VAlign="bottom" HAlign="center" Direction="horizontal">Two lines here,</Text>
+      <Text VPosition="8" VAlign="bottom" HAlign="center" Direction="horizontal">second line.</Text>
+    </Subtitle>
+    <Subtitle SpotNumber="3" FadeUpTime="0" FadeDownTime="0" TimeIn="00:00:10:120" TimeOut="00:00:12:000">
+      <Text VPosition="8" VAlign="bottom" HAlign="center" Direction="horizontal"><Font Italic="yes">Italic text.</Font></Text>
+    </Subtitle>
+    <Subtitle SpotNumber="4" FadeUpTime="0" FadeDownTime="0" TimeIn="01:02:03:010" TimeOut="01:02:05:130">
+      <Text VPosition="8" VAlign="bottom" HAlign="center" Direction="horizontal">Past an hour.</Text>
+    </Subtitle>
+  </Font>
+</DCSubtitle>

@@ -19,6 +19,12 @@ start, and a picture a frame while a word moves as it is sung (the
 theme's timing "sung"). So too, in a video, a timed subtitle in a style
 that is not animated: a picture from each word's start, and a frame each
 while a word wipes or pops in, as the preview draws it.
+
+A cue with keyframes (modules.keyframes) is, for a video, a picture a frame
+while a value of it moves, and a picture held from each moment a value
+jumps to the next, drawn at the moment itself; with an animated theme, so
+too between its intro and its outro. A picture for a file cannot move: it
+shows the cue's base values, as a format with no animation writes them.
 """
 
 import os
@@ -29,7 +35,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
 from subtitld.interface import subtitle_renderer
-from subtitld.modules import cue_kinds, markup, subtitle_styles, themes
+from subtitld.modules import cue_kinds, keyframes, markup, subtitle_styles, themes
 from subtitld.modules.segment import text_of, timed_pieces
 
 BATCH = 8                    # subtitles sent to the helper at once
@@ -47,7 +53,8 @@ def moments(segment, fps=None, style_id=None):
     subtitle is drawn in, as draw() takes it."""
     start, end = float(segment['start']), float(segment['end'])
     timing = themes.animation(segment, style_id)
-    if not timing and not (fps and timed_pieces(segment) and cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE):
+    if not timing and not (fps and ((timed_pieces(segment) and cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE)
+                                    or keyframes.moves(segment))):
         return [(start, start, end)]
     settled = min(end, start + timing[0]) if timing else start
     if not fps:
@@ -82,7 +89,17 @@ def middle(first, last, segment, style_id, out, frames):
     starts = sorted({start + piece['start'] for piece in timed_pieces(segment) or []
                      if piece['end'] > piece['start']})
     sung = themes.sung(segment, style_id) if starts else None
-    _through(first, last, starts, [(at, at + sung) for at in starts] if sung else [], out, frames)
+    moving = [(at, at + sung) for at in starts] if sung else []
+    jumps, spans = _keyframe_motion(segment)
+    _through(first, last, sorted(set(starts) | set(jumps)), moving + spans, out, frames)
+
+
+def _keyframe_motion(segment):
+    """(jumps, spans) of `segment`'s keyframes (keyframes.motion) in seconds
+    of the video."""
+    start = float(segment['start'])
+    jumps, spans = keyframes.motion(segment)
+    return [start + at for at in jumps], [(start + a, start + b) for a, b in spans]
 
 
 def still(segment, style_id, out, frames):
@@ -91,18 +108,22 @@ def still(segment, style_id, out, frames):
     `frames` while a word wipes or pops in (its effect, else the style's:
     subtitle_renderer), as the preview draws it."""
     start, end = float(segment['start']), float(segment['end'])
-    pieces = timed_pieces(segment)
-    style = subtitle_styles.get(style_id) if style_id else subtitle_styles.of(segment)
-    speaker = segment.get('speaker') if any(f.get('per_speaker') for f in style.fields) else None
-    attributes = subtitle_styles.html_attributes(style.id, subtitle_styles.values(style.id, speaker))
-    effects = subtitle_renderer._effects(pieces, attributes.get('data-karaoke-effect'))
-    lengths = subtitle_renderer._lengths(pieces, effects)
-    timed = [(piece, effect, length) for piece, effect, length in zip(pieces, effects, lengths)
-             if piece['end'] > piece['start']]
-    starts = sorted({start + piece['start'] for piece, _effect, _length in timed})
-    moving = [(start + piece['start'], start + piece['start'] + length) for piece, effect, length in timed
-              if effect in ('wipe', 'pop')]
-    _through(start, end, starts, moving, out, frames)
+    pieces = timed_pieces(segment) if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE else None
+    starts, moving = [], []
+    if pieces:
+        style = subtitle_styles.get(style_id) if style_id else subtitle_styles.of(segment)
+        speaker = segment.get('speaker') if any(f.get('per_speaker') for f in style.fields) else None
+        attributes = subtitle_styles.html_attributes(style.id, subtitle_styles.values(style.id, speaker))
+        effects = subtitle_renderer._effects(pieces, attributes.get('data-karaoke-effect'))
+        lengths = subtitle_renderer._lengths(pieces, effects)
+        timed = [(piece, effect, length) for piece, effect, length in zip(pieces, effects, lengths)
+                 if piece['end'] > piece['start']]
+        starts = [start + piece['start'] for piece, _effect, _length in timed]
+        moving = [(start + piece['start'], start + piece['start'] + length) for piece, effect, length in timed
+                  if effect in ('wipe', 'pop')]
+    # And, timed or not, while its keyframes move and from each jump.
+    jumps, spans = _keyframe_motion(segment)
+    _through(start, end, sorted(set(starts) | set(jumps)), moving + spans, out, frames)
 
 
 def _through(first, last, starts, moving, out, frames):
@@ -160,6 +181,9 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
     # A style asked for is every subtitle's, whatever theme it has of its own.
     renderer.one_style = style_id is not None
     renderer.fps = fps
+    # A video draws keyframes at each picture's own moment; a picture for a
+    # file cannot move, and shows the cue's base values.
+    renderer.keyframes = subtitle_renderer.KEYFRAMES_EXACT if fps else subtitle_renderer.KEYFRAMES_BASE
     pictures = []
     try:
         style = renderer._style()

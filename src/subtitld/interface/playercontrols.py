@@ -239,6 +239,8 @@ class MusicAudioExtractorThread(QObject):
     response = Signal(dict)
     original = Signal(str)
     error = Signal(str)
+    # How far the separator has got (0..1) with a video just opened; separator_name names it.
+    progress = Signal(float)
     # separate_with(): the stems, still in the run's own folder; its progress (0..1); its failure.
     run_stems_ready = Signal(dict)
     run_progress = Signal(float)
@@ -250,6 +252,7 @@ class MusicAudioExtractorThread(QObject):
         self._decode_thread: _OriginalDecodeThread | None = None
         self._active_provider = None
         self._connected_provider = None
+        self.separator_name = ''
         self._run = None              # the separate_with() in flight: {'provider', 'dir'}
 
     def start(self):
@@ -332,7 +335,10 @@ class MusicAudioExtractorThread(QObject):
         self._disconnect_provider()
         provider.separation_ready.connect(self._on_separation_ready)
         provider.separation_error.connect(self._on_separation_error)
+        provider.progress.connect(self._on_progress)
         self._connected_provider = provider
+        self.separator_name = provider.display_name
+        self.progress.emit(0.0)
 
         provider.separate(
             self.filename,
@@ -363,6 +369,9 @@ class MusicAudioExtractorThread(QObject):
         self.error.emit(message)
         self._disconnect_provider()
 
+    def _on_progress(self, value: float, _message: str) -> None:
+        self.progress.emit(value)
+
     def stop(self) -> None:
         """The project was closed: what is still being decoded or separated
         for its video says nothing more. A separator already at work finishes
@@ -386,10 +395,13 @@ class MusicAudioExtractorThread(QObject):
             provider.separation_ready.disconnect(self._on_separation_ready)
         except (TypeError, RuntimeError):
             pass
-        try:
-            provider.separation_error.disconnect(self._on_separation_error)
-        except (TypeError, RuntimeError):
-            pass
+        for signal, slot in ((provider.separation_error, self._on_separation_error),
+                             (provider.progress, self._on_progress)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
+        self._connected_provider = None
 
     # ------------------------------------------------------------------
     # Separating the open video again with a separator picked for it
@@ -462,7 +474,6 @@ class MusicAudioExtractorThread(QObject):
             except (TypeError, RuntimeError):
                 pass
         return run
-        self._connected_provider = None
 
 
 class QLeftTabBar(QTabBar):
@@ -708,6 +719,9 @@ def load(self):
 
     self.music_voice_separation_thread = MusicAudioExtractorThread(parent=self)
     self.music_voice_separation_thread.response.connect(lambda response: music_voice_separation_thread_finished(response))
+    self.music_voice_separation_thread.response.connect(lambda _response: music_voice_separation_run_ended(self))
+    self.music_voice_separation_thread.error.connect(lambda _message: music_voice_separation_run_ended(self))
+    self.music_voice_separation_thread.progress.connect(lambda value: music_voice_separation_opening_progress(self, value))
     self.music_voice_separation_thread.original.connect(lambda response: music_voice_separation_thread_original_extracted(response))   
 
     def music_voice_separation_run_stems_ready(stems):
@@ -729,7 +743,7 @@ def load(self):
                 os.remove(onsets_cache)
         response['volume'] = (session.VIDEO.get('music_voice_separation') or {}).get('volume', .5)
         music_voice_separation_thread_finished(response)
-        self.music_voice_separation_box.setToolTip('')
+        music_voice_separation_run_ended(self)
         music_voice_separation_slider_changed(self)   # the new tracks take the balance as it is
 
     self.music_voice_separation_thread.run_stems_ready.connect(music_voice_separation_run_stems_ready)
@@ -920,15 +934,19 @@ def load(self):
 
     self.playercontrols_widget_right_top_line.layout().addWidget(self.gap_hbox, 0, Qt.AlignTop)
 
-    # Add a mark · add a title at the playhead (modules.cue_kinds), as the M and T keys on the timeline do.
+    # Add a mark · a title · a video layer at the playhead (modules.cue_kinds), as the M, T and V keys on
+    # the timeline do.
     self.add_mark_title_frame = player_widgets.ActionStrip('add_mark_title_frame', [
         ('add_mark_button', 'add_mark_icon.svg', None),
         ('add_title_button', 'add_title_icon.svg', None),
+        ('add_video_layer_button', 'add_video_layer_icon.svg', None),
     ])
     self.add_mark_button = self.add_mark_title_frame.key('add_mark_button')
     self.add_mark_button.clicked.connect(lambda: add_mark(self, session.SUBTITLE.position or 0))
     self.add_title_button = self.add_mark_title_frame.key('add_title_button')
     self.add_title_button.clicked.connect(lambda: add_title(self, session.SUBTITLE.position or 0))
+    self.add_video_layer_button = self.add_mark_title_frame.key('add_video_layer_button')
+    self.add_video_layer_button.clicked.connect(lambda: add_video_layer(self, session.SUBTITLE.position or 0))
     self.playercontrols_widget_right_top_line.layout().addWidget(self.add_mark_title_frame, 0, Qt.AlignTop)
 
     self.add_remove_subtitle_frame = QWidget()
@@ -1034,13 +1052,13 @@ def load(self):
 
     self.playercontrols_widget_left_bottom_line.layout().addWidget(self.timeline_speaker_container)
 
-    # Whether the timeline shows the marks and the titles (modules.cue_kinds).
+    # Whether the timeline shows the marks, the titles and the video layers (modules.cue_kinds).
     self.timeline_kinds_container = QWidget()
     self.timeline_kinds_container.setObjectName('timeline_kinds_container')
     self.timeline_kinds_container.setLayout(QHBoxLayout())
     self.timeline_kinds_container.layout().setContentsMargins(0, 0, 0, 0)
     self.timeline_kinds_container.layout().setSpacing(0)
-    for kind in (cue_kinds.MARK, cue_kinds.TITLE):
+    for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO):
         button = QPushButton()
         button.setObjectName(f'timeline_show_{kind}s_button')
         button.setCheckable(True)
@@ -1887,6 +1905,7 @@ def update(self):
     update_waveform_style_button(self)
     self.timeline_show_marks_button.setChecked(cue_kinds.shown(cue_kinds.MARK))
     self.timeline_show_titles_button.setChecked(cue_kinds.shown(cue_kinds.TITLE))
+    self.timeline_show_videos_button.setChecked(cue_kinds.shown(cue_kinds.VIDEO))
     timelinescrolling_type_update(self)
     update_snap_buttons(self)
     update_grid_buttons(self)
@@ -2300,6 +2319,57 @@ def playercontrols_play_from_next_start_button_clicked(self):
     update_playercontrols_playpause_button(self)
 
 
+@shortcut('next_keyframe', 'shortcuts.next_keyframe', ['Alt+Right'])
+def next_keyframe_command(self):
+    """The playhead to the next key (interface.keyframe_widgets): of the
+    selected cue when it animates anything, else of any cue."""
+    if _focus_is_text_widget(self):
+        return
+    from subtitld.interface import keyframe_widgets
+    keyframe_widgets.go_to_key(self)
+
+
+@shortcut('previous_keyframe', 'shortcuts.previous_keyframe', ['Alt+Left'])
+def previous_keyframe_command(self):
+    if _focus_is_text_widget(self):
+        return
+    from subtitld.interface import keyframe_widgets
+    keyframe_widgets.go_to_key(self, backwards=True)
+
+
+# What arrow keys move in the widget that has them: a list's row, a
+# slider, a combo's item. The frame step leaves the key to those.
+_ARROW_WIDGETS = ('QAbstractItemView', 'QAbstractSlider', 'QComboBox', 'QAbstractSpinBox',
+                  'QLineEdit', 'QTextEdit', 'QPlainTextEdit', 'QTabBar')
+
+
+def _frame_step_or_arrow(self, frames):
+    """Step the playhead a frame, unless the focused widget moves with the
+    arrows: the shortcut is the window's, so pass the key on to it."""
+    from PySide6 import QtWidgets
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    fw = self.focusWidget()
+    if fw is not None and isinstance(fw, tuple(getattr(QtWidgets, name) for name in _ARROW_WIDGETS)):
+        key = Qt.Key_Right if frames > 0 else Qt.Key_Left
+        modifiers = QApplication.keyboardModifiers()
+        for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(fw, QKeyEvent(kind, key, modifiers))
+        return
+    self.preview_panel_player.frameStep(frames)
+    self.timeline_widget.update()
+
+
+@shortcut('next_frame', 'shortcuts.next_frame', ['Right'])
+def next_frame_command(self):
+    _frame_step_or_arrow(self, 1)
+
+
+@shortcut('previous_frame', 'shortcuts.previous_frame', ['Left'])
+def previous_frame_command(self):
+    _frame_step_or_arrow(self, -1)
+
+
 @shortcut('add_mark_to_current_position', 'shortcuts.add_mark_to_current_position', ['M'])
 def add_mark_command(self):
     if self.focusWidget() is not self.timeline_widget:
@@ -2312,6 +2382,13 @@ def add_title_command(self):
     if self.focusWidget() is not self.timeline_widget:
         return
     add_title(self, session.SUBTITLE.position or 0)
+
+
+@shortcut('add_video_layer_to_current_position', 'shortcuts.add_video_layer_to_current_position', ['V'])
+def add_video_layer_command(self):
+    if self.focusWidget() is not self.timeline_widget:
+        return
+    add_video_layer(self, session.SUBTITLE.position or 0)
 
 
 def add_mark(self, position, category=None):
@@ -2332,6 +2409,18 @@ def add_title(self, position):
         self.timeline_widget._apply_geometry()
     session.SUBTITLE.selected = subtitles.add_title(position=position,
                                                     duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
+    _added_cue(self)
+
+
+def add_video_layer(self, position):
+    """A video layer from `position` on layer 1, selected, its label to be
+    typed; its region is drawn on the picture (VIDEO_LAYERS_PLAN.md)."""
+    if not cue_kinds.shown(cue_kinds.VIDEO):
+        cue_kinds.set_shown(cue_kinds.VIDEO, True)
+        self.timeline_show_videos_button.setChecked(True)
+    session.SUBTITLE.selected = subtitles.add_video_layer(
+        position=position, duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
+    self.timeline_widget._apply_geometry()
     _added_cue(self)
 
 
@@ -3015,12 +3104,26 @@ def music_voice_separation_separate_with(self, provider):
 
 
 def music_voice_separation_run_progress(self, value):
+    """How far the separator has got shows as a bar along the knob's bottom;
+    its tooltip names the separator."""
+    self.music_voice_separation_box.set_progress(value)
     self.music_voice_separation_box.setToolTip(_('playercontrols.separating_with').format(
-        name=getattr(self, '_separation_run_name', ''), percent=int(max(0.0, min(1.0, value)) * 100)))
+        name=getattr(self, '_separation_run_name', '')))
+
+
+def music_voice_separation_opening_progress(self, value):
+    """The separation run when a video is opened: its progress on the knob too."""
+    self._separation_run_name = self.music_voice_separation_thread.separator_name
+    music_voice_separation_run_progress(self, value)
+
+
+def music_voice_separation_run_ended(self):
+    self.music_voice_separation_box.set_progress(None)
+    self.music_voice_separation_box.setToolTip('')
 
 
 def music_voice_separation_run_error(self, message):
-    self.music_voice_separation_box.setToolTip('')
+    music_voice_separation_run_ended(self)
     QMessageBox.warning(self, _('playercontrols.music_voice_separation'),
                         _('playercontrols.separation_failed').format(name=getattr(self, '_separation_run_name', ''), message=message))
 
@@ -3044,7 +3147,7 @@ def music_voice_separation_close(self):
     if track is not None and track in audio_device.tracks:
         audio_device.tracks.remove(track)
     audio_device.original_track = audio_device.background_sound = audio_device.vocals_sound = None
-    self.music_voice_separation_box.setToolTip('')
+    music_voice_separation_run_ended(self)
 
 
 def music_voice_separation_music_icon_clicked(self):
@@ -3214,6 +3317,7 @@ def translate(self):
     self.repeat_playback.setToolTip(_('playercontrols.repeat_playback'))
     self.add_mark_button.setToolTip(_('shortcuts.add_mark_to_current_position'))
     self.add_title_button.setToolTip(_('shortcuts.add_title_to_current_position'))
+    self.add_video_layer_button.setToolTip(_('shortcuts.add_video_layer_to_current_position'))
     self.gap_add_subtitle_button.setToolTip(_('playercontrols.gap_add_subtitle'))
     self.gap_remove_subtitle_button.setToolTip(_('playercontrols.gap_remove_subtitle'))
     self.add_subtitle_button.setToolTip(_('playercontrols.add_subtitle'))
@@ -3252,6 +3356,7 @@ def translate(self):
     self.timeline_show_speaker_tracks_button.setToolTip(_('playercontrols.timeline_show_speaker_tracks'))
     self.timeline_show_marks_button.setToolTip(_('playercontrols.timeline_show_marks'))
     self.timeline_show_titles_button.setToolTip(_('playercontrols.timeline_show_titles'))
+    self.timeline_show_videos_button.setToolTip(_('playercontrols.timeline_show_video_layers'))
     self.playercontrols_record_button.setToolTip(_('record_button.tooltip'))
     # The transcript switch's tooltip depends on whether an engine is installed.
     _update_record_mode_buttons(self)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SubtitleReel xmlns="http://www.smpte-ra.org/schemas/428-7/2007/DCST" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Id>urn:uuid:d6a6381e-cd73-448e-8e73-4587dc4c3146</Id>
+  <ContentTitleText>title</ContentTitleText>
+  <AnnotationText>This is a subtitle file</AnnotationText>
+  <IssueDate>2026-12-12T15:31:59</IssueDate>
+  <ReelNumber>1</ReelNumber>
+  <Language>en</Language>
+  <EditRate>25 1</EditRate>
+  <TimeCodeRate>25</TimeCodeRate>
+  <StartTime>00:00:00:00</StartTime>
+  <LoadFont ID="theFontId">urn:uuid:3dec6dc0-39d0-498d-97d0-928d2eb78391</LoadFont>
+  <SubtitleList>
+    <Font ID="theFontId" Size="42" Weight="normal" Color="FFFFFFFF" Effect="border" EffectColor="FF000000">
+      <Subtitle SpotNumber="1" FadeUpTime="00:00:00:00" FadeDownTime="00:00:00:00" TimeIn="00:00:01:00" TimeOut="00:00:03:12">
+        <Text Vposition="8" Valign="bottom" Halign="center" Direction="ltr">Hello world.</Text>
+      </Subtitle>
+      <Subtitle SpotNumber="2" FadeUpTime="00:00:00:00" FadeDownTime="00:00:00:00" TimeIn="00:00:04:00" TimeOut="00:00:06:06">
+        <Text Vposition="14" Valign="bottom" Halign="center" Direction="ltr">Two lines here,</Text>
+        <Text Vposition="8" Valign="bottom" Halign="center" Direction="ltr">second line.</Text>
+      </Subtitle>
+      <Subtitle SpotNumber="3" FadeUpTime="00:00:00:00" FadeDownTime="00:00:00:00" TimeIn="00:00:10:12" TimeOut="00:00:12:00">
+        <Text Vposition="8" Valign="bottom" Halign="center" Direction="ltr"><Font Italic="yes">Italic text.</Font></Text>
+      </Subtitle>
+      <Subtitle SpotNumber="4" FadeUpTime="00:00:00:00" FadeDownTime="00:00:00:00" TimeIn="01:02:03:01" TimeOut="01:02:05:12">
+        <Text Vposition="8" Valign="bottom" Halign="center" Direction="ltr">Past an hour.</Text>
+      </Subtitle>
+    </Font>
+  </SubtitleList>
+</SubtitleReel>

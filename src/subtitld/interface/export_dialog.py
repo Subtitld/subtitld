@@ -24,27 +24,32 @@ from subtitld.modules import bdn
 from subtitld.modules import burned_video
 from subtitld.modules import chapters
 from subtitld.modules import cue_kinds
+from subtitld.modules import video_layer_export
 from subtitld.modules import csv_export
 from subtitld.modules import dcp
 from subtitld.modules import documents
 from subtitld.modules import dvd_scripts
 from subtitld.modules import edl
+from subtitld.modules import fcpxml
 from subtitld.modules import export_options
 from subtitld.modules import file_io
 from subtitld.modules import hls
 from subtitld.modules import isobmff_text
 from subtitld.modules import markup
 from subtitld.modules import json_dialects
+from subtitld.modules import layouts
 from subtitld.modules import legacy
 from subtitld.modules import lrc
 from subtitld.modules import mcc
 from subtitld.modules import pac
 from subtitld.modules import project_export
+from subtitld.modules import sami
 from subtitld.modules import session
 from subtitld.modules import soft_subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import ttml
 from subtitld.modules import vobsub
+from subtitld.modules import webvtt
 from subtitld.modules import xml_dialects
 from subtitld.modules.segment import text_of, timed_pieces
 
@@ -59,12 +64,27 @@ SUBTITLE_FORMATS = ['SRT', 'VTT', 'HLS', 'CMFT', 'DASH', 'ISMT', 'ASS', 'DFXP', 
 # list: few look for them, and nobody looking for SRT should read past them.
 KARAOKE_FORMATS = ('ULTRASTAR', 'KAR', 'MIDI', 'KBP')
 PLAYER_ERA_FORMATS = tuple(legacy.SESSION_FORMATS)
-FORMAT_GROUPS = (tuple(SUBTITLE_FORMATS), KARAOKE_FORMATS, PLAYER_ERA_FORMATS)
+# The layouts (modules.layouts), last: the long tail of one-layout formats.
+# The text ones take an encoding and line ends, those in frames a rate.
+LAYOUT_FORMATS = tuple(fmt for fmt, layout in layouts.load().items() if layout.write)
+LAYOUT_TEXT = tuple(fmt for fmt in LAYOUT_FORMATS if not layouts.LAYOUTS[fmt].binary)
+LAYOUT_FRAMES = tuple(fmt for fmt in LAYOUT_FORMATS if layouts.LAYOUTS[fmt].frames)
+FORMAT_GROUPS = (tuple(SUBTITLE_FORMATS), KARAOKE_FORMATS, PLAYER_ERA_FORMATS, LAYOUT_FORMATS)
 SUBTITLE_FORMATS = [fmt for group in FORMAT_GROUPS for fmt in group]
 # The player-era formats counted in frames, at the rate chosen.
 PLAYER_ERA_FRAMES = ('AQTITLE', 'SPRUCE', 'ORESME', 'SSTS', 'DVDSS')
 # The dialects of these two, one written at a time: which, an option.
 DIALECTS = {'XMLDIALECT': (xml_dialects, 'xml_dialect'), 'JSONDIALECT': (json_dialects, 'json_dialect')}
+# The layouts these write besides their own, one at a time: {format:
+# ({value: name}, option)}, the shapes of them other programs write
+# (modules.layouts.parity.WRITE_VARIANTS).
+VARIANTS = {'FCPXML': (fcpxml.LAYOUTS, 'fcpxml_layout'), 'SAMI': (sami.LAYOUTS, 'sami_layout'),
+            'VTT': (webvtt.LAYOUTS, 'vtt_layout'), 'TTML': (ttml.NAMESPACES, 'ttml_namespace'),
+            'DFXP': (ttml.NAMESPACES, 'ttml_namespace'), 'DCP': (dcp.SMPTE_EDITIONS, 'dcp_smpte'),
+            'CAPTIONATE': (legacy.CAPTIONATE_TIMES, 'captionate_times')}
+# Both, as the one combo shows them.
+CHOICES = {**{fmt: ({name: module.DIALECTS[name] for name in module.WRITABLE}, key)
+              for fmt, (module, key) in DIALECTS.items()}, **VARIANTS}
 # The formats an editor's timeline reads, frames counted at a rate.
 EDITOR_LISTS = ('EDL', 'EDIUS', 'PREMIERE', 'DETX')
 # The DVD authoring tools' scripts: frames, an encoding and line ends each;
@@ -333,6 +353,9 @@ class _SubtitlesPanel(QWidget):
         self.dcp_standard_combo.combobox.currentIndexChanged.connect(
             lambda _index: self.dcp_rate_combo.setVisible(self.dcp_standard_combo.combobox.currentData() == dcp.SMPTE))
         self.dcp_standard_combo.combobox.currentIndexChanged.connect(self._run_check)
+        # The edition a reel names is SMPTE's alone.
+        self.dcp_standard_combo.combobox.currentIndexChanged.connect(
+            lambda _index: self._show_dialects(self.format_combo.currentText()))
         self.dcp_content_combo.combobox.currentIndexChanged.connect(self._run_check)
         self.layout().addWidget(self.dcp_options)
 
@@ -576,7 +599,7 @@ class _SubtitlesPanel(QWidget):
         _select(self.mpegts_combo, remembered.get('mpegts', hls.MPEGTS))
         _select(self.carriage_combo, remembered.get('mp4_text', 'wvtt'))
         _select(self.delivery_combo, remembered.get('delivery', ''))
-        self._dialects_wanted = {key: remembered.get(key) for _module, key in DIALECTS.values()}
+        self._dialects_wanted = {key: remembered.get(key) for _names, key in CHOICES.values()}
         # The video's frame when there is a video; else the last used, else
         # the DVD frame of the video's rate.
         if not _select(self.vobsub_size_combo, 'video') and not _select(self.vobsub_size_combo, remembered.get('vobsub_size')):
@@ -632,7 +655,7 @@ class _SubtitlesPanel(QWidget):
         fmt = self.format_combo.currentText()
         self._speaker_choices(fmt)
         self.text_options.setVisible(fmt in export_options.TEXT_FORMATS)
-        self.srt_options.setVisible(fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS)
+        self.srt_options.setVisible(fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS + LAYOUT_TEXT)
         # SAMI and FCPXML write the original and the translation as two languages.
         names = {code: name for name, code in session.LANGUAGE_DICT_LIST.items()}
         combo = self.text_combo.combobox
@@ -642,7 +665,7 @@ class _SubtitlesPanel(QWidget):
                 combo.setItemText(index, _('export_dialog.text_both_sami' if fmt in ('SAMI', 'FCPXML') else 'export_dialog.text_both')
                                   .format(language=names.get(language, language)))
         self.sub_options.setVisible(fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS
-                                    + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES)
+                                    + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES + LAYOUT_FRAMES)
         self._show_dialects(fmt)
         # SCC is always 29.97; the editors' formats count at the rate chosen.
         rate = float(self.fps_combo.combobox.currentData() or 0)
@@ -704,17 +727,20 @@ class _SubtitlesPanel(QWidget):
         self._run_check()
 
     def _show_dialects(self, fmt):
-        """The dialects `fmt` writes: the one the file opened was in, else
-        the last chosen, else the first."""
-        self.dialect_options.setVisible(fmt in DIALECTS)
-        if fmt not in DIALECTS:
+        """The dialects (or layouts) `fmt` writes: the one the file opened
+        was in, else the last chosen, else the first."""
+        shown = fmt in CHOICES and not (fmt == 'DCP' and hasattr(self, 'dcp_standard_combo')
+                                        and self.dcp_standard_combo.combobox.currentData() != dcp.SMPTE)
+        self.dialect_options.setVisible(shown)
+        if fmt not in CHOICES:
             return
-        module, key = DIALECTS[fmt]
+        names, key = CHOICES[fmt]
+        self.dialect_combo.setLabel(_('export_dialog.dialect' if fmt in DIALECTS else 'export_dialog.layout'))
         combo = self.dialect_combo.combobox
-        if [combo.itemData(index) for index in range(combo.count())] != list(module.WRITABLE):
+        if [combo.itemData(index) for index in range(combo.count())] != list(names):
             combo.clear()
-            for name in module.WRITABLE:
-                combo.addItem(module.DIALECTS[name], name)
+            for name, label in names.items():
+                combo.addItem(label, name)
         opened = (session.FORMAT.get('options') or {}).get(key) if isinstance(session.FORMAT, dict) else None
         for wanted in (opened, getattr(self, '_dialects_wanted', {}).get(key)):
             if _select(self.dialect_combo, wanted):
@@ -773,8 +799,8 @@ class _SubtitlesPanel(QWidget):
         fmt, choices, options = self.export_choices()
         # The speaker choice as last made: voice tags stay wanted for WebVTT
         # even when another format wrote names before the text.
-        if fmt in DIALECTS:
-            self._dialects_wanted[DIALECTS[fmt][1]] = self.dialect_combo.combobox.currentData()
+        if fmt in CHOICES:
+            self._dialects_wanted[CHOICES[fmt][1]] = self.dialect_combo.combobox.currentData()
         session.CONFIG['export_subtitles'] = dict(choices, format=fmt, speakers=self._speakers_wanted,
                                                   **{key: value for key, value in self._dialects_wanted.items() if value})
         return {'category': 'subtitles', 'format': fmt, 'options': options}
@@ -832,12 +858,12 @@ class _SubtitlesPanel(QWidget):
         if fmt in export_options.TEXT_FORMATS:
             options.update({key: choices[key] for key in ('text', 'language', 'speakers', 'formatting', 'timed')})
             options['offset'] = self.offset_spin.value()
-        if fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS:
+        if fmt in ('SRT', 'SAMI', 'SUB', 'LRC', 'AVID') + DVD_SCRIPTS + PLAYER_ERA_FORMATS + LAYOUT_TEXT:
             options.update(encoding=choices['encoding'], line_ends=choices['line_ends'])
-        if fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES:
+        if fmt in ('SUB', 'PAC', 'FPC', 'CAP', 'LAMBDACAP', 'CAVENA890', 'AVID', 'FCPXML') + DVD_SCRIPTS + VENDOR_FORMATS + tuple(DIALECTS) + EDITOR_LISTS + PLAYER_ERA_FRAMES + LAYOUT_FRAMES:
             options['fps'] = choices['fps']
-        if fmt in DIALECTS:
-            options[DIALECTS[fmt][1]] = self.dialect_combo.combobox.currentData()
+        if fmt in CHOICES:
+            options[CHOICES[fmt][1]] = self.dialect_combo.combobox.currentData()
         if fmt == 'ISMT':
             options['segment_duration'] = choices['segment_duration']
         if fmt == 'EDL':
@@ -1312,6 +1338,10 @@ class _ProjectPanel(QWidget):
         self.video_check = QCheckBox(_('export_dialog.project_video'))
         self.video_check.setVisible(has_video)
         self.layout().addWidget(self.video_check)
+        # The video layers made (modules.video_layer_export), each a clip of its own over the video.
+        self.layers_check = QCheckBox(_('export_dialog.video_layers'))
+        self._has_layers = has_video and video_layer_export.has_layers(segments)
+        self.layout().addWidget(self.layers_check)
         self.speeches_check = QCheckBox(_('export_dialog.project_speeches'))
         self.speeches_check.setVisible(any(s.get('dubbing') for s in segments))
         self.layout().addWidget(self.speeches_check)
@@ -1325,14 +1355,17 @@ class _ProjectPanel(QWidget):
         _select(self.format_combo, remembered.get('format'))
         _select(self.audio_combo, remembered.get('audio', project_export.DEFAULTS['audio']))
         for key, check in (('video', self.video_check), ('speeches', self.speeches_check),
-                           ('subtitles', self.subtitles_check), ('translations', self.translations_check)):
+                           ('subtitles', self.subtitles_check), ('translations', self.translations_check),
+                           ('video_layers', self.layers_check)):
             check.setChecked(bool(remembered.get(key, project_export.DEFAULTS[key])))
         self.subtitles_check.toggled.connect(self._refresh)
+        self.video_check.toggled.connect(self._refresh)
         self.format_combo.combobox.currentIndexChanged.connect(self._refresh)
         self._has_video = has_video
         for combo in (self.format_combo, self.audio_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
-        for check in (self.video_check, self.speeches_check, self.subtitles_check, self.translations_check):
+        for check in (self.video_check, self.speeches_check, self.subtitles_check, self.translations_check,
+                      self.layers_check):
             check.toggled.connect(self.changed)
         self._refresh()
 
@@ -1343,6 +1376,8 @@ class _ProjectPanel(QWidget):
         self.translations_check.setVisible(self._has_translations and self.subtitles_check.isChecked() and
                                            not project_export.FORMATS.get(fmt, {}).get('one_subtitle_track'))
         self.video_check.setVisible(self._has_video and not project_export.FORMATS.get(fmt, {}).get('audio_only'))
+        self.layers_check.setVisible(self._has_layers and not self.video_check.isHidden()
+                                     and self.video_check.isChecked())
 
     def choose(self, fmt):
         _select(self.format_combo, fmt)
@@ -1353,14 +1388,16 @@ class _ProjectPanel(QWidget):
                    'video': self.video_check.isChecked() and not self.video_check.isHidden(),
                    'speeches': self.speeches_check.isChecked() and not self.speeches_check.isHidden(),
                    'subtitles': self.subtitles_check.isChecked(),
-                   'translations': self.translations_check.isChecked() and not self.translations_check.isHidden()}
+                   'translations': self.translations_check.isChecked() and not self.translations_check.isHidden(),
+                   'video_layers': self.layers_check.isChecked() and not self.layers_check.isHidden()}
         return self.format_combo.combobox.currentData(), choices
 
     def get_config(self):
         fmt, choices = self.export_choices()
         remembered = {'format': fmt, 'audio': self.audio_combo.combobox.currentData()}
         for key, check in (('video', self.video_check), ('speeches', self.speeches_check),
-                           ('subtitles', self.subtitles_check), ('translations', self.translations_check)):
+                           ('subtitles', self.subtitles_check), ('translations', self.translations_check),
+                           ('video_layers', self.layers_check)):
             remembered[key] = check.isChecked()
         session.CONFIG['export_project'] = remembered
         return {'category': 'project', 'format': fmt, 'options': {'project': choices}}
@@ -1542,6 +1579,24 @@ class _VideoPanel(QWidget):
         self.style_override.setObjectName('export_dialog_style_override')
         self.style_override.toggled.connect(self.style_combo.setEnabled)
         self.burn_panel.layout().addWidget(self.style_override)
+        # Burned in, the video layers made go in the picture too
+        # (modules.video_layer_export); without the subtitles, the video and
+        # its layers alone.
+        self._has_video_layers = video_layer_export.has_layers(session.SUBTITLE.segments)
+        self.video_layers_check = QCheckBox(_('export_dialog.video_layers'))
+        self.video_layers_check.setObjectName('export_dialog_video_layers')
+        self.video_layers_check.setChecked(bool(remembered.get('video_layers', True)))
+        self.burn_panel.layout().addWidget(self.video_layers_check)
+        self.burn_subtitles_check = QCheckBox(_('export_dialog.burn_subtitles'))
+        self.burn_subtitles_check.setObjectName('export_dialog_burn_subtitles')
+        self.burn_subtitles_check.setChecked(bool(remembered.get('subtitles', True)))
+        self.burn_panel.layout().addWidget(self.burn_subtitles_check)
+        self.video_layers_note = QLabel()
+        self.video_layers_note.setWordWrap(True)
+        self.video_layers_note.setObjectName('export_dialog_video_layers_note')
+        self.burn_panel.layout().addWidget(self.video_layers_note)
+        self.video_layers_check.toggled.connect(self._refresh_video_layers)
+        self.burn_subtitles_check.toggled.connect(self._refresh_video_layers)
         self.quality_row = QWidget()
         line = QHBoxLayout(self.quality_row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -1599,7 +1654,8 @@ class _VideoPanel(QWidget):
                       self.captions_codec_combo, self.tracks_codec_combo, self.tracks_ts_combo, self.codec_combo,
                       self.style_combo, self.quality_combo, self.alpha_size_combo, self.alpha_fps_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
-        for check in (self.captions_teletext, self.tracks_translations, self.tracks_forced, self.style_override):
+        for check in (self.captions_teletext, self.tracks_translations, self.tracks_forced, self.style_override,
+                      self.video_layers_check, self.burn_subtitles_check):
             check.toggled.connect(self.changed)
         self.layout().addWidget(self.video_pages, 0)
         # The chapter marks as the video's chapters (modules.chapters), in
@@ -1677,6 +1733,7 @@ class _VideoPanel(QWidget):
             combobox.blockSignals(False)
             self.codec_combo.setVisible(combobox.count() > 1)
             self.alpha_options.setVisible(burned_video.is_alpha(container))
+            self._refresh_video_layers()
             self._codec_chosen()
             return
         soft = container in soft_subtitles.CONTAINERS
@@ -1685,6 +1742,26 @@ class _VideoPanel(QWidget):
             self._refresh_tracks()
         else:
             self._refresh_captions()
+
+    def _video_layers_offered(self):
+        return self._has_video_layers and not burned_video.is_alpha(self._container())
+
+    def _refresh_video_layers(self, *_args):
+        """The video layers' choices, where there are layers to burn in; the
+        subtitles may be left out only while the layers are in, and those
+        left out (not made, or out of date) are counted."""
+        offered = self._video_layers_offered()
+        self.video_layers_check.setVisible(offered)
+        self.burn_subtitles_check.setVisible(offered)
+        layers_on = offered and self.video_layers_check.isChecked()
+        self.burn_subtitles_check.setEnabled(layers_on)
+        missing = video_layer_export.left_out(session.SUBTITLE.segments, (session.VIDEO or {}).get('filepath')) \
+            if layers_on else 0
+        self.video_layers_note.setText(_('export_dialog.video_layers_left_out').format(count=missing))
+        self.video_layers_note.setVisible(bool(missing))
+        burn_subtitles = not offered or not layers_on or self.burn_subtitles_check.isChecked()
+        self.style_combo.setVisible(burn_subtitles)
+        self.style_override.setVisible(burn_subtitles)
 
     def _codec_chosen(self, *_args):
         """A quality for the codecs that take one; lossless and fixed-rate
@@ -1742,6 +1819,9 @@ class _VideoPanel(QWidget):
             # its own theme, or the project's.
             if self.style_override.isChecked():
                 choices['style'] = self.style_combo.combobox.currentData() or subtitle_styles.DEFAULT_STYLE
+            if self._video_layers_offered():
+                choices['video_layers'] = self.video_layers_check.isChecked()
+                choices['subtitles'] = not choices['video_layers'] or self.burn_subtitles_check.isChecked()
             if burned_video.is_alpha(container):
                 size = str(self.alpha_size_combo.combobox.currentData() or '{}x{}'.format(*burned_video.DEFAULT_SIZE))
                 width, height = (int(value) for value in size.split('x'))
@@ -2660,21 +2740,24 @@ class ExportDialog(utils.SimpleDialog):
             timeline = project_export.collect(
                 session.SUBTITLE, session.VIDEO, choices, project_export.background_path(session.VIDEO),
                 names={key: _(f'export_dialog.project_track_{key}') for key in ('video', 'audio', 'background',
-                                                                                 'subtitles')})
+                                                                                 'subtitles', 'video_layer')})
         except Exception:
             self.preview_panel.show_note(_('export_dialog.preview_failed'))
             return
         stem = os.path.splitext(os.path.basename(session.SUBTITLE.filepath or session.VIDEO.get('filepath')
                                                  or 'subtitle'))[0]
         video = session.VIDEO.get('filepath')
-        sounds = [path for path in timeline.media() if path != video]
+        sounds = [path for path in timeline.media() if path != video and not path.startswith(project_export.LAYER_CLIP)]
         size = sum(os.path.getsize(path) for path in sounds if os.path.isfile(path))
+        layer_clips = sum(len(track.clips) for track in timeline.tracks if track.layer is not None)
         if spec.get('session_folder'):
             files = [f'{stem}/', f'  {stem}.ardour']
         else:
             files = [f'{stem}.{spec["extension"]}']
         if sounds:
             files.append(_('export_dialog.project_sounds').format(count=len(sounds), size=_size_text(size)))
+        if layer_clips:
+            files.append(_('export_dialog.project_layer_clips').format(count=layer_clips))
         segments = session.SUBTITLE.segments
         problems = []
         gone = audio_report.problems('mixdown', segments).get('files_gone') if choices.get('speeches') else 0
@@ -2690,6 +2773,10 @@ class ExportDialog(utils.SimpleDialog):
         moved = sum(len(track.clips) for track in timeline.tracks if track.speaker and track.lane > 1)
         if moved:
             losses.append(_('export_dialog.project_moved').format(count=moved))
+        if choices.get('video_layers') and video:
+            missing = video_layer_export.left_out(segments, video)
+            if missing:
+                losses.append(_('export_dialog.video_layers_left_out').format(count=missing))
         self.preview_panel.show_project(fmt, timeline, files, problems, losses)
 
     def _preview_marks(self):
@@ -2791,7 +2878,7 @@ class ExportDialog(utils.SimpleDialog):
         before it; with none, the cursor itself (the video alone)."""
         position = float(session.SUBTITLE.position or 0)
         drawn = sorted((segment for segment in session.SUBTITLE.segments
-                        if cue_kinds.kind_of(segment) != cue_kinds.MARK and markup.plain(text_of(segment)).strip()),
+                        if cue_kinds.draws_text(segment) and markup.plain(text_of(segment)).strip()),
                        key=lambda segment: float(segment.get('start', 0)))
         under = [segment for segment in drawn if float(segment['start']) <= position < float(segment['end'])]
         after = [segment for segment in drawn if float(segment['start']) > position]
@@ -2829,6 +2916,8 @@ class ExportDialog(utils.SimpleDialog):
             return
         if self._renderer is None:
             self._renderer = subtitle_renderer.SubtitleRenderer(self, disk_cache=None)
+            # Pictures cannot move: drawn with the cues' base values, as the export draws them.
+            self._renderer.keyframes = subtitle_renderer.KEYFRAMES_BASE
             self._renderer.layer_ready.connect(self._picture_ready)
         # Drawn on the export's own frame, as the export draws it.
         self._renderer.size = (int(frame[0]), int(frame[1]))

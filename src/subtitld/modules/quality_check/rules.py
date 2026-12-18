@@ -246,6 +246,28 @@ def check_spelling(cue, context, values, track):
     return []
 
 
+def check_glossary(cue, context, values, track):
+    """A translation that doesn't use a glossary term's translation, or
+    uses one the glossary forbids (modules.glossary). Only translations
+    are checked: the glossary is how the original is translated."""
+    if not track:
+        return []
+    from subtitld.modules import glossary
+    from subtitld.modules.segment import text_of
+    entries = glossary.entries_for(context.language(None), context.language(track))
+    if not entries:
+        return []
+    found = []
+    for finding in glossary.check(textfit.markup.plain(text_of(cue)),
+                                  textfit.markup.plain(text_of_track(cue, track)), entries):
+        if finding['kind'] == glossary.MISSING:
+            found.append(Issue('glossary', 'glossary_missing', cue, track, WARNING,
+                               {'term': finding['source'], 'translation': ' / '.join(finding['term']['targets'])}))
+        else:
+            found.append(Issue('glossary', 'glossary_forbidden', cue, track, WARNING, {'word': finding['word']}))
+    return found
+
+
 # --------------------------------------------------------------------------- #
 # Timing rules                                                                 #
 # --------------------------------------------------------------------------- #
@@ -410,6 +432,7 @@ RULES = {rule.id: rule for rule in (
     Rule('join_lines', 'text', [], check_join_lines, _fix_text),
     Rule('line_breaks', 'text', [], check_line_breaks, _fix_text),
     Rule('spelling', 'text', [], check_spelling, None),
+    Rule('glossary', 'text', [], check_glossary, None),
 )}
 
 # The order fixes are made in when all are: the text first (it changes the
