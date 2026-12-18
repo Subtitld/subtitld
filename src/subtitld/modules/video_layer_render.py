@@ -91,18 +91,26 @@ def _kill(process):
 
 
 def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(), store=None,
-                 cancelled=lambda: False, progress=lambda value: None, processes=None, size=None):
+                 cancelled=lambda: False, progress=lambda value: None, processes=None, size=None, scaled=None):
     """Frames `first` up to `end` of `video_path`, of the area `rect` of the
     picture, as an FFV1 video at `out_path`, with the patches of the renders
     `below` (keys in `store`, lowest first) laid over them. An entry of
     `below` may be (key, matte): that layer is laid through its mask
-    (video_layer_masks.Matte) on a picture of `size` (width, height). The
-    number of frames written (fewer than asked where the video ends)."""
+    (video_layer_masks.Matte) on a picture of `size` (width, height). With
+    `scaled` (width, height), the frames are made that size after cropping
+    (with nothing laid over them: `below` must be empty). The number of
+    frames written (fewer than asked where the video ends)."""
     x, y, w, h = rect
+    scale = ''
+    if scaled:
+        if below:
+            raise ValueError('frames with layers laid over them are not scaled')
+        scale = f',scale={int(scaled[0])}:{int(scaled[1])}:flags=area'
+        w, h = int(scaled[0]), int(scaled[1])
     count = max(1, end - first)
     seek = max(0.0, (first - 0.5) / rate)
     decoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-ss', f'{seek:.6f}', '-i', str(video_path),
-               '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count), '-vf', f'{video_layers.rgb_filter(colors)},crop={w}:{h}:{x}:{y}',
+               '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count), '-vf', f'{video_layers.rgb_filter(colors)},crop={rect[2]}:{rect[3]}:{x}:{y}{scale}',
                '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
     encoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba',
                '-s', f'{w}x{h}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgr0', str(out_path)]
