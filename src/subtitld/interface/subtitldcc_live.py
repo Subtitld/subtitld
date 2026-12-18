@@ -377,7 +377,7 @@ class LiveCard(QWidget):
         shared.addLayout(self.conflicts_box)
         # Who it is shared with: its own header (the owner on a tab hanging from the top-left corner, the
         # title, and for whoever manages it a field adding someone, Enter), then a badge a person, wrapping.
-        from subtitld.interface.left_panel_videoproperties import _FlowLayout
+        from subtitld.interface.flow_layout import FlowLayout as _FlowLayout
         self.members_card = _SectionCard()
         self.members_card.header.setVisible(False)
         self.members_card.header.setChecked(True)          # always open

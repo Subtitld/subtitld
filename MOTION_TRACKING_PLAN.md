@@ -158,6 +158,76 @@ Later add-ons on the same task, from the benchmarks, for when they come:
 | object | OpenCV VitTrack (0.7 MB, Apache-2.0) | 4-6 | people, faces, things; 5 of 6 real targets | jumped to a similar dancer once |
 | accurate | EdgeTAM ONNX (62 MB, Apache-2.0) | ~900 at 4 threads | stayed on targets VitTrack lost | ~4.5 min for 10 s at 30 fps; 24 threads ran 2x slower than 4; int8 broke it |
 
+## Guides (2026-12-16)
+
+The track now lives in a **guide** (modules.guides, VIDEO_LAYERS_PLAN.md,
+Guides), a video layer that is never drawn, so it can be seen, trimmed and
+reused on the timeline. A cue that follows a guide keeps a copy of the part
+of the track its span covers (below), with the guide's id; drawn masks can
+follow too, through their region. A subtitle tracked before guides keeps
+its own track and works as before.
+
+## Links to any one-number property (2026-12-17)
+
+The user chose to keep links **baked into keys** (not computed live at
+render time): the keys stay editable by hand and export like any other.
+A link is now `{'channel', 'property', 'factor'}`:
+
+- **channels**: `x`, `y` (the centre) and `w`, `h` (the tracked box's
+  size), each as its change since the reference frame.
+- **targets**: a subtitle's margins, a drawn mask's region (`region.x`,
+  `.y`, `.w`, `.h`; a size grows about the region's centre), or any
+  registered keyframes property of a number, an angle or a length that the
+  cue's kind may animate (`tracking.targets_for`). Its value on the
+  reference frame is kept in the anchor's `values`; a whole picture of
+  change is 1 of a number, 360 degrees, 100 % of a length (`tracking.UNITS`),
+  times the factor, clamped as the property says.
+- **factor**: 1 when not said; negative goes the other way. One link per
+  channel and property; several links on one property add up.
+
+The link dialog lists one row per link (from the track, what it drives,
+the amount, remove) with Add a link.
+
+A subtitle's opacity, scale and turn (`modules/appearance.py`: 'opacity'
+and 'scale' fields kept only when not 1, the turn `position.rotate.z`) are
+registered too, with defaults (a registered property now says what a cue
+that does not say it holds), drawn by the page (`host.js`, scaled about the
+middle), keyed by hand from the position menu (a key button on each row)
+and kept by USF (`subtitldcc:opacity`, `subtitldcc:scale`). A fifth
+channel, 's', is how many times bigger the tracked box is, less 1: linked
+to the scale with an amount of 1, the subtitle grows as the box does. Not
+yet: titles (their own transform is not registered), effect settings, ASS
+writing opacity and scale.
+
+## Linking a value from its key button (2026-12-17)
+
+The user's call: tracking links nothing by itself. Track motion… only
+fills a guide (a new one over the subtitle's span when it follows none
+under the playhead), and a value is linked on its own: right-click its key
+button, **Link to a guide…**, which offers the tracked guides under the
+playhead (the one it is linked to first). The dialog picks the guide, what
+of its track (across, down, width, height, how many times bigger), the
+amount, and the smoothing and tolerance, which are shared by the cue's
+other values linked to the same guide; the keys are made live, OK keeps
+them in one step, Cancel puts the cue back, and **Unlink from the guide**
+takes that one link away. Any key button gets this (KeyframeButton), so a
+value made keyframeable later can be linked with nothing more, once
+`tracking.targets_for` offers it.
+
+A cue may now follow several guides, one value each at most: its
+'tracking' is a list of copies, one a guide (the dict alone when there is
+one, so files of one guide read as before). Moving or re-tracking a guide
+remakes only its copies. Drawn masks still follow one guide through
+Follow a guide in their menu, with the rows dialog, until they get key
+buttons; a subtitle's own track from before guides keeps Edit the
+tracking….
+
+Since the placement (2026-12-17, VIDEO_LAYERS_PLAN.md), every picture
+layer and mask has key buttons for x, y, width, height and rotation, and
+may follow guides from them like a subtitle; the four region values are
+keyed one by one ('region.x' …), a width or height linked keys x or y too
+(it grows about its centre), and the turn is a one-number property.
+
 ## The track, kept with the cue
 
 A cue that was tracked has a `tracking` dict, absent otherwise, so a cue
@@ -209,9 +279,8 @@ use it), like keyframes.py:
      channel linked across (x to `position.v`) moves that margin by the same
      fraction of the picture (decision 4 with decision 3): 0.1 of the width
      moves `v` by 10 % of the height.
-   - no other targets for now (decision 7); an angle or a number would need
-     a factor, since a fraction of the picture has no natural number of
-     degrees.
+   - a drawn mask's region, or any registered one-number property, with
+     a factor (Links to any one-number property, above).
 5. **Keys**: the per-sample values reduced to the fewest keys that stay
    within `tolerance` (fractions of the picture, default 0.002, about 2 px
    across 1080p), by Ramer-Douglas-Peucker on each property, then free

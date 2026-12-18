@@ -14,6 +14,8 @@ from subtitld.interface import utils
 from subtitld.interface import video_layer_patches
 from subtitld.interface import video_layer_region
 from subtitld.interface import motion_tracking
+from subtitld.interface import scrub_frames
+from subtitld.interface import video_frames
 from subtitld.interface.translation import _
 
 from subtitld.modules import canvas
@@ -28,6 +30,11 @@ from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules.segment import text_of
     
+
+# The playhead this many seconds on from where the subtitles ahead were last
+# rendered from: they are rendered from here (`update_subtitle_layer`).
+PREFETCH_STEP = 0.5
+
 
 def frame_step_position(position, fps, frames=1):
     """Where a step of `frames` frames from `position` lands: the start of
@@ -75,6 +82,14 @@ class PlayerWidget(QWidget):
         widget._video_start_timer.timeout.connect(widget._start_picture)
         widget._picture_at = None
         widget._picture_polls = 0
+        # A dragged playhead's frames, from a small copy of the video
+        # (interface.scrub_frames); and where the subtitles ahead were
+        # last rendered from (`update_subtitle_layer`).
+        widget._scrubber = scrub_frames.Scrubber(widget)
+        widget._prefetched = None
+        # The player's frames, made ready to draw off this thread
+        # (interface.video_frames).
+        widget._frames = video_frames.Scaler(widget)
 
         # Bridge USFX Phase 2 per-member completion to the engine: when a
         # deferred dub WAV lands on disk, ask the engine to preload it
@@ -113,7 +128,17 @@ class PlayerWidget(QWidget):
                 super().__init__()
 
             def paint(self, painter, option, widget):
-                super().paint(painter, option, widget)
+                # The playhead dragged, the copy's frame covers the player's
+                # (the item is the picture's rectangle, no bars): it is not
+                # drawn under it.
+                # Else the player's frame, made ready to draw on a thread of
+                # its own (interface.video_frames; the one before, for the
+                # moment a new one takes to be made); the item draws it
+                # itself only when there is none.
+                scrub_image = outer._scrubber.image
+                made = outer._frames.image if scrub_image is None else None
+                if scrub_image is None and made is None:
+                    super().paint(painter, option, widget)
 
                 # If the QMediaPlayer has nothing in its sink right now (which
                 # happens when playback hits EndOfMedia and Qt clears the last
@@ -122,7 +147,8 @@ class PlayerWidget(QWidget):
                 sink = self.videoSink()
                 current = sink.videoFrame() if sink is not None else None
                 cached = outer._last_video_frame
-                if (current is None or not current.isValid()) and cached is not None and cached.isValid():
+                if (scrub_image is None and made is None and (current is None or not current.isValid())
+                        and cached is not None and cached.isValid()):
                     try:
                         image = cached.toImage()
                     except Exception:
@@ -163,6 +189,25 @@ class PlayerWidget(QWidget):
                     video_rect = QRectF(vx, vy, vw, vh)
                 else:
                     video_rect = QRectF(item_rect)
+
+                # The playhead dragged: the copy's frame of where it is, until
+                # the player's own comes (interface.scrub_frames).
+                ratio = widget.devicePixelRatioF() if widget is not None else 1.0
+                wanted = outer._scrubber.draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
+                outer._frames.resize(video_rect.width() * ratio, video_rect.height() * ratio)
+                picture = scrub_image if scrub_image is not None else made
+                if picture is not None and not shown_canvas:
+                    if picture.size().toTuple() == wanted:
+                        # Made at the size it is drawn: put on whole pixels
+                        # as it is, which is ten times quicker than scaled.
+                        picture.setDevicePixelRatio(ratio)
+                        painter.drawImage(QPointF(round(video_rect.x() * ratio) / ratio,
+                                                  round(video_rect.y() * ratio) / ratio), picture)
+                    else:
+                        painter.save()
+                        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                        painter.drawImage(video_rect, picture)
+                        painter.restore()
 
                 # The video layers' patches for the very frame painted, lowest
                 # layer first, under the titles and subtitles.
@@ -309,6 +354,7 @@ class PlayerWidget(QWidget):
         item = widget._graphics_video_item
 
         def repaint_subtitle():
+            widget._prefetched = None       # what is ahead may have changed
             try:
                 item.update()
             except RuntimeError:            # this preview is gone
@@ -323,6 +369,7 @@ class PlayerWidget(QWidget):
         widget._picture_seen = False
         widget._picture_unavailable_sent = False
         widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
+        widget._frames.ready.connect(widget._graphics_video_item.update)
 
         widget.layout().addWidget(widget._graphics_view, 1)
 
@@ -434,16 +481,27 @@ class PlayerWidget(QWidget):
 
     def update_subtitle_layer(widget):
         session.SUBTITLE.current = subtitles.subtitle_under_current_position()
-        if widget._subtitle_renderer is not None:
-            # The subtitles and the titles ahead; not the marks or video layers, which draw no text.
-            widget._subtitle_renderer.prefetch([item for item in session.SUBTITLE.segments
-                                                if cue_kinds.draws_text(item)],
-                                               (session.SUBTITLE.position or 0.0))
+        renderer = widget._subtitle_renderer
+        # The subtitles and the titles ahead; not the marks or video layers,
+        # which draw no text. Not while the playhead is dragged (the one on
+        # screen is rendered as it is drawn), and not again until the
+        # playhead is PREFETCH_STEP on or the cues, the style or the size
+        # change: a prefetch goes through every cue in the next half minute.
+        if renderer is not None and not widget._scrubber.active():
+            at = session.SUBTITLE.position or 0.0
+            mark = (renderer.size, renderer._style_key)
+            last = widget._prefetched
+            if last is None or last[1] != mark or not 0.0 <= at - last[0] < PREFETCH_STEP:
+                widget._prefetched = (at, mark)
+                renderer.prefetch([item for item in session.SUBTITLE.segments
+                                   if cue_kinds.draws_text(item)], at)
         widget.update()
 
     def _picture_time(widget):
         """The media time of the frame on screen, in seconds: the picture
         the subtitle goes with. The playhead's when there is no frame."""
+        if widget._scrubber.image is not None:
+            return widget._scrubber.time
         frame = widget._last_video_frame
         if frame is not None and frame.isValid() and frame.startTime() >= 0:
             return frame.startTime() / 1_000_000
@@ -476,6 +534,8 @@ class PlayerWidget(QWidget):
             widget._picture_seen = False
             widget._picture_unavailable_sent = False
             widget._media_player.setSource(QUrl.fromLocalFile(str(filepath)))
+            widget._scrubber.set_media(filepath, kind=(session.VIDEO or {}).get('kind'))
+            widget._frames.forget()
             if widget._subtitle_renderer is not None:
                 widget._subtitle_renderer.warm_up()
             # widget._audio_device.load(filepath)
@@ -528,6 +588,16 @@ class PlayerWidget(QWidget):
                           QMediaPlayer.BufferingMedia, QMediaPlayer.EndOfMedia):
             widget._pending_seek_seconds = pos_f
             return
+        # Seeks one after another while paused are a dragged playhead's: the
+        # scrubber shows them and sends the player where the hand rests.
+        if widget.is_paused() and widget._media_player.hasVideo() and not canvas.is_audio():
+            if widget._scrubber.seek(pos_f):
+                session.SUBTITLE.current = subtitles.subtitle_under_current_position()
+                widget._graphics_video_item.update()
+                widget.position_changed_signal.emit()
+                return
+        else:
+            widget._scrubber.drop()
         widget._media_player.setPosition(int(pos_f*1000))
         widget._audio_device.seek(pos_f)
         
@@ -547,6 +617,7 @@ class PlayerWidget(QWidget):
     def play(widget):
         """Play: the sound first, the picture once the sound comes out of
         the device, so they start together rather than the picture leading."""
+        widget._scrubber.settle()
         widget._audio_device.play(session.SUBTITLE.position or 0)
         widget._picture_at = None
         widget._picture_polls = 0
@@ -676,6 +747,8 @@ class PlayerWidget(QWidget):
         if frame.isValid():
             widget._last_video_frame = frame
             widget._picture_seen = True
+            widget._scrubber.frame_shown(frame)
+            widget._frames.submit(frame)
 
     def current_frame(widget):
         """The video's frame on screen, as a QImage, or None (no video, or none decoded yet)."""

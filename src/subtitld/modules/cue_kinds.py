@@ -30,17 +30,19 @@ moved, turned and sized on top of what the theme draws.
 
 A video layer is a stretch of the video an effect changes (VIDEO_LAYERS_
 PLAN.md): its 'layer' (1 the lowest; layers are applied bottom to top,
-under the titles and subtitles), its 'effect' ('<add-on id>/<effect>', or
-'subtitld/<effect>' for one of Subtitld's own; '' while none is chosen) with
-the 'effect_settings' the effect declares, and the 'region' of the picture
-it may change ({'x', 'y', 'w', 'h'}, 0..1 of the picture; None when the
-effect finds its own). Its 'text' is a plain label the user gives it. It
+under the titles and subtitles), its 'effects', a pile run first to last
+(modules.video_layer_chain: each '<add-on id>/<effect>', or
+'subtitld/<effect>' for one of Subtitld's own, with the settings it
+declares), and the 'region' of the picture it may change ({'x', 'y', 'w',
+'h'}, 0..1 of the picture; None for the whole picture, as a new one has). Its 'text' is a plain label the user gives it. It
 draws no text: `draws_text()` is false for it, as for a mark. One whose
 'role' is 'mask' is a mask: it changes nothing itself and says where the
-layers that use it show (modules.video_layer_masks).
+layers that use it show (modules.video_layer_masks). One whose 'role' is
+'guide' is a guide: never drawn, it holds what other cues follow, for now
+a motion track (modules.guides).
 
     {'kind': 'video', 'start': 12.0, 'end': 15.4, 'text': 'Logo', 'layer': 1,
-     'effect': '', 'effect_settings': {},
+     'effects': [{'uid': 'a1b2c3d4', 'id': 'subtitld/fill', 'settings': {}}],
      'region': {'x': 0.8, 'y': 0.05, 'w': 0.15, 'h': 0.1}}
 
 Mark categories are the app's (CONFIG['marks']['categories']): four built
@@ -61,6 +63,7 @@ SUBTITLE = 'subtitle'
 MARK = 'mark'
 TITLE = 'title'
 VIDEO = 'video'
+_OTHER_KINDS = frozenset((MARK, TITLE, VIDEO))
 KINDS = (SUBTITLE, MARK, TITLE, VIDEO)
 # The kinds drawn as text over the picture.
 TEXT_KINDS = (SUBTITLE, TITLE)
@@ -98,12 +101,22 @@ def draws_text(segment):
 def subtitles(segments):
     """The subtitles of `segments`, without its marks, titles and video
     layers."""
-    return [segment for segment in segments or [] if kind_of(segment) == SUBTITLE]
+    # Gone through on every paint: the cues' own 'kind' read straight, for
+    # the dictionaries they are (kind_of for anything else).
+    try:
+        return [segment for segment in segments or [] if segment.get('kind') not in _OTHER_KINDS]
+    except (AttributeError, TypeError):
+        return [segment for segment in segments or [] if kind_of(segment) == SUBTITLE]
 
 
 def of_kind(segments, kind):
     """The cues of `segments` of `kind`, in their order."""
-    return [segment for segment in segments or [] if kind_of(segment) == kind]
+    if kind == SUBTITLE:
+        return subtitles(segments)
+    try:
+        return [segment for segment in segments or [] if segment.get('kind') == kind]
+    except (AttributeError, TypeError):
+        return [segment for segment in segments or [] if kind_of(segment) == kind]
 
 
 def new_mark(start, text='', category=None, end=None):
@@ -129,11 +142,15 @@ def new_title(start, end, text='', theme=None):
             'title_theme': theme, 'title_settings': {}}
 
 
-def new_video_layer(start, end, layer=1, effect='', settings=None, region=None, text=''):
-    """A video layer from `start` to `end` on `layer`."""
+def new_video_layer(start, end, layer=1, effect='', settings=None, region=None, text='', effects=None):
+    """A video layer from `start` to `end` on `layer`; `effect` (with its
+    `settings`) its pile's one effect, or `effects` a whole pile."""
+    from subtitld.modules import video_layer_chain
+    if effects is None:
+        effects = [video_layer_chain.new_entry(effect, settings if isinstance(settings, dict) else None)] \
+            if effect else []
     return {'kind': VIDEO, 'start': round(float(start), 3), 'end': round(float(end), 3), 'text': str(text or ''),
-            'layer': layer_number(layer), 'effect': str(effect or ''),
-            'effect_settings': dict(settings) if isinstance(settings, dict) else {},
+            'layer': layer_number(layer), 'effects': video_layer_chain.clean(effects),
             'region': clean_region(region)}
 
 
@@ -190,10 +207,20 @@ def is_mask(cue):
     return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == MASK_ROLE
 
 
+# A video layer whose role is a guide is never drawn: it holds what other cues
+# follow, a motion track for now (modules.guides).
+GUIDE_ROLE = 'guide'
+
+
+def is_guide(cue):
+    """Whether `cue` is a video layer used as a guide."""
+    return isinstance(cue, dict) and kind_of(cue) == VIDEO and cue.get('role') == GUIDE_ROLE
+
+
 def picture_layers(segments):
-    """The video layers of `segments` that change the picture (not masks),
-    lowest layer first, then by start."""
-    return [cue for cue in video_layers(segments) if not is_mask(cue)]
+    """The video layers of `segments` that change the picture (not masks,
+    not guides), lowest layer first, then by start."""
+    return [cue for cue in video_layers(segments) if not is_mask(cue) and not is_guide(cue)]
 
 
 def layer_numbers(segments):
@@ -217,13 +244,15 @@ def below(cue, segments):
     (VIDEO_LAYERS_PLAN.md, Stacking). Masks are not picture: never below.
     A mask reads the video as it is, with nothing below it: the layers below
     may be masked by it, which would be a loop."""
-    if is_mask(cue):
+    if is_mask(cue) or is_guide(cue):
         return []
+    # A layer that moves may be anywhere (modules.video_layer_place).
+    from subtitld.modules.video_layer_place import reach
     start, end, layer = float(cue['start']), float(cue['end']), layer_of(cue)
     return [other for other in picture_layers(segments)
             if other is not cue and layer_of(other) < layer
             and float(other['start']) < end and float(other['end']) > start
-            and regions_meet(cue.get('region'), other.get('region'))]
+            and regions_meet(reach(cue), reach(other))]
 
 
 # --------------------------------------------------------------------------- #

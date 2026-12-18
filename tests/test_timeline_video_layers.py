@@ -95,6 +95,58 @@ check('an empty stretch of a lane takes nothing (not the subtitle above it)', cl
 hello = session.SUBTITLE.segments[0]
 check('the subtitle still clicks', click(w.box_rect(hello).center().toPoint()), 'Hello')
 
+print('dragged between layers')
+
+
+def drag_cue(cue, to_y, dx=0):
+    start = w.box_rect(cue).center().toPoint()
+    end = QPoint(start.x() + dx, int(to_y))
+    QTest.mouseMove(w, start); QTest.qWait(20)
+    QTest.mousePress(w, Qt.LeftButton, Qt.NoModifier, start); QTest.qWait(20)
+    QTest.mouseMove(w, QPoint(start.x() + dx // 2, int((start.y() + to_y) / 2))); QTest.qWait(20)
+    QTest.mouseMove(w, end); QTest.qWait(20)
+    QTest.mouseRelease(w, Qt.LeftButton, Qt.NoModifier, end); QTest.qWait(20)
+
+
+timing = (low['start'], low['end'])
+drag_cue(low, top3 + h3 / 2)
+check('onto a layer with a cue where it is in time: kept on its own', cue_kinds.layer_of(low), 1)
+drag_cue(low, top3 - h3 / 2)
+check('above the top lane: onto a new layer over it, its time kept',
+      (cue_kinds.layer_of(low), (low['start'], low['end'])), (4, timing))
+w._apply_geometry()
+check('its lane made; the one it left gone once let go', sorted(w.video_lanes), [3, 4])
+start = w.box_rect(low).center().toPoint()
+QTest.mouseMove(w, start); QTest.mousePress(w, Qt.LeftButton, Qt.NoModifier, start)
+(t4, h4) = w.video_lanes[4]
+above = QPoint(start.x(), int(t4 - h4 / 2))
+for _ in range(4):
+    QTest.mouseMove(w, above); QTest.qWait(10)
+check('held above the top lane: one layer up, not more and more', (cue_kinds.layer_of(low), sorted(w.video_lanes)),
+      (5, [3, 4, 5]))
+QTest.mouseRelease(w, Qt.LeftButton, Qt.NoModifier, above); QTest.qWait(20)
+check('let go: the lane it left gone', sorted(w.video_lanes), [3, 5])
+history.history_undo()
+history.history_undo()
+low = next(c for c in session.SUBTITLE.segments if c.get('id') == 'v1')
+high = next(c for c in session.SUBTITLE.segments if c.get('id') == 'v3')
+check('one undo step takes it back', cue_kinds.layer_of(low), 1)
+w._apply_geometry()
+low['start'], low['end'] = 0.2, 1.0
+(top1, h1) = w.video_lanes[1]
+drag_cue(high, top1 + h1 / 2)
+check('onto a lane free where it is in time', cue_kinds.layer_of(high), 1)
+history.history_undo()
+low = next(c for c in session.SUBTITLE.segments if c.get('id') == 'v1')
+high = next(c for c in session.SUBTITLE.segments if c.get('id') == 'v3')
+low['start'], low['end'] = 0.5, 2.0
+w._apply_geometry()
+check('back where it was', (cue_kinds.layer_of(low), cue_kinds.layer_of(high)), (1, 3))
+hello = session.SUBTITLE.segments[0]
+drag_cue(hello, top1 + h1 / 2)
+check('a subtitle dragged down: no layer', 'layer' in hello, False)
+session.SUBTITLE.selected = None
+
 print('hidden')
 cue_kinds.set_shown(cue_kinds.VIDEO, False)
 w._apply_geometry()

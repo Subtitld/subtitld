@@ -1896,6 +1896,39 @@ QScrollArea#left_panel_pages_scroll {
     background: transparent;
 }
 
+/* A picture layer's mask Invert, inside the mask's choice, on its label's
+   darker segment before the label. */
+/* How Shapes are placed on the preview, under its shapes. */
+QLabel#video_layer_shapes_hint {
+    color: #8aa0b2;
+    font-size: 11px;
+}
+
+/* A layer's placement fields: room for "-400.0 %" besides the arrows. */
+#video_layer_place_box QDoubleSpinBox {
+    min-width: 62px;
+}
+
+QPushButton#video_layer_mask_invert_button {
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    min-width: 22px;
+    max-width: 22px;
+    min-height: 20px;
+    max-height: 20px;
+    margin-left: 3px;
+    padding: 0;
+}
+
+QPushButton#video_layer_mask_invert_button:hover {
+    background-color: #3e5363;
+}
+
+QPushButton#video_layer_mask_invert_button:checked {
+    background-color: #5a7489;
+}
+
 QPushButton[class="subtitle_formatting_button"] {
     background: transparent;
     border: 0;

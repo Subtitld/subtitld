@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import numpy as np
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 from PySide6.QtCore import QRect, QRectF, QPointF
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtTest import QTest
 app = QApplication([])
 from subtitld.modules import session, utils
@@ -276,5 +276,40 @@ check('  the dubbed subtitle drawn too', sorted(set(subtitles_drawn(got))), [401
 del session.SUBTITLE.segments[401]['dubbing']
 session.CONFIG['dubbing'] = {}
 
+print()
+print('a dragged playhead: the strip it left and the one it is in')
+# The playhead dragged repaints where it was and where it is
+# (Timeline.update_playhead), one paint for both: the subtitles between the
+# two, in neither strip, are not drawn.
+left_strip = QRect(int(802.5 * wpp) - 10, 0, 20, widget.height())       # in subtitle 401
+right_strip = QRect(int(810.5 * wpp) - 10, 0, 20, widget.height())      # in subtitle 405
+check('the strips reach into subtitles 401 and 405 alone',
+      subtitles_within(left_strip.left(), left_strip.right() + 1) + subtitles_within(right_strip.left(), right_strip.right() + 1),
+      [401, 405])
+event_spans.clear()
+drawn = []
+widget.repaint(QRegion(left_strip).united(QRegion(right_strip)))
+got, drawn = drawn, None
+check('  painted without an error', getattr(widget, '_last_paint_error', None), None)
+check('  draws 401 and 405, not the three between', subtitles_drawn(got), [401, 405])
+
+asked = []
+_update = widget.update
+widget.update = lambda *args: asked.append(QRect(args[0]) if args else None)
+session.SUBTITLE.position = 810.5
+widget.update_playhead(802.5 * wpp)
+widget.update = _update
+reach_left, reach_right = widget.playhead_reach()
+check('  update_playhead asks for two strips, not the whole timeline', len(asked), 2)
+check('  one around where the playhead was',
+      any(rect is not None and rect.left() <= int(802.5 * wpp) - reach_left and rect.right() >= int(802.5 * wpp) + reach_right - 1
+          for rect in asked), True)
+check('  one around where it is',
+      any(rect is not None and rect.left() <= int(810.5 * wpp) - reach_left and rect.right() >= int(810.5 * wpp) + reach_right - 1
+          for rect in asked), True)
+check('  each a strip, not the stretch between them', all(rect is not None and rect.width() < 200 for rect in asked), True)
+session.SUBTITLE.position = CURSOR
+
+print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)

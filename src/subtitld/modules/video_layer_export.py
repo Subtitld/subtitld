@@ -13,8 +13,11 @@ YUV by the same matrix and range before it is laid over, and the video is
 tagged with them (video_tag), so a patch that copies the picture leaves it
 as it was, and the frames no layer changes keep their pixels.
 
-A layer that is not made, or out of date, is left out, as the preview
-leaves it out; `left_out()` counts them for the export dialog to say so.
+An export lays the renders made at the video's own size (`full`; made for
+it first by video_layer_render.make_full()), the dialog's preview those
+the preview shows. A layer that is not made, or out of date, is left out,
+as the preview leaves it out; `left_out()` counts them for the export
+dialog to say so.
 A layer with a mask is laid through it (modules.video_layer_masks), in the
 track and in its clip; masks themselves are not layers here.
 
@@ -32,14 +35,18 @@ import subprocess
 import tempfile
 import shutil
 
-from subtitld.modules import cue_kinds, video_layer_masks, video_layer_store, video_layers
+from subtitld.modules import (cue_kinds, video_layer_chain, video_layer_masks, video_layer_place, video_layer_store,
+                              video_layers)
 
 
-def ready_layers(segments, video_path, rate=None):
-    """[{'key', 'store', 'first', 'end', 'width', 'height', 'matte'}] of the
-    picture layers of `segments` whose render is made for `video_path`,
-    lowest layer first; 'matte' is the video_layer_masks.Matte a masked one
-    is laid through, None for one with no mask."""
+def ready_layers(segments, video_path, rate=None, full=False):
+    """[{'key', 'store', 'first', 'end', 'width', 'height', 'matte', 'place'}]
+    of the picture layers of `segments` whose render is made for
+    `video_path`, lowest layer first; 'matte' is the video_layer_masks.Matte
+    a masked one is laid through, None for one with no mask; 'place' the
+    video_layer_place.Placement of one that moves, else None. `full`: the renders at
+    the video's own size, else the preview's (or the video's own size's,
+    when only that one is made)."""
     fingerprint = video_layers.media_fingerprint(video_path)
     store = video_layer_store.for_media(fingerprint)
     if store is None:
@@ -47,29 +54,43 @@ def ready_layers(segments, video_path, rate=None):
     rate = rate or video_layers.fps()
     out = []
     for cue in cue_kinds.picture_layers(segments):
-        if not cue.get('effect'):
+        if not video_layer_chain.has_effects(cue):
             continue
-        key = video_layers.render_key(cue, segments, fingerprint, rate)
-        render = store.render(key)
-        if render is None or render['state'] != video_layer_store.READY:
+        # The preview's size, or the video's own when only that one is made.
+        for size in ((True,) if full else (False, True)):
+            key = video_layers.render_key(cue, segments, fingerprint, rate, full=size)
+            render = store.render(key)
+            if render is not None and render['state'] == video_layer_store.READY:
+                break
+        else:
             continue
         out.append({'key': key, 'store': store, 'first': render['first'], 'end': render['end'],
                     'width': render['width'], 'height': render['height'],
-                    'matte': video_layer_masks.matte_for(cue, segments, rate, store, fingerprint)})
+                    'matte': video_layer_masks.matte_for(cue, segments, rate, store, fingerprint, full=size),
+                    'place': video_layer_place.placement_for(cue, rate)})
     return out
 
 
 def left_out(segments, video_path, rate=None):
-    """How many video layers with an effect are not in `ready_layers()`."""
-    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if cue.get('effect')]
-    if not with_effect:
-        return 0
-    return len(with_effect) - len(ready_layers(segments, video_path, rate))
+    """How many video layers with an effect cannot go into an export: not
+    made at the video's own size, and their pile cannot be made here (an
+    effect of it is not on this computer). The others are made for it."""
+    from subtitld.modules import video_layer_render
+    fingerprint = video_layers.media_fingerprint(video_path)
+    store = video_layer_store.for_media(fingerprint)
+    rate = rate or video_layers.fps()
+
+    def made(cue):
+        return store is not None and store.ready(video_layers.render_key(cue, segments, fingerprint, rate, full=True))
+
+    return sum(1 for cue in cue_kinds.picture_layers(segments)
+               if video_layer_chain.has_effects(cue) and not made(cue)
+               and isinstance(video_layer_render.steps_of(cue), str))
 
 
 def has_layers(segments):
     """Whether `segments` has video layers with an effect at all."""
-    return any(cue.get('effect') for cue in cue_kinds.picture_layers(segments or []))
+    return any(video_layer_chain.has_effects(cue) for cue in cue_kinds.picture_layers(segments or []))
 
 
 def layer_track(layers, size, fps, duration, folder, offset=0.0):
@@ -112,6 +133,12 @@ def layer_track(layers, size, fps, duration, folder, offset=0.0):
             picture = QImage.fromData(data, codec.upper())
             if picture.isNull():
                 continue
+            if layer.get('place') is not None:
+                # Where it is laid at this frame (modules.video_layer_place).
+                picture, x, y = layer['place'].lay(picture, x, y, frame, layer['width'], layer['height'])
+                if picture is None:
+                    continue
+                w, h = picture.width(), picture.height()
             if layer.get('matte') is not None:
                 # Laid through its mask (modules.video_layer_masks), as the preview shows it.
                 picture = layer['matte'].apply(picture, x, y, frame, layer['width'], layer['height'])

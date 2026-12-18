@@ -133,9 +133,12 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect', 'role', 'mask_shape')
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'role', 'mask_shape', 'rotation')
               if key in cue}
-    for key in ('title_settings', 'title_transform', 'effect_settings', 'region', 'mask'):
+    if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
+        from subtitld.modules import video_layer_chain
+        fields['effects'] = video_layer_chain.copied(cue)
+    for key in ('title_settings', 'title_transform', 'region', 'mask'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
     if isinstance(cue.get('mask_points'), list):
@@ -694,8 +697,7 @@ def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
     subtitles."""
     fields = cue_kinds.new_video_layer(position, position + duration, layer=layer)
     return add_subtitle(position=position, duration=duration, text=text,
-                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effect', 'effect_settings',
-                                                                  'region')})
+                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effects', 'region')})
 
 
 def add_title(position=0.0, duration=3.0, text=''):

@@ -31,6 +31,7 @@ import os
 import re
 
 from subtitld.modules import canvas as canvas_module
+from subtitld.modules import appearance
 from subtitld.modules import cue_kinds
 from subtitld.modules import glossary
 from subtitld.modules import karaoke
@@ -40,7 +41,9 @@ from subtitld.modules import markup
 from subtitld.modules import position as subtitld_position
 from subtitld.modules import review
 from subtitld.modules import tracking
+from subtitld.modules import video_layer_chain
 from subtitld.modules import video_layer_masks
+from subtitld.modules import video_layer_place
 from subtitld.modules import xmltree
 from subtitld.modules.video_link import web_link
 from subtitld.modules.segment import EFFECTS, LEVELS, text_of, timed_pieces
@@ -87,6 +90,9 @@ SUBTITLDCC_BIDI = 'subtitldcc:bidi'
 # Written down the picture, in columns (modules.position). USF has no word
 # for it either.
 SUBTITLDCC_WRITING = 'subtitldcc:writing'
+# How opaque and how big it is drawn (modules.appearance), when not 1.
+SUBTITLDCC_OPACITY = 'subtitldcc:opacity'
+SUBTITLDCC_SCALE = 'subtitldcc:scale'
 # A subtitle timed word by word (modules.segment) is a <karaoke>, each piece
 # after a <k t="…"/> giving its length in milliseconds, a <k> with no text
 # after it a pause, as USF has it. How a piece lights up and the level it
@@ -683,6 +689,9 @@ class USFReader():
             subtitle['bidi'] = element.attrs[SUBTITLDCC_BIDI]
         if element.attrs.get(SUBTITLDCC_WRITING) in subtitld_position.WRITING_MODES:
             subtitle['writing'] = element.attrs[SUBTITLDCC_WRITING]
+        for key, attribute in ((appearance.OPACITY, SUBTITLDCC_OPACITY), (appearance.SCALE, SUBTITLDCC_SCALE)):
+            if element.attrs.get(attribute):
+                appearance.store(subtitle, key, element.attrs[attribute])
         if element.attrs.get(SUBTITLDCC_LOOK):
             try:
                 subtitld_look.store(subtitle, json.loads(element.attrs[SUBTITLDCC_LOOK]))
@@ -875,20 +884,28 @@ def _video_layer_element(layer):
         attributes['id'] = str(layer['id'])
     attributes.update({'start': format_time(float(layer['start'])), 'stop': format_time(float(layer['end'])),
                        'layer': str(cue_kinds.layer_of(layer))})
-    if layer.get('effect'):
-        attributes['effect'] = str(layer['effect'])
     body = {}
     if str(layer.get('text') or '').strip():
         body['label'] = str(layer['text']).strip()
-    if layer.get('effect_settings'):
-        body['settings'] = layer['effect_settings']
+    effects = video_layer_chain.clean(video_layer_chain.effects_of(layer))
+    if effects:
+        body['effects'] = effects
     region = cue_kinds.clean_region(layer.get('region'))
     if region:
         body['region'] = region
     if keyframes.of(layer):
         body['animation'] = keyframes.of(layer)
+    # Its turn (modules.video_layer_place): an older app lays it unturned.
+    if video_layer_place.rotation(layer):
+        body['rotation'] = video_layer_place.rotation(layer)
+    # A guide's track, or the copy a mask follows (modules.guides).
+    if tracking.tracked(layer):
+        body['tracking'] = tracking.stored(layer)
+    # Guides: an older app reads one as a layer with no effect, drawing nothing.
+    if cue_kinds.is_guide(layer):
+        body['role'] = cue_kinds.GUIDE_ROLE
     # Masks (VIDEO_LAYERS_PLAN.md, Masks): an older app reads a drawn mask as a layer with no effect.
-    if cue_kinds.is_mask(layer):
+    elif cue_kinds.is_mask(layer):
         body['role'] = cue_kinds.MASK_ROLE
         shape = video_layer_masks.clean_shape(layer.get('mask_shape'))
         if shape:
@@ -917,15 +934,23 @@ def _read_video_layer(element):
         body = {}
     body = body if isinstance(body, dict) else {}
     settings = body.get('settings')
+    # A layer written before piles has one 'effect' (an attribute) and its 'settings'.
     layer = cue_kinds.new_video_layer(start, max(start, end), layer=element.attrs.get('layer'),
                                       effect=element.attrs.get('effect') or '',
                                       settings=settings if isinstance(settings, dict) else None,
+                                      effects=body.get('effects') if isinstance(body.get('effects'), list) else None,
                                       region=body.get('region'),
                                       text=body.get('label') if isinstance(body.get('label'), str) else '')
     if element.attrs.get('id'):
         layer['id'] = element.attrs['id']
     keyframes.store(layer, body.get('animation'))
-    if body.get('role') == cue_kinds.MASK_ROLE:
+    video_layer_place.adopt(layer)
+    if isinstance(body.get('rotation'), (int, float)) and not isinstance(body.get('rotation'), bool):
+        video_layer_place.set_rotation(layer, body['rotation'])
+    tracking.store(layer, body.get('tracking'))
+    if body.get('role') == cue_kinds.GUIDE_ROLE:
+        layer['role'] = cue_kinds.GUIDE_ROLE
+    elif body.get('role') == cue_kinds.MASK_ROLE:
         layer['role'] = cue_kinds.MASK_ROLE
         shape = video_layer_masks.clean_shape(body.get('shape'))
         if shape:
@@ -1029,6 +1054,8 @@ class USFWriter():
                        or subtitle.get('hidden') or subtitle.get('look')
                        or subtitle.get('direction') or subtitle.get('bidi')
                        or subtitld_position.writing(subtitle)
+                       or subtitle.get('animation') or subtitle.get('tracking')
+                       or appearance.drawn(subtitle) is not None
                        for subtitle in subtitles) \
                 or str(metadata.get('copyright') or '').strip() or source_language or web_link(video_url) or canvas:
             usf['xmlns:subtitldcc'] = SUBTITLDCC_NAMESPACE
@@ -1150,6 +1177,10 @@ class USFWriter():
             new_sub[SUBTITLDCC_BIDI] = subtitle['bidi']
         if text_override is None and subtitld_position.writing(subtitle):
             new_sub[SUBTITLDCC_WRITING] = subtitld_position.writing(subtitle)
+        if text_override is None and appearance.opacity(subtitle) != 1.0:
+            new_sub[SUBTITLDCC_OPACITY] = f'{appearance.opacity(subtitle):g}'
+        if text_override is None and appearance.scale(subtitle) != 1.0:
+            new_sub[SUBTITLDCC_SCALE] = f'{appearance.scale(subtitle):g}'
         if text_override is None and subtitld_look.of(subtitle):
             new_sub[SUBTITLDCC_LOOK] = json.dumps(subtitld_look.of(subtitle), separators=(',', ':'), sort_keys=True)
         kind = cue_kinds.kind_of(subtitle)
@@ -1157,8 +1188,8 @@ class USFWriter():
             new_sub[SUBTITLDCC_THEME] = subtitle['theme']
         if text_override is None and keyframes.of(subtitle):
             new_sub[SUBTITLDCC_ANIMATION] = _json(keyframes.of(subtitle))
-        if text_override is None and tracking.of(subtitle):
-            new_sub[SUBTITLDCC_TRACKING] = _json(tracking.of(subtitle))
+        if text_override is None and tracking.tracked(subtitle):
+            new_sub[SUBTITLDCC_TRACKING] = _json(tracking.stored(subtitle))
         if text_override is None and review.states(subtitle):
             new_sub[SUBTITLDCC_REVIEW] = json.dumps(review.states(subtitle), separators=(',', ':'), sort_keys=True,
                                                     ensure_ascii=False)
