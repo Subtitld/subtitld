@@ -692,6 +692,7 @@ class Timeline(QWidget):
         # Whether the current subtitle drag has pushed its undo step: a drag
         # is one step, not one per mouse move.
         widget.subtitle_drag_recorded = False
+        widget._snap_points = None
         widget.subtitle_height = 50
         widget.subtitle_y = 55
         widget.offset = 0.0
@@ -2849,6 +2850,7 @@ class Timeline(QWidget):
 
         widget.is_cursor_pressing = True
         widget.subtitle_drag_recorded = False
+        widget._snap_points = None
         session.SUBTITLE.selected = None
 
         for subtitle in session.SUBTITLE.segments:
@@ -3397,6 +3399,13 @@ class Timeline(QWidget):
             from subtitld.modules import history
             dragged = session.SUBTITLE.selected
             timing = (dragged['start'], dragged['end'])
+            # A video element also snaps to the playhead and to the edges of
+            # the cues on the other layers and lanes; its own layer's neighbours
+            # stay the limits they are for a subtitle.
+            snap_value = session.CONFIG.get('timeline', {}).get('snap_value', .1)
+            minimum_width = session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)
+            video_points = widget._video_snap_points(dragged) if (cue_kinds.kind_of(dragged) == cue_kinds.VIDEO
+                                                                  and session.CONFIG.get('timeline', {}).get('snap', True)) else ()
             top = history.top_snapshot()
             record = not widget.subtitle_drag_recorded
 
@@ -3405,6 +3414,8 @@ class Timeline(QWidget):
                 if not start_position > (end - session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)):
                     if not (bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed) and round(last['end'] + .001, 3) == round(session.SUBTITLE.selected['start'], 3)) and session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_limits', True) and (last['end'] + session.CONFIG.get('timeline', {}).get('snap_value', .1)) > start_position:
                         subtitles.move_start_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=last['end'] + 0.001, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
+                    elif video_points and (point := _nearest_point(video_points, start_position, snap_value)) is not None and point <= end - minimum_width:
+                        subtitles.move_start_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=point, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
                     elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                         if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                             nearest_frame = round(start_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3429,6 +3440,8 @@ class Timeline(QWidget):
                 if not end_position < (session.SUBTITLE.selected['start'] + session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)):
                     if not (bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed) and round(end_position, 3) >= round(nextsub['start'] - 0.001, 3)) and session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_limits', True) and (nextsub['start'] - session.CONFIG.get('timeline', {}).get('snap_value', .1)) < end_position:
                         subtitles.move_end_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=(nextsub['start'] - 0.001), move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
+                    elif video_points and (point := _nearest_point(video_points, end_position, snap_value)) is not None and point >= session.SUBTITLE.selected['start'] + minimum_width:
+                        subtitles.move_end_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=point, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
                     elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                         if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                             nearest_frame = round(end_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3453,6 +3466,8 @@ class Timeline(QWidget):
                         subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=nextsub['start'] - (session.SUBTITLE.selected['end'] - session.SUBTITLE.selected['start']) - 0.001, record=record)
                     else:
                         subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=last['end'] + 0.001, record=record)
+                elif video_points and session.CONFIG.get('timeline', {}).get('snap_moving', True) and (moved := _moved_to_point(video_points, start_position, session.SUBTITLE.selected['end'] - session.SUBTITLE.selected['start'], snap_value)) is not None:
+                    subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=moved, record=record)
                 elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                     if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                         nearest_frame = round(start_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3555,6 +3570,21 @@ class Timeline(QWidget):
             if top - height - 2 <= y < top and number < cue_kinds.MAX_LAYER:
                 return number + 1
         return None
+
+    def _video_snap_points(widget, cue):
+        """What a dragged video element snaps to besides its own layer's
+        neighbours: the playhead, and the start and end of every other cue,
+        on any layer or lane. Gathered once a drag (none of them moves while
+        it lasts), sorted."""
+        if widget._snap_points is not None and widget._snap_points[0] is cue:
+            return widget._snap_points[1]
+        points = {float(session.SUBTITLE.position or 0.0)}
+        for other in session.SUBTITLE.segments:
+            if other is not cue:
+                points.add(float(other['start']))
+                points.add(float(other['end']))
+        widget._snap_points = (cue, sorted(points))
+        return widget._snap_points[1]
 
     def _drag_to_layer(widget, cue, y):
         """Put the video layer being dragged on the layer under `y`, when
@@ -4740,6 +4770,26 @@ WAVEFORM_TILES_BYTES = 32 * 1024 * 1024
 
 _VERTICAL_ALIGNMENT = {'top': Qt.AlignTop, 'center': Qt.AlignVCenter, 'bottom': Qt.AlignBottom}
 _LINE_STYLES = {'solid': Qt.SolidLine, 'dashed': Qt.DashLine, 'dotted': Qt.DotLine}
+
+
+def _nearest_point(points, value, reach):
+    """The point of the sorted `points` nearest `value`, if nearer than
+    `reach`; else None."""
+    index = bisect(points, value)
+    near = [point for point in points[max(0, index - 1):index + 1] if abs(point - value) < reach]
+    return min(near, key=lambda point: abs(point - value)) if near else None
+
+
+def _moved_to_point(points, start, length, reach):
+    """Where a cue `length` long, its start dragged to `start`, goes when
+    either of its edges comes nearer a point than `reach`: the nearer of the
+    two; else None."""
+    found = []
+    for edge in (0.0, length):
+        point = _nearest_point(points, start + edge, reach)
+        if point is not None:
+            found.append(point - edge)
+    return min(found, key=lambda moved: abs(moved - start)) if found else None
 
 
 def _timed_split_halves(widget, subtitle):

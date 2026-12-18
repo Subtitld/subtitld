@@ -893,6 +893,13 @@ def timing_edited(self, which):
     _update_preview(self)
 
 
+def brings_playhead(cue):
+    """Whether selecting `cue` while paused brings the playhead into it, when
+    it is outside: a subtitle, mark or title does, so its text shows; a video
+    element leaves the playhead where it is."""
+    return cue_kinds.kind_of(cue) != cue_kinds.VIDEO
+
+
 def video_layer_changed(self, panel=False):
     """The selected video layer's layer, effect or region changed."""
     session.set_unsaved(True)
@@ -1142,7 +1149,7 @@ def update(self):
             textedit.setAlignment(qalignment)
             textedit.blockSignals(False)
 
-        if self.preview_panel_player.is_paused():
+        if self.preview_panel_player.is_paused() and brings_playhead(session.SUBTITLE.selected):
             position = session.SUBTITLE.position or 0
             outside = position > session.SUBTITLE.selected['end'] or position < session.SUBTITLE.selected['start']
             if outside:
