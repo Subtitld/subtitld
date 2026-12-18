@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget, QLabel, QHBoxLayo
 from PySide6.QtCore import Qt, QTimer, Signal
 
 from subtitld.interface import left_panel
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.interface import utils
 from subtitld.interface import spelling_highlighter
@@ -75,8 +76,6 @@ def _audio_source_for_transcription():
 # built-in used, so earlier downloads are reused. Every engine's picker
 # entry is auto-populated through ``_GenericASRPanel``; no bespoke widget
 # is needed because settings live entirely in the AddonsDialog config UI.
-
-LANGUAGE_DESCRIPTIONS = session.LANGUAGE_DICT_LIST.keys()
 
 
 class _GenericASRPanel(QWidget):
@@ -432,8 +431,9 @@ def _track_language(track):
     """A subtitle track's language by name: "Portuguese" for "por", the
     country too only when the track names one ("pt-BR"); else the code it
     gives, or ''."""
-    for name, code in session.LANGUAGE_DICT_LIST.items():
+    for code in session.LANGUAGE_DICT_LIST.values():
         if track.get('language') and code == track['language']:
+            name = translation.language_name(code)
             return name if '-' in track.get('language_tag', '').replace('_', '-') else name.split(' (')[0]
     return track.get('language_tag', '')
 
@@ -896,7 +896,8 @@ def load(self):
     # Import button. See _populate_asr_addons.
 
     self.global_panel_import_language_combobox = utils.LabeledComboBox()
-    self.global_panel_import_language_combobox.addItems(LANGUAGE_DESCRIPTIONS)
+    # Named in the interface's language, the code as each one's data.
+    translation.fill_language_combobox(self.global_panel_import_language_combobox.combobox)
     self.global_panel_import_language_combobox.activated.connect(lambda: global_panel_import_language_combobox_activated(self))
     content_layout.addWidget(self.global_panel_import_language_combobox, 1)
 
@@ -974,12 +975,9 @@ def show(self):
 
 def _show_language(self):
     """The language combobox on the project's language."""
-    selected_language_name = 'English (United States)'
-    for language_name, language_code in session.LANGUAGE_DICT_LIST.items():
-        if language_code == session.SUBTITLE.language:
-            selected_language_name = language_name
-            break
-    self.global_panel_import_language_combobox.setCurrentText(selected_language_name)
+    combobox = self.global_panel_import_language_combobox.combobox
+    index = combobox.findData(session.SUBTITLE.language)
+    combobox.setCurrentIndex(index if index >= 0 else max(0, combobox.findData('en-us')))
 
 
 def update(self):
@@ -1018,7 +1016,7 @@ def hide(self):
 
 
 def global_panel_import_language_combobox_activated(self):
-    chosen = session.LANGUAGE_DICT_LIST[self.global_panel_import_language_combobox.currentText()]
+    chosen = self.global_panel_import_language_combobox.combobox.currentData()
     session.SUBTITLE.language = chosen
     # The subtitles are checked in the new language.
     spelling_highlighter.refresh()
@@ -1208,6 +1206,7 @@ def _import_subtitles_from_file(self):
 
 def translate(self):
     self.global_panel_import_language_combobox.setLabel(_('transcription_panel.language'))
+    translation.fill_language_combobox(self.global_panel_import_language_combobox.combobox)
     _label_start_button(self)
     self.global_panel_import_engine_combobox.setLabel(_('transcription_panel.engine'))
     if hasattr(self, 'transcription_scope'):

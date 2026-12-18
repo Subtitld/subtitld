@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QProgressBar
 
 from subtitld.interface import utils
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import picture_ocr, session
 
@@ -89,8 +90,7 @@ def run(window, make_job, name, language, engine):
 
     languages = utils.LabeledComboBox()
     languages.setLabel(_('picture_ocr.language'))
-    for title, code in session.LANGUAGE_DICT_LIST.items():
-        languages.combobox.addItem(title, code)
+    translation.fill_language_combobox(languages.combobox)
     found = languages.combobox.findData(language)
     if found < 0:
         found = next((i for i in range(languages.combobox.count())

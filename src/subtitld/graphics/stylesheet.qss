@@ -1763,7 +1763,10 @@ QPushButton#start_screen_open_link_button[position="last"] {
     font-size: 14px;
     color:rgba(184, 206, 224, 0.72);
     qproperty-alignment: "AlignTop | AlignLeft";
-    qproperty-wordWrap: true;
+    /* No wrapping: each translation breaks its own line (<br>), and a wrapped
+       label measures narrow, so a long language wraps into a third line that
+       the bottom line has no room for. */
+    qproperty-wordWrap: false;
 }
 
 QScrollArea,

@@ -292,6 +292,7 @@ check('and the one replaced is heard of no more', wait(ends(), seconds=0.5), {})
 print('the panel')
 from subtitld.interface import left_panel_import as lpi
 from subtitld.interface import utils
+from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import addons
 from subtitld.modules.addons.builtin import captions_provider, import_provider
@@ -330,7 +331,7 @@ window.timeline_widget = types.SimpleNamespace(update=lambda: None, update_size=
 window.transcription_scope = types.SimpleNamespace(current_range=lambda: scope['range'], scope='all',
                                                    selected_segment=lambda: None)
 window.global_panel_import_language_combobox = utils.LabeledComboBox()
-window.global_panel_import_language_combobox.addItems(list(lpi.LANGUAGE_DESCRIPTIONS))
+translation.fill_language_combobox(window.global_panel_import_language_combobox.combobox)
 session.CONFIG = {'transcription': {}}
 session.VIDEO = mkv
 session.SUBTITLE = Subtitle({'segments': [], 'language': 'en-us'})

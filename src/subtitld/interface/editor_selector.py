@@ -12,7 +12,8 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QSizePolicy, QStyle, QStyleOptionComboBox,
+                               QStylePainter, QVBoxLayout, QWidget)
 
 from subtitld.interface import theme
 
@@ -71,6 +72,33 @@ def paint_slant(widget, joined=False):
     painter.end()
 
 
+class _Combo(QComboBox):
+    """As wide as its longest item when there is room, but it may be made
+    narrower (down to SHORTEST characters or so, the text cut short): a long
+    name, or a long translation of one, does not push the panel wider than
+    the window gives it."""
+    SHORTEST = 8
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        if self.minimumWidth() > 0:      # fit()'s, or one set on purpose
+            return hint
+        least = self.fontMetrics().averageCharWidth() * self.SHORTEST + 40
+        hint.setWidth(min(hint.width(), least))
+        return hint
+
+    def paintEvent(self, event):
+        # As QComboBox paints itself, its text cut short with "…" where it
+        # does not fit (Qt would clip it mid-letter).
+        painter = QStylePainter(self)
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        painter.drawComplexControl(QStyle.CC_ComboBox, option)
+        field = self.style().subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, self)
+        option.currentText = self.fontMetrics().elidedText(option.currentText, Qt.ElideRight, max(0, field.width() - 2))
+        painter.drawControl(QStyle.CE_ComboBoxLabel, option)
+
+
 class EditorSelector(QWidget):
     """`label` over `combobox`; `row` takes what goes after the list."""
 
@@ -90,7 +118,7 @@ class EditorSelector(QWidget):
         self.row = QHBoxLayout()
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(0)
-        self.combobox = QComboBox()
+        self.combobox = _Combo()
         self.combobox.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.row.addWidget(self.combobox, 1)
         self.layout().addLayout(self.row, 1)

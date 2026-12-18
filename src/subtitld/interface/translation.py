@@ -5,8 +5,9 @@ looked up in English, and a key English lacks is shown as it is."""
 
 import json
 
-from PySide6.QtCore import QLocale
+from PySide6.QtCore import QCollator, QLocale
 
+from subtitld.modules import session
 from subtitld.modules.session import PATH_LOCALE
 
 FALLBACK_LANGUAGE = 'en_US'
@@ -84,3 +85,38 @@ def get_available_language_names():
     {'en_US': 'English', 'pt_BR': 'Português (Brasil)'}."""
     return {path.stem: _load(path.stem).get('language_name') or path.stem
             for path in sorted(PATH_LOCALE.glob('*.json'))}
+
+
+def language_name(code):
+    """A language of session.LANGUAGE_DICT_LIST ('pt-br') by its name in the
+    interface's language: "Portugiesisch (Brasilien)" in German. The English
+    name where the locale has none; the code itself for one not in the list.
+    Files Subtitld writes keep the English names: this is for the interface."""
+    english = {value: name for name, value in session.LANGUAGE_DICT_LIST.items()}
+    if code not in english:
+        return code or ''
+    name = _(f'languages.{code}')
+    return english[code] if name == f'languages.{code}' else name
+
+
+def languages():
+    """Every language of the list as (name, code), by name in the interface's
+    language, in its alphabetical order."""
+    collator = QCollator(QLocale(_language))
+    return sorted(((language_name(code), code) for code in session.LANGUAGE_DICT_LIST.values()),
+                  key=lambda item: collator.sortKey(item[0]))
+
+
+def fill_language_combobox(combobox, selected=None):
+    """Put the languages() in a QComboBox, each with its code as its data, and
+    select `selected` (a code) if it is one of them. A combobox filled before
+    is emptied first, so this also re-translates one."""
+    current = selected if selected is not None else combobox.currentData()
+    combobox.blockSignals(True)
+    combobox.clear()
+    for name, code in languages():
+        combobox.addItem(name, code)
+    index = combobox.findData(current)
+    if index >= 0:
+        combobox.setCurrentIndex(index)
+    combobox.blockSignals(False)
