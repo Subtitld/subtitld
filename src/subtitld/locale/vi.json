@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Có hoạt ảnh",
     "html_theme_store.slots": "Văn bản: {slots}",
     "addons_dialog.filter.task.web": "Video web",
+    "addons_dialog.filter.task.track": "Theo dõi chuyển động",
     "addons_dialog.task_name.media.download": "Video từ trang web",
     "startscreen.open_link": "Mở liên kết",
     "startscreen.open_link_tooltip": "Mở video từ internet: liên kết tới tệp video, hoặc tới trang trên một trang video",

@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Animasi",
     "html_theme_store.slots": "Teks: {slots}",
     "addons_dialog.filter.task.web": "Video web",
+    "addons_dialog.filter.task.track": "Pelacakan gerak",
     "addons_dialog.task_name.media.download": "Video dari situs web",
     "startscreen.open_link": "Buka tautan",
     "startscreen.open_link_tooltip": "Buka video dari internet: tautan ke file video, atau ke halaman di situs video",

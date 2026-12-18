@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "动画",
     "html_theme_store.slots": "文本：{slots}",
     "addons_dialog.filter.task.web": "网络视频",
+    "addons_dialog.filter.task.track": "运动跟踪",
     "addons_dialog.task_name.media.download": "网站视频",
     "startscreen.open_link": "打开链接",
     "startscreen.open_link_tooltip": "打开互联网上的视频：视频文件的链接，或视频网站页面的链接",

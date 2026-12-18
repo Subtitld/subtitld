@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Animado",
     "html_theme_store.slots": "Textos: {slots}",
     "addons_dialog.filter.task.web": "Vídeos web",
+    "addons_dialog.filter.task.track": "Seguimiento de movimiento",
     "addons_dialog.task_name.media.download": "Vídeos de sitios web",
     "startscreen.open_link": "Abrir un enlace",
     "startscreen.open_link_tooltip": "Abrir un vídeo de internet: un enlace a un archivo de vídeo o a una página de un sitio de vídeos",

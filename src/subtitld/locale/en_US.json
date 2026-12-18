@@ -1603,6 +1603,7 @@
     "html_theme_store.animated": "Animated",
     "html_theme_store.slots": "Texts: {slots}",
     "addons_dialog.filter.task.web": "Web videos",
+    "addons_dialog.filter.task.track": "Motion tracking",
     "addons_dialog.task_name.media.download": "Videos from websites",
     "startscreen.open_link": "Open a link",
     "startscreen.open_link_tooltip": "Open a video from the internet: a link to a video file, or to a page on a video website",

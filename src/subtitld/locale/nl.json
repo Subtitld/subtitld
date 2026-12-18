@@ -1069,6 +1069,7 @@
     "html_theme_store.animated": "Geanimeerd",
     "html_theme_store.slots": "Teksten: {slots}",
     "addons_dialog.filter.task.web": "Webvideo's",
+    "addons_dialog.filter.task.track": "Bewegingstracking",
     "addons_dialog.task_name.media.download": "Video's van websites",
     "startscreen.open_link": "Link openen",
     "startscreen.open_link_tooltip": "Een video van internet openen: een link naar een videobestand, of naar een pagina op een videosite",
