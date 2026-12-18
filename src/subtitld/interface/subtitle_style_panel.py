@@ -6,7 +6,8 @@ step and unit for a number, a colour button, a font list, a list of the
 options of a select, a check box for a bool, a line for text. A bool that
 other fields are `visible_if` becomes a group that can be switched off,
 those fields inside it; the other fields come first, in a group of their
-own, in the manifest's order.
+own, in the manifest's order. A group's fields wrap onto more lines when
+the panel is too narrow for them on one.
 
 Labels come from the locale files when they have
 `subtitle_styles.<style id>.<key>` (and `.name` for the style's own name,
@@ -20,6 +21,7 @@ from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
+from subtitld.interface.flow_layout import FlowLayout
 from subtitld.interface.translation import _
 from subtitld.modules import subtitle_styles
 
@@ -65,6 +67,13 @@ def _column(label, control, unit=None):
     return column
 
 
+def column_widget(column):
+    """A field's column as a widget, for a FlowLayout to place."""
+    widget = QWidget()
+    widget.setLayout(column)
+    return widget
+
+
 def paint_color(button, value):
     button.setStyleSheet('QPushButton { background-color: ' + value + ' }')
 
@@ -102,6 +111,9 @@ def field_control(field, value, label, option_text, on_set, parent=None):
         control.activated.connect(lambda index: on_set(key, control.itemData(index)))
     elif kind == 'font':
         control = QComboBox()
+        # As wide as a usual family's name, not as the longest one installed.
+        control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        control.setMinimumContentsLength(14)
         control.addItems(QFontDatabase.families())
         if control.findText(value) < 0:
             control.addItem(value)          # a font this system has not: still the setting
@@ -191,17 +203,16 @@ class SubtitleStylePanel(QWidget):
 
     def _group(self, style, switch, fields, values):
         group = QGroupBox(field_label(style, switch) if switch else '')
-        group.setLayout(QHBoxLayout())
+        # The fields on a line, wrapped onto the next when the panel is narrow.
+        group.setLayout(FlowLayout(spacing=20, line_spacing=12))
         group.layout().setContentsMargins(10, 10, 10, 10)
-        group.layout().setSpacing(20)
         if switch is not None:
             group.setCheckable(True)
             group.setChecked(values[switch['key']])
             group.toggled.connect(lambda on, key=switch['key']: self._set(key, on))
             self.controls[switch['key']] = (switch, group)
         for field in fields:
-            group.layout().addLayout(self._field(style, field, values[field['key']]))
-        group.layout().addStretch()
+            group.layout().addWidget(column_widget(self._field(style, field, values[field['key']])))
         return group
 
     def _field(self, style, field, value):

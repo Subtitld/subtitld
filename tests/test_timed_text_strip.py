@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTextEdit
+from PySide6.QtWidgets import QApplication, QTextEdit, QWidget
 app = QApplication([])
 from subtitld.interface import subtitle_text_editor, timed_text_strip
 from subtitld.modules import history, session
@@ -198,6 +198,11 @@ strip.effect_combo.setCurrentIndex(timed_text_strip.EFFECTS.index('wipe'))
 check('an effect', pieces[1].get('effect'), 'wipe')
 strip.effect_combo.setCurrentIndex(0)
 check('the style\'s again', 'effect' in timed_pieces(session.SUBTITLE.selected)[1], False)
+
+print('the fields under the pieces wrap rather than widening the panel')
+fields = strip.findChild(QWidget, 'timed_text_fields')
+check('their least width is one field\'s', fields.minimumSizeHint().width() < 250, True)
+check('taller when narrow: more lines', fields.layout().heightForWidth(200) > fields.layout().heightForWidth(2000), True)
 
 print('joined from the timing line')
 before = texts()

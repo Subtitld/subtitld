@@ -12,14 +12,14 @@ import os
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QProgressBar,
-    QButtonGroup, QTabWidget, QScrollArea, QGroupBox, QLayout, QSizePolicy,
+    QButtonGroup, QTabWidget, QScrollArea, QGroupBox, QSizePolicy,
     QStackedWidget, QGridLayout, QFileDialog, QColorDialog,
 )
-from PySide6.QtCore import Qt, QRect, QRectF, QSize, QPoint, QTimer
+from PySide6.QtCore import Qt, QRectF, QSize, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics
 
 from subtitld.interface import theme
-from subtitld.interface.flow_layout import FlowLayout as _FlowLayout
+from subtitld.interface.flow_layout import FlowLayout
 from subtitld.interface import left_panel
 from subtitld.interface import utils
 from subtitld.interface.translation import _
@@ -72,6 +72,10 @@ def _selected_scale(self):
 # ---------------------------------------------------------------------------
 # Widgets
 # ---------------------------------------------------------------------------
+# Cards left to right, wrapped when the panel is narrow.
+_FlowLayout = FlowLayout
+
+
 class _ResolutionFrame(QWidget):
     """A frame drawn in the video's own aspect ratio, labelled with its width
     along the top edge and its height along the right edge.

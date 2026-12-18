@@ -1,18 +1,24 @@
-"""A layout that lays its items left to right, wrapping them onto another
-line when there is no room (the video properties' cards, a live project's
-members, a video layer's choices)."""
+"""A layout that sets its items left to right and wraps them onto another
+line when the next one does not fit, so a row of fields or cards follows
+the panel's width instead of making the panel (and its scroll bar) wider.
+
+Each item gets its size hint; one wider than the whole line gets the line,
+down to its minimum. The layout's height follows its width
+(heightForWidth), so whatever holds it grows a line taller as it wraps.
+"""
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtWidgets import QLayout
 
 
 class FlowLayout(QLayout):
-    """Lays items out left to right and wraps them when the panel is narrow."""
 
-    def __init__(self, parent=None, spacing=10):
+    def __init__(self, parent=None, spacing=10, line_spacing=None, align_lines=Qt.AlignTop):
         super().__init__(parent)
         self._items = []
         self._spacing = spacing
+        self._line_spacing = spacing if line_spacing is None else line_spacing
+        self._align_lines = align_lines     # the items of a line: at its top, or centred on it
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -41,6 +47,7 @@ class FlowLayout(QLayout):
         self._arrange(rect, apply=True)
 
     def sizeHint(self):
+        # The width is whatever it is given; the height follows it.
         return self.minimumSize()
 
     def minimumSize(self):
@@ -54,16 +61,27 @@ class FlowLayout(QLayout):
     def _arrange(self, rect, apply):
         m = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        x, y, line_height = area.x(), area.y(), 0
+        lines, line, x = [], [], 0
         for item in self._items:
             if item.isEmpty():
                 continue
             hint = item.sizeHint()
-            if x > area.x() and x + hint.width() > area.right() + 1:
-                x, y = area.x(), y + line_height + self._spacing
-                line_height = 0
-            if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._spacing
-            line_height = max(line_height, hint.height())
-        return y + line_height - rect.y() + m.bottom()
+            width = max(item.minimumSize().width(), min(hint.width(), area.width()))
+            if line and x + width > area.width():
+                lines.append(line)
+                line, x = [], 0
+            line.append((item, width, hint.height()))
+            x += width + self._spacing
+        if line:
+            lines.append(line)
+        y = area.y()
+        for number, line in enumerate(lines):
+            height = max(h for _item, _w, h in line)
+            x = area.x()
+            for item, width, item_height in line:
+                if apply:
+                    top = y + (height - item_height) // 2 if self._align_lines & Qt.AlignVCenter else y
+                    item.setGeometry(QRect(QPoint(x, top), QSize(width, item_height)))
+                x += width + self._spacing
+            y += height + (self._line_spacing if number < len(lines) - 1 else 0)
+        return y - rect.y() + m.bottom()

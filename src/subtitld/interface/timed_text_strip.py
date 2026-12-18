@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFrame, 
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from subtitld.interface import theme
+from subtitld.interface.flow_layout import FlowLayout
 from subtitld.interface.translation import _
 from subtitld.modules import history, segment as segments
 
@@ -358,9 +359,23 @@ class TimedTextStrip(QWidget):
         self.area.setWidget(holder)
         layout.addWidget(self.area, 1)
 
-        row = QHBoxLayout()
-        row.setContentsMargins(6, 0, 6, 0)
-        row.setSpacing(6)
+        # The chosen piece's times, how it lights up and the join buttons:
+        # each with its label, on a line, wrapped onto the next when the
+        # panel is too narrow for them all.
+        row = QWidget()
+        row.setObjectName('timed_text_fields')
+        row_layout = FlowLayout(row, spacing=12, line_spacing=6, align_lines=Qt.AlignVCenter)
+        row_layout.setContentsMargins(6, 0, 6, 0)
+
+        def field(*widgets):
+            holder = QWidget()
+            line = QHBoxLayout(holder)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(6)
+            for widget in widgets:
+                line.addWidget(widget)
+            row_layout.addWidget(holder)
+
         self.start_label, self.end_label, self.effect_label = QLabel(), QLabel(), QLabel()
         self.start_spin, self.end_spin = QDoubleSpinBox(), QDoubleSpinBox()
         for name, label, spin in (('start', self.start_label, self.start_spin), ('end', self.end_label, self.end_spin)):
@@ -372,26 +387,22 @@ class TimedTextStrip(QWidget):
             spin.setKeyboardTracking(False)
             spin.valueChanged.connect(lambda value, n=name: self._time(n, value))
             label.setBuddy(spin)
-            row.addWidget(label)
-            row.addWidget(spin)
-        row.addSpacing(6)
+            field(label, spin)
         self.effect_combo = QComboBox()
         self.effect_combo.setObjectName('timed_text_effect')
         for effect in EFFECTS:
             self.effect_combo.addItem('', effect)
         self.effect_combo.currentIndexChanged.connect(self._effect)
         self.effect_label.setBuddy(self.effect_combo)
-        row.addWidget(self.effect_label)
-        row.addWidget(self.effect_combo, 1)
-        row.addSpacing(6)
+        field(self.effect_label, self.effect_combo)
         self.join_back_button, self.join_next_button = QPushButton(), QPushButton()
         for button, icon, way in ((self.join_back_button, 'merge_back_selected_subtitle_icon.svg', -1),
                                   (self.join_next_button, 'merge_next_selected_subtitle_icon.svg', 0)):
             button.setProperty('class', 'subtitle_formatting_button')
             button.setIcon(theme.icon(icon))
             button.clicked.connect(lambda _checked=False, way=way: self._join(self.chosen + way))
-            row.addWidget(button)
-        layout.addLayout(row)
+        field(self.join_back_button, self.join_next_button)
+        layout.addWidget(row)
 
         self.retranslate()
         self.refresh()

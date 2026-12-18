@@ -1507,13 +1507,19 @@ class _LaidOutButton(QPushButton):
 class _StateSegment(_LaidOutButton):
     """One tab of the state strip: its name and, quieter, how many
     add-ons it holds under the other filters. Unless chosen, its words
-    are half faded (more opaque under the pointer)."""
+    are half faded (more opaque under the pointer).
+
+    Short of room (`_StateRow`), it first gives up some of its padding,
+    then its count, which its tooltip then says."""
+
+    PADDING = (8, 4, 4)                 # each side, at each step of giving way
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCheckable(True)
         self.setLayout(QHBoxLayout())
         self.layout().setContentsMargins(8, 0, 8, 0)
+        self.compact = 0
         self.layout().setSpacing(4)
         self.name = QLabel()
         self.name.setObjectName('addons_state_name')
@@ -1527,6 +1533,22 @@ class _StateSegment(_LaidOutButton):
         self.toggled.connect(lambda _checked: self._fade())
         self._fade()
 
+    def set_compact(self, step):
+        """0: all of it; 1: less padding; 2: no count either."""
+        self.compact = step
+        padding = self.PADDING[step]
+        self.layout().setContentsMargins(padding, 0, padding, 0)
+        self.count.setVisible(step < 2)
+        self._tip()
+        self.updateGeometry()
+
+    def _tip(self):
+        self.setToolTip(f'{self.name.text()} ({self.count.text()})' if self.compact >= 2 else '')
+
+    def least_width(self):
+        """Its width when it has given way as far as it goes."""
+        return self.name.sizeHint().width() + 2 * self.PADDING[-1]
+
     def _fade(self):
         opacity = 1.0 if self.isChecked() else (.75 if self.underMouse() else .5)
         for label in (self.name, self.count):
@@ -1539,6 +1561,50 @@ class _StateSegment(_LaidOutButton):
     def leaveEvent(self, event):
         super().leaveEvent(event)
         self._fade()
+
+
+class _StateRow(QWidget):
+    """The state strip's row, with the header's icons at its right end. It
+    never asks the panel for more than its segments need once they have
+    given way (`_StateSegment.set_compact`), and gives them back their room
+    as soon as it has it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.segments = []
+        self._fitting = False
+
+    def _needs(self, segments_width):
+        """The row's width with the segments `segments_width` wide."""
+        margins = self.layout().contentsMargins()
+        strip = self.segments[0].parentWidget()
+        others = sum(self.layout().itemAt(i).sizeHint().width() for i in range(self.layout().count())
+                     if self.layout().itemAt(i).widget() not in (None, strip))
+        return margins.left() + margins.right() + others + segments_width
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        if not self.segments:
+            return hint
+        return QSize(self._needs(sum(segment.least_width() for segment in self.segments)), hint.height())
+
+    def fit(self):
+        """The least giving way that lets every segment show whole."""
+        if self._fitting or not self.segments:
+            return
+        self._fitting = True
+        try:
+            for step in range(len(_StateSegment.PADDING)):
+                for segment in self.segments:
+                    segment.set_compact(step)
+                if self._needs(sum(segment.sizeHint().width() for segment in self.segments)) <= self.width():
+                    break
+        finally:
+            self._fitting = False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit()
 
 
 class _AddonsHeader(QWidget):
@@ -1725,7 +1791,7 @@ class AddonsPanel(QWidget):
 
         # --- The state strip: one exclusive row, the chosen one sunk ----
         # On a faint shadow rising from the header's bottom edge to the row's middle; the chosen tab stands over it.
-        self._state_row = QWidget()
+        self._state_row = _StateRow()
         self._state_row.setObjectName('addons_state_row')
         self._header.tabs_row = self._state_row
         state_row = QHBoxLayout(self._state_row)
@@ -1746,6 +1812,7 @@ class AddonsPanel(QWidget):
             self._state_group.addButton(segment)
             self._state_strip.layout().addWidget(segment)
             self._state_pills[value] = segment
+            self._state_row.segments.append(segment)
             self._header.tabs.append(segment)
             segment.toggled.connect(lambda _checked: self._header.update())
         self._state_pills[self._STATE_ALL].setChecked(True)
@@ -2059,6 +2126,10 @@ class AddonsPanel(QWidget):
                 continue
             widget = item.widget()
             if widget is not None:
+                # Hidden at once: until Qt gets to deleting it, a card
+                # left out of the layout stays where it was, under (or
+                # peeking out from below) the new list's cards.
+                widget.hide()
                 widget.deleteLater()
             # Spacer items have no widget and no explicit destructor —
             # `takeAt` already removed them from the layout, that's enough.
@@ -2104,6 +2175,8 @@ class AddonsPanel(QWidget):
         others = [row for row in self._rows if self._other_filters_pass(row)]
         for value, segment in self._state_pills.items():
             segment.count.setText(str(sum(1 for row in others if self._state_pass(row, value))))
+            segment._tip()
+        self._state_row.fit()                           # the counts' widths changed
         chosen = []
         if self._task_filter is not None:
             chosen.append((self._task_combo.currentText(), lambda: self._task_combo.setCurrentIndex(0)))
@@ -2350,6 +2423,8 @@ class AddonsPanel(QWidget):
         for value, key in ((self._STATE_ALL, 'all'), (self._STATE_INSTALLED, 'installed'),
                            (self._STATE_AVAILABLE, 'available'), (self._STATE_UPDATES, 'updates')):
             self._state_pills[value].name.setText(_(f'addons_dialog.filter.state.{key}'))
+            self._state_pills[value]._tip()
+        self._state_row.fit()
         self._search.setPlaceholderText(_('addons_dialog.filter.search'))
         self._filters_text.setText(_('addons_dialog.filter.button'))
 

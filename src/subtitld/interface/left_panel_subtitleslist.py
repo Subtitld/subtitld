@@ -1218,6 +1218,9 @@ def update(self):
                 self.properties_information_number_of_lines.setStyleSheet('QLabel#properties_information_number_of_lines { background-color: ' + (ok_solid if 'number_of_lines' not in issues else bad_solid) + '; color: ' + badge_text + '; }')
                 self.properties_information_cpl.setStyleSheet('QLabel#properties_information_cpl { background-color: ' + (ok_soft if 'cpl' not in issues else bad_soft) + '; color: ' + badge_text + '; }')
 
+                # What the badges in red are about, in words.
+                reasons = [quality_check.message(issue) for issue in quality_check.issues_for(sel)
+                           if issue.stat and not issue.track]
                 self.properties_information.setToolTip('\n'.join(reasons))
             else:
                 for badge in stat_badges:
