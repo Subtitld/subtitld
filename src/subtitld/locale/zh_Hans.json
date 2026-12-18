@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "高度",
     "video_layer.place_rotation": "旋转",
     "video_layer.place_tip": "图层在播放头处放置的位置：其区域的位置和大小（占画面的百分比）及旋转角度（度）。每个值都可以动：关键帧按钮在播放头处添加关键帧，其菜单将其链接到参考线。",
+    "video_layer.place_opacity": "不透明度",
+    "video_layer.opacity_tip": "播放头处图层显示多少，以百分比计：100 为全部，0 为完全不显示。对于遮罩，指它所遮罩的图层透过它显示多少。它可以变化：关键帧按钮在播放头处放一个关键帧，其菜单可将它链接到参考线。",
     "video_layer.invert_mask": "反转：除蒙版外的所有地方都显示此图层",
     "collab.renders_share": "共享视频图层渲染结果",
     "collab.renders_share_tip": "在一台电脑上生成的视频图层会以加密方式直接发送给项目中的其他人，无需重新生成。关闭后，此电脑既不发送也不接收，而是自行生成。",

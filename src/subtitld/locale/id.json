@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Tinggi",
     "video_layer.place_rotation": "Rotasi",
     "video_layer.place_tip": "Tempat lapisan diletakkan, di playhead: letak dan ukuran wilayahnya dalam persen gambar, serta putarannya dalam derajat. Masing-masing dapat bergerak: tombol kuncinya menaruh kunci di playhead, dan menunya menautkannya ke panduan.",
+    "video_layer.place_opacity": "Opasitas",
+    "video_layer.opacity_tip": "Seberapa banyak lapisan terlihat di kepala putar, dalam persen: 100 seluruhnya, 0 tidak sama sekali. Untuk masker, seberapa banyak lapisan yang dimaskernya terlihat melaluinya. Nilainya bisa berubah: tombol kuncinya menaruh kunci di kepala putar, dan menunya menautkannya ke panduan.",
     "video_layer.invert_mask": "Balik: tampilkan lapisan ini di mana saja kecuali di mask-nya",
     "collab.renders_share": "Bagikan hasil render lapisan video",
     "collab.renders_share_tip": "Lapisan video yang dibuat di satu komputer dikirim ke anggota proyek lain, langsung dan terenkripsi, jadi tak ada yang perlu membuatnya lagi. Jika mati, komputer ini tidak mengirim maupun menerima: ia membuat sendiri.",

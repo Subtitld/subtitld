@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Hauteur",
     "video_layer.place_rotation": "Rotation",
     "video_layer.place_tip": "Où le calque est posé, à la tête de lecture : la place et la taille de sa région en pourcentage de l'image, et sa rotation en degrés. Chacune peut bouger : son bouton de clé pose une clé à la tête de lecture, et son menu la lie à un guide.",
+    "video_layer.place_opacity": "Opacité",
+    "video_layer.opacity_tip": "Ce qu'on voit du calque à la tête de lecture, en pourcentage : 100 tout, 0 rien. Pour un masque, ce qu'on voit à travers lui du calque qu'il masque. Elle peut changer : son bouton de clé pose une clé à la tête de lecture, et son menu la lie à un guide.",
     "video_layer.invert_mask": "Inverser : afficher ce calque partout sauf dans son masque",
     "collab.renders_share": "Partager les rendus des calques vidéo",
     "collab.renders_share_tip": "Un calque vidéo généré sur un ordinateur est envoyé aux autres membres du projet, directement et chiffré, pour que personne n'ait à le refaire. Désactivé, cet ordinateur n'en envoie ni n'en reçoit : il génère les siens.",

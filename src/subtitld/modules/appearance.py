@@ -30,7 +30,8 @@ PATHS = (OPACITY, SCALE, ROTATION)
 OPACITY_RANGE = (0.0, 1.0)
 SCALE_RANGE = (0.05, 10.0)
 
-keyframes.register(OPACITY, keyframes.NUMBER, cues=('subtitle',), clamp=OPACITY_RANGE,
+# A video element's opacity is this one too (modules.video_layer_place).
+keyframes.register(OPACITY, keyframes.NUMBER, cues=('subtitle', 'video'), clamp=OPACITY_RANGE,
                    label='formatting.position_opacity', default=1.0)
 keyframes.register(SCALE, keyframes.NUMBER, cues=('subtitle',), clamp=SCALE_RANGE,
                    label='formatting.position_scale', default=1.0)

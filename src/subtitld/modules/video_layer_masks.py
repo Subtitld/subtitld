@@ -238,15 +238,22 @@ class Matte:
         return ('drawn', shape, None if region is None else tuple(sorted(region.items())),
                 None if points is None else tuple(map(tuple, points)), width, height, self._placed(frame))
 
+    def _opacity(self, frame):
+        """How opaque the mask is at `frame` (video_layer_place): its matte
+        is that much of itself."""
+        return round(video_layer_place.opacity_at(self.mask, frame / self.rate - float(self.mask.get('start', 0))), 4)
+
     def image(self, frame, width, height):
         """The matte at `frame` on a `width` x `height` picture: a QImage
-        (Alpha8), opaque where the layer shows. None outside the mask's time."""
+        (Alpha8), opaque where the layer shows, as much as the mask's
+        opacity lets it. None outside the mask's time."""
         if self.mask is None or not self.covers(frame):
             return None
+        amount = self._opacity(frame)
         if self.live is not None:
-            marker = ('live', width, height, self._placed(frame))
+            marker = ('live', width, height, self._placed(frame), amount)
         else:
-            marker = ('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)
+            marker = (('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)) + (amount,)
         with self.lock:
             if marker in self.kept:
                 self.kept.move_to_end(marker)
@@ -263,6 +270,8 @@ class Matte:
             image = soften(image, feather)
         if self.link.get('invert'):
             image.invertPixels(image.InvertMode.InvertRgba)
+        if amount < 1.0:
+            image = video_layer_place.fade(image, amount) or self._blank(width, height)
         with self.lock:
             self.kept[marker] = image
             while len(self.kept) > MATTES_KEPT:

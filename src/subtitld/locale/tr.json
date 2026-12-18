@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Yükseklik",
     "video_layer.place_rotation": "Döndürme",
     "video_layer.place_tip": "Katmanın oynatma başlığındaki yeri: bölgesinin resmin yüzdesi olarak yeri ve boyutu, ve derece olarak dönüşü. Her biri hareket edebilir: anahtar düğmesi oynatma başlığına bir anahtar koyar, menüsü onu bir kılavuza bağlar.",
+    "video_layer.place_opacity": "Opaklık",
+    "video_layer.opacity_tip": "Oynatma kafasında katmanın ne kadarının göründüğü, yüzde olarak: 100 tamamı, 0 hiçbiri. Bir maskede, maskelediği katmanın onun içinden ne kadar göründüğü. Değişebilir: anahtar düğmesi oynatma kafasına bir anahtar koyar, menüsü onu bir kılavuza bağlar.",
     "video_layer.invert_mask": "Ters çevir: bu katmanı maskesi dışında her yerde göster",
     "collab.renders_share": "Video katmanı render'larını paylaş",
     "collab.renders_share_tip": "Bir bilgisayarda oluşturulan video katmanı, projedeki diğerlerine doğrudan ve şifreli gönderilir, böylece kimse yeniden oluşturmaz. Kapalıyken bu bilgisayar göndermez ve almaz, kendisi oluşturur.",

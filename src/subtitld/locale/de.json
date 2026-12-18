@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Höhe",
     "video_layer.place_rotation": "Drehung",
     "video_layer.place_tip": "Wo die Ebene liegt, am Abspielkopf: Ort und Größe ihres Bereichs in Prozent des Bildes und ihre Drehung in Grad. Jeder Wert kann sich bewegen: seine Schlüsseltaste setzt einen Schlüssel am Abspielkopf, sein Menü verknüpft ihn mit einer Führung.",
+    "video_layer.place_opacity": "Deckkraft",
+    "video_layer.opacity_tip": "Wie viel von der Ebene am Abspielkopf zu sehen ist, in Prozent: 100 ist alles, 0 nichts. Bei einer Maske: wie viel der maskierten Ebene durch sie hindurch zu sehen ist. Sie kann sich ändern: Ihre Schlüsselbild-Schaltfläche setzt einen Schlüssel am Abspielkopf, und ihr Menü verknüpft sie mit einer Hilfslinie.",
     "video_layer.invert_mask": "Umkehren: diese Ebene überall außer in ihrer Maske zeigen",
     "collab.renders_share": "Renderings der Videoebenen teilen",
     "collab.renders_share_tip": "Eine auf einem Computer erstellte Videoebene wird direkt und verschlüsselt an die anderen im Projekt gesendet, damit sie niemand erneut erstellen muss. Aus: Dieser Computer sendet und empfängt keine, er erstellt seine eigenen.",

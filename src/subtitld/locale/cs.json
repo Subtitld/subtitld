@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Výška",
     "video_layer.place_rotation": "Otočení",
     "video_layer.place_tip": "Kde vrstva leží, v místě přehrávací hlavy: poloha a velikost její oblasti v procentech obrazu a její otočení ve stupních. Každá hodnota se může pohybovat: její tlačítko klíče vloží klíč v místě hlavy a její nabídka ji propojí s vodítkem.",
+    "video_layer.place_opacity": "Krytí",
+    "video_layer.opacity_tip": "Kolik z vrstvy je vidět u přehrávací hlavy, v procentech: 100 je celá, 0 nic. U masky je to, kolik vrstvy, kterou maskuje, jí prosvítá. Může se měnit: tlačítko klíče dá klíč na přehrávací hlavu a jeho nabídka ji propojí s vodítkem.",
     "video_layer.invert_mask": "Obrátit: zobrazit tuto vrstvu všude kromě její masky",
     "collab.renders_share": "Sdílet rendery video vrstev",
     "collab.renders_share_tip": "Video vrstva vytvořená na jednom počítači se pošle ostatním v projektu, přímo a šifrovaně, aby ji nikdo nemusel vytvářet znovu. Vypnuto: tento počítač je neposílá ani nepřijímá, vytváří si vlastní.",

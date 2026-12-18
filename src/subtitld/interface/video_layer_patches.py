@@ -55,7 +55,7 @@ def _signature(segments):
     return tuple((id(cue), cue.get('start'), cue.get('end'), cue.get('layer'),
                   repr(video_layer_chain.key_part(cue)), repr(cue_kinds.clean_region(cue.get('region'))),
                   cue.get('id'), cue.get('role'), cue.get('mask_shape'), repr(cue.get('mask_points')),
-                  repr(cue.get('mask')), repr(cue.get('animation')), cue.get('rotation'))
+                  repr(cue.get('mask')), repr(cue.get('animation')), cue.get('rotation'), cue.get('opacity'))
                  for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO))
 
 
@@ -250,18 +250,22 @@ class PatchPainter(QObject):
         return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
 
     def _laid(self, cue, key, frame, found):
-        """A patch where its layer is laid at `frame` (modules.video_layer_place):
-        kept, as the preview paints the same frame many times."""
-        placed = video_layer_place.placement_at(cue, frame / video_layers.fps() - float(cue.get('start') or 0.0))
-        if placed is None:
+        """A patch where its layer is laid at `frame`, as opaque as it is
+        there (modules.video_layer_place): kept, as the preview paints the
+        same frame many times."""
+        into = frame / video_layers.fps() - float(cue.get('start') or 0.0)
+        placed = video_layer_place.placement_at(cue, into)
+        amount = round(video_layer_place.opacity_at(cue, into), 4)
+        if placed is None and amount >= 1.0:
             return found
-        item = (key, frame, repr(placed))
+        item = (key, frame, repr(placed), amount)
         with self.lock:
             if item in self.placed:
                 self.placed.move_to_end(item)
                 return self.placed[item]
         _rect, image, (x, y, width, height) = found
         image, x, y = video_layer_place.lay(image, x, y, placed, width, height)
+        image = video_layer_place.fade(image, amount)
         result = None if image is None else (QRectF(x / width, y / height, image.width() / width,
                                                     image.height() / height), image, (x, y, width, height))
         with self.lock:

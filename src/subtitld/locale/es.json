@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Alto",
     "video_layer.place_rotation": "Rotación",
     "video_layer.place_tip": "Dónde se coloca la capa, en el cabezal: el lugar y el tamaño de su región en porcentaje de la imagen, y su rotación en grados. Cada uno puede moverse: su botón de clave pone una clave en el cabezal, y su menú lo vincula a una guía.",
+    "video_layer.place_opacity": "Opacidad",
+    "video_layer.opacity_tip": "Cuánto de la capa se ve en el cabezal, en porcentaje: 100 es todo, 0 nada. En una máscara, cuánto se ve a través de ella la capa que enmascara. Puede cambiar: su botón de clave pone una clave en el cabezal y su menú la vincula a una guía.",
     "video_layer.invert_mask": "Invertir: mostrar esta capa en todas partes menos en su máscara",
     "collab.renders_share": "Compartir las imágenes generadas de las capas de vídeo",
     "collab.renders_share_tip": "Una capa de vídeo generada en un equipo se envía a los demás del proyecto, de forma directa y cifrada, para que nadie tenga que generarla otra vez. Desactivado, este equipo no las envía ni las recibe: genera las suyas.",

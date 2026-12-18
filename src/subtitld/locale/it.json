@@ -1696,6 +1696,8 @@
     "video_layer.place_h": "Altezza",
     "video_layer.place_rotation": "Rotazione",
     "video_layer.place_tip": "Dove si trova il livello, alla testina: posizione e dimensione della sua regione in percentuale dell'immagine, e la sua rotazione in gradi. Ognuno può muoversi: il suo pulsante chiave mette una chiave alla testina, e il suo menu lo collega a una guida.",
+    "video_layer.place_opacity": "Opacità",
+    "video_layer.opacity_tip": "Quanto del livello si vede alla testina, in percentuale: 100 tutto, 0 niente. Per una maschera, quanto si vede attraverso di essa del livello che maschera. Può cambiare: il suo pulsante chiave mette una chiave alla testina e il suo menu la collega a una guida.",
     "video_layer.invert_mask": "Inverti: mostra questo livello ovunque tranne che nella sua maschera",
     "collab.renders_share": "Condividi i rendering dei livelli video",
     "collab.renders_share_tip": "Un livello video generato su un computer viene inviato agli altri del progetto, in modo diretto e cifrato, così nessuno deve rigenerarlo. Disattivato, questo computer non li invia né li riceve: genera i propri.",

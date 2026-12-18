@@ -254,8 +254,8 @@ check('two keys for a straight change', len(keyframes.of(mask)['region.w']), 2)
 tracking.remove(mask)
 check('removed: all four go', keyframes.animates(mask), False)
 picture = {'start': 0.0, 'end': 4.0, 'kind': 'video', 'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}}
-check('a picture layer may drive its region and its turn', tracking.targets_for(picture),
-      ('region.x', 'region.y', 'region.w', 'region.h', 'rotation'))
+check('a picture layer may drive its region, its opacity and its turn', tracking.targets_for(picture),
+      ('region.x', 'region.y', 'region.w', 'region.h', 'opacity', 'rotation'))
 tracking.apply(picture, track(xs, ys, links=[{'channel': 'x', 'property': 'rotation'}]))
 near('a turn from a track: a picture across is 360 degrees', video_layer_place.rotation_at(picture, 1.96), 36.0, 0.5)
 
