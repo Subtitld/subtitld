@@ -73,7 +73,14 @@ groups = panel.fields_widget.findChildren(QGroupBox)
 check('groups: the loose fields, then one a switch turns on and off',
       [(g.title(), g.isCheckable()) for g in groups], [('', False), ('Shadow', True), ('Background box', True)])
 check('a switch is its group', control('shadow_enabled') is groups[1], True)
-check('the switch\'s fields inside its group', control('shadow_x').parentWidget() is groups[1], True)
+check('the switch\'s fields inside its group', groups[1].isAncestorOf(control('shadow_x')), True)
+
+print('a group wraps its fields rather than widening the panel')
+loose = groups[0]
+one_line = loose.layout().heightForWidth(2000)
+check('its least width is one field\'s, not all of them', loose.minimumSizeHint().width() < 300, True)
+check('taller when narrow: more lines', loose.layout().heightForWidth(220) > one_line, True)
+check('the font box as wide as a usual name', control('font_family').sizeHint().width() < 300, True)
 check('labels from the locale files', labels()[:3], ['Font family', 'Size', 'Color'])
 
 print('changes are saved for the style')
