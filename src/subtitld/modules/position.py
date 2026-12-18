@@ -35,6 +35,11 @@ animation writes; at(segment, into) is where it stands at a moment.
 Changing the nine-place alignment takes the margins' keys away with the
 margins, as they would be counted from another edge.
 
+The rotation in the picture's plane (about z, the one Subtitld offers) may
+turn as well, under the path 'position.rotate.z': an angle, so 0 to 720
+turns twice round. Its keys are not the alignment's, and stay when the
+alignment changes.
+
 A subtitle written down the picture, in columns, as Japanese and Chinese
 may be, says so as its 'writing': 'vertical-rl', columns from the right,
 or 'vertical-lr', from the left, as CSS names them (TTML's tts:writingMode
@@ -59,6 +64,9 @@ _LENGTH = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$')
 MARGIN_PATHS = {'h': 'position.h', 'v': 'position.v'}
 keyframes.register(MARGIN_PATHS['h'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_horizontal')
 keyframes.register(MARGIN_PATHS['v'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_vertical')
+# The keyframe path of the rotation in the picture's plane.
+ROTATION_PATH = 'position.rotate.z'
+keyframes.register(ROTATION_PATH, keyframes.ANGLE, cues=('subtitle',), label='formatting.position_rotation')
 
 # The picture a pixel margin is counted in: the stage the renderer draws on
 # and the lengths a style's settings are written in.
@@ -262,6 +270,32 @@ def moves(segment):
     return any(keyframes.animates(segment, path) for path in MARGIN_PATHS.values())
 
 
+def turns(segment):
+    """Whether a subtitle's rotation has keys."""
+    return keyframes.animates(segment, ROTATION_PATH)
+
+
+def drop_rotation_keys(segment):
+    """The keys of a subtitle's rotation taken away; other keys stay."""
+    animation = keyframes.of(segment)
+    if animation and ROTATION_PATH in animation:
+        keyframes.store(segment, keyframes.remove_track(animation, ROTATION_PATH))
+    return segment
+
+
+def set_rotation(segment, degrees, into):
+    """A subtitle's rotation set to `degrees` with the playhead `into`
+    seconds from its start: a key there when it turns (only if it changed),
+    its base rotation when it does not."""
+    if turns(segment):
+        if abs(float(degrees) - at(segment, into).rotate[2]) > 1e-6:
+            keyframes.edit_value(segment, ROTATION_PATH, into, float(degrees))
+        return segment
+    base = of(segment)
+    store(segment, base._replace(rotate=base.rotate[:2] + (float(degrees),)))
+    return segment
+
+
 def drop_margin_keys(segment):
     """The keys of a subtitle's margins taken away; other keys stay."""
     animation = keyframes.of(segment)
@@ -278,7 +312,8 @@ def set_margins(segment, place, into):
     """A subtitle's margins set to `place`'s with the playhead `into` seconds
     from its start: a key there for a margin that moves (only one that
     changed), its base value for one that does not. The rest of `place`
-    (relative_to, rotation) is the base's."""
+    (relative_to, rotation) is the base's; a rotation that turns keeps its
+    own base, as `place` holds where it has turned to."""
     now = at(segment, into)
     base = of(segment)
     for axis, path in MARGIN_PATHS.items():
@@ -288,5 +323,6 @@ def set_margins(segment, place, into):
                 keyframes.edit_value(segment, path, into, value)
         else:
             base = base._replace(**{axis: value})
-    store(segment, base._replace(relative_to=place.relative_to, rotate=place.rotate))
+    store(segment, base._replace(relative_to=place.relative_to,
+                                 rotate=base.rotate if turns(segment) else place.rotate))
     return segment

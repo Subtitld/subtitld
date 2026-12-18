@@ -217,6 +217,9 @@ _POSITION_KEYS = {7: 'top_left', 8: 'top', 9: 'top_right', 4: 'left', 5: 'middle
                   1: 'bottom_left', 2: 'bottom', 3: 'bottom_right'}
 # The margins menu's rows that may move, and the margin each sets.
 _MARGIN_AXES = {'horizontal': 'h', 'vertical': 'v'}
+# What may move in the menu's numbers, each with keys of its own.
+_KEY_PATHS = {'horizontal': position.MARGIN_PATHS['h'], 'vertical': position.MARGIN_PATHS['v'],
+              'rotation': position.ROTATION_PATH}
 
 
 def _pixmap(size):
@@ -457,9 +460,9 @@ class FormattingBar(QWidget):
             form.addWidget(label, row, 0)
             form.addWidget(spin, row, 1)
             self.place_labels[key], self.place_spins[key] = label, spin
-            # A margin may move: keys of its own, put at the playhead.
-            if key in _MARGIN_AXES:
-                button = keyframe_widgets.KeyframeButton(position.MARGIN_PATHS[_MARGIN_AXES[key]], self.segment,
+            # A margin may move and the rotation turn: keys of their own, put at the playhead.
+            if key in _KEY_PATHS:
+                button = keyframe_widgets.KeyframeButton(_KEY_PATHS[key], self.segment,
                                                          value=lambda k=key: self._margin_now(k))
                 button.changed.connect(self._margin_keys_changed)
                 form.addWidget(button, row, 2)
@@ -608,7 +611,7 @@ class FormattingBar(QWidget):
         color = colors.pop() if len(colors) == 1 else ''
         self.color_button.setIcon(_color_icon(color))
         keypad = alignment(self.textedit)
-        placed = keypad != 2 or position.of(self.segment()).any() or position.moves(self.segment() or {})
+        placed = keypad != 2 or position.of(self.segment()).any() or self._keyed(self.segment())
         self.position_button.setIcon(_position_icon(keypad, '#ffffff' if placed else '#b8cee0'))
         for key, cell in self.position_cells.items():
             cell.setChecked(key == keypad)
@@ -669,12 +672,19 @@ class FormattingBar(QWidget):
         where a margin that moves is read and keyed."""
         return keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
 
+    @staticmethod
+    def _keyed(segment):
+        """Whether the subtitle's margins move or its rotation turns."""
+        return bool(segment) and (position.moves(segment) or position.turns(segment))
+
     def _margin_now(self, key):
         """A margin as the subtitle shows it at the playhead, as a file
-        writes it: what a first key holds."""
+        writes it, or its rotation then: what a first key holds."""
         segment = self.segment()
         if segment is None:
             return None
+        if key == 'rotation':
+            return position.at(segment, self._into(segment)).rotate[2]
         across, down = position.margins(position.at(segment, self._into(segment)), alignment(self.textedit),
                                         self._safe())
         return position.percent(across if key == 'horizontal' else down)
@@ -706,7 +716,7 @@ class FormattingBar(QWidget):
                 spin.setRange(-50, 50) if centred else spin.setRange(0, 100)
             spin.setValue(value)
             spin.blockSignals(False)
-        self.place_reset_action.setEnabled(place.any() or position.moves(segment))
+        self.place_reset_action.setEnabled(place.any() or self._keyed(segment))
 
     def _place_undo_step(self):
         if self._place_step is None or self._place_step is not history.top_snapshot():
@@ -727,10 +737,10 @@ class FormattingBar(QWidget):
             position.set_margins(segment, place, into)
             self.place_keys[key].refresh()
         else:
-            place = position.of(segment)
-            place = place._replace(rotate=place.rotate[:2] + (value,))
-            position.store(segment, place)
-        self.place_reset_action.setEnabled(position.of(segment).any() or position.moves(segment))
+            # At the playhead too: a key there for a rotation that turns.
+            position.set_rotation(segment, value, self._into(segment))
+            self.place_keys[key].refresh()
+        self.place_reset_action.setEnabled(position.of(segment).any() or self._keyed(segment))
         self.refresh()
         session.set_unsaved(True)
 
@@ -741,6 +751,7 @@ class FormattingBar(QWidget):
         self._place_undo_step()
         position.store(segment, position.of(segment)._replace(h='', v='', rotate=(0.0, 0.0, 0.0)))
         position.drop_margin_keys(segment)
+        position.drop_rotation_keys(segment)
         for button in self.place_keys.values():
             button.refresh()
         self.refresh()
@@ -833,9 +844,10 @@ class FormattingBar(QWidget):
         clear_formatting(self.textedit)
         if not self.textedit.textCursor().hasSelection():
             segment = self.segment()
-            if segment is not None and (position.of(segment).any() or position.moves(segment)):
+            if segment is not None and (position.of(segment).any() or self._keyed(segment)):
                 position.store(segment, position.of(segment)._replace(h='', v='', rotate=(0.0, 0.0, 0.0)))
                 position.drop_margin_keys(segment)
+                position.drop_rotation_keys(segment)
                 session.set_unsaved(True)
             # Formatting gone, all of it: the look a file gave it as well.
             if segment is not None and subtitld_look.of(segment):
