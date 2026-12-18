@@ -78,11 +78,15 @@ class _Combo(QComboBox):
     name, or a long translation of one, does not push the panel wider than
     the window gives it."""
     SHORTEST = 8
+    natural = 0                          # EditorSelector.fit()'s width
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(max(hint.width(), self.natural))
+        return hint
 
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        if self.minimumWidth() > 0:      # fit()'s, or one set on purpose
-            return hint
         least = self.fontMetrics().averageCharWidth() * self.SHORTEST + 40
         hint.setWidth(min(hint.width(), least))
         return hint
@@ -136,11 +140,13 @@ class EditorSelector(QWidget):
         widget.update()
 
     def fit(self):
-        """As wide as its longest item, padding and arrow too (a stylesheet's
-        padding is not in the size Qt works out from the items)."""
+        """As wide as its longest item where there is room, padding and arrow
+        too (a stylesheet's padding is not in the size Qt works out from the
+        items); narrower, the name cut short, where there is not."""
         metrics = self.combobox.fontMetrics()
         widest = max([metrics.horizontalAdvance(self.combobox.itemText(i)) for i in range(self.combobox.count())] + [0])
-        self.combobox.setMinimumWidth(widest + 40)
+        self.combobox.natural = widest + 40
+        self.combobox.updateGeometry()
 
     def setLabel(self, text):
         self.label.setText(text)
