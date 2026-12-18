@@ -380,7 +380,9 @@ class BalanceSlider(QAbstractSlider):
     for its top quarter, then fading out; the value snaps at the middle. The
     music and voice icons at the ends are keys (music_key / voice_key) that
     nudge the balance. A right-click anywhere on it (keys included) asks for
-    its menu with menu_requested(global position)."""
+    its menu with menu_requested(global position). While a separator is at
+    work, a bar along its bottom edge shows how far it has got
+    (set_progress)."""
 
     menu_requested = Signal(QPoint)
 
@@ -390,6 +392,7 @@ class BalanceSlider(QAbstractSlider):
     SNAP = 3
     MUSIC = '#5d778c'
     VOICE = '#93abbf'
+    BAR = '#eef4f8'                   # the handle's colour
 
     def __init__(self, name, parent=None):
         super().__init__(parent)
@@ -405,7 +408,13 @@ class BalanceSlider(QAbstractSlider):
         self.voice_key.setGeometry(self.W - self.END, 0, self.END, self.H)
         self._icons = {'music': graphic('music_voice_separation_music_icon.svg'),
                        'voice': graphic('music_voice_separation_voice_icon.svg')}
+        self.progress = None          # 0-1 while a separator is at work
         self.valueChanged.connect(self._snap)
+
+    def set_progress(self, progress):
+        """How far the separator at work has got, 0-1; None when none is."""
+        self.progress = None if progress is None else max(0.0, min(1.0, float(progress)))
+        self.update()
 
     def _snap(self, value):
         if value != 50 and abs(value - 50) <= self.SNAP:
@@ -491,6 +500,14 @@ class BalanceSlider(QAbstractSlider):
         painter.restore()
         if self.isEnabled():
             painter.fillPath(shape.subtracted(shape.translated(0, -1)), theme.color(CONTACT))
+        if self.progress is not None:
+            # the separator's progress, along the bottom edge
+            painter.setOpacity(1.0)
+            painter.setClipPath(shape)
+            # a dark track, so the light bar reads over the light voice zone too
+            track = theme.color(QColor(0, 0, 0, 70))
+            painter.fillRect(QRectF(0, self.H - 3, self.W, 3), track)
+            painter.fillRect(QRectF(0, self.H - 3, self.W * self.progress, 3), theme.color(QColor(self.BAR)))
 
     def sizeHint(self):
         return self.size()

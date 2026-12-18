@@ -556,7 +556,7 @@
     "autosave_panel.requires_usfx_tooltip": "Projeyi kendiliğinden kaydetmek için önce USFX olarak kaydedin.",
     "playercontrols.music_voice_separation": "Müzik/Vokal",
     "playercontrols.separate_with": "Bu videoyu şununla ayır",
-    "playercontrols.separating_with": "{name} ile ayrılıyor… %{percent}",
+    "playercontrols.separating_with": "{name} ile ayrılıyor…",
     "playercontrols.separation_failed": "{name} bu videoyu ayıramadı:\n{message}",
     "export_usf_dialog.embed_speaker_images": "Konuşmacı görsellerini göm",
     "export_usf_dialog.embed_audio_clips": "Ses kliplerini göm",
