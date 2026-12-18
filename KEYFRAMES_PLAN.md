@@ -177,7 +177,9 @@ took two before, and one undo left the first half cut short).
    spans, one held from each jump, as for words timed one by one. A cue
    whose keys move is rendered ahead a frame at a time, not in the
    whole-project pass. A video layer's region is not drawn by this path:
-   animating it needs the `video.patch` protocol to take a region a frame.
+   its placement's keys (x, y, width, height, rotation) carry its patches
+   where they are laid, never what it is made for (VIDEO_LAYERS_PLAN.md,
+   Placement).
 4. **Shared interface pieces** (decision 1): a key button for any property
    field (add a key here, remove it, show whether the playhead sits on a
    key), key diamonds on a cue in the timeline, and jump to the previous or

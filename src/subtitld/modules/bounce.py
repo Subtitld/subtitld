@@ -389,9 +389,15 @@ def _write_captioned_video(video, output, container, options, segments, info, la
         media = info.get('filepath')
         if not burned_video.is_alpha(container) and options.get('video_layers', True) and media \
                 and info.get('kind') != 'audio':
-            from subtitld.modules import video_layer_export, video_layers
+            from subtitld.modules import video_layer_export, video_layer_render, video_layers
+            # The export makes its layers at the video's own size first; the dialog's preview
+            # (with `layer_segments`) shows the preview's.
+            full = layer_segments is None
+            rate = float(info.get('framerate') or 0) or None
+            if full:
+                video_layer_render.make_full(segments or [], media, rate)
             layers = video_layer_export.ready_layers(layer_segments if layer_segments is not None else segments or [],
-                                                     media, rate=float(info.get('framerate') or 0) or None)
+                                                     media, rate=rate, full=full)
             layer_colors = video_layers.picture_colors(media)
         # Titles are burned in with the subtitles; marks and video layers draw no text
         # (modules.cue_kinds).

@@ -23,8 +23,11 @@ On the right, the selected key: its time (counted from the cue's start or
 back from its end), its value, how it travels into the next key, and its
 handles.
 
-What changes shows in the preview at once. OK keeps it, as one step to
-undo; Cancel puts the cue's animation back as it was.
+What changes shows in the preview at once. Play (or Space) plays the
+video under it over and over, from the animation's first key to its last
+(the cue's whole time while its keys are all at one moment), so a key can
+be fine-tuned while it moves; closing the dialog pauses it. OK keeps it,
+as one step to undo; Cancel puts the cue's animation back as it was.
 
 It is a window kept above the main one, not a modal dialog: GNOME attaches
 a modal dialog to its window, centred and fixed, and this one is meant to
@@ -36,7 +39,8 @@ import copy
 import math
 
 from PySide6.QtCore import QEventLoop, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (QColor, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QShortcut)
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGroupBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -654,6 +658,18 @@ class AnimationDialog(utils.SimpleDialog):
         middle.addWidget(self.graph, 1)
         tools = QHBoxLayout()
         tools.setSpacing(10)
+        # Played over and over, from the first key to the last.
+        self.play_button = QPushButton()
+        self.play_button.setObjectName('animation_play')
+        self.play_button.setCheckable(True)
+        self.play_button.toggled.connect(self.set_playing)
+        tools.addWidget(self.play_button)
+        self.loop_timer = QTimer(self)
+        self.loop_timer.setInterval(10)
+        self.loop_timer.timeout.connect(self._loop)
+        self.play_shortcut = QShortcut(QKeySequence(Qt.Key_Space), self)
+        self.play_shortcut.activated.connect(self.play_button.toggle)
+        self._show_play()
         self.frame_button = QPushButton(_('keyframes.frame_all'))
         self.frame_button.setObjectName('animation_frame_all')
         self.frame_button.clicked.connect(self.graph.frame_all)
@@ -800,6 +816,79 @@ class AnimationDialog(utils.SimpleDialog):
         else:
             session.SUBTITLE.position = moment
         self.graph.update()
+
+    # --- Playing it -------------------------------------------------------------
+    def player(self):
+        return getattr(self.host, 'preview_panel_player', None)
+
+    def loop_span(self):
+        """(first, last) seconds of the video the animation plays between:
+        its first key and its last, else the cue's whole time."""
+        start, end = float(self.cue['start']), float(self.cue['end'])
+        times = keyframes.key_times(self.cue)
+        rate = keyframe_widgets.frame_rate()
+        if times and times[-1] - times[0] >= 1.0 / rate:
+            first, last = start + max(times[0], 0.0), start + min(times[-1], end - start)
+            if last - first >= 1.0 / rate:
+                return first, last
+        return start, end
+
+    def playing(self):
+        player = self.player()
+        return player is not None and not player.is_paused()
+
+    def set_playing(self, on):
+        """Play the animation over and over, or pause it."""
+        player = self.player()
+        if player is None:
+            self._show_play()
+            return
+        if on:
+            first, last = self.loop_span()
+            if not first <= keyframe_widgets.playhead() < last:
+                player.set_position(first)
+            if player.is_paused():
+                player.play()
+            self.loop_timer.start()
+        else:
+            self.loop_timer.stop()
+            if not player.is_paused():
+                player.pause()
+        self._show_play()
+        self._host_buttons()
+
+    def _loop(self):
+        """Back to the first key once the last is passed; stopped from
+        elsewhere (the video ended), the button says so."""
+        player = self.player()
+        if player is None or player.is_paused():
+            self.loop_timer.stop()
+            self.play_button.blockSignals(True)
+            self.play_button.setChecked(False)
+            self.play_button.blockSignals(False)
+            self._show_play()
+            self._host_buttons()
+            return
+        first, last = self.loop_span()
+        now = keyframe_widgets.playhead()
+        if now >= last or now < first - 0.5:
+            player.set_position(first)
+
+    def _show_play(self):
+        on = self.play_button.isChecked()
+        self.play_button.setIcon(theme.icon('pause_icon.svg' if on else 'play_icon.svg'))
+        self.play_button.setText(_('keyframes.pause' if on else 'keyframes.play'))
+        self.play_button.setToolTip(_('keyframes.play_tip'))
+
+    def _host_buttons(self):
+        """The main window's play button follows."""
+        if self.host is None:
+            return
+        try:
+            from subtitld.interface import playercontrols
+            playercontrols.update_playercontrols_playpause_button(self.host)
+        except (AttributeError, RuntimeError, KeyError):
+            pass
 
     def make_free(self, track, kind, first, second):
         """The segment from key `first` to key `second` of `track` (changed in
@@ -1028,6 +1117,12 @@ class AnimationDialog(utils.SimpleDialog):
             pass
 
     # --- OK and Cancel --------------------------------------------------------
+    def done(self, result):
+        # Closed: the video stops where it is.
+        if self.play_button.isChecked():
+            self.play_button.setChecked(False)
+        super().done(result)
+
     def accept(self):
         self._redraw_host()
         super().accept()

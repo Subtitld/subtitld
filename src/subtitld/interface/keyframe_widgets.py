@@ -197,7 +197,44 @@ class KeyframeButton(QToolButton):
         action = menu.addAction(_('keyframes.remove_animation'))
         action.setEnabled(self.state != OFF)
         action.triggered.connect(self.remove_animation)
+        self.add_link_actions(menu)
         menu.exec(self.mapToGlobal(point))
+
+    def add_link_actions(self, menu):
+        """Link to a guide… (under the playhead), and Unlink from the guide
+        when the value is linked to one (interface.motion_tracking)."""
+        from subtitld.interface import motion_tracking
+        from subtitld.modules import tracking
+        cue = self.cue()
+        if not motion_tracking.linkable(cue, self.path):
+            return []
+        menu.addSeparator()
+        offered = motion_tracking.guides_for(cue, self.path, playhead())
+        linked = tracking.linked(cue, self.path)[0] is not None
+        link = menu.addAction(_('keyframes.change_link' if linked else 'keyframes.link_guide') if offered
+                              else _('keyframes.no_guide_here'))
+        link.setEnabled(bool(offered))
+        link.triggered.connect(self.link)
+        actions = [link]
+        if linked:
+            unlink = menu.addAction(_('keyframes.unlink_guide'))
+            unlink.triggered.connect(self.unlink)
+            actions.append(unlink)
+        return actions
+
+    def link(self):
+        from subtitld.interface import motion_tracking
+        cue = self.cue()
+        if cue is not None and motion_tracking.link_property(self, cue, self.path, playhead()):
+            self.refresh()
+            self.changed.emit()
+
+    def unlink(self):
+        from subtitld.interface import motion_tracking
+        cue = self.cue()
+        if cue is not None and motion_tracking.unlink_property(self, cue, self.path):
+            self.refresh()
+            self.changed.emit()
 
 
 def edit_animation(window, cue, path=None, at=None):

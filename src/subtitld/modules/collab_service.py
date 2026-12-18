@@ -271,12 +271,12 @@ def _render_folder():
 def _project_renders():
     """(fingerprint, {render key: made here}) of the open project's video layers with an effect, for the
     video open here."""
-    from subtitld.modules import cue_kinds, video_layer_store, video_layers
+    from subtitld.modules import cue_kinds, video_layer_chain, video_layer_store, video_layers
     path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
     fingerprint = video_layers.known_fingerprint(path) if path else None
     segments = session.SUBTITLE.segments
     if path and fingerprint is None and path not in _fingerprinting and any(
-            cue.get('effect') for cue in cue_kinds.video_layers(segments)):
+            video_layer_chain.has_effects(cue) for cue in cue_kinds.video_layers(segments)):
         # Nothing here has worked it out yet (the preview does when it shows a layer, making a render
         # does): read off the GUI thread, a later tick has it.
         _fingerprinting.add(path)
@@ -286,7 +286,7 @@ def _project_renders():
         return None, {}
     keys = {}
     for cue in cue_kinds.video_layers(segments):
-        if cue.get('effect'):
+        if video_layer_chain.has_effects(cue):
             key = video_layers.render_key(cue, segments, fingerprint)
             keys[key] = store.ready(key)
     return fingerprint, keys

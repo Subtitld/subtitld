@@ -48,6 +48,9 @@ import re
 from typing import NamedTuple
 
 from subtitld.modules import keyframes
+# Opacity, scale and the turn may move too: registered with position, which
+# every place that draws or keys a subtitle reads.
+from subtitld.modules import appearance  # noqa: F401
 
 AXES = ('x', 'y', 'z')
 RELATIVE_TO = ('video', 'window')

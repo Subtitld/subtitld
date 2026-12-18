@@ -56,9 +56,28 @@ key = video_layers.render_key(base, [base], 'media', 25)
 check('the same for the same', video_layers.render_key(dict(base), [base], 'media', 25), key)
 moved = dict(base, text='Other', id='y', layer=4)
 check('not by its label, id or layer (nothing below)', video_layers.render_key(moved, [moved], 'media', 25), key)
-for name, change in (('effect', {'effect': 'a/c'}), ('settings', {'effect_settings': {'s': 2}}),
+def pile(*entries):
+    return [{'uid': f'u{number}', 'id': effect, 'settings': settings} for number, (effect, settings) in enumerate(entries)]
+
+
+for name, change in (('effect', {'effects': pile(('a/c', {'s': 1}))}), ('settings', {'effects': pile(('a/b', {'s': 2}))}),
                      ('region', {'region': {'x': .2, 'y': .1, 'w': .2, 'h': .2}}), ('frames', {'end': 3.1})):
     check(f'changed by its {name}', video_layers.render_key(dict(base, **change), [base], 'media', 25) != key, True)
+check('changed by another effect on its pile',
+      video_layers.render_key(dict(base, effects=pile(('a/b', {'s': 1}), ('a/c', {}))), [base], 'media', 25) != key, True)
+two = dict(base, effects=pile(('a/b', {'s': 1}), ('a/c', {})))
+check('changed by the order of its pile',
+      video_layers.render_key(two, [two], 'media', 25)
+      != video_layers.render_key(dict(base, effects=pile(('a/c', {}), ('a/b', {'s': 1}))), [base], 'media', 25), True)
+switched_off = dict(base, effects=pile(('a/b', {'s': 1})) + [{'uid': 'off', 'id': 'a/c', 'settings': {}, 'enabled': False}])
+check('not by an effect switched off', video_layers.render_key(switched_off, [switched_off], 'media', 25), key)
+check('nor by the uids of its effects',
+      video_layers.render_key(dict(base, effects=[dict(base['effects'][0], uid='other')]), [base], 'media', 25), key)
+check('the video\'s own size is another render', video_layers.render_key(base, [base], 'media', 25, full=True) != key,
+      True)
+check('the preview\'s size: at most 360 lines, even', (video_layers.render_size(1920, 1080), video_layers.render_size(
+    640, 360), video_layers.render_size(1000, 1001), video_layers.render_size(1920, 1080, full=True)),
+      ((640, 360), (640, 360), (360, 360), (1920, 1080)))
 check('changed by the media', video_layers.render_key(base, [base], 'other', 25) != key, True)
 check('changed by the frame rate', video_layers.render_key(base, [base], 'media', 30) != key, True)
 under = dict(cue_kinds.new_video_layer(0, 5, layer=1, effect='a/u'), id='u')
@@ -66,7 +85,7 @@ over = dict(base, layer=2)
 with_under = video_layers.render_key(over, [under, over], 'media', 25)
 check('a layer below changes it', with_under != video_layers.render_key(over, [over], 'media', 25), True)
 check('and a change to the one below changes it again',
-      video_layers.render_key(over, [dict(under, effect='a/v'), over], 'media', 25) != with_under, True)
+      video_layers.render_key(over, [dict(under, effects=pile(('a/v', {}))), over], 'media', 25) != with_under, True)
 apart = dict(under, region={'x': .7, 'y': .7, 'w': .2, 'h': .2})
 check('one below elsewhere in the picture does not',
       video_layers.render_key(over, [apart, over], 'media', 25), video_layers.render_key(over, [over], 'media', 25))
@@ -167,10 +186,56 @@ check('where, of the picture', (area.x(), area.y(), round(area.width(), 5), roun
 check('decoded', (image.width(), image.height(), image.pixelColor(1, 1).name()), (8, 4, '#ff0000'))
 check('a frame with no patch: nothing', wait(lambda: painter.layers(1.6), 0.5), False)
 check('outside the layer: nothing', painter.layers(5.0), [])
-layer['effect'] = 'a/other'
+kept = layer['effects']
+layer['effects'] = pile(('a/other', {}))
 check('changed, out of date: not drawn', wait(lambda: painter.layers(1.52), 0.5), False)
-layer['effect'] = 'a/b'
+layer['effects'] = kept
 check('back as it was: drawn again', wait(lambda: painter.layers(1.52)), True)
+
+print('made again: the render made before drawn meanwhile')
+store.finish(key, 'v')                      # the layer's latest
+painter.forget(key)
+wait(lambda: painter.layers(1.52))
+layer['effects'] = pile(('a/other', {}))
+other = video_layers.render_key(layer, session.SUBTITLE.segments, fingerprint, 25)
+from subtitld.modules import video_layer_render
+video_layer_render.forget_states()
+drawn = painter.layers(1.52)
+check('at once: the one before, not a blink', (len(drawn), drawn and drawn[0][1].pixelColor(1, 1).name()),
+      (1, '#ff0000'))
+check('a frame read for the first time: the one before too', wait(lambda: painter.layers(1.52), 0.5), True)
+blue = png(QColor('#0000ff'))
+store.begin(other, 'a/other', 25, 1280, 720, 25, 75)
+store.add(other, 38, (640, 360, 8, 4), blue)
+store.finish(other, 'v')
+video_layer_render.forget_states()
+painter.forget(other)
+check('the new one drawn, the old one until it is read',
+      (painter.layers(1.52)[0][1].pixelColor(1, 1).name(),
+       wait(lambda: painter.layers(1.52)[0][1].pixelColor(1, 1).name() == '#0000ff')), ('#ff0000', True))
+layer['effects'] = []
+check('no effect switched on: nothing, not the one before', painter.layers(1.52), [])
+
+print('live: Fill drawn by the preview itself')
+from subtitld.modules import video_layer_builtin, video_layer_chain
+layer['effects'] = pile((video_layer_builtin.FILL, {'kind': 'color', 'color': '#ff00ff00'}))
+uid = layer['effects'][0]['uid']
+drawn = painter.layers(1.52)
+check('at once, the whole picture, no render', (len(drawn), drawn and (drawn[0][0].width(), drawn[0][0].height()),
+                                                 drawn and drawn[0][1].pixelColor(5, 5).name()),
+      (1, (1.0, 1.0), '#00ff00'))
+check('every frame of it', painter.layers(2.5)[0][1].pixelColor(5, 5).name(), '#00ff00')
+layer['effects'][0]['settings'] = {'kind': 'linear', 'angle': 0,
+                                   'stops': [[0, '#ffff0000'], [1, '#ff0000ff']]}
+image = painter.layers(1.52)[0][1]
+check('changed: shown at once', (image.pixelColor(0, 5).red() > 200, image.pixelColor(image.width() - 1, 5).blue() > 200),
+      (True, True))
+video_layer_builtin.preview(uid, {'kind': 'color', 'color': '#ffffff00'})
+check('a setting being dragged: shown before it is kept', painter.layers(1.52)[0][1].pixelColor(5, 5).name(), '#ffff00')
+video_layer_builtin.end_preview(uid)
+check('let go with nothing kept: as it is', painter.layers(1.52)[0][1].pixelColor(0, 5).red() > 200, True)
+layer['effects'] = pile((video_layer_builtin.FILL, {}), ('a/b', {}))
+check('with an effect of an add-on: not live', video_layer_builtin.live(layer), False)
 painter.close()
 
 print('colours: as the preview shows the picture')

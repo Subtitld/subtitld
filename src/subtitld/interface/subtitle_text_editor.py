@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QColorDialog, QDoubleSpinBox, QGridLayout, QHBoxL
 
 from subtitld.interface import keyframe_widgets, theme
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, look as subtitld_look, markup, position, segment as segments, session
+from subtitld.modules import appearance, history, keyframes, look as subtitld_look, markup, position, segment as segments, session
 
 FLAGS = ('italic', 'bold', 'underline', 'strike')
 # A reading and what it reads have no look of their own to go by, so the
@@ -217,6 +217,11 @@ _POSITION_KEYS = {7: 'top_left', 8: 'top', 9: 'top_right', 4: 'left', 5: 'middle
                   1: 'bottom_left', 2: 'bottom', 3: 'bottom_right'}
 # The margins menu's rows that may move, and the margin each sets.
 _MARGIN_AXES = {'horizontal': 'h', 'vertical': 'v'}
+# The rows of how it is drawn (modules.appearance), each the property it
+# sets and what one of the row's units is of it (opacity and scale shown in
+# percent).
+_DRAWN = {'rotation': (appearance.ROTATION, 1.0), 'opacity': (appearance.OPACITY, 100.0),
+          'scale': (appearance.SCALE, 100.0)}
 
 
 def _pixmap(size):
@@ -436,20 +441,21 @@ class FormattingBar(QWidget):
         action.setDefaultWidget(cells)
         self.position_menu.addAction(action)
         # Finer than the nine places: margins from the edge it is aligned
-        # to, in percent of the picture, and a turn (also by dragging the
-        # subtitle on the video).
+        # to, in percent of the picture (also by dragging the subtitle on
+        # the video), a turn, how opaque and how big; each may move.
         fine = QWidget()
         form = QGridLayout(fine)
         form.setContentsMargins(8, 2, 8, 6)
         form.setHorizontalSpacing(6)
         form.setVerticalSpacing(4)
         self.place_labels, self.place_spins, self.place_keys = {}, {}, {}
-        for row, (key, suffix) in enumerate((('horizontal', ' %'), ('vertical', ' %'), ('rotation', ' °'))):
+        for row, (key, suffix) in enumerate((('horizontal', ' %'), ('vertical', ' %'), ('rotation', ' °'),
+                                             ('opacity', ' %'), ('scale', ' %'))):
             label = QLabel()
             spin = QDoubleSpinBox()
             spin.setObjectName(f'subtitle_formatting_place_{key}')
             spin.setDecimals(1)
-            spin.setSingleStep(0.5 if suffix == ' %' else 1)
+            spin.setSingleStep(0.5 if key in _MARGIN_AXES else 1)
             spin.setSuffix(suffix)
             spin.setKeyboardTracking(False)
             spin.valueChanged.connect(lambda _value=0, k=key: self._set_place(k))
@@ -457,20 +463,29 @@ class FormattingBar(QWidget):
             form.addWidget(label, row, 0)
             form.addWidget(spin, row, 1)
             self.place_labels[key], self.place_spins[key] = label, spin
-            # A margin may move: keys of its own, put at the playhead.
+            # Each may move: keys of its own, put at the playhead.
             if key in _MARGIN_AXES:
                 button = keyframe_widgets.KeyframeButton(position.MARGIN_PATHS[_MARGIN_AXES[key]], self.segment,
                                                          value=lambda k=key: self._margin_now(k))
-                button.changed.connect(self._margin_keys_changed)
-                form.addWidget(button, row, 2)
-                self.place_keys[key] = button
-        self.place_spins['rotation'].setRange(-180, 180)
+            else:
+                button = keyframe_widgets.KeyframeButton(_DRAWN[key][0], self.segment)
+            button.changed.connect(self._margin_keys_changed)
+            form.addWidget(button, row, 2)
+            self.place_keys[key] = button
+        for key, low, high in (('rotation', -3600, 3600), ('opacity', 0, 100),
+                               ('scale', appearance.SCALE_RANGE[0] * 100, appearance.SCALE_RANGE[1] * 100)):
+            self.place_spins[key].blockSignals(True)
+            self.place_spins[key].setRange(low, high)
+            self.place_spins[key].blockSignals(False)
         self.place_action = QWidgetAction(self.position_menu)
         self.place_action.setDefaultWidget(fine)
         self.position_menu.addSeparator()
         self.position_menu.addAction(self.place_action)
         self.place_reset_action = self.position_menu.addAction(_('formatting.position_reset'), self._reset_place)
+        # Following something in the picture (interface.motion_tracking).
+        self.track_menu = self.position_menu.addMenu(_('tracking.menu'))
         self.position_menu.aboutToShow.connect(self._show_place)
+        self.position_menu.aboutToShow.connect(self._show_tracking)
         self.position_button.setMenu(self.position_menu)
         layout.addWidget(self.position_button)
 
@@ -586,6 +601,7 @@ class FormattingBar(QWidget):
             label.setText(_(f'formatting.position_{key}'))
             self.place_spins[key].setToolTip(_(f'formatting.position_{key}_tip'))
         self.place_reset_action.setText(_('formatting.position_reset'))
+        self.track_menu.setTitle(_('tracking.menu'))
         for button in self.place_keys.values():
             button.refresh()                # its words too
         self.subtitle_button.setToolTip(_('formatting.subtitle'))
@@ -684,6 +700,13 @@ class FormattingBar(QWidget):
         self.refresh()
         session.set_unsaved(True)
 
+    def _show_tracking(self):
+        from subtitld.interface import motion_tracking
+        self.track_menu.clear()
+        segment = self.segment()
+        motion_tracking.add_actions(self.track_menu, self, segment)
+        self.track_menu.menuAction().setVisible(motion_tracking.trackable(segment))
+
     def _show_place(self):
         """The menu opens: its numbers are the subtitle's, as it stands at
         the playhead, each change from here on in one undo step."""
@@ -697,8 +720,10 @@ class FormattingBar(QWidget):
             return
         keypad, place = alignment(self.textedit), position.at(segment, self._into(segment))
         across, down = position.margins(place, keypad, self._safe())
-        values = {'horizontal': (across, keypad in (2, 5, 8)), 'vertical': (down, keypad in (4, 5, 6)),
-                  'rotation': (place.rotate[2], None)}
+        into = self._into(segment)
+        values = {'horizontal': (across, keypad in (2, 5, 8)), 'vertical': (down, keypad in (4, 5, 6))}
+        for key, (path, unit) in _DRAWN.items():
+            values[key] = ((keyframes.value_at(segment, path, into) or 0.0) * unit, None)
         for key, (value, centred) in values.items():
             spin = self.place_spins[key]
             spin.blockSignals(True)
@@ -706,7 +731,13 @@ class FormattingBar(QWidget):
                 spin.setRange(-50, 50) if centred else spin.setRange(0, 100)
             spin.setValue(value)
             spin.blockSignals(False)
-        self.place_reset_action.setEnabled(place.any() or position.moves(segment))
+        self.place_reset_action.setEnabled(self._placed(segment))
+
+    @staticmethod
+    def _placed(segment):
+        """Whether `segment` says anything the menu's reset takes away."""
+        return position.of(segment).any() or position.moves(segment) or appearance.animates(segment) \
+            or appearance.drawn(segment) is not None
 
     def _place_undo_step(self):
         if self._place_step is None or self._place_step is not history.top_snapshot():
@@ -727,10 +758,19 @@ class FormattingBar(QWidget):
             position.set_margins(segment, place, into)
             self.place_keys[key].refresh()
         else:
-            place = position.of(segment)
-            place = place._replace(rotate=place.rotate[:2] + (value,))
-            position.store(segment, place)
-        self.place_reset_action.setEnabled(position.of(segment).any() or position.moves(segment))
+            path, unit = _DRAWN[key]
+            value = value / unit
+            into = self._into(segment)
+            if keyframes.animates(segment, path):
+                # At the playhead: a key there, or the one there changed.
+                keyframes.edit_value(segment, path, into, value)
+            elif key == 'rotation':
+                place = position.of(segment)
+                position.store(segment, place._replace(rotate=place.rotate[:2] + (value,)))
+            else:
+                appearance.store(segment, path, value)
+            self.place_keys[key].refresh()
+        self.place_reset_action.setEnabled(self._placed(segment))
         self.refresh()
         session.set_unsaved(True)
 
@@ -741,10 +781,18 @@ class FormattingBar(QWidget):
         self._place_undo_step()
         position.store(segment, position.of(segment)._replace(h='', v='', rotate=(0.0, 0.0, 0.0)))
         position.drop_margin_keys(segment)
+        self._drop_drawn(segment)
         for button in self.place_keys.values():
             button.refresh()
         self.refresh()
         session.set_unsaved(True)
+
+    @staticmethod
+    def _drop_drawn(segment):
+        """Opacity and scale back to 1, and their keys and the turn's gone."""
+        for key in (appearance.OPACITY, appearance.SCALE):
+            segment.pop(key, None)
+        appearance.drop_keys(segment)
 
     # --- when it is shown, and its own look -----------------------------------
     def _show_subtitle(self):
@@ -833,9 +881,10 @@ class FormattingBar(QWidget):
         clear_formatting(self.textedit)
         if not self.textedit.textCursor().hasSelection():
             segment = self.segment()
-            if segment is not None and (position.of(segment).any() or position.moves(segment)):
+            if segment is not None and self._placed(segment):
                 position.store(segment, position.of(segment)._replace(h='', v='', rotate=(0.0, 0.0, 0.0)))
                 position.drop_margin_keys(segment)
+                self._drop_drawn(segment)
                 session.set_unsaved(True)
             # Formatting gone, all of it: the look a file gave it as well.
             if segment is not None and subtitld_look.of(segment):

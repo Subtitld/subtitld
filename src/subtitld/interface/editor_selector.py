@@ -96,7 +96,7 @@ class EditorSelector(QWidget):
         self.layout().addLayout(self.row, 1)
 
     def paintEvent(self, event):
-        paint_slant(self)
+        paint_slant(self, getattr(self, 'joined', False))
 
     @staticmethod
     def join(widget, joined):

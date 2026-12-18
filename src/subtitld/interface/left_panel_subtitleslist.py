@@ -596,12 +596,20 @@ def load(self):
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel, 0, Qt.AlignRight | Qt.AlignBottom)
 
-    # A video layer's layer, effect and region (interface.video_layer_panel).
+    # A video layer's choices (interface.video_layer_panel): in the text
+    # box's place, which a video layer does not have; its type and layer on
+    # this line, at its right.
     self.left_panel_subtitleslist_video_layer_panel = VideoLayerPanel(lambda: session.SUBTITLE.selected)
     self.left_panel_subtitleslist_video_layer_panel.setVisible(False)
     self.left_panel_subtitleslist_video_layer_panel.changed.connect(lambda: video_layer_changed(self))
-    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel, 0,
+    text_layout = self.left_panel_subtitleslist_bottom_panel.layout()
+    text_layout.insertWidget(text_layout.indexOf(self.left_panel_subtitleslist_textedit) + 1,
+                             self.left_panel_subtitleslist_video_layer_panel)
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_video_layer_panel.strip, 0,
                                                                  Qt.AlignRight | Qt.AlignBottom)
+    # A picture layer's mask, at the line's left.
+    self.left_panel_subtitleslist_textedit_bottom_line.insertWidget(
+        0, self.left_panel_subtitleslist_video_layer_panel.mask_box, 0, Qt.AlignLeft | Qt.AlignBottom)
 
     # A subtitle's theme, right before its speaker: one strip with it. The
     # project's, or one of its own (modules.subtitle_styles).
@@ -754,10 +762,11 @@ def timed_text_changed(self):
 
 def show_text_or_pieces(self):
     """A subtitle timed piece by piece shows its pieces, which its words are
-    typed in, not its text."""
+    typed in, not its text; a video layer, its choices in its place."""
     selected = session.SUBTITLE.selected
     self.left_panel_subtitleslist_textedit.setVisible(
-        not (isinstance(selected, dict) and segments.timed_pieces(selected)))
+        not (isinstance(selected, dict) and (segments.timed_pieces(selected)
+                                             or cue_kinds.kind_of(selected) == cue_kinds.VIDEO)))
 
 
 def _spelling_answered(self):
@@ -884,6 +893,13 @@ def timing_edited(self, which):
     _update_preview(self)
 
 
+def brings_playhead(cue):
+    """Whether selecting `cue` while paused brings the playhead into it, when
+    it is outside: a subtitle, mark or title does, so its text shows; a video
+    element leaves the playhead where it is."""
+    return cue_kinds.kind_of(cue) != cue_kinds.VIDEO
+
+
 def video_layer_changed(self, panel=False):
     """The selected video layer's layer, effect or region changed."""
     session.set_unsaved(True)
@@ -947,6 +963,7 @@ def show_kind_controls(self):
     self.left_panel_subtitleslist_video_layer_panel.setVisible(kind == cue_kinds.VIDEO)
     if kind == cue_kinds.VIDEO:
         self.left_panel_subtitleslist_video_layer_panel.refresh()
+    show_text_or_pieces(self)
     # The region of a video layer selected (or no longer) on the picture.
     _update_preview(self)
     if not is_subtitle:
@@ -1132,7 +1149,7 @@ def update(self):
             textedit.setAlignment(qalignment)
             textedit.blockSignals(False)
 
-        if self.preview_panel_player.is_paused():
+        if self.preview_panel_player.is_paused() and brings_playhead(session.SUBTITLE.selected):
             position = session.SUBTITLE.position or 0
             outside = position > session.SUBTITLE.selected['end'] or position < session.SUBTITLE.selected['start']
             if outside:

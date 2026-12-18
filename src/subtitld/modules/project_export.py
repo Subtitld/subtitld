@@ -300,17 +300,19 @@ def _layer_tracks(segments, path, video, name):
     first: each layer a clip (not written yet) from its render's first
     frame to its last. Layers of one number that overlap go on tracks of
     their own."""
-    from subtitld.modules import cue_kinds, video_layer_export, video_layers
+    from subtitld.modules import cue_kinds, video_layer_chain, video_layer_export, video_layer_render, video_layers
     rate = float(video.get('framerate') or 0) or video_layers.fps()
-    ready = video_layer_export.ready_layers(segments, path, rate)
+    # Each layer's clip at the video's own size, made first.
+    video_layer_render.make_full(segments, path, rate)
+    ready = video_layer_export.ready_layers(segments, path, rate, full=True)
     if not ready:
         return []
     numbers = {}
-    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if cue.get('effect')]
+    with_effect = [cue for cue in cue_kinds.picture_layers(segments) if video_layer_chain.has_effects(cue)]
     fingerprint = video_layers.media_fingerprint(path)
     by_key = {layer['key']: layer for layer in ready}
     for cue in with_effect:
-        layer = by_key.get(video_layers.render_key(cue, segments, fingerprint, rate))
+        layer = by_key.get(video_layers.render_key(cue, segments, fingerprint, rate, full=True))
         if layer is None:
             continue
         clip = Clip(f'{LAYER_CLIP}{layer["key"]}', layer['first'] / rate, 0.0,

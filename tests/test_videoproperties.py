@@ -261,6 +261,15 @@ host._panel.resize(780, 500)
 settle()
 check('widening again goes back to one line', row._mode == row._ONE_LINE)
 
+print('[n] the video layers\' renders')
+load_video()
+vp.update(host)
+detail = host.videoproperties_renders_detail.text()
+check('their title and what they take, on the Proxy tab',
+      host.videoproperties_renders_title.text() == 'Video layer renders' and ('MB' in detail or 'GB' in detail)
+      and host.videoproperties_layer_renders.isVisibleTo(tabs.widget(1)), detail)
+check('nothing to clear: the button off', not host.videoproperties_renders_clear.isEnabled())
+
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)

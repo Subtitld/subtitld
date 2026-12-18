@@ -35,8 +35,10 @@ session.SUBTITLE = Subtitle(segments=[])
 print('the kind')
 layer = cue_kinds.new_video_layer(12, 15.4, layer=2, effect='addon-x/blur', settings={'amount': 3},
                                   region={'x': 0.8, 'y': 0.05, 'w': 0.15, 'h': 0.1}, text='Logo')
-check('new', {k: layer[k] for k in ('kind', 'start', 'end', 'layer', 'effect', 'text')},
-      {'kind': 'video', 'start': 12.0, 'end': 15.4, 'layer': 2, 'effect': 'addon-x/blur', 'text': 'Logo'})
+check('new', {k: layer[k] for k in ('kind', 'start', 'end', 'layer', 'text')},
+      {'kind': 'video', 'start': 12.0, 'end': 15.4, 'layer': 2, 'text': 'Logo'})
+check('its pile: the one effect, its settings', [(e['id'], e['settings'], bool(e['uid'])) for e in layer['effects']],
+      [('addon-x/blur', {'amount': 3}, True)])
 cues = [{'start': 1, 'end': 2, 'text': 'a'}, layer, {'kind': 'title', 'start': 0, 'end': 5, 'text': 't'},
         cue_kinds.new_mark(3, 'm')]
 check('kind_of', [cue_kinds.kind_of(c) for c in cues], ['subtitle', 'video', 'title', 'mark'])
@@ -82,11 +84,30 @@ meta = tree.find('metadata')
 check('in <metadata>', len(meta.find('video-layers').find_all('video-layer')), 2)
 reader = usf.USFReader()
 back = {s['id']: s for s in reader.read(content)}
-check('read back', {k: back['v1'].get(k) for k in ('kind', 'start', 'end', 'layer', 'effect', 'effect_settings',
-                                                    'region', 'text')},
-      {k: layer[k] for k in ('kind', 'start', 'end', 'layer', 'effect', 'effect_settings', 'region', 'text')})
-check('a bare one', {k: back['v2'].get(k) for k in ('layer', 'effect', 'effect_settings', 'region', 'text')},
-      {'layer': 1, 'effect': '', 'effect_settings': {}, 'region': None, 'text': ''})
+check('read back', {k: back['v1'].get(k) for k in ('kind', 'start', 'end', 'layer', 'effects', 'region', 'text')},
+      {k: layer[k] for k in ('kind', 'start', 'end', 'layer', 'effects', 'region', 'text')})
+check('a bare one', {k: back['v2'].get(k) for k in ('layer', 'effects', 'region', 'text')},
+      {'layer': 1, 'effects': [], 'region': None, 'text': ''})
+from subtitld.modules import video_layer_chain
+piled = dict(layer, id='v9')
+video_layer_chain.set_effects(piled, [{'uid': 'a', 'id': 'subtitld/fill', 'settings': {'kind': 'color'}},
+                                      {'uid': 'b', 'id': 'addon-x/blur', 'settings': {'amount': 2}, 'enabled': False}])
+again = usf.USFReader().read(usf.USFWriter().write([piled]))[0]
+from subtitld.modules import video_layer_builtin  # noqa: E402
+svg_text = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:subtitld="https://subtitld.org/ns/shapes" viewBox="0 0 10 10">'
+            '<rect x="1" y="1" width="4" height="4" fill="#ff0000" subtitld:softness="3"/>'
+            '<path d="M0 0 L5 0 Z" fill="black"/></svg>')
+shaped = dict(cue_kinds.new_video_layer(1, 2, layer=1), id='sh')
+video_layer_chain.set_effects(shaped, [video_layer_chain.new_entry(video_layer_builtin.SHAPES, {'svg': svg_text})])
+shaped_again = usf.USFReader().read(usf.USFWriter().write([shaped]))[0]
+check('a Shapes SVG kept as it was through USF', shaped_again['effects'][0]['settings']['svg'], svg_text)
+check('a pile of two, one switched off, read back in order', again['effects'], piled['effects'])
+older = usf.USFWriter().write([dict(cue_kinds.new_video_layer(1, 2, layer=1), id='o')]).replace(
+    'id="o"', 'id="o" effect="addon-x/old"').replace(
+    'stop="00:00:02.000"/>', 'stop="00:00:02.000">{"settings":{"amount":7}}</subtitldcc:video-layer>', 1)
+read_older = [s for s in usf.USFReader().read(older) if s.get('kind') == 'video']
+check('a layer written before piles: a pile of its one effect',
+      [(e['id'], e['settings']) for s in read_older for e in s['effects']], [('addon-x/old', {'amount': 7})])
 check('in start order with the rest', [s['id'] for s in reader.read(content)], ['v2', 't1', 's1', 'v1'])
 check('translations untouched', back['s1'].get('translations'), {'por': 'Olá'})
 check('no subtitles at all: the layers still read',
@@ -116,20 +137,21 @@ session.SUBTITLE = Subtitle(segments=[{'id': 's', 'start': 0, 'end': 20, 'text':
 one, two = session.SUBTITLE.segments[1], session.SUBTITLE.segments[2]
 check('lane: its layer', [c['id'] for c in subtitles.lane_segments(two)], ['b'])
 added = subtitles.add_subtitle(position=6.0, duration=2.0,
-                               kind_fields={'kind': 'video', 'layer': 1, 'effect': '', 'effect_settings': {}})
+                               kind_fields={'kind': 'video', 'layer': 1, 'effects': []})
 check('added on layer 1 trims the one before it on layer 1, not layer 2', (one['end'], two['end']), (6.0, 8.0))
 check('the new one', (added['kind'], added['layer'], added['start']), ('video', 1, 6.0))
 session.SUBTITLE.segments.remove(added)
 one['end'] = 10.0
 one['region'] = {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2}
-one['effect'] = 'addon-x/blur'
+video_layer_chain.set_effects(one, [{'uid': 'k', 'id': 'addon-x/blur', 'settings': {'amount': 1}}])
 subtitles.slice_subtitle(selected_subtitle=one, position=4.0)
 halves = [c for c in session.SUBTITLE.segments if c.get('kind') == 'video' and cue_kinds.layer_of(c) == 1]
 check('cut in two, both halves keep the layer, effect and region',
-      [(round(c['start'], 3), c['layer'], c['effect'], c['region']) for c in halves],
+      [(round(c['start'], 3), c['layer'], c['effects'][0]['id'], c['region']) for c in halves],
       [(0, 1, 'addon-x/blur', {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2}),
        (4.0, 1, 'addon-x/blur', {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2})])
 check('the region is a copy, not shared', halves[0]['region'] is halves[1]['region'], False)
+check('and the pile, to its settings', halves[0]['effects'][0]['settings'] is halves[1]['effects'][0]['settings'], False)
 check('subtitle under the playhead is never a layer', subtitles.subtitle_under_current_position(5.0)['id'], 's')
 
 print()

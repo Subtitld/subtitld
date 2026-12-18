@@ -90,7 +90,7 @@ for name in ('sd', 'hd'):
     store = video_layer_store.for_media(fingerprint)
     segments = session.SUBTITLE.segments
     # A layer whose patches are the picture itself, cut by FFmpeg as the preview shows it.
-    key = video_layers.render_key(copy, segments, fingerprint, 25.0)
+    key = video_layers.render_key(copy, segments, fingerprint, 25.0, full=True)
     store.begin(key, 'mock/copy', 25.0, width, height, 10, 20)
     for frame in range(10, 20):
         raw = frame_pixels(video, frame, rect, colors)
@@ -98,7 +98,7 @@ for name in ('sd', 'hd'):
         store.add(key, frame, rect, png(image))
     store.finish(key, copy['id'])
     # A layer of red boxes, frames 25 to 34.
-    key = video_layers.render_key(red, segments, fingerprint, 25.0)
+    key = video_layers.render_key(red, segments, fingerprint, 25.0, full=True)
     store.begin(key, 'mock/red', 25.0, width, height, 25, 35)
     box = QImage(rect[2], rect[3], QImage.Format_ARGB32)
     box.fill(QColor('#ffff0000'))
@@ -106,14 +106,14 @@ for name in ('sd', 'hd'):
         store.add(key, frame, rect, png(box))
     store.finish(key, red['id'])
     # One made, then changed: out of date.
-    key = video_layers.render_key(stale, segments, fingerprint, 25.0)
+    key = video_layers.render_key(stale, segments, fingerprint, 25.0, full=True)
     store.begin(key, 'mock/stale', 25.0, width, height, 40, 45)
     for frame in range(40, 45):
         store.add(key, frame, rect, png(box))
     store.finish(key, stale['id'])
-    stale['effect_settings'] = {'changed': True}
+    stale['effects'][0]['settings'] = {'changed': True}
 
-    check('the layers made', len(video_layer_export.ready_layers(segments, video)), 2)
+    check('the layers made', len(video_layer_export.ready_layers(segments, video, full=True)), 2)
     check('one left out', video_layer_export.left_out(segments, video), 1)
 
     out = os.path.join(folder, f'{name}.mkv')
