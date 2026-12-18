@@ -835,7 +835,7 @@
     "autosave_panel.requires_usfx_tooltip": "Save the project as USFX first to save it automatically.",
     "playercontrols.music_voice_separation": "Music/Voice",
     "playercontrols.separate_with": "Separate this video with",
-    "playercontrols.separating_with": "Separating with {name}… {percent}%",
+    "playercontrols.separating_with": "Separating with {name}…",
     "playercontrols.separation_failed": "{name} could not separate this video:\n{message}",
     "export_usf_dialog.embed_speaker_images": "Embed speaker images",
     "export_usf_dialog.embed_audio_clips": "Embed audio clips",

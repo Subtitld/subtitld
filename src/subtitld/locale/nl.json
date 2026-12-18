@@ -556,7 +556,7 @@
     "autosave_panel.requires_usfx_tooltip": "Sla het project eerst op als USFX om het automatisch te laten opslaan.",
     "playercontrols.music_voice_separation": "Muziek/Stem",
     "playercontrols.separate_with": "Deze video scheiden met",
-    "playercontrols.separating_with": "Scheiden met {name}… {percent}%",
+    "playercontrols.separating_with": "Scheiden met {name}…",
     "playercontrols.separation_failed": "{name} kon deze video niet scheiden:\n{message}",
     "export_usf_dialog.embed_speaker_images": "Sprekerafbeeldingen insluiten",
     "export_usf_dialog.embed_audio_clips": "Audioclips insluiten",

@@ -239,6 +239,8 @@ class MusicAudioExtractorThread(QObject):
     response = Signal(dict)
     original = Signal(str)
     error = Signal(str)
+    # How far the separator has got (0..1) with a video just opened; separator_name names it.
+    progress = Signal(float)
     # separate_with(): the stems, still in the run's own folder; its progress (0..1); its failure.
     run_stems_ready = Signal(dict)
     run_progress = Signal(float)
@@ -250,6 +252,7 @@ class MusicAudioExtractorThread(QObject):
         self._decode_thread: _OriginalDecodeThread | None = None
         self._active_provider = None
         self._connected_provider = None
+        self.separator_name = ''
         self._run = None              # the separate_with() in flight: {'provider', 'dir'}
 
     def start(self):
@@ -332,7 +335,10 @@ class MusicAudioExtractorThread(QObject):
         self._disconnect_provider()
         provider.separation_ready.connect(self._on_separation_ready)
         provider.separation_error.connect(self._on_separation_error)
+        provider.progress.connect(self._on_progress)
         self._connected_provider = provider
+        self.separator_name = provider.display_name
+        self.progress.emit(0.0)
 
         provider.separate(
             self.filename,
@@ -363,6 +369,9 @@ class MusicAudioExtractorThread(QObject):
         self.error.emit(message)
         self._disconnect_provider()
 
+    def _on_progress(self, value: float, _message: str) -> None:
+        self.progress.emit(value)
+
     def stop(self) -> None:
         """The project was closed: what is still being decoded or separated
         for its video says nothing more. A separator already at work finishes
@@ -386,10 +395,13 @@ class MusicAudioExtractorThread(QObject):
             provider.separation_ready.disconnect(self._on_separation_ready)
         except (TypeError, RuntimeError):
             pass
-        try:
-            provider.separation_error.disconnect(self._on_separation_error)
-        except (TypeError, RuntimeError):
-            pass
+        for signal, slot in ((provider.separation_error, self._on_separation_error),
+                             (provider.progress, self._on_progress)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
+        self._connected_provider = None
 
     # ------------------------------------------------------------------
     # Separating the open video again with a separator picked for it
@@ -462,7 +474,6 @@ class MusicAudioExtractorThread(QObject):
             except (TypeError, RuntimeError):
                 pass
         return run
-        self._connected_provider = None
 
 
 class QLeftTabBar(QTabBar):
@@ -708,6 +719,9 @@ def load(self):
 
     self.music_voice_separation_thread = MusicAudioExtractorThread(parent=self)
     self.music_voice_separation_thread.response.connect(lambda response: music_voice_separation_thread_finished(response))
+    self.music_voice_separation_thread.response.connect(lambda _response: music_voice_separation_run_ended(self))
+    self.music_voice_separation_thread.error.connect(lambda _message: music_voice_separation_run_ended(self))
+    self.music_voice_separation_thread.progress.connect(lambda value: music_voice_separation_opening_progress(self, value))
     self.music_voice_separation_thread.original.connect(lambda response: music_voice_separation_thread_original_extracted(response))   
 
     def music_voice_separation_run_stems_ready(stems):
@@ -729,7 +743,7 @@ def load(self):
                 os.remove(onsets_cache)
         response['volume'] = (session.VIDEO.get('music_voice_separation') or {}).get('volume', .5)
         music_voice_separation_thread_finished(response)
-        self.music_voice_separation_box.setToolTip('')
+        music_voice_separation_run_ended(self)
         music_voice_separation_slider_changed(self)   # the new tracks take the balance as it is
 
     self.music_voice_separation_thread.run_stems_ready.connect(music_voice_separation_run_stems_ready)
@@ -3090,12 +3104,26 @@ def music_voice_separation_separate_with(self, provider):
 
 
 def music_voice_separation_run_progress(self, value):
+    """How far the separator has got shows as a bar along the knob's bottom;
+    its tooltip names the separator."""
+    self.music_voice_separation_box.set_progress(value)
     self.music_voice_separation_box.setToolTip(_('playercontrols.separating_with').format(
-        name=getattr(self, '_separation_run_name', ''), percent=int(max(0.0, min(1.0, value)) * 100)))
+        name=getattr(self, '_separation_run_name', '')))
+
+
+def music_voice_separation_opening_progress(self, value):
+    """The separation run when a video is opened: its progress on the knob too."""
+    self._separation_run_name = self.music_voice_separation_thread.separator_name
+    music_voice_separation_run_progress(self, value)
+
+
+def music_voice_separation_run_ended(self):
+    self.music_voice_separation_box.set_progress(None)
+    self.music_voice_separation_box.setToolTip('')
 
 
 def music_voice_separation_run_error(self, message):
-    self.music_voice_separation_box.setToolTip('')
+    music_voice_separation_run_ended(self)
     QMessageBox.warning(self, _('playercontrols.music_voice_separation'),
                         _('playercontrols.separation_failed').format(name=getattr(self, '_separation_run_name', ''), message=message))
 
@@ -3119,7 +3147,7 @@ def music_voice_separation_close(self):
     if track is not None and track in audio_device.tracks:
         audio_device.tracks.remove(track)
     audio_device.original_track = audio_device.background_sound = audio_device.vocals_sound = None
-    self.music_voice_separation_box.setToolTip('')
+    music_voice_separation_run_ended(self)
 
 
 def music_voice_separation_music_icon_clicked(self):
