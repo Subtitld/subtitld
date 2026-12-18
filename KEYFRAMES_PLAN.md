@@ -229,6 +229,13 @@ wander. A CSS ease turns into the handles that draw the same curve
 the in-handle at the joint (a point's spatial one too, which was lost
 before). An older Subtitld reads `free` as linear.
 
+**A subtitle's rotation** turns as well (2026-12-15): the angle at
+`position.rotate.z` (the one rotation the menu offers), its key button
+beside it in the margins menu. Its keys are not the alignment's, so
+picking one of the nine places keeps them; the reset and clearing take
+them away. ASS writes the first stretch of the turn as
+`{\frzA\t(t1,t2,\frzB)}` and reads one back as two keys.
+
 After this, each use is its own change: subtitle placement (register
 `position.h`, `position.v`, the rotations, and the drag in the preview sets
 keys), a video layer's region, title transforms, the opacity of a look.

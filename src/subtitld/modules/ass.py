@@ -374,6 +374,54 @@ def _read_move(segment, event, keypad, width, height, style):
     keyframes.store(segment, animation)
 
 
+# A rotation that turns (modules.position.ROTATION_PATH) is written as the
+# first stretch of its turn too: {\\frzA\\t(t1,t2,\\frzB)}, standing at A until
+# t1 milliseconds in, turning evenly to B by t2. Read back, two keys.
+_TURN = re.compile(r'\\t\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,(?:\s*-?[\d.]+\s*,)?\s*\\frz?(-?\d+(?:\.\d+)?)\s*\)')
+
+
+def _turning(segment):
+    """The {\\frz…\\t(…)} for a subtitle whose rotation turns, or ''."""
+    if not position.turns(segment):
+        return ''
+    duration = max(0.0, float(segment.get('end', 0)) - float(segment.get('start', 0)))
+    times = sorted({min(max(at, 0.0), duration) for at in keyframes.key_times(segment, position.ROTATION_PATH)})
+    angles = [position.at(segment, at).rotate[2] for at in times]
+    moving = [index for index in range(len(times) - 1) if abs(angles[index] - angles[index + 1]) >= 0.05]
+    if not moving:
+        return f'\\frz{_turn(round(angles[0], 2))}' if angles and angles[0] else ''
+    first = last = moving[0]
+    while last + 1 in moving:
+        last += 1
+    return '\\frz{}\\t({},{},\\frz{})'.format(_turn(round(angles[first], 2)), int(round(times[first] * 1000)),
+                                         int(round(times[last + 1] * 1000)), _turn(round(angles[last + 1], 2)))
+
+
+def _read_turn(segment, event):
+    """An event's {\\t(…,\\frz…)} as keys on its rotation, from the turn it
+    stood at before (its first \\frz)."""
+    found = None
+    for block in _BLOCK.finditer(event.text or ''):
+        found = _TURN.search(block.group(1))
+        if found:
+            break
+    if found is None:
+        return
+    t1, t2 = sorted((int(found.group(1)) / 1000.0, int(found.group(2)) / 1000.0))
+    # Where it stood before: its own \frz outside the \t (the reader took
+    # the first one there is, which may be the one it turns to), else none.
+    still = re.search(r'\\frz?(-?\d+(?:\.\d+)?)', block.group(1)[:found.start()] + block.group(1)[found.end():])
+    start, end = float(still.group(1)) if still else 0.0, float(found.group(3))
+    place = position.of(segment)
+    position.store(segment, place._replace(rotate=place.rotate[:2] + (start,)))
+    if abs(end - start) < 1e-9:
+        return
+    animation = keyframes.of(segment) or {}
+    animation = keyframes.set_key(animation, position.ROTATION_PATH, round(t1, 3), start)
+    animation = keyframes.set_key(animation, position.ROTATION_PATH, round(t2, 3), end)
+    keyframes.store(segment, animation)
+
+
 def _percent(value):
     """A margin read from a script, as USF writes it: '12.5%', '0%'."""
     value = round(float(value), 3)
@@ -422,6 +470,7 @@ def segments_of(subfile):
             position.store(segment, placed)
         _read_move(segment, event, keypad, width, height, subfile.styles.get(event.style) or
                    subfile.styles.get('Default'))
+        _read_turn(segment, event)
         # Its look: what its style and its opening codes say beyond the
         # file's baseline, so a file of Default lines brings none.
         style_name = _opening_style(event, subfile.styles)
@@ -726,8 +775,11 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
             # SSA places a line with its own numbers: \a6 is top centre.
             text = re.sub(r'\\an(\d)', lambda m: f'\\a{_TO_LEGACY.get(int(m.group(1)), 2)}', text)
         placed = position.of(segment)
+        # A rotation that turns: the first stretch of its turn, in place of its base.
+        turning = _turning(segment)
         turned = ''.join(f'\\fr{axis}{_turn(degrees)}'
-                         for axis, degrees in zip(position.AXES, placed.rotate) if degrees)
+                         for axis, degrees in zip(position.AXES, placed.rotate) if degrees and not (turning and axis == 'z'))
+        turned += turning
         # Margins that move: the first stretch of the motion, as a player
         # can show it.
         turned += _move(segment, markup.alignment(lead), width, height, subfile.styles['Default'])
