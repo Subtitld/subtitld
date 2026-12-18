@@ -85,7 +85,7 @@ bar.place_spins['rotation'].setValue(30)
 check('changed: a key at the playhead', kf.key_at(held, position.ROTATION_PATH, 0.4)['value'], 30.0)
 check('its button shows the key', bar.place_keys['rotation'].state, 'on_key')
 check('one undo step', len(history.ALL_HISTORY) - steps, 1)
-check('the position button lit', bar._keyed(held), True)
+check('the position button lit', bar._placed(held), True)
 plain = {'start': 0.0, 'end': 2.0, 'text': 'Plain'}
 other = ste.FormattingBar(QTextEdit(), segment=lambda: plain)
 session.SUBTITLE.position = 0.4

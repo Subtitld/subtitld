@@ -12,13 +12,14 @@ import os
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QProgressBar,
-    QButtonGroup, QTabWidget, QScrollArea, QGroupBox, QLayout, QSizePolicy,
+    QButtonGroup, QTabWidget, QScrollArea, QGroupBox, QSizePolicy,
     QStackedWidget, QGridLayout, QFileDialog, QColorDialog,
 )
-from PySide6.QtCore import Qt, QRect, QRectF, QSize, QPoint, QTimer
+from PySide6.QtCore import Qt, QRectF, QSize, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics
 
 from subtitld.interface import theme
+from subtitld.interface.flow_layout import FlowLayout
 from subtitld.interface import left_panel
 from subtitld.interface import utils
 from subtitld.interface.translation import _
@@ -71,67 +72,8 @@ def _selected_scale(self):
 # ---------------------------------------------------------------------------
 # Widgets
 # ---------------------------------------------------------------------------
-class _FlowLayout(QLayout):
-    """Lays cards out left to right and wraps them when the panel is narrow."""
-
-    def __init__(self, parent=None, spacing=10):
-        super().__init__(parent)
-        self._items = []
-        self._spacing = spacing
-        self.setContentsMargins(0, 0, 0, 0)
-
-    def addItem(self, item):
-        self._items.append(item)
-
-    def count(self):
-        return len(self._items)
-
-    def itemAt(self, index):
-        return self._items[index] if 0 <= index < len(self._items) else None
-
-    def takeAt(self, index):
-        return self._items.pop(index) if 0 <= index < len(self._items) else None
-
-    def expandingDirections(self):
-        return Qt.Orientation(0)
-
-    def hasHeightForWidth(self):
-        return True
-
-    def heightForWidth(self, width):
-        return self._arrange(QRect(0, 0, width, 0), apply=False)
-
-    def setGeometry(self, rect):
-        super().setGeometry(rect)
-        self._arrange(rect, apply=True)
-
-    def sizeHint(self):
-        return self.minimumSize()
-
-    def minimumSize(self):
-        size = QSize()
-        for item in self._items:
-            if not item.isEmpty():
-                size = size.expandedTo(item.minimumSize())
-        m = self.contentsMargins()
-        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
-
-    def _arrange(self, rect, apply):
-        m = self.contentsMargins()
-        area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        x, y, line_height = area.x(), area.y(), 0
-        for item in self._items:
-            if item.isEmpty():
-                continue
-            hint = item.sizeHint()
-            if x > area.x() and x + hint.width() > area.right() + 1:
-                x, y = area.x(), y + line_height + self._spacing
-                line_height = 0
-            if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._spacing
-            line_height = max(line_height, hint.height())
-        return y + line_height - rect.y() + m.bottom()
+# Cards left to right, wrapped when the panel is narrow.
+_FlowLayout = FlowLayout
 
 
 class _ResolutionFrame(QWidget):
@@ -611,8 +553,74 @@ def _build_proxy_tab(self):
     cards.addWidget(self.videoproperties_proxy_resolution_card)
     body.addWidget(self.videoproperties_proxy_cards)
 
+    # The video layers' renders (their own low-resolution proxies, made by
+    # themselves): what they take on disk, and clearing those not used.
+    renders = QWidget()
+    renders.setObjectName('videoproperties_layer_renders')
+    renders.setProperty('class', 'transparent_panel')
+    renders.setLayout(QHBoxLayout())
+    renders.layout().setContentsMargins(0, 8, 0, 0)
+    renders.layout().setSpacing(8)
+    texts = QVBoxLayout()
+    texts.setSpacing(1)
+    self.videoproperties_renders_title = QLabel()
+    self.videoproperties_renders_title.setObjectName('videoproperties_status_title')
+    texts.addWidget(self.videoproperties_renders_title)
+    self.videoproperties_renders_detail = QLabel()
+    self.videoproperties_renders_detail.setObjectName('videoproperties_status_detail')
+    self.videoproperties_renders_detail.setWordWrap(True)
+    texts.addWidget(self.videoproperties_renders_detail)
+    renders.layout().addLayout(texts, 1)
+    self.videoproperties_renders_clear = QPushButton()
+    self.videoproperties_renders_clear.setCursor(Qt.PointingHandCursor)
+    self.videoproperties_renders_clear.clicked.connect(lambda: _clear_layer_renders(self))
+    renders.layout().addWidget(self.videoproperties_renders_clear, 0, Qt.AlignVCenter)
+    self.videoproperties_layer_renders = renders
+    body.addWidget(renders)
+
     body.addStretch()
     return tab
+
+
+def _layer_renders():
+    """(store, {render key in use}) of the video open's video layer renders."""
+    from subtitld.modules import cue_kinds, video_layer_chain, video_layer_store, video_layers
+    path = (session.VIDEO or {}).get('filepath') if isinstance(session.VIDEO, dict) else None
+    fingerprint = video_layers.media_fingerprint(path) if path else ''
+    store = video_layer_store.for_media(fingerprint)
+    if store is None:
+        return None, set()
+    segments = session.SUBTITLE.segments if session.SUBTITLE is not None else []
+    used = set()
+    for cue in cue_kinds.video_layers(segments):
+        if video_layer_chain.has_effects(cue):
+            for full in (False, True):
+                used.add(video_layers.render_key(cue, segments, fingerprint, full=full))
+    return store, used
+
+
+def _update_layer_renders(self):
+    from subtitld.modules import video_layer_store
+    store, used = _layer_renders()
+    self.videoproperties_renders_detail.setText(
+        _('video_layer.renders_size').format(size=_fmt_size(video_layer_store.total_size())))
+    self.videoproperties_renders_clear.setEnabled(store is not None and bool(set(store.keys()) - used))
+
+
+def _clear_layer_renders(self):
+    from subtitld.modules import video_layer_render
+    store, used = _layer_renders()
+    if store is None:
+        return
+    dialog = utils.SimpleDialog(self, title=_('video_layer.clear_renders'))
+    text = QLabel(_('video_layer.clear_renders_text'))
+    text.setWordWrap(True)
+    dialog.content.layout().addWidget(text)
+    dialog.accept_button.setText(_('video_layer.clear'))
+    if dialog.exec():
+        store.clear(keep=used)
+        video_layer_render.came('')
+    _update_layer_renders(self)
 
 
 def load(self):
@@ -819,6 +827,9 @@ def update(self):
 
     _update_source_tab(self, video, has_video)
     _update_canvas(self)
+    self.videoproperties_layer_renders.setVisible(has_video)
+    if has_video:
+        _update_layer_renders(self)
 
     width = int(video.get('width', 0) or 0)
     height = int(video.get('height', 0) or 0)
@@ -898,6 +909,9 @@ def translate(self):
     self.videoproperties_codec_card.setTitle(_('videoproperties_panel.codec'))
     self.videoproperties_proxy_resolution_card.setTitle(_('videoproperties_panel.resolution'))
     self.videoproperties_proxy_help.setText(_('videoproperties_panel.proxy_help'))
+    self.videoproperties_renders_title.setText(_('video_layer.renders_title'))
+    self.videoproperties_renders_clear.setText(_('video_layer.clear_unused'))
+    self.videoproperties_renders_clear.setToolTip(_('video_layer.clear_renders'))
     self.videoproperties_canvas_help.setText(_('videoproperties_panel.canvas_help'))
     self.videoproperties_canvas_size_label.setText(_('videoproperties_panel.canvas_size'))
     self.videoproperties_canvas_rate_label.setText(_('videoproperties_panel.framerate'))

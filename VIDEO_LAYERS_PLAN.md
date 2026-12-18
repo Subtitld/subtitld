@@ -132,7 +132,10 @@ or else the defaults.
 
 An add-on manifest lists its effects (`effects`) with id, name, settings
 (fields as a `config_schema` has them), whether it needs a region and
-whether it needs audio, and its hardware labels (compute).
+whether it needs audio, and its hardware labels (compute). An effect with
+`"makes": "mask"` makes masks (see Masks): it is asked the same way, its
+`frames_path` is the video with no layers laid over it, and only the alpha
+of its patches is used (opaque where the mask is; their colour is not).
 
 What Subtitld takes from an add-on is checked: frames of the layer,
 rectangles inside the picture, PNG or WebP files inside `output_dir`.
@@ -190,6 +193,11 @@ Done in M5 (2026-12-12), modules/video_layer_export.py:
   milestone.
 
 ## Later: proxies and our own playback
+
+2026-12-17: scrubbed frames now come from a small all-intra copy read with
+OpenCV, and the player's frames are made ready to draw off the GUI thread;
+the engine stays QMediaPlayer for now (PERFORMANCE.md, which also says when
+to revisit an own player).
 
 Not in these milestones, but the design leaves room:
 
@@ -280,6 +288,234 @@ with the video when the project has layers with an effect).
   real. Shotcut and OpenShot apps not installed here; Resolve and Final Cut
   to the format only.
 
+## Masks
+
+Asked for by the user (2026-12-15): a video layer may have another layer
+as its mask. Built in five milestones (below), drawn masks first.
+
+### Model
+
+A mask is a video layer whose `role` is `'mask'` (no `role`: a picture
+layer, as before). It keeps a layer's time, layer number, lane and
+region. It is never drawn as picture; it says where another layer shows.
+
+    {'kind': 'video', 'role': 'mask', 'start': 2.0, 'end': 9.0, 'layer': 3,
+     'mask_shape': 'ellipse', 'region': {'x': .6, 'y': .1, 'w': .3, 'h': .2}}
+
+- **Drawn masks** have a `mask_shape`: `rect`, `ellipse` or `polygon`,
+  filling the region (the whole picture when it has none). A polygon's
+  points (`mask_points`, three or more `[x, y]`) are in 0..1 of the
+  region, so moving or resizing the region carries them. The region may be
+  keyframed (`animation['region']`, KEYFRAMES_PLAN.md): the mask follows
+  something that moves.
+- **Generated masks** (M5) have an `effect` instead, from an add-on effect
+  that declares `"makes": "mask"` in its manifest. It is made like any
+  layer (`video.patch`, the same store, render key and sharing); only the
+  alpha of its patches is used: opaque where the mask is. It reads the
+  video as it is, without the layers below: they may be masked by it,
+  which would be a loop (found building M5).
+- A mask with neither (just made, or its effect not made yet) covers
+  nothing: the layers it masks show nothing.
+
+A picture layer uses a mask with a `mask` dict:
+
+    'mask': {'id': 'v7', 'invert': False, 'feather': 8}
+
+- `id`: the mask's cue id. A layer whose mask is gone shows as if it had
+  none (the panel says so).
+- `invert`: the layer shows everywhere but the mask.
+- `feather`: the mask's edge softened, in pixels of a 1080-line picture
+  (scaled to the video's height), so a project looks the same at any size.
+- One mask may serve several layers. Masks have no masks, so a chain or a
+  loop cannot happen.
+
+**Outside its mask's time a layer shows nothing** (decision 8), inverted
+or not.
+
+### Where it is applied
+
+A masked layer's render is what its effect made, unmasked: its render key
+does not change with its mask, so moving the mask, inverting or
+feathering it shows at once without making anything again. The mask is
+applied wherever the layer's patches are laid: the preview, the frames
+handed to the effects of the layers above (`write_frames`), the burned-in
+track and the editor clips. `modules/video_layer_masks.py` draws a mask's
+matte for a frame (picture pixels, alpha) and multiplies a patch by it.
+
+A layer above a masked one reads the masked picture, so its render key
+takes the mask in: each layer below counts as its render key and, when
+masked, what decides its matte (the link, the mask's shape, region, keys,
+points and frames, or a generated mask's render key).
+
+### Interface
+
+- The layer panel: a picture layer has a Mask picker (none, or the
+  project's masks by label), Invert and Feather. A mask has its shape
+  (rectangle, ellipse, polygon, or a mask effect) and the key button of
+  its region.
+- A layer is made a mask, or a picture layer again, from the panel.
+- The preview: a selected mask's shape is outlined over the picture with
+  the region's handles; a polygon's points are dragged, a double-click on
+  its outline adds one, a double-click on a point takes it away.
+- The timeline: masks are drawn hatched in their lanes, and a masked layer
+  and its mask are both marked while either is selected.
+
+### Editor projects
+
+The mask is baked into the layer clip's transparency, so every editor
+shows the clip right without track mattes of its own.
+
+### Effect piles (2026-12-15)
+
+A video layer has a pile of effects, run first to last, in place of its
+one effect.
+
+- **Model**: `cue['effects']` is a list of `{'uid', 'id', 'settings'}`,
+  with `'enabled': False` on an effect switched off
+  (`modules/video_layer_chain.py`). A layer from before piles (`effect`,
+  `effect_settings`; in USF the `effect` attribute and `settings` in the
+  body) reads as a pile of its one effect. USF writes `effects` in the
+  layer's JSON body. The render key holds the active effects' ids and
+  settings in order: switching one off, or the uids, change nothing.
+- **Built-in effects** (`subtitld/…`, `modules/video_layer_builtin.py`)
+  run in the app, not in an add-on. The first is **Fill**: a colour, a
+  linear gradient (its angle) or a radial one (its centre and size), with
+  any number of stops, over the whole frame. It reads no picture, so a
+  pile of Fill alone decodes no video.
+- **Running a pile** (`modules/video_layer_render.py`): the frames are
+  decoded once, only if a step reads the picture. Each step reads the
+  picture with the earlier steps' patches laid over it. The steps'
+  patches are merged into one a frame, and that is what is stored.
+- **Masks**: a mask is the alpha of its pile's picture (a Fill radial
+  gradient from white to clear is a soft spot). The drawn shapes are no
+  longer offered in the panel. Older drawn masks still work. A
+  "Shapes" effect for masks comes later.
+- **Interface** (`interface/video_layer_pile.py`): each effect is a
+  section that opens to its settings, as a speaker's options do. Its
+  header holds on/off, up, down and remove, as the audio effects have
+  them. An "Add effect" slot sits under them. Fill has its own editor
+  (`interface/video_layer_fill.py`): a gradient bar where a click adds a
+  stop, a drag moves one, dragging it off the bar removes it, and a
+  double-click picks its colour. The whole-picture button, the shape
+  picker, the make button and the settings dialog are gone. The region
+  stays the app's own. A picture layer's mask choice is on the bottom
+  line only while the timeline has a mask (or the layer still names one
+  that is gone); Invert is an icon inside it, before its label, once a
+  mask is picked. Feather has no control (2026-12-15): a file's feather
+  is still read, kept and drawn.
+  The renders' disk use, and clearing the unused ones, are on the Proxy
+  tab of the video's properties.
+- **Renders are made by themselves** (`Automatic`): low-resolution
+  renders (at most 360 lines, `PREVIEW_HEIGHT`) for the preview, one at
+  a time, masks first, then lowest layer first. A render that failed is
+  not retried until the layer changes. An export makes renders at the
+  video's own size first (`make_full`, from the export's thread). The
+  export dialog's still uses the preview renders, or the full ones when
+  only those are made.
+- **Shapes** (2026-12-16, `subtitld/shapes`): a built-in effect drawing
+  shapes (rectangle, ellipse, polygon), several in one effect, each a
+  solid colour (see-through or not) with an edge softness. While its
+  section is open, the preview edits the selected shape instead of the
+  region: moved, resized, drawn again, a press on another selects it, a
+  polygon's points dragged, added and taken away by double-click; a drag
+  shows as it goes, kept when let go (one undo step). Live like Fill,
+  masks included: a mask of Shapes (or Fill) has its matte drawn from its
+  settings, so dragging a mask's shape shows at once. The masks' old drawn
+  shapes are still read and drawn for the projects that have them.
+- **Guides** (2026-12-16, `modules.guides`, the user's pick of a name): a
+  third type of video layer beside Picture and Mask, `role: 'guide'`. It
+  sits on a video lane (trimmed, moved, dragged between layers like the
+  others) but is never drawn: no render, kept out of `picture_layers` and
+  `below`, its pile (if it had one) left waiting. It holds a motion track
+  (MOTION_TRACKING_PLAN.md) as its own `tracking`, with no links. A cue
+  follows it by holding a copy of the part of the track its span covers,
+  with `guide` (the guide's id), its links, smoothing, tolerance and
+  anchor: a subtitle through its margins, a drawn mask through its region
+  (`region.x`, `region.y` keys on the `region` rect, its size kept).
+  Track motion… on a guide tracks it; on a subtitle or a drawn mask it
+  tracks the guide it follows (playhead inside it) or makes one over its
+  span on the lowest free layer, then opens the link dialog. Follow a guide
+  (cue menu) links to any tracked guide that meets the cue's span. When a
+  guide is tracked again, its track removed, or it or a follower is moved
+  in the timeline, the followers are made again; one the track no longer
+  meets stops following. The panel shows, in the pile's place, how long
+  the track is, how many follow it, Track motion… and Remove the track.
+  The timeline dashes a guide's box and draws its track across it. Not yet:
+  titles and picture layers following (titles' transforms are not
+  registered; a rendered layer would need a region per frame in
+  `video.patch`), Shapes inside an effect following, the timing fields
+  re-making followers (only timeline drags do).
+- **Shapes kept as SVG** (2026-12-16, `modules.video_layer_svg`): a
+  Shapes effect's settings are one SVG document, `{'svg': ...}`, stretched
+  over the picture (a new one `viewBox="0 0 1000 1000"
+  preserveAspectRatio="none"`). Only basic forms are edited (rect,
+  ellipse/circle, polygon with no transform and a plain fill), their other
+  attributes kept; any other SVG is read and drawn as Qt's renderer draws
+  it (effects such as filters may be ignored), listed, removable, not
+  edited. "Import SVG" brings a file in as a drawing (`<g
+  subtitld:box subtitld:viewbox>`), moved and resized by its box.
+  Softness stays exposed in the editor and is Subtitld's own attribute
+  (`subtitld:softness`), not an SVG filter. Everything read in is checked
+  by `timeline_svg.check` (no DOCTYPE, scripts, images or outside links).
+  Settings from before (`{'shapes': [...]}`) are read as that document.
+- **Live preview** (2026-12-15): a pile of Fill alone (all its effects
+  switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
+  its settings, so a change, and a stop dragged or a colour tried in the
+  colour dialog before it is kept, shows at once; its render is still
+  made, for layers above that read it and for exports. Any other layer,
+  while its render is made again, shows the one made before (the store's
+  `latest`), and a frame not read yet shows what was drawn for it: no
+  blink out and back.
+
+## Placement (2026-12-17, modules/video_layer_place.py)
+
+The user's call: every video layer but a guide (picture layers and masks)
+has keyframeable x, y, width, height and rotation. They are where the layer
+is **laid**, not what it is made for: a render (or a live pile, or a drawn
+mask's shape) is made for the layer's own region, as before, and its
+patches are carried, frame by frame, to the region the keys give then,
+sized to it and turned about its centre, before its mask is applied. So
+moving a layer never makes it again.
+
+    'region.x', 'region.y', 'region.w', 'region.h'   numbers, fractions of
+        the picture, their base values the region's own; keys may take the
+        layer off the picture (-4..5) and grow it to four times (0.001..4)
+    'rotation'   an angle in degrees, clockwise; on the cue only when not 0
+
+- Laid in the four places patches are laid: the preview
+  (video_layer_patches), a render's layers below (write_frames), the export
+  (video_layer_export.layer_track) and a mask's matte (drawn, made or live).
+- A layer that moves may be anywhere: `cue_kinds.below` counts it under
+  every layer above it, and those layers' render keys say where it is laid
+  (`video_layers._below_entry`'s 'place'); its own key does not.
+- The panel: X, Y, Width, Height and Rotation under the pile, as the layer
+  stands at the playhead, each with its key button, so each may be linked
+  to a guide from that button's menu (MOTION_TRACKING_PLAN.md). The
+  preview's region outline is drawn where the layer is laid, turned; a drag
+  keys the values that move and sets the region's own for the others.
+- A mask's region was keyed as one 'region' track of rects (unreleased):
+  `video_layer_place.adopt` splits a file's into the four tracks.
+- USF: `rotation` in the video layer's body.
+
+## Milestones
+
+1. **Model**: `role`, `mask_shape`, `mask_points`, `mask`; cleaning and
+   lookups; render keys of the layers above; masks left out of the picture
+   paths (`below`, `ready_layers`, export counts); USF/USFX; co-editing (as
+   cue fields); tests.
+2. **Preview**: mattes of drawn masks (feathered, inverted, keyframed
+   region), applied to the patches on the preview and in `write_frames`;
+   shape editing on the preview.
+3. **Export**: burned-in track, the export dialog's still and editor clips
+   masked.
+4. **Interface**: panel, timeline; 17 locales.
+5. **Generated masks**: `"makes": "mask"` effects; the mock add-on gets
+   one; the panel offers them to masks only.
+
+All five built 2026-12-15 (tests/test_video_layer_masks.py). A layer
+above a masked one waits for a generated mask below to be made, as it
+waits for the layers below.
+
 ## Milestones
 
 1. **Cue kind.** `kind: 'video'` with `layer`, `effect`, `effect_settings`,
@@ -319,3 +555,6 @@ Not now (dropped for the foundation, 2026-12-12): built-in blur / pixelate
 6. **Current whole-video lip sync:** untouched; lip sync as a layer is not
    in this plan.
 7. **Text removal:** not in this plan.
+8. **Masks** (2026-12-15): outside its mask's time a masked layer shows
+   nothing; drawn masks first, then masks generated by add-ons. All five
+   mask milestones asked for at once.

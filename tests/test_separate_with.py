@@ -161,12 +161,45 @@ engine.background_sound, engine.vocals_sound = old_background, old_vocals
 playercontrols.music_voice_separation_drop_tracks(window)
 check('only the original left', engine.tracks, [original])
 
+print('the run\'s progress is a bar on the balance, and its tooltip names the separator')
+box = window.music_voice_separation_box
+window._separation_run_name = 'Fake Separator'
+check('no bar before', box.progress, None)
+playercontrols.music_voice_separation_run_progress(window, 0.42)
+check('bar', box.progress, 0.42)
+check('tooltip has no percentage', '%' in box.toolTip(), False)
+check('tooltip names it', 'Fake Separator' in box.toolTip(), True)
+
 print('the error is shown')
 warned = []
 playercontrols.QMessageBox = SimpleNamespace(warning=lambda *args: warned.append(args[2]))
-window._separation_run_name = 'Fake Separator'
 playercontrols.music_voice_separation_run_error(window, 'out of memory')
 check('message', warned, ['Fake Separator could not separate this video:\nout of memory'])
+check('bar gone', box.progress, None)
+check('tooltip gone', box.toolTip(), '')
+
+print('the separation when a video is opened shows its progress on the balance too')
+registry.set_default_for_task(TASK_AUDIO_SEPARATE, 'fake-separator')
+opening = playercontrols.MusicAudioExtractorThread(parent=window)
+opening.filename = str(media)
+opened, responses = [], []
+opening.progress.connect(opened.append)
+opening.response.connect(responses.append)
+window.music_voice_separation_thread = opening
+opening.progress.connect(lambda value: playercontrols.music_voice_separation_opening_progress(window, value))
+seen = []
+opening.progress.connect(lambda value: seen.append((round(box.progress, 2), box.toolTip())))
+opening.response.connect(lambda _response: playercontrols.music_voice_separation_run_ended(window))
+opening._on_original_decoded(str(media))
+check('progress', opened, [0.0, 0.5])
+check('named', opening.separator_name, 'Fake Separator')
+check('bar and tooltip while it runs', seen[-1], (0.5, 'Separating with Fake Separator…'))
+check('separated', len(responses), 1)
+check('bar gone after', box.progress, None)
+check('let go of the separator', opening._connected_provider, None)
+fake.progress.emit(0.9, '')
+check('no progress after', opened, [0.0, 0.5])
+registry.set_default_for_task(TASK_AUDIO_SEPARATE, FfmpegSeparatorProvider.PROVIDER_ID)
 
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')

@@ -45,10 +45,12 @@ from subtitld.modules.addons.provider import (
     TASK_TRANSLATE,
     TASK_VIDEO_LIPSYNC,
     TASK_VIDEO_PATCH,
+    TASK_VIDEO_TRACK,
     TTSProvider,
     TranslationProvider,
     VideoLipsyncProvider,
     VideoPatchProvider,
+    VideoTrackProvider,
 )
 from subtitld.modules import audio_stretch
 from subtitld.modules.utils import get_cache_key
@@ -1018,7 +1020,8 @@ def _effects_of(manifest: dict) -> list[dict]:
                   if isinstance(field, dict) and isinstance(field.get('key'), str) and field['key']]
         out.append({'id': effect_id, 'name': str(effect.get('name') or effect_id), 'settings': fields,
                     'needs_region': bool(effect.get('needs_region', True)),
-                    'needs_audio': bool(effect.get('needs_audio', False))})
+                    'needs_audio': bool(effect.get('needs_audio', False)),
+                    'makes': 'mask' if effect.get('makes') == 'mask' else 'picture'})
     return out
 
 
@@ -1079,6 +1082,124 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
             self.error.emit(request_id, f'[{code}] {message}')
 
         req.progress.connect(on_progress, Qt.QueuedConnection)
+        req.result.connect(on_result, Qt.QueuedConnection)
+        req.error.connect(on_error, Qt.QueuedConnection)
+
+    def cancel(self, request_id: str | None = None) -> None:
+        if self._process is None:
+            return
+        targets = [self._requests.get(request_id)] if request_id else list(self._requests.values())
+        for req in targets:
+            if req is not None:
+                self._process.cancel(req.id)
+
+
+TRACKER_KINDS = ('surface', 'object')
+TRACKER_SPEEDS = ('fast', 'slow')
+# How a tracker reads the frames: a lossless RGB video (FFV1), or every
+# frame's grey levels one after another, a byte a pixel (raw 8-bit grey).
+TRACKER_FRAMES = ('ffv1', 'gray')
+
+
+def _trackers_of(manifest: dict) -> list[dict]:
+    """The trackers a `video.track` manifest declares, cleaned: each with an
+    id (no slash), a name, a kind, a speed and the frames it reads."""
+    out, seen = [], set()
+    for tracker in manifest.get('trackers') or []:
+        if not isinstance(tracker, dict):
+            continue
+        tracker_id = str(tracker.get('id') or '').strip()
+        if not tracker_id or '/' in tracker_id or tracker_id in seen:
+            continue
+        seen.add(tracker_id)
+        out.append({'id': tracker_id, 'name': str(tracker.get('name') or tracker_id),
+                    'kind': tracker.get('kind') if tracker.get('kind') in TRACKER_KINDS else 'object',
+                    'speed': tracker.get('speed') if tracker.get('speed') in TRACKER_SPEEDS else 'fast',
+                    'frames': tracker.get('frames') if tracker.get('frames') in TRACKER_FRAMES else 'ffv1'})
+    return out
+
+
+def _samples_of(data) -> list:
+    """The samples of a partial or a result: [frame, x, y, w, h, confidence]."""
+    found = data.get('samples') if isinstance(data, dict) else None
+    out = []
+    for sample in found if isinstance(found, list) else []:
+        if isinstance(sample, (list, tuple)) and len(sample) >= 6:
+            try:
+                out.append([int(sample[0])] + [float(value) for value in sample[1:6]])
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+class AddonVideoTrackProvider(_AddonProviderMixin, VideoTrackProvider):
+    """Motion tracking backed by a subprocess add-on.
+
+    Protocol for ``video.track`` (MOTION_TRACKING_PLAN.md)::
+
+        request:  {tracker, frames_path, frames_format, frames_size: [w, h],
+                   frames_rect: [x, y, w, h], start_frame, end_frame, reference_frame, fps,
+                   width, height, box: [x, y, w, h], options}
+        partial:  {samples: [[frame, x, y, w, h, confidence], ...]}
+        progress: {value, message}                  # 0..1
+        result:   {samples: [[frame, x, y, w, h, confidence], ...]}
+
+    ``frames_path`` holds frames start_frame up to end_frame (not
+    included), in the colours the preview shows, of the area
+    ``frames_rect`` of the picture (``width`` x ``height``), scaled down to
+    ``frames_size`` ([w, h]): they cover ``frames_rect``. As the tracker's
+    ``frames`` in the manifest says, and the request's ``frames_format``:
+    'ffv1', a lossless RGB video (FFV1), or 'gray', every frame's grey
+    levels one after another, w x h bytes a frame, rows top to bottom. ``reference_frame`` is one of them: ``box`` is on it, and the tracker
+    goes forward to the end and back to the start from it. ``box`` and
+    every sample are fractions of the whole picture: x, y the box's top
+    left in the request, the centre in a sample; w, h its size. A
+    confidence of 0 says it was lost there (the sample then keeps the last
+    place found). The result has one sample a frame.
+    """
+
+    def __init__(self, addon_id: str, manifest: dict, exe_path: str | Path,
+                 parent: QObject | None = None):
+        VideoTrackProvider.__init__(self, parent)
+        _AddonProviderMixin.__init__(self, addon_id, manifest, exe_path)
+        self._trackers = _trackers_of(manifest)
+        self._requests: dict[str, Any] = {}
+
+    @property
+    def trackers(self) -> list[dict]:
+        return [dict(tracker) for tracker in self._trackers]
+
+    def track(self, request_id: str, params: dict) -> None:
+        try:
+            proc = self._ensure_process()
+        except Exception as exc:
+            self.error.emit(request_id, str(exc))
+            return
+        req = proc.request(TASK_VIDEO_TRACK, dict(params))
+        self._requests[request_id] = req
+
+        def on_progress(value: float, message: str) -> None:
+            self.progress.emit(request_id, float(value), str(message))
+
+        def on_partial(data: dict) -> None:
+            found = _samples_of(data)
+            if found:
+                self.samples.emit(request_id, found)
+
+        def on_result(data: dict) -> None:
+            self._requests.pop(request_id, None)
+            found = _samples_of(data)
+            if not found:
+                self.error.emit(request_id, f'{self._addon_id} returned no samples')
+                return
+            self.tracked.emit(request_id, found)
+
+        def on_error(code: str, message: str) -> None:
+            self._requests.pop(request_id, None)
+            self.error.emit(request_id, f'[{code}] {message}')
+
+        req.progress.connect(on_progress, Qt.QueuedConnection)
+        req.partial.connect(on_partial, Qt.QueuedConnection)
         req.result.connect(on_result, Qt.QueuedConnection)
         req.error.connect(on_error, Qt.QueuedConnection)
 

@@ -81,12 +81,12 @@ session.SUBTITLE = Subtitle(segments=cue_ids.ensure_ids(cues + subtitles))
 segments = session.SUBTITLE.segments
 fingerprint = video_layers.media_fingerprint(video)
 store = video_layer_store.for_media(fingerprint)
-by_effect = {cue['effect']: cue for cue in cue_kinds.video_layers(segments)}
+by_effect = {cue['effects'][0]['id']: cue for cue in cue_kinds.video_layers(segments)}
 
 
 def make(cue, first, end, rect, color, every=1):
-    key = video_layers.render_key(cue, segments, fingerprint)
-    store.begin(key, cue['effect'], float(RATE), W, H, first, end)
+    key = video_layers.render_key(cue, segments, fingerprint, full=True)
+    store.begin(key, cue['effects'][0]['id'], float(RATE), W, H, first, end)
     for frame in range(first, end, every):
         store.add(key, frame, rect, png(color, rect[2], rect[3]))
     store.finish(key, cue['id'])

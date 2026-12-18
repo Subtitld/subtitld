@@ -5,9 +5,10 @@ card, when the style has no such field.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 
-from subtitld.interface.subtitle_style_panel import field_control, field_label, option_label
+from subtitld.interface.flow_layout import FlowLayout
+from subtitld.interface.subtitle_style_panel import column_widget, field_control, field_label, option_label
 from subtitld.interface.translation import _
 from subtitld.modules import subtitle_styles
 
@@ -42,17 +43,15 @@ class SpeakerLookPanel(QWidget):
             self.fields_widget.setParent(None)
             self.fields_widget.deleteLater()
         self.fields_widget = QWidget()
-        self.fields_widget.setLayout(QHBoxLayout())
-        self.fields_widget.layout().setContentsMargins(0, 0, 0, 0)
-        self.fields_widget.layout().setSpacing(20)
+        # The fields on a line, wrapped onto the next when the card is narrow.
+        self.fields_widget.setLayout(FlowLayout(spacing=20, line_spacing=12))
         style = subtitle_styles.get()
         values = subtitle_styles.values(style.id, self.speaker)
         for field in per_speaker_fields(style):
             column, _control = field_control(field, values[field['key']], field_label(style, field),
                                              lambda option, field=field: option_label(style, field, option),
                                              self._set, self)
-            self.fields_widget.layout().addLayout(column)
-        self.fields_widget.layout().addStretch()
+            self.fields_widget.layout().addWidget(column_widget(column))
         self.layout().insertWidget(0, self.fields_widget)
         self.layout().addWidget(self.reset_button, 0, Qt.AlignLeft)
         self.reset_button.setText(_('left_panel_speakers.look_reset'))

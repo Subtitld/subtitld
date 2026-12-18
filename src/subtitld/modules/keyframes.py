@@ -102,19 +102,21 @@ class Property(NamedTuple):
     cues: tuple = ()          # the cue kinds that may animate it; () for any
     clamp: tuple = None       # (lowest, highest) a number may reach
     label: str = ''
+    default: object = None    # what a cue that does not say it holds
 
 
 _REGISTRY = {}
 
 
-def register(path, type, cues=(), clamp=None, label=''):
-    """Say that `path` may be animated and holds values of `type`.
-    Registering a path again replaces what it said."""
+def register(path, type, cues=(), clamp=None, label='', default=None):
+    """Say that `path` may be animated and holds values of `type`, and
+    `default` where a cue does not say it. Registering a path again
+    replaces what it said."""
     if type not in TYPES:
         raise ValueError(f'unknown keyframe type {type!r}')
     if not path or any(not part for part in str(path).split('.')):
         raise ValueError(f'bad property path {path!r}')
-    found = Property(str(path), type, tuple(cues or ()), tuple(clamp) if clamp else None, label)
+    found = Property(str(path), type, tuple(cues or ()), tuple(clamp) if clamp else None, label, default)
     _REGISTRY[found.path] = found
     return found
 
@@ -743,11 +745,15 @@ def animates(cue, path=None):
 
 def value_at(cue, path, at, aspect=ASPECT):
     """The value of `path` `at` seconds into `cue`: its base value when the
-    cue does not animate it, or nobody registered the path."""
+    cue does not animate it (its registered default when the cue does not
+    say it), or nobody registered the path."""
     found = of(cue)
     kind = _type_of(path)
     if not found or path not in found or kind is None:
-        return copy.deepcopy(get_path(cue, path))
+        held = get_path(cue, path)
+        if held is None and registered(path) is not None:
+            held = registered(path).default
+        return copy.deepcopy(held)
     value = track_value(found[path], kind, at, _duration(cue), aspect)
     return _clamped(registered(path), value)
 

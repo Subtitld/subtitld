@@ -31,6 +31,7 @@ from subtitld.modules.segment import text_of, timed_pieces
 from subtitld.interface import left_panel
 from subtitld.interface import playercontrols
 from subtitld.interface import keyframe_widgets
+from subtitld.interface import motion_tracking
 from subtitld.interface import review_marks
 from subtitld.interface import timeline_edges
 from subtitld.interface import timeline_pieces
@@ -691,6 +692,7 @@ class Timeline(QWidget):
         # Whether the current subtitle drag has pushed its undo step: a drag
         # is one step, not one per mouse move.
         widget.subtitle_drag_recorded = False
+        widget._snap_points = None
         widget.subtitle_height = 50
         widget.subtitle_y = 55
         widget.offset = 0.0
@@ -1535,6 +1537,15 @@ class Timeline(QWidget):
                 widget._box_paints_for, widget._box_paints = (look, widget.subtitle_alignment), {}
             box_paints = widget._box_paints
             dirty_rect = QRectF(ev_rect)
+            # The strips a dragged playhead left and went to come as one
+            # paint: a cue between them, in neither, is not drawn.
+            dirty_region = event.region()
+            if dirty_region.rectCount() > 1:
+                def in_dirty(rect):
+                    return dirty_region.intersects(rect.toAlignedRect())
+            else:
+                def in_dirty(rect):
+                    return rect.intersects(dirty_rect)
             painted_kind = None
             current_selected = session.SUBTITLE.selected
 
@@ -1619,7 +1630,7 @@ class Timeline(QWidget):
                 # Wholly outside what is being painted (while the video plays,
                 # a strip around the playhead): none of it shows, but for a
                 # dub clip, which can reach past it, and the live take's cue.
-                if not subtitle_rect.adjusted(-2, -2, 2, 2).intersects(dirty_rect) \
+                if not in_dirty(subtitle_rect.adjusted(-2, -2, 2, 2)) \
                         and not (dubbing_enabled and subtitle.get('dubbing')) and subtitle is not _live_sub:
                     continue
 
@@ -1697,6 +1708,11 @@ class Timeline(QWidget):
                 if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
                     # Where the layer's render is (modules.video_layer_render).
                     _paint_video_state(painter, box_rect, subtitle)
+                    # Masks hatched; a layer and its mask marked while either is selected.
+                    _paint_mask(painter, box_rect, box_radius, subtitle, current_selected)
+                if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
+                    # Guides: dashed, their track drawn along them.
+                    _paint_guide(painter, box_rect, box_radius, subtitle)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
@@ -2834,6 +2850,7 @@ class Timeline(QWidget):
 
         widget.is_cursor_pressing = True
         widget.subtitle_drag_recorded = False
+        widget._snap_points = None
         session.SUBTITLE.selected = None
 
         for subtitle in session.SUBTITLE.segments:
@@ -3002,6 +3019,15 @@ class Timeline(QWidget):
 
         if (widget.subtitle_is_clicked or widget.subtitle_start_is_clicked or widget.subtitle_end_is_clicked):
             session.set_unsaved()
+            # A guide moved, or a cue that follows one: the followers made again from where both are now.
+            from subtitld.modules import guides
+            moved = session.SUBTITLE.selected
+            if isinstance(moved, dict) and (guides.is_guide(moved) or guides.guide_id(moved)):
+                guides.refresh_moved([moved], session.SUBTITLE.segments, motion_tracking._safe())
+        if widget._kept_layers:
+            # Let go: a layer left empty has no lane any more.
+            widget._kept_layers = frozenset()
+            widget._apply_geometry()
         widget.subtitle_is_clicked = False
         widget.subtitle_start_is_clicked = False
         widget.subtitle_end_is_clicked = False
@@ -3344,6 +3370,10 @@ class Timeline(QWidget):
                         widget.is_smart_splicing['position'] = event.pos().x()
                         _timed_split_halves(widget, widget.subtitle_under_the_cursor)
 
+        if widget.subtitle_is_clicked and widget.is_cursor_pressing:
+            # A video layer dragged up or down: onto the layer under the pointer.
+            widget._drag_to_layer(session.SUBTITLE.selected, event.pos().y())
+
         if session.SUBTITLE.selected is not None and session.SUBTITLE.selected in session.SUBTITLE.segments:
             # Its neighbours on its own line: with speaker tracks, the
             # subtitles of another speaker neither stop nor follow it.
@@ -3369,6 +3399,13 @@ class Timeline(QWidget):
             from subtitld.modules import history
             dragged = session.SUBTITLE.selected
             timing = (dragged['start'], dragged['end'])
+            # A video element also snaps to the playhead and to the edges of
+            # the cues on the other layers and lanes; its own layer's neighbours
+            # stay the limits they are for a subtitle.
+            snap_value = session.CONFIG.get('timeline', {}).get('snap_value', .1)
+            minimum_width = session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)
+            video_points = widget._video_snap_points(dragged) if (cue_kinds.kind_of(dragged) == cue_kinds.VIDEO
+                                                                  and session.CONFIG.get('timeline', {}).get('snap', True)) else ()
             top = history.top_snapshot()
             record = not widget.subtitle_drag_recorded
 
@@ -3377,6 +3414,8 @@ class Timeline(QWidget):
                 if not start_position > (end - session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)):
                     if not (bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed) and round(last['end'] + .001, 3) == round(session.SUBTITLE.selected['start'], 3)) and session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_limits', True) and (last['end'] + session.CONFIG.get('timeline', {}).get('snap_value', .1)) > start_position:
                         subtitles.move_start_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=last['end'] + 0.001, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
+                    elif video_points and (point := _nearest_point(video_points, start_position, snap_value)) is not None and point <= end - minimum_width:
+                        subtitles.move_start_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=point, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
                     elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                         if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                             nearest_frame = round(start_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3401,6 +3440,8 @@ class Timeline(QWidget):
                 if not end_position < (session.SUBTITLE.selected['start'] + session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)):
                     if not (bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed) and round(end_position, 3) >= round(nextsub['start'] - 0.001, 3)) and session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_limits', True) and (nextsub['start'] - session.CONFIG.get('timeline', {}).get('snap_value', .1)) < end_position:
                         subtitles.move_end_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=(nextsub['start'] - 0.001), move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
+                    elif video_points and (point := _nearest_point(video_points, end_position, snap_value)) is not None and point >= session.SUBTITLE.selected['start'] + minimum_width:
+                        subtitles.move_end_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=point, move_nereast=bool(session.CONFIG.get('timeline', {}).get('snap_move_nereast', False) or widget.tug_of_war_pressed), record=record, lane=lane)
                     elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                         if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                             nearest_frame = round(end_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3425,6 +3466,8 @@ class Timeline(QWidget):
                         subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=nextsub['start'] - (session.SUBTITLE.selected['end'] - session.SUBTITLE.selected['start']) - 0.001, record=record)
                     else:
                         subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=last['end'] + 0.001, record=record)
+                elif video_points and session.CONFIG.get('timeline', {}).get('snap_moving', True) and (moved := _moved_to_point(video_points, start_position, session.SUBTITLE.selected['end'] - session.SUBTITLE.selected['start'], snap_value)) is not None:
+                    subtitles.move_subtitle(selected_subtitle=session.SUBTITLE.selected, absolute_time=moved, record=record)
                 elif session.CONFIG.get('timeline', {}).get('snap', True) and session.CONFIG.get('timeline', {}).get('snap_grid', False):
                     if session.CONFIG.get('timeline', {}).get('grid_type', False) == 'frames':
                         nearest_frame = round(start_position * session.VIDEO['framerate']) / session.VIDEO['framerate']
@@ -3468,8 +3511,13 @@ class Timeline(QWidget):
 
         if (widget.is_cursor_pressing and emit_drag_work
                 and not (widget.subtitle_start_is_clicked or widget.subtitle_end_is_clicked or widget.subtitle_is_clicked)):
+            old_x = (session.SUBTITLE.position or 0.0) * widget.width_proportion
             session.SUBTITLE.position = (event.pos().x() / widget.width()) * session.VIDEO.get('duration', 60)
             widget.seek.emit(session.SUBTITLE.position or 0)
+            # Only the playhead moved: where it was and where it is are
+            # drawn again, not every cue in view.
+            widget.update_playhead(old_x)
+            return
 
         # Repaint on every move when the user is actively dragging
         # (edges, body, playhead — anything that sets is_cursor_pressing),
@@ -3480,6 +3528,13 @@ class Timeline(QWidget):
         # state changes, so the cursor/hover visuals stay correct.
         if is_paused or (widget.is_cursor_pressing and emit_drag_work):
             widget.update()
+
+    def update_playhead(widget, old_x):
+        """Draw again the strips the playhead left (at `old_x`) and is in."""
+        pad_left, pad_right = widget.playhead_reach()
+        height = widget.height()
+        for x in {int(old_x), int((session.SUBTITLE.position or 0.0) * widget.width_proportion)}:
+            widget.update(QRect(x - int(pad_left) - 1, 0, int(pad_left + pad_right) + 2, height))
 
     def mouseDoubleClickEvent(widget, event):
         # A key of an animated cue: its animation, fine-tuned.
@@ -3501,6 +3556,65 @@ class Timeline(QWidget):
         widget.width_proportion = widget.width() / session.VIDEO.get('duration', 0.01)
         widget._apply_geometry()
         event.accept()
+
+    def video_layer_at(widget, y):
+        """The layer whose lane is at `y`: one of the lanes shown, or the
+        layer above the top one in a lane's height over it; None elsewhere."""
+        lanes = getattr(widget, 'video_lanes', {}) or {}
+        for number, (top, height) in lanes.items():
+            if top - 1 <= y < top + height + 1:
+                return number
+        if lanes:
+            number = max(lanes)
+            top, height = lanes[number]
+            if top - height - 2 <= y < top and number < cue_kinds.MAX_LAYER:
+                return number + 1
+        return None
+
+    def _video_snap_points(widget, cue):
+        """What a dragged video element snaps to besides its own layer's
+        neighbours: the playhead, and the start and end of every other cue,
+        on any layer or lane. Gathered once a drag (none of them moves while
+        it lasts), sorted."""
+        if widget._snap_points is not None and widget._snap_points[0] is cue:
+            return widget._snap_points[1]
+        points = {float(session.SUBTITLE.position or 0.0)}
+        for other in session.SUBTITLE.segments:
+            if other is not cue:
+                points.add(float(other['start']))
+                points.add(float(other['end']))
+        widget._snap_points = (cue, sorted(points))
+        return widget._snap_points[1]
+
+    def _drag_to_layer(widget, cue, y):
+        """Put the video layer being dragged on the layer under `y`, when
+        nothing on that layer is where it is in time. The drag's one undo
+        step takes it back. True when it moved."""
+        if not isinstance(cue, dict) or cue_kinds.kind_of(cue) != cue_kinds.VIDEO \
+                or cue not in session.SUBTITLE.segments:
+            return False
+        number = widget.video_layer_at(y)
+        if number is None or number == cue_kinds.layer_of(cue):
+            return False
+        for other in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.VIDEO):
+            if other is not cue and cue_kinds.layer_of(other) == number \
+                    and other['start'] < cue['end'] and cue['start'] < other['end']:
+                return False
+        from subtitld.modules import history
+        if not widget.subtitle_drag_recorded:
+            history.history_append()
+            widget.subtitle_drag_recorded = True
+        if not widget._kept_layers:
+            widget._kept_layers = frozenset({cue_kinds.layer_of(cue)})
+        cue['layer'] = number
+        widget._apply_geometry()
+        session.set_unsaved()
+        from subtitld.interface import left_panel_subtitleslist
+        window = widget.window()
+        if hasattr(window, 'left_panel_subtitleslist_video_layer_panel'):
+            left_panel_subtitleslist.video_layer_changed(window, panel=True)
+        widget.update()
+        return True
 
     def _apply_geometry(widget):
         """Where each kind of cue's lane and the waveform are, as the look
@@ -3551,15 +3665,22 @@ class Timeline(QWidget):
         widget.waveform_y = look['waveform_top']
         widget.waveform_height = max(0, height - look['waveform_top'] - look['waveform_bottom'])
 
-    @staticmethod
-    def _present_kinds():
+    _kept_layers = frozenset()       # layers whose lanes stay while a video layer is dragged off them
+
+    def _present_kinds(widget):
         """The kinds of cue other than subtitles the project has, and
-        ('video', n) for each layer its video layers are on."""
-        kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
+        ('video', n) for each layer its video layers are on (and the one a
+        video layer being dragged left, until it is let go: the lanes do not
+        move under the pointer)."""
+        try:                    # every paint: the cues' own 'kind' read straight
+            kinds = {cue.get('kind') for cue in session.SUBTITLE.segments}
+        except (AttributeError, TypeError):
+            kinds = {cue_kinds.kind_of(cue) for cue in session.SUBTITLE.segments}
         present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
         if cue_kinds.VIDEO in kinds:
             present.add(cue_kinds.VIDEO)
             present.update((cue_kinds.VIDEO, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments))
+            present.update((cue_kinds.VIDEO, number) for number in widget._kept_layers)
         return frozenset(present)
 
     def lane(widget, kind):
@@ -3979,7 +4100,7 @@ class Timeline(QWidget):
         painter.save()
         painter.setPen(Qt.NoPen)
         for cue in cues:
-            if cue_kinds.kind_of(cue) != cue_kinds.MARK or not first - 1 <= cue['start'] <= last:
+            if cue.get('kind') != cue_kinds.MARK or not first - 1 <= cue['start'] <= last:
                 continue
             color = QColor(cue_kinds.category(cue.get('category'))['color']).darker(170)
             color.setAlpha(255)
@@ -4453,6 +4574,10 @@ class Timeline(QWidget):
                                      playercontrols.add_mark(window, position, category_id))
         menu.addAction(_('timeline.add_title_here')).triggered.connect(
             lambda: playercontrols.add_title(window, position))
+        if motion_tracking.trackable(under):
+            # Following something in the picture (interface.motion_tracking).
+            menu.addSeparator()
+            motion_tracking.add_actions(menu, widget, under)
         if review_marks.is_reviewed(under):
             menu.addSeparator()
             review_marks.add_menu(menu, window, under)
@@ -4645,6 +4770,26 @@ WAVEFORM_TILES_BYTES = 32 * 1024 * 1024
 
 _VERTICAL_ALIGNMENT = {'top': Qt.AlignTop, 'center': Qt.AlignVCenter, 'bottom': Qt.AlignBottom}
 _LINE_STYLES = {'solid': Qt.SolidLine, 'dashed': Qt.DashLine, 'dotted': Qt.DotLine}
+
+
+def _nearest_point(points, value, reach):
+    """The point of the sorted `points` nearest `value`, if nearer than
+    `reach`; else None."""
+    index = bisect(points, value)
+    near = [point for point in points[max(0, index - 1):index + 1] if abs(point - value) < reach]
+    return min(near, key=lambda point: abs(point - value)) if near else None
+
+
+def _moved_to_point(points, start, length, reach):
+    """Where a cue `length` long, its start dragged to `start`, goes when
+    either of its edges comes nearer a point than `reach`: the nearer of the
+    two; else None."""
+    found = []
+    for edge in (0.0, length):
+        point = _nearest_point(points, start + edge, reach)
+        if point is not None:
+            found.append(point - edge)
+    return min(found, key=lambda moved: abs(moved - start)) if found else None
 
 
 def _timed_split_halves(widget, subtitle):
@@ -4969,14 +5114,96 @@ def update(self):
 
 
 _VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
-                       'receiving': '#ff7fd3c9'}
+                       'receiving': '#ff7fd3c9', 'failed': '#ffe05050'}
+
+
+MASK_COLOR = QColor('#3fa6a0')
+
+
+def _paint_mask(painter, rect, radius, cue, selected):
+    """Masks (modules.video_layer_masks) hatched across their box; a picture
+    layer that uses one has a small mask in its corner. While a mask or a
+    layer that uses it is selected, the other is outlined too."""
+    from subtitld.modules import video_layer_masks
+    if rect.width() < 3:
+        return
+    segments = session.SUBTITLE.segments
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    if cue_kinds.is_mask(cue):
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        painter.setClipPath(clip)
+        hatch = QColor(MASK_COLOR)
+        hatch.setAlpha(110)
+        painter.setPen(QPen(hatch, 1.2))
+        step = 6.0
+        x = rect.left() - rect.height()
+        while x < rect.right():
+            painter.drawLine(QPointF(x, rect.bottom()), QPointF(x + rect.height(), rect.top()))
+            x += step
+        painter.setClipping(False)
+        linked = isinstance(selected, dict) and selected is not cue and \
+            video_layer_masks.mask_of(selected, segments) is cue
+    else:
+        mask = video_layer_masks.mask_of(cue, segments)
+        if mask is not None and rect.width() > 18 and rect.height() > 10:
+            glyph = QRectF(rect.right() - 13, rect.top() + 3, 10, 7)
+            path = QPainterPath()
+            path.addRect(glyph)
+            path.addEllipse(glyph.adjusted(2, 1, -2, -1))
+            path.setFillRule(Qt.OddEvenFill)
+            painter.fillPath(path, MASK_COLOR)
+        linked = mask is not None and selected is mask
+    if linked:
+        painter.setPen(QPen(MASK_COLOR, 2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
+    painter.restore()
+
+
+GUIDE_COLOR = QColor('#ffb02e')
+
+
+def _paint_guide(painter, rect, radius, cue):
+    """A guide (modules.guides) dashed round its box, its track drawn along
+    it (how far across the picture the tracked centre is, lost stretches
+    left out)."""
+    from subtitld.modules import guides
+    if rect.width() < 3 or not guides.is_guide(cue):
+        return
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(QPen(GUIDE_COLOR, 1.2, Qt.DashLine))
+    painter.setBrush(Qt.NoBrush)
+    painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), radius, radius)
+    found = guides.track_of(cue)
+    length = float(cue['end']) - float(cue['start'])
+    if found and length > 0 and rect.height() > 5:
+        inner = rect.adjusted(3, 2, -3, -2) if rect.height() < 14 else rect.adjusted(3, 4, -3, -6)
+        path = QPainterPath()
+        drawing = False
+        for sample in found['samples']:
+            if sample[5] <= 0:
+                drawing = False
+                continue
+            point = QPointF(inner.left() + inner.width() * min(1.0, sample[0] / length),
+                            inner.bottom() - inner.height() * min(1.0, max(0.0, sample[1])))
+            if drawing:
+                path.lineTo(point)
+            else:
+                path.moveTo(point)
+                drawing = True
+        painter.setPen(QPen(GUIDE_COLOR, 1.3))
+        painter.drawPath(path)
+    painter.restore()
 
 
 def _paint_video_state(painter, rect, cue):
     """A line along the bottom of a video layer's box: how far its render
     has come while it is made, amber when it is out of date, dotted when it
-    has an effect but was never made, dashed while a co-editor sends it;
-    none once made."""
+    has an effect but was never made, dashed while a co-editor sends it,
+    red when it could not be made; none once made."""
     state = video_layer_render.state(cue)
     color = _VIDEO_STATE_COLORS.get(state)
     if color is None or rect.width() < 4:
@@ -4988,7 +5215,7 @@ def _paint_video_state(painter, rect, cue):
         painter.fillRect(bar, QColor('#40000000'))
         bar.setWidth(bar.width() * (job.value if job is not None else 0))
         painter.fillRect(bar, QColor(color))
-    elif state == video_layer_render.OUT_OF_DATE:
+    elif state in (video_layer_render.OUT_OF_DATE, video_layer_render.FAILED):
         painter.fillRect(bar, QColor(color))
     elif state == video_layer_render.RECEIVING:
         painter.setPen(QPen(QColor(color), 2, Qt.DashLine))

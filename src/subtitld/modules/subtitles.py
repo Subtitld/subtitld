@@ -5,7 +5,7 @@
 import os
 import secrets
 from bisect import bisect
-from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session
+from subtitld.modules import cue_ids, cue_kinds, history, keyframes, markup, review, session, tracking
 from subtitld.modules import segment as segment_text
 from subtitld.modules.segment import set_text, text_of, timed_pieces
 
@@ -86,6 +86,12 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
         # Its keyframes (modules.keyframes) cut where it is cut, so the two
         # move as the one did.
         animated = keyframes.animates(session.SUBTITLE.segments[index])
+        # So is its track (modules.tracking), each half keeping its part.
+        tracked = tracking.tracked(session.SUBTITLE.segments[index])
+        if tracked:
+            first_track, second_track = tracking.split(
+                session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
+            tracking.store(session.SUBTITLE.segments[index], first_track)
         if animated:
             first_animation, second_animation = keyframes.split(
                 session.SUBTITLE.segments[index], position_to_cut - session.SUBTITLE.segments[index]['start'])
@@ -118,6 +124,8 @@ def slice_subtitle(selected_subtitle=False, position=0.0, last_text='', next_tex
                              kind_fields=_kind_fields(session.SUBTITLE.segments[index]), record=False)
         if animated:
             keyframes.store(later, second_animation)
+        if tracked:
+            tracking.store(later, second_track)
 
 
 def _kind_fields(cue):
@@ -125,10 +133,16 @@ def _kind_fields(cue):
     subtitle's half keeps its speaker."""
     if cue_kinds.kind_of(cue) == cue_kinds.SUBTITLE:
         return {'speaker': cue['speaker']} if cue.get('speaker') else None
-    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'effect') if key in cue}
-    for key in ('title_settings', 'title_transform', 'effect_settings', 'region'):
+    fields = {key: cue[key] for key in ('kind', 'category', 'title_theme', 'layer', 'role', 'mask_shape', 'rotation', 'opacity')
+              if key in cue}
+    if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
+        from subtitld.modules import video_layer_chain
+        fields['effects'] = video_layer_chain.copied(cue)
+    for key in ('title_settings', 'title_transform', 'region', 'mask'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
+    if isinstance(cue.get('mask_points'), list):
+        fields['mask_points'] = [list(point) for point in cue['mask_points']]
     return fields
 
 
@@ -213,6 +227,8 @@ def _join_animation(first_subtitle, second_subtitle):
     """Give `first_subtitle`, about to take in the later `second_subtitle`,
     the keyframes of both (modules.keyframes), each part moving as it did.
     Call it before the first's end changes."""
+    if tracking.tracked(first_subtitle) or tracking.tracked(second_subtitle):
+        tracking.store(first_subtitle, tracking.join(first_subtitle, second_subtitle))
     if keyframes.animates(first_subtitle) or keyframes.animates(second_subtitle):
         keyframes.store(first_subtitle, keyframes.join(first_subtitle, second_subtitle))
 
@@ -681,8 +697,7 @@ def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
     subtitles."""
     fields = cue_kinds.new_video_layer(position, position + duration, layer=layer)
     return add_subtitle(position=position, duration=duration, text=text,
-                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effect', 'effect_settings',
-                                                                  'region')})
+                        kind_fields={key: fields[key] for key in ('kind', 'layer', 'effects', 'region')})
 
 
 def add_title(position=0.0, duration=3.0, text=''):

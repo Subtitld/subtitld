@@ -3,7 +3,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 
 from subtitld.interface import left_panel, theme
-from subtitld.interface.subtitle_style_panel import SubtitleStylePanel
+from subtitld.interface.flow_layout import FlowLayout
+from subtitld.interface.subtitle_style_panel import SubtitleStylePanel, column_widget
 from subtitld.interface import timeline_theme_browser
 from subtitld.interface.html_theme_browser import HtmlThemeBrowser
 from subtitld.interface.mark_categories_panel import MarkCategoriesPanel
@@ -59,10 +60,9 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_action_group = QGroupBox()
     self.global_panel_interface_videoplayer_safe_margin_action_group.setCheckable(True)
-    self.global_panel_interface_videoplayer_safe_margin_action_group.setLayout(QHBoxLayout())
+    self.global_panel_interface_videoplayer_safe_margin_action_group.setLayout(FlowLayout(spacing=20, line_spacing=12))    # wrapped when the panel is narrow
     self.global_panel_interface_videoplayer_safe_margin_action_group.toggled.connect(lambda: global_panel_interface_videoplayer_safe_margin_action_group_toggled(self))
     self.global_panel_interface_videoplayer_safe_margin_action_group.layout().setContentsMargins(10, 10, 10, 10)
-    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().setSpacing(20)
 
     self.global_panel_interface_videoplayer_safe_margin_action_x_margin_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_action_x_margin_vbox.setContentsMargins(0, 0, 0, 0)
@@ -88,7 +88,7 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_action_x_margin_vbox.addLayout(self.global_panel_interface_videoplayer_safe_margin_action_x_margin_line)
 
-    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_action_x_margin_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_action_x_margin_vbox))
 
     self.global_panel_interface_videoplayer_safe_margin_action_y_margin_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_action_y_margin_vbox.setContentsMargins(0, 0, 0, 0)
@@ -114,7 +114,7 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_action_y_margin_vbox.addLayout(self.global_panel_interface_videoplayer_safe_margin_action_y_margin_line)
 
-    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_action_y_margin_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_action_y_margin_vbox))
 
     self.global_panel_interface_videoplayer_safe_margin_action_color_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_action_color_vbox.setContentsMargins(0, 0, 0, 0)
@@ -131,18 +131,16 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_action_color_vbox.addWidget(self.global_panel_interface_videoplayer_safe_margin_action_color_button, 0, Qt.AlignLeft)
 
-    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_action_color_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_action_color_vbox))
 
-    self.global_panel_interface_videoplayer_safe_margin_action_group.layout().addStretch()
 
     self.global_panel_interface_tabwidget_videoplayer.layout().addWidget(self.global_panel_interface_videoplayer_safe_margin_action_group)
 
     self.global_panel_interface_videoplayer_safe_margin_title_group = QGroupBox()
     self.global_panel_interface_videoplayer_safe_margin_title_group.setCheckable(True)
-    self.global_panel_interface_videoplayer_safe_margin_title_group.setLayout(QHBoxLayout())
+    self.global_panel_interface_videoplayer_safe_margin_title_group.setLayout(FlowLayout(spacing=20, line_spacing=12))    # wrapped when the panel is narrow
     self.global_panel_interface_videoplayer_safe_margin_title_group.toggled.connect(lambda: global_panel_interface_videoplayer_safe_margin_title_group_toggled(self))
     self.global_panel_interface_videoplayer_safe_margin_title_group.layout().setContentsMargins(10, 10, 10, 10)
-    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().setSpacing(20)
 
     self.global_panel_interface_videoplayer_safe_margin_title_x_margin_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_title_x_margin_vbox.setContentsMargins(0, 0, 0, 0)
@@ -168,7 +166,7 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_title_x_margin_vbox.addLayout(self.global_panel_interface_videoplayer_safe_margin_title_x_margin_line)
 
-    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_title_x_margin_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_title_x_margin_vbox))
 
     self.global_panel_interface_videoplayer_safe_margin_title_y_margin_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_title_y_margin_vbox.setContentsMargins(0, 0, 0, 0)
@@ -194,7 +192,7 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_title_y_margin_vbox.addLayout(self.global_panel_interface_videoplayer_safe_margin_title_y_margin_line)
 
-    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_title_y_margin_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_title_y_margin_vbox))
 
     self.global_panel_interface_videoplayer_safe_margin_title_color_vbox = QVBoxLayout()
     self.global_panel_interface_videoplayer_safe_margin_title_color_vbox.setContentsMargins(0, 0, 0, 0)
@@ -211,9 +209,8 @@ def load(self):
 
     self.global_panel_interface_videoplayer_safe_margin_title_color_vbox.addWidget(self.global_panel_interface_videoplayer_safe_margin_title_color_button, 0, Qt.AlignLeft)
 
-    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addLayout(self.global_panel_interface_videoplayer_safe_margin_title_color_vbox)
+    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addWidget(column_widget(self.global_panel_interface_videoplayer_safe_margin_title_color_vbox))
 
-    self.global_panel_interface_videoplayer_safe_margin_title_group.layout().addStretch()
 
     self.global_panel_interface_tabwidget_videoplayer.layout().addWidget(self.global_panel_interface_videoplayer_safe_margin_title_group)
 

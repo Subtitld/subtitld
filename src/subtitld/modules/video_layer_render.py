@@ -1,23 +1,34 @@
-"""Making a video layer's render (VIDEO_LAYERS_PLAN.md, M4).
+"""Making a video layer's render (VIDEO_LAYERS_PLAN.md, M4 and Effect piles).
 
-A render is made on the user's click, one layer at a time:
+The preview's renders are made by themselves (`Automatic`), one layer at a
+time, lowest first, at most video_layers.PREVIEW_HEIGHT lines high; an
+export has them made at the video's own size first (`make_full()`).
 
-1. Subtitld writes the stretch of picture the effect is to read as a
-   lossless RGB video (FFV1): the layer's frames, in the colours the preview
-   shows (video_layers.rgb_filter), cropped to the layer's region and a
-   margin around it, with the renders of the layers below already laid over
-   it (chained stacking). An effect never decodes the video itself.
+Making one, a `Job`:
+
+1. Subtitld writes the stretch of picture the pile is to read as a lossless
+   RGB video (FFV1): the layer's frames, in the colours the preview shows
+   (video_layers.rgb_filter), at the render's size, cropped to the layer's
+   region and a margin around it, with the renders of the layers below
+   already laid over it (chained stacking). An effect never decodes the
+   video itself. A pile whose effects do not read the picture (Fill) has
+   none written.
 2. For an effect that needs sound, the media's audio for the same frames, as
    a WAV.
-3. The add-on is asked (`video.patch`) and writes patches and a
-   patches.json; they go into the store under the layer's render key.
+3. Each effect of the pile in turn, first to last: one of Subtitld's own
+   (modules.video_layer_builtin) here, an add-on's by asking it
+   (`video.patch`) for patches and a patches.json. The picture an effect
+   left is laid over the frames for the next one that reads them.
+4. Each frame's patches, the effects' in order, are one patch; they go into
+   the store under the layer's render key.
 
-A layer below whose effect has not been made stops it: the picture it would
-read is not there yet. Each step can be stopped (`Job.cancel`), and nothing
-of a stopped or failed render is kept.
+A layer below that has not been made stops it: the picture it would read is
+not there yet. A job can be stopped (`Job.cancel`), and nothing of a
+stopped or failed render is kept; a failed one is not tried again until
+the layer changes.
 
-`state()` says where a layer is: no effect, not made, being made, made, or
-out of date (made, but changed since, or a layer below it was).
+`state()` says where a layer is: no effect, not made, being made, made, out
+of date (made, but changed since, or a layer below it was), failed.
 """
 
 import json
@@ -31,13 +42,14 @@ import threading
 from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtGui import QImage, QPainter
 
-from subtitld.modules import cue_kinds, session, video_layer_effects, video_layer_store, video_layers
+from subtitld.modules import (cue_kinds, session, video_layer_chain, video_layer_effects, video_layer_masks,
+                              video_layer_place, video_layer_store, video_layers)
 
 log = logging.getLogger(__name__)
 
 MARGIN = 32          # pixels of picture around the region the effect also reads
-NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE, RECEIVING = (
-    'no_effect', 'not_made', 'making', 'ready', 'out_of_date', 'receiving')
+NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE, RECEIVING, FAILED = (
+    'no_effect', 'not_made', 'making', 'ready', 'out_of_date', 'receiving', 'failed')
 MAX_PATCH_BYTES = 64 * 2**20
 
 
@@ -91,21 +103,38 @@ def _kill(process):
 
 
 def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(), store=None,
-                 cancelled=lambda: False, progress=lambda value: None, processes=None):
-    """Frames `first` up to `end` of `video_path`, of the area `rect` of the
-    picture, as an FFV1 video at `out_path`, with the patches of the renders
-    `below` (keys in `store`, lowest first) laid over them. The number of
-    frames written (fewer than asked where the video ends)."""
+                 cancelled=lambda: False, progress=lambda value: None, processes=None, size=None, scale=None,
+                 scaled=None):
+    """Frames `first` up to `end` of `video_path`, scaled to `scale` (width,
+    height) when given, of the area `rect` of that picture, as an FFV1 video
+    at `out_path`, with the patches of the renders `below` (keys in `store`,
+    lowest first) laid over them. An entry of `below` may be (key, matte)
+    or (key, matte, placement): that layer is laid where its placement
+    says (video_layer_place.Placement) and through its mask
+    (video_layer_masks.Matte), either None, on a picture of `size` (width,
+    height). With `scaled` (width, height), the
+    frames are made that size after cropping (with nothing laid over them:
+    `below` must be empty). The number of frames written (fewer than asked
+    where the video ends)."""
     x, y, w, h = rect
+    after = ''
+    if scaled:
+        if below:
+            raise ValueError('frames with layers laid over them are not scaled')
+        after = f',scale={int(scaled[0])}:{int(scaled[1])}:flags=area'
+        w, h = int(scaled[0]), int(scaled[1])
     count = max(1, end - first)
     seek = max(0.0, (first - 0.5) / rate)
     decoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-ss', f'{seek:.6f}', '-i', str(video_path),
-               '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count), '-vf', f'{video_layers.rgb_filter(colors)},crop={w}:{h}:{x}:{y}',
+               '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count), '-vf',
+               f'{video_layers.rgb_filter(colors, scale)},crop={rect[2]}:{rect[3]}:{x}:{y}{after}',
                '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
     encoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba',
                '-s', f'{w}x{h}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgr0', str(out_path)]
     processes = processes if processes is not None else []
-    size = w * h * 4
+    size_bytes = w * h * 4
+    layers = [(tuple(entry) + (None, None))[:3] if isinstance(entry, tuple) else (entry, None, None)
+              for entry in below]
     written = 0
     decode = encode = None
     try:
@@ -116,20 +145,30 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
         while written < count:
             if cancelled():
                 raise Cancelled()
-            data = decode.stdout.read(size)
-            if len(data) < size:
+            data = decode.stdout.read(size_bytes)
+            if len(data) < size_bytes:
                 break
             frame = first + written
-            patches = [found for found in (store.patch(key, frame) for key in below) if found] if store else []
+            patches = [(found, matte, placement)
+                       for found, matte, placement in ((store.patch(key, frame), matte, placement)
+                                                       for key, matte, placement in layers)
+                       if found] if store else []
             if patches:
                 image = QImage(data, w, h, w * 4, QImage.Format_RGBA8888).copy()
                 painter = QPainter(image)
-                for px, py, pw, ph, codec, patch in patches:
+                whole = size or (x + w, y + h)
+                for (px, py, pw, ph, codec, patch), matte, placement in patches:
                     picture = QImage.fromData(patch, codec.upper())
-                    if not picture.isNull():
+                    if not picture.isNull() and placement is not None:
+                        picture, px, py = placement.lay(picture, px, py, frame, *whole)
+                        if picture is not None:
+                            pw, ph = picture.width(), picture.height()
+                    if picture is not None and not picture.isNull() and matte is not None:
+                        picture = matte.apply(picture, px, py, frame, *whole)
+                    if picture is not None and not picture.isNull():
                         painter.drawImage(QRect(px - x, py - y, pw, ph), picture)
                 painter.end()
-                data = bytes(image.constBits())[:size]
+                data = bytes(image.constBits())[:size_bytes]
             encode.stdin.write(data)
             written += 1
             progress(written / count)
@@ -227,148 +266,282 @@ class _Hub(QObject):
 
 
 hub = _Hub()
-_jobs = {}
+_jobs = {}       # (cue id, full) -> Job
+_failed = {}     # render key -> why it was not made: not tried again until the layer changes
 
 
-def job_for(cue):
-    return _jobs.get(str(cue.get('id') or '')) if isinstance(cue, dict) else None
+def job_for(cue, full=False):
+    return _jobs.get((str(cue.get('id') or ''), bool(full))) if isinstance(cue, dict) else None
 
 
 def jobs_folder():
     return os.path.join(str(session.PATH_SUBTITLD_USER_CACHE), 'video_layer_jobs')
 
 
+def lay_over(in_path, out_path, rect, rate, first, count, patches, cancelled=lambda: False,
+             progress=lambda value: None, processes=None):
+    """The FFV1 frames at `in_path` (the area `rect` of the picture, from
+    frame `first`) with `patches` ({frame: (x, y, w, h, codec, data)} in
+    the picture's pixels) laid over them, as FFV1 at `out_path`: what the
+    next effect of a pile reads."""
+    x, y, w, h = rect
+    decoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-i', str(in_path),
+               '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
+    encoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba',
+               '-s', f'{w}x{h}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgr0', str(out_path)]
+    processes = processes if processes is not None else []
+    size_bytes = w * h * 4
+    decode = encode = None
+    written = 0
+    try:
+        decode = subprocess.Popen(decoder, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        processes.append(decode)
+        encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        processes.append(encode)
+        while written < count:
+            if cancelled():
+                raise Cancelled()
+            data = decode.stdout.read(size_bytes)
+            if len(data) < size_bytes:
+                break
+            found = patches.get(first + written)
+            if found:
+                px, py, pw, ph, codec, patch = found
+                picture = QImage.fromData(patch, codec.upper())
+                if not picture.isNull():
+                    image = QImage(data, w, h, w * 4, QImage.Format_RGBA8888).copy()
+                    painter = QPainter(image)
+                    painter.drawImage(QRect(px - x, py - y, pw, ph), picture)
+                    painter.end()
+                    data = bytes(image.constBits())[:size_bytes]
+            encode.stdin.write(data)
+            written += 1
+            progress(written / max(1, count))
+        encode.stdin.close()
+        if encode.wait(timeout=600) != 0:
+            raise RuntimeError(f'FFmpeg could not write the frames: {encode.stderr.read().decode(errors="replace")[-400:]}')
+        decode.stdout.close()
+        decode.wait(timeout=30)
+    except BrokenPipeError:
+        raise RuntimeError(f'FFmpeg could not write the frames: {encode.stderr.read().decode(errors="replace")[-400:]}')
+    finally:
+        _kill(decode)
+        _kill(encode)
+    return written
+
+
+def merge(results):
+    """One patch a frame from the patches of each effect of a pile ([[(frame,
+    rect, data, codec)], ...], first effect first): [(frame, rect, data,
+    codec)], each frame's laid one over the other in their order."""
+    if len(results) == 1:
+        return list(results[0])
+    by_frame = {}
+    for patches in results:
+        for frame, rect, data, codec in patches:
+            by_frame.setdefault(frame, []).append((tuple(rect), data, codec))
+    out = []
+    made = {}
+    for frame in sorted(by_frame):
+        laid = by_frame[frame]
+        if len(laid) == 1:
+            rect, data, codec = laid[0]
+            out.append((frame, rect, data, codec))
+            continue
+        # The same patches on another frame (Fill's, a still effect's) make the same picture.
+        marker = tuple((rect, id(data)) for rect, data, _codec in laid)
+        if marker not in made:
+            left = min(rect[0] for rect, _data, _codec in laid)
+            top = min(rect[1] for rect, _data, _codec in laid)
+            right = max(rect[0] + rect[2] for rect, _data, _codec in laid)
+            bottom = max(rect[1] + rect[3] for rect, _data, _codec in laid)
+            image = QImage(right - left, bottom - top, QImage.Format_ARGB32_Premultiplied)
+            image.fill(0)
+            painter = QPainter(image)
+            for (x, y, w, h), data, codec in laid:
+                picture = QImage.fromData(data, codec.upper())
+                if not picture.isNull():
+                    painter.drawImage(QRect(x - left, y - top, w, h), picture)
+            painter.end()
+            from subtitld.modules import video_layer_builtin
+            made[marker] = ((left, top, right - left, bottom - top), video_layer_builtin.png(image))
+        rect, data = made[marker]
+        out.append((frame, rect, data, 'png'))
+    return out
+
+
 class Job(QObject):
-    """Making one layer's render. `progress(value 0..1, step)`, then
-    `finished(made, message)`; started by `make()`."""
+    """Making one layer's render: its pile, at the preview's size or (`full`)
+    the video's. `progress(value 0..1, step)`, then `finished(made,
+    message)`; started by `make()`."""
 
     progress = Signal(float, str)
     finished = Signal(bool, str)
-    _prepared = Signal(dict)
-    _stored = Signal(bool, str)
+    _asked = Signal(int, dict)
+    _ended = Signal(bool, str)
 
     PREPARING, EFFECT, STORING = 'preparing', 'effect', 'storing'
 
-    def __init__(self, cue, segments, video_path, fingerprint, rate, effect, provider):
+    def __init__(self, cue, segments, video_path, fingerprint, rate, steps, full=False):
         super().__init__()
         self.cue_id = str(cue.get('id') or '')
         self.cue = dict(cue)
         self.video_path = str(video_path)
         self.fingerprint = fingerprint
         self.rate = rate
-        self.effect = effect
-        self.provider = provider
-        self.key = video_layers.render_key(cue, segments, fingerprint, rate)
-        self.below = [video_layers.render_key(other, segments, fingerprint, rate)
-                      for other in cue_kinds.below(cue, segments) if other.get('effect')]
-        self.first, self.end = video_layers.frame_range(cue, rate)
+        self.steps = list(steps)      # [(Effect, provider or None, options)]
+        self.full = bool(full)
+        self.key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
         self.store = video_layer_store.for_media(fingerprint)
+        # The layers below, each where it is laid and through its mask when it
+        # has one (as the preview shows them).
+        self.below = [(video_layers.render_key(other, segments, fingerprint, rate, full=full),
+                       video_layer_masks.matte_for(other, segments, rate, self.store, fingerprint, full=full),
+                       video_layer_place.placement_for(other, rate))
+                      for other in cue_kinds.below(cue, segments) if video_layer_chain.has_effects(other)]
+        # Kept while the project still uses them; the preview render this one replaces goes.
+        self.keys_in_use = set(video_layers.keys(segments, fingerprint, rate).values()) if not full else set()
+        self.first, self.end = video_layers.frame_range(cue, rate)
         self.value, self.step = 0.0, self.PREPARING
-        self.request_id = f'video-layer-{self.key[:12]}'
+        self.request_id = None
+        self.provider = None
+        self.answer = None
+        self.answered = threading.Event()
         self.folder = None
         self.processes = []
         self.stopped = False
         self.done = False
-        self._prepared.connect(self._ask)
-        self._stored.connect(self._finish)
+        self._asked.connect(self._ask)
+        self._ended.connect(self._finish)
 
     # ---------------------------------------------------------------- steps
     def start(self):
-        threading.Thread(target=self._prepare, name='video-layer-prepare', daemon=True).start()
+        threading.Thread(target=self._work, name='video-layer-render', daemon=True).start()
 
     def _report(self, value, step):
         self.value, self.step = value, step
         self.progress.emit(value, step)
         hub.changed.emit(self.cue_id)
 
-    def _prepare(self):
-        try:
-            width, height = video_layers.picture_size(self.video_path)
-            if width <= 0 or height <= 0:
-                raise RuntimeError('The video has no picture')
-            os.makedirs(jobs_folder(), exist_ok=True)
-            self.folder = tempfile.mkdtemp(prefix=self.key[:12] + '-', dir=jobs_folder())
-            output_dir = os.path.join(self.folder, 'patches')
-            os.makedirs(output_dir)
-            colors = video_layers.picture_colors(self.video_path)
-            rect = frames_rect(self.cue.get('region'), width, height)
-            frames_path = os.path.join(self.folder, 'frames.mkv')
-            written = write_frames(self.video_path, frames_path, self.first, self.end, self.rate, colors, rect,
-                                   self.below, self.store, cancelled=lambda: self.stopped,
-                                   progress=lambda value: self._report(0.2 * value, self.PREPARING),
-                                   processes=self.processes)
-            audio_path = None
-            if self.effect.needs_audio:
-                audio_path = write_audio(self.video_path, os.path.join(self.folder, 'audio.wav'), self.first,
-                                         self.first + written, self.rate, self.processes)
-            if self.stopped:
-                raise Cancelled()
-            self.width, self.height = width, height
-            params = {'effect': self.effect.effect, 'frames_path': frames_path, 'frames_rect': rect,
-                      'start_frame': self.first, 'end_frame': self.first + written, 'fps': self.rate,
-                      'width': width, 'height': height, 'colors': colors,
-                      'region': region_pixels(self.cue.get('region'), width, height),
-                      'audio_path': audio_path, 'video_path': self.video_path, 'output_dir': output_dir,
-                      'options': video_layer_effects.options(self.effect, self.cue.get('effect_settings'))}
-            self._prepared.emit(params)
-        except Cancelled:
-            self._stored.emit(False, '')
-        except Exception as error:  # FFmpeg missing or failing, a full disk
-            log.warning('video layers: frames for %s not written: %s', self.key, error)
-            self._stored.emit(False, str(error))
-
-    def _ask(self, params):
+    def _check(self):
         if self.stopped:
-            self._finish(False, '')
+            raise Cancelled()
+
+    def _work(self):
+        try:
+            self._make()
+            self._ended.emit(True, '')
+        except Cancelled:
+            self._discard()
+            self._ended.emit(False, '')
+        except Exception as error:  # FFmpeg missing or failing, a full disk, an effect failing
+            log.warning('video layers: render %s not made: %s', self.key, error)
+            self._discard()
+            self._ended.emit(False, str(error) or error.__class__.__name__)
+
+    def _discard(self):
+        try:
+            self.store.discard(self.key)
+        except Exception:
+            pass
+
+    def _make(self):
+        from subtitld.modules import video_layer_builtin
+        own = video_layers.picture_size(self.video_path)
+        if own[0] <= 0 or own[1] <= 0:
+            raise RuntimeError('The video has no picture')
+        width, height = video_layers.render_size(*own, full=self.full)
+        self.width, self.height = width, height
+        os.makedirs(jobs_folder(), exist_ok=True)
+        self.folder = tempfile.mkdtemp(prefix=self.key[:12] + '-', dir=jobs_folder())
+        colors = video_layers.picture_colors(self.video_path)
+        rect = frames_rect(self.cue.get('region'), width, height)
+        reads = [effect.reads_picture for effect, _provider, _options in self.steps]
+        count = self.end - self.first
+        frames_path = None
+        share = 1.0 / (len(self.steps) + (1 if any(reads) else 0) + 0.2)
+        if any(reads):
+            frames_path = os.path.join(self.folder, 'frames.mkv')
+            count = write_frames(self.video_path, frames_path, self.first, self.end, self.rate, colors, rect,
+                                 self.below, self.store, cancelled=lambda: self.stopped,
+                                 progress=lambda value: self._report(share * value, self.PREPARING),
+                                 processes=self.processes, size=(width, height),
+                                 scale=None if (width, height) == tuple(own) else (width, height))
+        audio_path = None
+        if any(effect.needs_audio for effect, _provider, _options in self.steps):
+            audio_path = write_audio(self.video_path, os.path.join(self.folder, 'audio.wav'), self.first,
+                                     self.first + count, self.rate, self.processes)
+        self._check()
+        done = share if any(reads) else 0.0
+        results = []
+        for number, (effect, provider, options) in enumerate(self.steps):
+            self._check()
+            self._report(done, self.EFFECT)
+            if effect.builtin:
+                patches = video_layer_builtin.patches(effect.id, options, width, height, self.first,
+                                                      self.first + count)
+            else:
+                output_dir = os.path.join(self.folder, f'patches{number}')
+                os.makedirs(output_dir)
+                params = {'effect': effect.effect, 'frames_path': frames_path, 'frames_rect': rect,
+                          'start_frame': self.first, 'end_frame': self.first + count, 'fps': self.rate,
+                          'width': width, 'height': height, 'colors': colors,
+                          'region': region_pixels(self.cue.get('region'), width, height),
+                          'audio_path': audio_path if effect.needs_audio else None, 'video_path': self.video_path,
+                          'output_dir': output_dir, 'options': options}
+                manifest_path = self._ask_and_wait(number, provider, params, done, share)
+                patches = read_patches(manifest_path, output_dir, self.first, self.first + count, width, height)
+            results.append(patches)
+            done += share
+            # The picture this effect left, for the next one that reads it.
+            if frames_path is not None and any(reads[number + 1:]) and patches:
+                laid_path = os.path.join(self.folder, f'frames{number + 1}.mkv')
+                lay_over(frames_path, laid_path, rect, self.rate, self.first, count,
+                         {frame: (*found_rect, codec, data) for frame, found_rect, data, codec in patches},
+                         cancelled=lambda: self.stopped, processes=self.processes)
+                frames_path = laid_path
+        self._check()
+        self._report(min(0.99, done), self.STORING)
+        merged = merge(results)
+        effects = '+'.join(effect.id for effect, _provider, _options in self.steps)
+        previous = None if self.full else self.store.latest(self.cue_id)
+        self.store.begin(self.key, effects, self.rate, width, height, self.first, self.end)
+        for frame, found_rect, data, codec in merged:
+            self._check()
+            self.store.add(self.key, frame, found_rect, data, codec)
+        self.store.finish(self.key, None if self.full else self.cue_id)
+        if previous and previous != self.key and previous not in self.keys_in_use:
+            self.store.discard(previous)
+
+    def _ask_and_wait(self, number, provider, params, done, share):
+        """Ask the add-on (on the GUI thread, where its provider lives) and wait for its patches.json."""
+        self.answered.clear()
+        self.answer = None
+        self._asked.emit(number, {'provider': provider, 'params': params, 'done': done, 'share': share})
+        while not self.answered.wait(0.2):
+            self._check()
+        self._check()
+        kind, value = self.answer
+        if kind != 'done':
+            raise RuntimeError(value or 'The effect did not make its picture')
+        return value
+
+    def _ask(self, number, asked):
+        if self.stopped:
+            self.answered.set()
             return
-        self.params = params
-        self._report(0.2, self.EFFECT)
+        self._disconnect()
+        self.provider = asked['provider']
+        self.request_id = f'video-layer-{self.key[:12]}-{number}'
+        self.base, self.share = asked['done'], asked['share']
         self.provider.progress.connect(self._effect_progress)
         self.provider.patches_ready.connect(self._effect_done)
         self.provider.error.connect(self._effect_failed)
-        self.provider.patch(self.request_id, params)
+        self.provider.patch(self.request_id, asked['params'])
 
-    def _effect_progress(self, request_id, value, message):
-        if request_id == self.request_id and not self.stopped:
-            self._report(0.2 + 0.75 * min(1.0, max(0.0, float(value))), self.EFFECT)
-
-    def _effect_failed(self, request_id, message):
-        if request_id == self.request_id:
-            self._finish(False, '' if self.stopped else message)
-
-    def _effect_done(self, request_id, manifest_path):
-        if request_id != self.request_id or self.stopped:
+    def _disconnect(self):
+        if self.provider is None:
             return
-        self._report(0.95, self.STORING)
-        threading.Thread(target=self._import, args=(manifest_path,), name='video-layer-store', daemon=True).start()
-
-    def _import(self, manifest_path):
-        try:
-            patches = read_patches(manifest_path, self.params['output_dir'], self.first, self.params['end_frame'],
-                                   self.width, self.height)
-            self.store.begin(self.key, self.cue.get('effect') or '', self.rate, self.width, self.height,
-                             self.first, self.end)
-            for frame, rect, data, codec in patches:
-                if self.stopped:
-                    raise Cancelled()
-                self.store.add(self.key, frame, rect, data, codec)
-            self.store.finish(self.key, self.cue_id)
-            self._stored.emit(True, '')
-        except Cancelled:
-            self.store.discard(self.key)
-            self._stored.emit(False, '')
-        except Exception as error:
-            log.warning('video layers: patches for %s not kept: %s', self.key, error)
-            try:
-                self.store.discard(self.key)
-            except Exception:
-                pass
-            self._stored.emit(False, str(error))
-
-    def _finish(self, made, message):
-        if self.done:
-            return
-        self.done = True
         for signal, slot in ((self.provider.progress, self._effect_progress),
                              (self.provider.patches_ready, self._effect_done),
                              (self.provider.error, self._effect_failed)):
@@ -376,16 +549,39 @@ class Job(QObject):
                 signal.disconnect(slot)
             except (RuntimeError, TypeError):
                 pass
+
+    def _effect_progress(self, request_id, value, message):
+        if request_id == self.request_id and not self.stopped:
+            self._report(self.base + self.share * min(1.0, max(0.0, float(value))), self.EFFECT)
+
+    def _effect_failed(self, request_id, message):
+        if request_id == self.request_id:
+            self.answer = ('error', message)
+            self.answered.set()
+
+    def _effect_done(self, request_id, manifest_path):
+        if request_id == self.request_id:
+            self.answer = ('done', manifest_path)
+            self.answered.set()
+
+    def _finish(self, made, message):
+        if self.done:
+            return
+        self.done = True
+        self._disconnect()
         for process in self.processes:
             _kill(process)
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)
-        if _jobs.get(self.cue_id) is self:
-            del _jobs[self.cue_id]
+        if _jobs.get((self.cue_id, self.full)) is self:
+            del _jobs[(self.cue_id, self.full)]
         _states.clear()
         if made:
             self.value = 1.0
+            _failed.pop(self.key, None)
             hub.made.emit(self.key)
+        elif message and not self.stopped:
+            _failed[self.key] = message
         self.finished.emit(made, message)
         hub.changed.emit(self.cue_id)
 
@@ -396,20 +592,34 @@ class Job(QObject):
         self.stopped = True
         for process in list(self.processes):
             _kill(process)
-        if self.step == self.EFFECT:
+        if self.provider is not None and self.request_id:
             self.provider.cancel(self.request_id)
-            self._finish(False, '')
+        self.answered.set()
 
 
-def make(cue, segments=None):
-    """Start making `cue`'s render; the Job, or a message saying why not."""
+def steps_of(cue):
+    """[(Effect, provider or None, options)] of the effects of `cue`'s pile
+    switched on; a str saying why it cannot be made ('no_effect': none, or
+    one this computer does not have)."""
+    steps = []
+    for item in video_layer_chain.active(cue):
+        effect = video_layer_effects.get(item['id'])
+        provider = None if effect is None or effect.builtin else video_layer_effects.provider_of(item['id'])
+        if effect is None or (not effect.builtin and provider is None):
+            return 'no_effect'
+        steps.append((effect, provider, video_layer_effects.options(effect, item.get('settings'))))
+    return steps or 'no_effect'
+
+
+def make(cue, segments=None, full=False):
+    """Start making `cue`'s render (`full`: at the video's own size); the
+    Job, or a message saying why not."""
     segments = segments if segments is not None else session.SUBTITLE.segments
-    if job_for(cue) is not None:
-        return job_for(cue)
-    effect = video_layer_effects.get(cue.get('effect'))
-    provider = video_layer_effects.provider_of(cue.get('effect'))
-    if effect is None or provider is None:
-        return 'no_effect'
+    if job_for(cue, full) is not None:
+        return job_for(cue, full)
+    steps = steps_of(cue)
+    if isinstance(steps, str):
+        return steps
     video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
     path = video.get('filepath')
     fingerprint = video_layers.media_fingerprint(path)
@@ -417,10 +627,15 @@ def make(cue, segments=None):
         return 'no_video'
     rate = video_layers.fps()
     for other in cue_kinds.below(cue, segments):
-        if other.get('effect') and state(other, segments, fingerprint, rate) != READY:
+        if video_layer_chain.has_effects(other) and state(other, segments, fingerprint, rate, full) != READY:
             return 'below_not_made'
-    job = Job(cue, segments, path, fingerprint, rate, effect, provider)
-    _jobs[job.cue_id] = job
+        # A layer below is read through its mask: it must be made too.
+        mask = video_layer_masks.mask_of(other, segments)
+        if mask is not None and video_layer_masks.generated(mask) \
+                and state(mask, segments, fingerprint, rate, full) != READY:
+            return 'below_not_made'
+    job = Job(cue, segments, path, fingerprint, rate, steps, full=full)
+    _jobs[(job.cue_id, job.full)] = job
     _states.clear()
     job.start()
     hub.changed.emit(job.cue_id)
@@ -428,15 +643,151 @@ def make(cue, segments=None):
 
 
 def cancel(cue):
-    job = job_for(cue)
-    if job is not None:
-        job.cancel()
+    for full in (False, True):
+        job = job_for(cue, full)
+        if job is not None:
+            job.cancel()
 
 
 def cancel_all():
     """Stop every render being made (the app is closing)."""
+    automatic.stop()
     for job in list(_jobs.values()):
         job.cancel()
+
+
+# --------------------------------------------------------------------------- #
+# Made by themselves                                                          #
+# --------------------------------------------------------------------------- #
+class Automatic(QObject):
+    """Makes the preview's renders by itself: every so often, when none is
+    being made, the lowest layer that needs one (masks first, as layers are
+    laid through them). One that failed waits until the layer changes."""
+
+    INTERVAL = 700
+
+    def __init__(self):
+        super().__init__()
+        self.timer = None
+
+    def start(self):
+        from PySide6.QtCore import QTimer
+        if self.timer is None:
+            self.timer = QTimer(self)
+            self.timer.setInterval(self.INTERVAL)
+            self.timer.timeout.connect(self.tick)
+        self.timer.start()
+
+    def stop(self):
+        if self.timer is not None:
+            self.timer.stop()
+
+    def tick(self):
+        """Start the next render the preview needs, if none is being made; the Job, or None."""
+        if any(not full for _cue_id, full in _jobs):
+            return None
+        subtitle = session.SUBTITLE
+        video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+        if subtitle is None or not video.get('filepath'):
+            return None
+        # Worked out off the GUI thread (interface.video_layer_patches); until then, nothing.
+        fingerprint = video_layers.known_fingerprint(video.get('filepath'))
+        if not fingerprint:
+            return None
+        segments = subtitle.segments
+        rate = video_layers.fps()
+        layers = sorted(cue_kinds.video_layers(segments),
+                        key=lambda cue: (not cue_kinds.is_mask(cue), cue_kinds.layer_of(cue), cue['start']))
+        for cue in layers:
+            if state(cue, segments, fingerprint, rate) in (NOT_MADE, OUT_OF_DATE):
+                job = make(cue, segments)
+                if isinstance(job, Job):
+                    return job
+        return None
+
+
+automatic = Automatic()
+
+
+def needs_full(segments, video_path, rate=None):
+    """The video layers whose render at the video's own size an export of
+    `video_path` needs and is not made: masks first, then lowest first."""
+    fingerprint = video_layers.media_fingerprint(video_path)
+    if not fingerprint:
+        return []
+    rate = rate or video_layers.fps()
+    store = video_layer_store.for_media(fingerprint)
+    used = {id(cue) for cue in cue_kinds.picture_layers(segments) if video_layer_chain.has_effects(cue)}
+    for cue in cue_kinds.picture_layers(segments):
+        mask = video_layer_masks.mask_of(cue, segments) if id(cue) in used else None
+        if mask is not None and video_layer_masks.generated(mask):
+            used.add(id(mask))
+    layers = sorted((cue for cue in cue_kinds.video_layers(segments) if id(cue) in used),
+                    key=lambda cue: (not cue_kinds.is_mask(cue), cue_kinds.layer_of(cue), cue['start']))
+    return [cue for cue in layers
+            if not store.ready(video_layers.render_key(cue, segments, fingerprint, rate, full=True))]
+
+
+class _FullMaker(QObject):
+    """Starts (and stops) a full-size job on the GUI thread for make_full()."""
+    start = Signal(object)
+    stop = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.start.connect(self._start)
+        self.stop.connect(lambda job: job.cancel())
+
+    def _start(self, asked):
+        cue, segments, answer, finished = asked
+        result = make(cue, segments, full=True)
+        answer.append(result)
+        if isinstance(result, Job):
+            result.finished.connect(lambda made, message: (answer.append((made, message)), finished.set()))
+        else:
+            finished.set()
+
+
+_full_maker = None
+
+
+def make_full(segments, video_path, rate=None, progress=lambda value: None, cancelled=lambda: False):
+    """Make the renders at the video's own size an export needs, one after
+    the other (from an export's thread: each is started on the GUI thread
+    and waited for). The layers left out (failed, or their effect is not
+    here), as [(cue, why)]."""
+    global _full_maker
+    missing = needs_full(segments, video_path, rate)
+    left_out = []
+    if not missing:
+        return left_out
+    if _full_maker is None:
+        _full_maker = _FullMaker()
+    from PySide6.QtCore import QCoreApplication, QThread
+    # On the GUI thread itself (no export thread), its events are run while waiting.
+    on_gui = QCoreApplication.instance() is not None and \
+        QThread.currentThread() is QCoreApplication.instance().thread()
+    for number, cue in enumerate(missing):
+        if cancelled():
+            break
+        answer, finished = [], threading.Event()
+        _full_maker.start.emit((cue, segments, answer, finished))
+        stopping = False
+        while not finished.wait(0.02 if on_gui else 0.2):
+            if on_gui:
+                QCoreApplication.processEvents()
+            job = answer[0] if answer and isinstance(answer[0], Job) else None
+            if cancelled() and job is not None and not stopping:
+                stopping = True
+                _full_maker.stop.emit(job)
+            progress((number + (job.value if job is not None else 0.0)) / len(missing))
+        result = answer[0] if answer else 'no_effect'
+        if not isinstance(result, Job):
+            left_out.append((cue, result))
+        elif not answer[1][0]:
+            left_out.append((cue, answer[1][1] or 'stopped'))
+        progress((number + 1) / len(missing))
+    return left_out
 
 
 # --------------------------------------------------------------------------- #
@@ -445,13 +796,14 @@ def cancel_all():
 _states = {}
 
 
-def state(cue, segments=None, fingerprint=None, rate=None):
-    """NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE or RECEIVING (a
-    co-editor is sending it; see above). Asked
-    for while painting: known states are kept until a render changes."""
-    if not cue.get('effect'):
+def state(cue, segments=None, fingerprint=None, rate=None, full=False):
+    """NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE, FAILED or RECEIVING
+    (a co-editor is sending it; see above) of the preview's render (`full`:
+    the video's size). Asked for while painting: known states are kept
+    until a render changes."""
+    if not video_layer_chain.has_effects(cue):
         return NO_EFFECT
-    if job_for(cue) is not None:
+    if job_for(cue, full) is not None:
         return MAKING
     if fingerprint is None:
         video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
@@ -459,7 +811,7 @@ def state(cue, segments=None, fingerprint=None, rate=None):
     if not fingerprint:
         return NOT_MADE
     segments = segments if segments is not None else session.SUBTITLE.segments
-    key = video_layers.render_key(cue, segments, fingerprint, rate)
+    key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
     found = _states.get((cue.get('id'), key))
     if found is None:
         store = video_layer_store.for_media(fingerprint)
@@ -472,7 +824,20 @@ def state(cue, segments=None, fingerprint=None, rate=None):
         _states[(cue.get('id'), key)] = found
     if found != READY and key in _receiving:
         return RECEIVING
+    if found != READY and key in _failed:
+        return FAILED
     return found
+
+
+def failure(cue, segments=None, fingerprint=None, rate=None):
+    """Why the layer's preview render was not made, '' when it was not tried or was."""
+    if fingerprint is None:
+        video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+        fingerprint = video_layers.known_fingerprint(video.get('filepath'))
+    if not fingerprint:
+        return ''
+    segments = segments if segments is not None else session.SUBTITLE.segments
+    return _failed.get(video_layers.render_key(cue, segments, fingerprint, rate), '')
 
 
 def forget_states():

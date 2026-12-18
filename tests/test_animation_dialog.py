@@ -312,6 +312,58 @@ check('above the keys, none', kw.key_under(Timeline(), QPointF(1060, 45)), None)
 from subtitld.interface import timeline
 check('the timeline asks it first', 'key_under' in Path(timeline.__file__).read_text(encoding='utf-8'), True)
 
+print('played over and over')
+
+
+class Player:
+    def __init__(self):
+        self.paused, self.seeks = True, []
+
+    def is_paused(self):
+        return self.paused
+
+    def play(self):
+        self.paused = False
+
+    def pause(self):
+        self.paused = True
+
+    def set_position(self, moment):
+        self.seeks.append(round(moment, 3))
+        session.SUBTITLE.position = moment
+
+
+class Host:
+    preview_panel_player = Player()
+
+
+host = Host()
+player = host.preview_panel_player
+cue = {'start': 10.0, 'end': 14.0, 'text': 'Loop',
+       'animation': {'position.h': [{'t': 0.5, 'value': '0%'}, {'t': 2.5, 'value': '10%'}]}}
+dialog = ad.AnimationDialog(cue, host, 'position.h')
+check('it plays between its first key and its last', dialog.loop_span(), (10.5, 12.5))
+check('Play offered', (dialog.play_button.text(), dialog.play_button.isChecked()), ('Play', False))
+session.SUBTITLE.position = 3.0
+dialog.play_button.click()
+check('played: from the first key, the playhead being outside', (player.paused, player.seeks, dialog.play_button.text()),
+      (False, [10.5], 'Pause'))
+session.SUBTITLE.position = 11.7
+dialog._loop()
+check('inside: played on', player.seeks, [10.5])
+session.SUBTITLE.position = 12.52
+dialog._loop()
+check('past the last key: back to the first, still playing', (player.seeks, player.paused), ([10.5, 10.5], False))
+player.pause()
+dialog._loop()
+check('paused elsewhere: the button says so', (dialog.play_button.isChecked(), dialog.loop_timer.isActive()), (False, False))
+dialog.play_button.click()
+check('played again from where it is (inside)', (player.paused, player.seeks), (False, [10.5, 10.5]))
+dialog.reject()
+check('closed: paused', (player.paused, dialog.loop_timer.isActive()), (True, False))
+one = {'start': 10.0, 'end': 14.0, 'text': 'One', 'animation': {'position.h': [{'t': 1.0, 'value': '0%'}]}}
+check('keys at one moment: the cue\'s whole time', ad.AnimationDialog(one, host, 'position.h').loop_span(), (10.0, 14.0))
+
 print('its words, in every language')
 locale = Path(ad.__file__).resolve().parents[1] / 'locale'
 english = json.loads((locale / 'en_US.json').read_text(encoding='utf-8'))

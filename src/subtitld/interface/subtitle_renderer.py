@@ -80,7 +80,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRectF, QTime
 from PySide6.QtGui import QImage
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
-from subtitld.modules import cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
+from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
 from subtitld.modules.segment import EFFECTS, text_of, timed_pieces
 
 log = logging.getLogger(__name__)
@@ -636,15 +636,17 @@ class SubtitleRenderer(QObject):
         # the style's own rules (modules.look). What the file is silent
         # about the style still draws.
         styling = subtitld_look.css(subtitld_look.of(segment)) or None
+        # How opaque and how big it is drawn (modules.appearance).
+        drawn = appearance.drawn(segment)
         html = (karaoke_html(pieces, default_effect) if pieces else markup.to_html(text)) if text.strip() else None
         # The text, and for a timed one its pieces as drawn (their times and effects).
         key = _digest(self._style_key, text, html if pieces else None, self.size,
                       (duration, moment) if moment is not None else None,
-                      place, direction, bidi, styling, writing, own_part)
+                      place, direction, bidi, styling, writing, own_part, *((drawn,) if drawn else ()))
         page = {'html': html, 'align': markup.alignment(text),
                 'vars': variables, 'attrs': attributes, 'aspect': width / height, 'safe': safe,
                 'offset': offset, 'duration': duration, 'pad': PAD, 'place': place, 'direction': direction,
-                'bidi': bidi, 'look': styling, 'writing': writing, **theme_page(style.file)}
+                'bidi': bidi, 'look': styling, 'writing': writing, 'appearance': drawn, **theme_page(style.file)}
         job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key}
         if template is not None:
             job['template'] = str(template)

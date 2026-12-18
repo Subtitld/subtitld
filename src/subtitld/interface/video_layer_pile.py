@@ -1,0 +1,279 @@
+"""A video layer's pile of effects (modules.video_layer_chain), in its
+panel (interface.video_layer_panel): each effect a section that opens to
+its settings, as a speaker's options do (left_panel_speakers.
+CollapsibleSection), with its on/off switch, its moves up and down and its
+removal on its header, as the audio effects have them; under them the
+button that adds one. Run first to last, top to bottom.
+
+Every change is one undo step and says `changed`.
+"""
+
+import copy
+
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
+
+from subtitld.interface.translation import _
+from subtitld.modules import history, session, video_layer_builtin, video_layer_chain, video_layer_effects
+
+
+def _section():
+    # Imported here: left_panel_speakers imports left_panel, which imports the subtitles list,
+    # which imports this module.
+    from subtitld.interface.left_panel_speakers import CollapsibleSection
+    return CollapsibleSection()
+
+
+def _icon_button(icon, tooltip):
+    from subtitld.interface.left_panel_audio import _fx_icon
+    button = QPushButton(objectName='audio_fx_icon_button')
+    button.setIcon(_fx_icon(icon))
+    button.setIconSize(QSize(12, 12))
+    button.setFixedSize(20, 20)
+    button.setCursor(Qt.PointingHandCursor)
+    button.setToolTip(tooltip)
+    button.setAccessibleName(tooltip)
+    return button
+
+
+def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''):
+    """The settings of `effect` for its section: Fill's own editor, or a
+    control for each field an add-on declares. `on_set(settings)` with the
+    whole settings after each change; `on_preview(settings or None)` while
+    one is tried before it is kept (None: it ended with nothing kept)."""
+    if effect is not None and effect.id == video_layer_builtin.FILL:
+        from subtitld.interface.video_layer_fill import FillEditor
+        editor = FillEditor(settings)
+        editor.changed.connect(on_set)
+        if on_preview is not None:
+            editor.previewing.connect(on_preview)
+            editor.preview_ended.connect(lambda: on_preview(None))
+        return editor
+    if effect is not None and effect.id == video_layer_builtin.SHAPES:
+        from subtitld.interface.video_layer_shapes import ShapesEditor
+        editor = ShapesEditor(settings, uid=uid, cue_id=cue_id)
+        editor.changed.connect(on_set)
+        if on_preview is not None:
+            editor.previewing.connect(on_preview)
+            editor.preview_ended.connect(lambda: on_preview(None))
+        return editor
+    widget = QWidget()
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(8, 6, 8, 8)
+    layout.setSpacing(6)
+    if effect is None:
+        note = QLabel(_('video_layer.effect_not_here'))
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        return widget
+    if not effect.settings:
+        note = QLabel(_('video_layer.no_settings'))
+        note.setProperty('class', 'widget_label')
+        layout.addWidget(note)
+        return widget
+    from subtitld.interface.subtitle_style_panel import field_control
+    values = video_layer_effects.options(effect, settings)
+    current = dict(values)
+
+    def set_one(key, value):
+        current[key] = value
+        on_set(dict(current))
+        return value
+
+    for field in effect.settings:
+        field = dict(field, type=field.get('type') or 'string')
+        value = values.get(field['key'])
+        if value is None:
+            value = '' if field['type'] == 'string' else (False if field['type'] == 'bool' else 0)
+        column, control = field_control(field, value, field.get('label') or field['key'],
+                                        lambda option: str(option.get('label') or option.get('value')), set_one,
+                                        widget)
+        if field.get('help'):
+            control.setToolTip(str(field['help']))
+        layout.addLayout(column)
+    return widget
+
+
+class EffectPile(QWidget):
+    """The pile of the video layer `layer()` gives; `changed` after a change."""
+
+    changed = Signal()
+
+    def __init__(self, layer, parent=None):
+        super().__init__(parent)
+        self.setObjectName('video_layer_pile')
+        self.layer = layer
+        self.open = set()           # the uids whose sections are open (this view's, not the project's)
+        self.sections = []
+        self.built_for = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.list = QVBoxLayout()
+        self.list.setContentsMargins(0, 0, 0, 0)
+        self.list.setSpacing(4)
+        layout.addLayout(self.list)
+        self.add_button = QPushButton(objectName='audio_fx_add_slot')
+        self.add_button.setCursor(Qt.PointingHandCursor)
+        self.add_menu = QMenu(self.add_button)
+        self.add_menu.aboutToShow.connect(self._fill_add_menu)
+        self.add_button.setMenu(self.add_menu)
+        layout.addWidget(self.add_button)
+        layout.addStretch(1)
+
+    # ------------------------------------------------------------ showing
+    def refresh(self, force=False):
+        """Show the layer's pile (built again when it changed)."""
+        cue = self.layer()
+        self.add_button.setText('+   ' + _('audio_panel.add_effect').upper())
+        self.add_button.setAccessibleName(_('audio_panel.add_effect'))
+        if not isinstance(cue, dict):
+            return
+        shown = self._signature(cue)
+        if shown == self.built_for and not force:
+            return
+        self.built_for = shown
+        while self.list.count():
+            item = self.list.takeAt(0)
+            if item.widget() is not None:
+                # Hidden at once: until it is deleted, nothing takes it for shown (the preview's shapes).
+                item.widget().hide()
+                item.widget().deleteLater()
+        self.sections = []
+        entries = video_layer_chain.effects_of(cue)
+        for index, entry in enumerate(entries):
+            section = self._section_for(entry, index, len(entries))
+            self.list.addWidget(section)
+            self.sections.append(section)
+
+    @staticmethod
+    def _signature(cue):
+        return id(cue), repr(video_layer_chain.effects_of(cue)), session.CONFIG.get('language')
+
+    def _section_for(self, entry, index, count):
+        effect = video_layer_effects.get(entry['id'])
+        section = _section()
+        section.setObjectName('video_layer_effect_section')
+        section.setProperty('uid', entry['uid'])
+        name = effect.name if effect is not None else _('video_layer.missing_effect').format(name=entry['id'])
+        section.set_title(name)
+        header = section.header.layout()
+        from subtitld.interface.audio_widgets import PowerButton
+        power = PowerButton()
+        power.setChecked(entry.get('enabled', True) is not False)
+        power.setToolTip(_('audio_panel.effect_power'))
+        power.setAccessibleName(_('audio_panel.effect_power'))
+        power.toggled.connect(lambda on, uid=entry['uid']: self._set_enabled(uid, on))
+        header.insertWidget(0, power)
+        place = header.indexOf(section.toggle_button)
+        for icon, step, tip, enabled in (('up', -1, 'audio_panel.effect_move_up', index > 0),
+                                         ('down', 1, 'audio_panel.effect_move_down', index < count - 1)):
+            button = _icon_button(icon, _(tip))
+            button.setEnabled(enabled)
+            button.clicked.connect(lambda _checked=False, uid=entry['uid'], s=step: self._move(uid, s))
+            header.insertWidget(place, button)
+            place += 1
+        remove = _icon_button('remove', _('audio_panel.effect_remove'))
+        remove.setProperty('role', 'remove')
+        remove.clicked.connect(lambda _checked=False, uid=entry['uid']: self._remove(uid))
+        header.addWidget(remove)
+        section.power = power
+        section.set_content(settings_widget(effect, entry.get('settings'),
+                                            lambda settings, uid=entry['uid']: self._set_settings(uid, settings),
+                                            lambda settings, uid=entry['uid']: self._preview(uid, settings),
+                                            uid=entry['uid'], cue_id=(self.layer() or {}).get('id', '')))
+        section.set_expanded(entry['uid'] in self.open)
+        section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
+        section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
+        if entry.get('enabled', True) is False:
+            section.body.setEnabled(False)
+        return section
+
+    def _opened(self, uid, on):
+        (self.open.add if on else self.open.discard)(uid)
+
+    def _fill_add_menu(self):
+        from subtitld.modules import cue_kinds
+        self.add_menu.clear()
+        cue = self.layer()
+        mask = cue_kinds.is_mask(cue)
+        for effect in video_layer_effects.available():
+            if effect.makes_mask and not mask:
+                continue
+            self.add_menu.addAction(effect.name, lambda effect_id=effect.id: self.add(effect_id))
+
+    # ------------------------------------------------------------ changing
+    def _edit(self, change, rebuild=True):
+        """Change the pile (`change(entries)` on a copy of it) as one undo
+        step; its sections built again unless `rebuild` is False (a setting's
+        control shows its change already)."""
+        cue = self.layer()
+        if not isinstance(cue, dict):
+            return
+        entries = copy.deepcopy(video_layer_chain.effects_of(cue))
+        if change(entries) is False:
+            return
+        history.history_append(session.SUBTITLE.segments)
+        video_layer_chain.set_effects(cue, entries)
+        if rebuild:
+            self.refresh()
+        else:
+            self.built_for = self._signature(cue)
+        self.changed.emit()
+
+    def add(self, effect_id):
+        """Put `effect_id` on top of the pile, its section open."""
+        effect = video_layer_effects.get(effect_id)
+        if effect_id == video_layer_builtin.FILL:
+            settings = video_layer_builtin.fill_settings({})
+        elif effect_id == video_layer_builtin.SHAPES:
+            settings = {'shapes': [video_layer_builtin.new_shape()]}
+        else:
+            settings = video_layer_effects.options(effect, {})
+        entry = video_layer_chain.new_entry(effect_id, settings)
+        self.open.add(entry['uid'])
+        self._edit(lambda entries: entries.append(entry))
+
+    def _remove(self, uid):
+        self.open.discard(uid)
+        self._edit(lambda entries: entries.remove(next(item for item in entries if item['uid'] == uid)))
+
+    def _move(self, uid, step):
+        def move(entries):
+            index = next(i for i, item in enumerate(entries) if item['uid'] == uid)
+            other = index + step
+            if not 0 <= other < len(entries):
+                return False
+            entries[index], entries[other] = entries[other], entries[index]
+        self._edit(move)
+
+    def _set_enabled(self, uid, on):
+        def switch(entries):
+            item = next(item for item in entries if item['uid'] == uid)
+            if (item.get('enabled', True) is not False) == bool(on):
+                return False
+            if on:
+                item.pop('enabled', None)
+            else:
+                item['enabled'] = False
+        self._edit(switch)
+
+    def _preview(self, uid, settings):
+        """Settings tried, not kept yet: the preview draws them (a live pile's), or
+        stops (None)."""
+        from subtitld.interface import video_layer_patches
+        if settings is None:
+            video_layer_builtin.end_preview(uid)
+        else:
+            video_layer_builtin.preview(uid, settings)
+        video_layer_patches.live.changed.emit()
+
+    def _set_settings(self, uid, settings):
+        video_layer_builtin.end_preview(uid)
+
+        def change(entries):
+            item = next(item for item in entries if item['uid'] == uid)
+            if item.get('settings') == settings:
+                return False
+            item['settings'] = dict(settings)
+        self._edit(change, rebuild=False)

@@ -53,6 +53,9 @@ import re
 from typing import NamedTuple
 
 from subtitld.modules import keyframes
+# Opacity, scale and the turn may move too: registered with position, which
+# every place that draws or keys a subtitle reads.
+from subtitld.modules import appearance  # noqa: F401
 
 AXES = ('x', 'y', 'z')
 RELATIVE_TO = ('video', 'window')
@@ -66,7 +69,7 @@ keyframes.register(MARGIN_PATHS['h'], keyframes.LENGTH, cues=('subtitle',), labe
 keyframes.register(MARGIN_PATHS['v'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_vertical')
 # The keyframe path of the rotation in the picture's plane.
 ROTATION_PATH = 'position.rotate.z'
-keyframes.register(ROTATION_PATH, keyframes.ANGLE, cues=('subtitle',), label='formatting.position_rotation')
+keyframes.register(ROTATION_PATH, keyframes.ANGLE, cues=('subtitle',), label='formatting.position_rotation', default=0.0)
 
 # The picture a pixel margin is counted in: the stage the renderer draws on
 # and the lengths a style's settings are written in.
