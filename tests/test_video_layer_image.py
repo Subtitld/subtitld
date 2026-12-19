@@ -252,6 +252,20 @@ middle, outside, before = pixel(15, 160, 90), pixel(15, 100, 90), pixel(5, 160, 
 check('burned in: green where it is, while it lasts, black around it',
       (middle[1] > 200 and middle[0] < 40, max(outside) < 30, max(before) < 30), (True, True, True))
 
+print('on the preview')
+from subtitld.interface import video_layer_patches  # noqa: E402
+painter = video_layer_patches.PatchPainter()
+check('drawn when the fingerprint is known', wait(lambda: painter.layers(1.0, shown=(160, 90))), True)
+check('the picture where it is', [round(v, 3) for v in painter.layers(1.0, shown=(160, 90))[0][0].getRect()],
+      [0.0, 0.0, 1.0, 1.0])
+check('drawn at the size the preview shows the picture', painter.layers(1.0, shown=(160, 90))[0][1].size().toTuple(),
+      (160, 90))
+check('not larger than the video\'s own', painter.layers(1.0, shown=(1280, 720))[0][1].size().toTuple(), (320, 180))
+painter.own_size = (3840, 2160)
+check('not the renders\' 360 lines: a 4K video shown at 1440 x 810',
+      painter.layers(1.0, shown=(1440, 810))[0][1].size().toTuple(), (1440, 810))
+painter.close()
+
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)
