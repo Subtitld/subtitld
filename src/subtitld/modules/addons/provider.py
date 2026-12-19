@@ -469,7 +469,7 @@ class VideoPatchProvider(Provider):
     frame) that change it.
 
     The effects it offers are in ``effects``: ``[{id, name, settings,
-    needs_region, needs_audio}]``, ``settings`` being fields as a
+    needs_region, needs_audio, makes, selection}]``, ``settings`` being fields as a
     ``config_schema`` has them.
 
     Signals

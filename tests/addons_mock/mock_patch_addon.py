@@ -6,6 +6,9 @@ Effects:
           Settings: `every` (a patch every n frames), `slow` (waits for a cancel), `fail` (an error),
           `outside` (a patch outside the picture), `escape` (a file outside output_dir).
   listen  needs sound: one white patch on the first frame when an audio_path came, none without.
+  erase   works on a selection ("selection": true): its frames_rect, the selection white in mask_path,
+          painted magenta where the selection is and clear elsewhere; the params it was asked with are kept
+          in patches.json.
   bright  makes a mask ("makes": "mask"): opaque where the region's picture is at least `threshold` bright,
           clear elsewhere.
 
@@ -34,6 +37,7 @@ EFFECTS = [
         {'key': 'outside', 'label': 'Outside', 'type': 'bool', 'default': False},
         {'key': 'escape', 'label': 'Escape', 'type': 'bool', 'default': False}]},
     {'id': 'listen', 'name': 'Listen', 'needs_region': False, 'needs_audio': True, 'settings': []},
+    {'id': 'erase', 'name': 'Erase', 'needs_region': True, 'selection': True, 'settings': []},
     {'id': 'bright', 'name': 'Bright parts', 'needs_region': True, 'makes': 'mask', 'settings': [
         {'key': 'threshold', 'label': 'Threshold', 'type': 'int', 'default': 128, 'min': 0, 'max': 255}]},
 ]
@@ -155,6 +159,35 @@ def bright(req_id, params):
     emit({'id': req_id, 'type': 'result', 'data': {'manifest': manifest}})
 
 
+def erase(req_id, params):
+    fx, fy, fw, fh = params['frames_rect']
+    first, end = params['start_frame'], params['end_frame']
+    out = params['output_dir']
+    masks = subprocess.Popen(['ffmpeg', '-v', 'error', '-nostdin', '-i', params['mask_path'], '-f', 'rawvideo',
+                              '-pix_fmt', 'gray', '-'], stdout=subprocess.PIPE)
+    patches = []
+    for index in range(end - first):
+        data = masks.stdout.read(fw * fh)
+        if len(data) < fw * fh:
+            break
+        rows = []
+        for y in range(fh):
+            row = bytearray()
+            for value in data[y * fw:(y + 1) * fw]:
+                row += b'\xff\x00\xff' + bytes([255 if value >= 128 else 0])
+            rows.append(bytes(row))
+        name = f'{first + index}.png'
+        with open(os.path.join(out, name), 'wb') as handle:
+            handle.write(png(fw, fh, rows))
+        patches.append({'frame': first + index, 'x': fx, 'y': fy, 'w': fw, 'h': fh, 'file': name})
+    masks.stdout.close()
+    masks.wait()
+    manifest = os.path.join(out, 'patches.json')
+    with open(manifest, 'w') as handle:
+        json.dump({'patches': patches, 'params': params}, handle)
+    emit({'id': req_id, 'type': 'result', 'data': {'manifest': manifest}})
+
+
 def listen(req_id, params):
     out = params['output_dir']
     patches = []
@@ -181,7 +214,7 @@ def main():
             continue
         if kind == 'video.patch':
             params = frame.get('params') or {}
-            work = {'invert': invert, 'bright': bright}.get(params.get('effect'), listen)
+            work = {'invert': invert, 'bright': bright, 'erase': erase}.get(params.get('effect'), listen)
             threading.Thread(target=work, args=(frame['id'], params), daemon=True).start()
 
 

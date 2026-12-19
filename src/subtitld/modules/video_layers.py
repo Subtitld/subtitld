@@ -119,8 +119,22 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
     what = {'v': KEY_VERSION, 'media': fingerprint or '', 'fps': round(float(rate), 3),
             'effects': video_layer_chain.key_part(cue), 'size': 'full' if full else PREVIEW_HEIGHT,
             'region': cue_kinds.clean_region(cue.get('region')), 'frames': [first, end], 'below': below}
+    from subtitld.modules import video_layer_effects
+    if video_layer_effects.selects(cue):
+        # Made where its selection is on each frame: its keys, turn and mask decide what it is made of.
+        from subtitld.modules import video_layer_masks, video_layer_place
+        animation = keyframes_of(cue)
+        what['selection'] = {'rotation': video_layer_place.rotation(cue),
+                             'keys': {path: animation[path] for path in video_layer_place.REGION_PATHS
+                                      + (video_layer_place.ROTATION,) if path in animation},
+                             'mask': video_layer_masks.signature(cue, segments, fingerprint, rate, full=full)}
     text = json.dumps(what, sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:40]
+
+
+def keyframes_of(cue):
+    from subtitld.modules import keyframes
+    return keyframes.of(cue) or {}
 
 
 def _below_entry(other, segments, fingerprint, rate, seen, full=False):
