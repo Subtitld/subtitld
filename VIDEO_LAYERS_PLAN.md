@@ -458,6 +458,25 @@ one effect.
   (`subtitld:softness`), not an SVG filter. Everything read in is checked
   by `timeline_svg.check` (no DOCTYPE, scripts, images or outside links).
   Settings from before (`{'shapes': [...]}`) are read as that document.
+- **Image** (2026-12-19, `subtitld/image`): a built-in effect laying a
+  picture file from the computer (PNG, JPEG, WebP, BMP, GIF, TIFF) over
+  the video, in the layer's region, as large as it fits there without
+  changing its shape, in its middle. Added from the pile's menu, it asks
+  for the file first (not added without one). On a layer with no other
+  effect the layer takes the picture's own size in the middle of the video
+  (at most nine tenths of it) and, with no label, the file's name; one
+  undo step. Its section shows the picture, its name and size, Replace…
+  and Own size. The picture is kept in the project (settings `{'data':
+  base64, 'name', 'width', 'height'}`), as the canvas's is, so it opens
+  where the file is not and a co-editor has it: PNG and JPEG as they are,
+  others as PNG, a photo's EXIF turn applied, smaller when over 3840 a side
+  or 6 MB (the XML reader takes no text over 10 MB). Render keys, the
+  preview's own keys and the pile's comparisons take its light form
+  (`video_layer_builtin.light`: the picture by its digest), so the same
+  picture is the same render everywhere and megabytes are never compared.
+  Live like Fill and Shapes, masks included (a mask of an Image is the
+  picture's alpha); placement, keys and opacity move, size, turn and fade
+  it like any layer.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the

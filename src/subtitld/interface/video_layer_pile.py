@@ -3,12 +3,14 @@ panel (interface.video_layer_panel): each effect a section that opens to
 its settings, as a speaker's options do (left_panel_speakers.
 CollapsibleSection), with its on/off switch, its moves up and down and its
 removal on its header, as the audio effects have them; under them the
-button that adds one. Run first to last, top to bottom.
+button that adds one. Run first to last, top to bottom. Image asks for its
+picture as it is added (interface.video_layer_image).
 
 Every change is one undo step and says `changed`.
 """
 
 import copy
+import os
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
@@ -36,11 +38,13 @@ def _icon_button(icon, tooltip):
     return button
 
 
-def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''):
-    """The settings of `effect` for its section: Fill's own editor, or a
-    control for each field an add-on declares. `on_set(settings)` with the
-    whole settings after each change; `on_preview(settings or None)` while
-    one is tried before it is kept (None: it ended with nothing kept)."""
+def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id='', on_own_size=None):
+    """The settings of `effect` for its section: Fill's, Shapes' or Image's
+    own editor, or a control for each field an add-on declares.
+    `on_set(settings)` with the whole settings after each change;
+    `on_preview(settings or None)` while one is tried before it is kept
+    (None: it ended with nothing kept); `on_own_size(settings)` when Image's
+    layer is to take its picture's own size."""
     if effect is not None and effect.id == video_layer_builtin.FILL:
         from subtitld.interface.video_layer_fill import FillEditor
         editor = FillEditor(settings)
@@ -56,6 +60,13 @@ def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''
         if on_preview is not None:
             editor.previewing.connect(on_preview)
             editor.preview_ended.connect(lambda: on_preview(None))
+        return editor
+    if effect is not None and effect.id == video_layer_builtin.IMAGE:
+        from subtitld.interface.video_layer_image import ImageEditor
+        editor = ImageEditor(settings)
+        editor.changed.connect(on_set)
+        if on_own_size is not None:
+            editor.own_size_asked.connect(on_own_size)
         return editor
     widget = QWidget()
     layout = QVBoxLayout(widget)
@@ -148,7 +159,8 @@ class EffectPile(QWidget):
 
     @staticmethod
     def _signature(cue):
-        return id(cue), repr(video_layer_chain.effects_of(cue)), session.CONFIG.get('language')
+        return id(cue), repr(video_layer_chain.light_entries(video_layer_chain.effects_of(cue))), \
+            session.CONFIG.get('language')
 
     def _section_for(self, entry, index, count):
         effect = video_layer_effects.get(entry['id'])
@@ -181,7 +193,8 @@ class EffectPile(QWidget):
         section.set_content(settings_widget(effect, entry.get('settings'),
                                             lambda settings, uid=entry['uid']: self._set_settings(uid, settings),
                                             lambda settings, uid=entry['uid']: self._preview(uid, settings),
-                                            uid=entry['uid'], cue_id=(self.layer() or {}).get('id', '')))
+                                            uid=entry['uid'], cue_id=(self.layer() or {}).get('id', ''),
+                                            on_own_size=self._own_size))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
         section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
@@ -203,10 +216,12 @@ class EffectPile(QWidget):
             self.add_menu.addAction(effect.name, lambda effect_id=effect.id: self.add(effect_id))
 
     # ------------------------------------------------------------ changing
-    def _edit(self, change, rebuild=True):
+    def _edit(self, change, rebuild=True, region=False, label=''):
         """Change the pile (`change(entries)` on a copy of it) as one undo
         step; its sections built again unless `rebuild` is False (a setting's
-        control shows its change already)."""
+        control shows its change already). The layer's region becomes
+        `region` too (a dict, or None for the whole picture) unless it is
+        False, and its label `label` when it has none."""
         cue = self.layer()
         if not isinstance(cue, dict):
             return
@@ -215,16 +230,36 @@ class EffectPile(QWidget):
             return
         history.history_append(session.SUBTITLE.segments)
         video_layer_chain.set_effects(cue, entries)
+        if region is not False:
+            cue['region'] = region
+        if label and not str(cue.get('text') or '').strip():
+            cue['text'] = label
         if rebuild:
             self.refresh()
         else:
             self.built_for = self._signature(cue)
         self.changed.emit()
 
-    def add(self, effect_id):
-        """Put `effect_id` on top of the pile, its section open."""
+    def add(self, effect_id, settings=None):
+        """Put `effect_id` on top of the pile, its section open. Image asks
+        for its picture first (`settings`, when not given) and is not added
+        without one; on a layer with no other effect, the layer takes the
+        picture's own size."""
         effect = video_layer_effects.get(effect_id)
-        if effect_id == video_layer_builtin.FILL:
+        region, label = False, ''
+        if effect_id == video_layer_builtin.IMAGE:
+            from subtitld.interface import video_layer_image
+            if settings is None:
+                settings = video_layer_image.ask_picture(self)
+            if not settings:
+                return
+            # A layer with no label is named after the picture's file.
+            label = os.path.splitext(settings.get('name') or '')[0]
+            if not video_layer_chain.effects_of(self.layer()):
+                region = video_layer_image.own_region(settings)
+                if region is None:
+                    region = False
+        elif effect_id == video_layer_builtin.FILL:
             settings = video_layer_builtin.fill_settings({})
         elif effect_id == video_layer_builtin.SHAPES:
             settings = {'shapes': [video_layer_builtin.new_shape()]}
@@ -232,7 +267,19 @@ class EffectPile(QWidget):
             settings = video_layer_effects.options(effect, {})
         entry = video_layer_chain.new_entry(effect_id, settings)
         self.open.add(entry['uid'])
-        self._edit(lambda entries: entries.append(entry))
+        self._edit(lambda entries: entries.append(entry), region=region, label=label)
+
+    def _own_size(self, settings):
+        """The layer takes the picture of Image `settings` at its own size, in
+        the middle of the video (keys that move it still do), one undo step."""
+        from subtitld.interface import video_layer_image
+        region = video_layer_image.own_region(settings)
+        cue = self.layer()
+        if region is None or not isinstance(cue, dict) or cue.get('region') == region:
+            return
+        history.history_append(session.SUBTITLE.segments)
+        cue['region'] = region
+        self.changed.emit()
 
     def _remove(self, uid):
         self.open.discard(uid)
