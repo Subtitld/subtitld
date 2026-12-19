@@ -146,11 +146,17 @@ class PresetCard(QWidget):
         if 'lines' in self.rules:
             lines.append(_('quality_check.card.lines').format(value=self.rules['lines'].get('maximum')))
         font = QFont()
-        font.setPixelSize(11)
-        painter.setFont(font)
         painter.setPen(theme.color(QColor('#ffcfd8e0')))
         # Wrapped: a figure is longer in some languages than the room beside
-        # the picture.
+        # the picture; and smaller where, wrapped, they would not all fit
+        # beside it (Indonesian's last one was cut off).
+        for size in (11, 10, 9):
+            font.setPixelSize(size)
+            painter.setFont(font)
+            needed = sum(painter.boundingRect(QRectF(0, 0, area.width(), 1000), Qt.AlignLeft | Qt.TextWordWrap,
+                                              text).height() + 3 for text in lines)
+            if needed <= area.height() + 3:
+                break
         y = area.top()
         for text in lines:
             room = QRectF(area.left(), y, area.width(), area.bottom() - y)
