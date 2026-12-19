@@ -184,6 +184,25 @@ check('another moment, another frame', drawn(1.0, (240, 135)).cacheKey() != imag
 check('before and after it: nothing', (painter.layers(0.5, shown=(240, 135)), painter.layers(2.5, shown=(240, 135))),
       ([], []))
 painter.close()
+started = []
+_popen = video_layer_media.subprocess.Popen
+
+
+def counted(command, *arguments, **options):
+    started.append(command)
+    return _popen(command, *arguments, **options)
+
+
+video_layer_media.subprocess.Popen = counted
+playing = video_layer_media.Reader(at('plain.mp4'), found['plain.mp4'], 10.0, (80, 45))
+for index in range(10):
+    wait(lambda: playing.frame(index)[1], 5)
+check('played through: one decoder, decoding ahead, never started again', len(started), 1)
+playing.frame(2)
+wait(lambda: playing.frame(2)[1], 5)
+check('a frame decoded already, behind it: not started again', len(started), 1)
+playing.close()
+video_layer_media.subprocess.Popen = _popen
 
 print('the pile')
 from subtitld.interface import video_layer_video  # noqa: E402

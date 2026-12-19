@@ -490,8 +490,10 @@ class Reader:
                     if self.closed:
                         return
                     wanted = self.wanted
-                # Out of the way of the one decoding: start again where it is asked for.
-                if process is None or not (next_index - 1 <= wanted <= next_index + ahead):
+                    missing = wanted not in self.images
+                # Out of the way of the one decoding: start again where it is asked for. A frame
+                # decoded already, behind where it decodes, is not: it goes on ahead.
+                if process is None or (missing and wanted < next_index) or wanted > next_index + ahead:
                     if process is not None:
                         process.kill()
                         process.wait()
