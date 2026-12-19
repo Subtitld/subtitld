@@ -836,7 +836,7 @@ class _GenericTTSDubbingPanel(QWidget):
         # speaker-level batch generator does.
         def send():
             if needs_ref:
-                ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name)
+                ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name, max_seconds)
                 if ref_path:
                     request['voice_ref_audio'] = ref_path
                     # Pair ref_text with ref_audio when available — clone-
@@ -858,10 +858,12 @@ class _GenericTTSDubbingPanel(QWidget):
                 timeline_widget.update()
 
         needs_ref = clone_ref.voice_id_requires_ref_audio(widget.provider, voice_id)
+        # The longest reference the voice takes, when it takes less than usual.
+        max_seconds = clone_ref.ref_max_seconds(widget.provider, voice_id) if needs_ref else None
         # A reference cut short of its subtitle may need its words heard
         # first, by a speech recognition add-on (`clone_ref.when_ready`).
         if needs_ref:
-            clone_ref.when_ready(speaker_name, send)
+            clone_ref.when_ready(speaker_name, send, max_seconds)
         else:
             send()
 
@@ -1070,6 +1072,7 @@ class _GenericTTSSpeakerPanel(QWidget):
         # speaker default is a clone voice (or vice-versa), so the
         # requirement is decided per entry.
         needs_ref = []
+        max_seconds = None  # the longest reference their voices take
         speeches_to_generate = []
         # Resolve rate/pitch once so we can write them onto each subtitle's
         # dubbing_options alongside engine+voice. Mirroring per-subtitle
@@ -1151,11 +1154,16 @@ class _GenericTTSSpeakerPanel(QWidget):
             # per-subtitle paths.
             if clone_ref.voice_id_requires_ref_audio(widget.provider, voice_id):
                 needs_ref.append(entry)
+                # One reference serves the speaker's lines: as long as the
+                # most limited of their voices takes.
+                limit = clone_ref.ref_max_seconds(widget.provider, voice_id)
+                if limit is not None:
+                    max_seconds = limit if max_seconds is None else min(max_seconds, limit)
             speeches_to_generate.append(entry)
 
         def send():
             if needs_ref:
-                ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name)
+                ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name, max_seconds)
                 for entry in needs_ref if ref_path else []:
                     entry['voice_ref_audio'] = ref_path
                     # Pair ref_text with ref_audio — see the same logic
@@ -1174,7 +1182,7 @@ class _GenericTTSSpeakerPanel(QWidget):
 
         if needs_ref:
             # The reference's words may have to be heard first (`clone_ref.when_ready`).
-            clone_ref.when_ready(speaker_name, send)
+            clone_ref.when_ready(speaker_name, send, max_seconds)
         elif speeches_to_generate:
             send()
 
