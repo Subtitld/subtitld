@@ -25,6 +25,41 @@ brought in included, is drawn as it is. On a mask, where they are is
 where the layers through it show. It reads no picture either. (Settings
 from before, {'shapes': [...]}, are read as that document.)
 
+**Image** ('subtitld/image') lays a picture file from the computer over
+the video, in the layer's region (the whole picture when it has none),
+as large as it fits there without changing its shape, in its middle. The
+picture is kept in the project, as the canvas's is (modules.canvas), so it
+opens the same where the file is not, and a co-editor has it. Its
+settings:
+
+    {'data': '<base64 of the PNG or JPEG>', 'name': 'logo.png',
+     'width': 400, 'height': 200}                 # the picture's own size, in pixels
+
+A picture larger than PICTURE_MAX_SIDE a side, or PICTURE_MAX_BYTES, is
+made smaller when it is brought in (`image_from_file`). What it is drawn from, and what goes into
+render keys and the preview's own keys, is its light form (`light`): the
+picture named by its content's digest, not carried, as it is megabytes.
+
+**Video** ('subtitld/video') lays a video file from the computer over the
+video, as Image lays a picture: in the layer's region, as large as it fits
+without changing its shape, its frames with their transparency where they
+have it (modules.video_layer_media reads them). The file is not kept in
+the project, only where it is and its content's fingerprint (the render
+key takes the fingerprint, not the path, so a co-editor with the same file,
+or one who has only its render, sees it the same). It starts with the
+layer; it loops, or shows nothing once it ends. Its settings
+(video_layer_media.video_settings):
+
+    {'path': '/…/intro.webm', 'name': 'intro.webm', 'fingerprint': '…',
+     'width': 1280, 'height': 720, 'duration': 4.0, 'fps': 30.0,
+     'frames': 120, 'alpha': True, 'reader': 'ffmpeg' | 'qt',
+     'codec': 'vp9', 'vp9_alpha': True, 'loop': False}
+
+The preview draws it frame by frame at the size it shows it (`timed`,
+`video_frames`), from a reader decoding ahead; where the file is not on
+this computer, its render is drawn instead. Its render, for an export and
+the layers above, is its frames in its box (`video_patches`).
+
 **Live**: a pile whose effects switched on are all of LIVE (they read no
 picture and are quick to draw) is drawn by the preview itself, straight
 from its settings (`live_image`), so a change shows at once; its render is
@@ -33,7 +68,11 @@ control is being dragged, `preview(uid, settings)` gives the settings
 shown before they are kept (`end_preview(uid)`).
 """
 
+import base64
+import hashlib
 import math
+import threading
+from collections import OrderedDict
 
 FILL = 'subtitld/fill'
 COLOR, LINEAR, RADIAL = 'color', 'linear', 'radial'
@@ -222,16 +261,294 @@ def png(image):
     return bytes(data)
 
 
-def patches(effect_id, settings, width, height, first, end):
+IMAGE = 'subtitld/image'
+# A picture kept in a project is not larger than this a side (as a canvas's).
+PICTURE_MAX_SIDE = 3840
+# Nor larger than this, in bytes: its base64 stays under the 10 MB a text of a project's XML may have.
+PICTURE_MAX_BYTES = 6_000_000
+_digests = OrderedDict()     # base64 text -> its digest (the text kept: its hash is worked out once)
+_pictures = OrderedDict()    # digest -> base64 text, for picture() of a light form
+_decoded = OrderedDict()     # digest -> QImage
+_pictures_lock = threading.Lock()   # the preview's threads draw masks too
+TEXTS_KEPT = 64              # only references to the project's own texts
+PICTURES_KEPT = 6            # decoded, a 4K picture is 33 MB
+
+
+def _keep(cache, key, value, most):
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > most:
+        cache.popitem(last=False)
+    return value
+
+
+def digest(data):
+    """The digest of an Image's picture (its base64 text), '' for none."""
+    if not isinstance(data, str) or not data:
+        return ''
+    with _pictures_lock:
+        found = _digests.get(data)
+        if found is None:
+            found = hashlib.sha256(data.encode('ascii', 'replace')).hexdigest()[:32]
+        _keep(_digests, data, found, TEXTS_KEPT)
+        _keep(_pictures, found, data, TEXTS_KEPT)
+    return found
+
+
+def image_settings(settings):
+    """Image's settings, cleaned: its picture, its file's name and its size."""
+    settings = settings if isinstance(settings, dict) else {}
+    data = settings.get('data')
+    out = {'data': data if isinstance(data, str) else '', 'name': str(settings.get('name') or '')[:255]}
+    for key in ('width', 'height'):
+        try:
+            out[key] = max(0, int(settings.get(key) or 0))
+        except (TypeError, ValueError):
+            out[key] = 0
+    return out
+
+
+def light(effect_id, settings, key=False):
+    """`settings` as keys and comparisons take them: an Image's picture by
+    its digest (`'image'`), not carried; for a render key (`key`), a Video's
+    file by its content's fingerprint only, not where it is on this
+    computer; any other effect's as they are."""
+    if effect_id == VIDEO and key and isinstance(settings, dict):
+        return {name: value for name, value in settings.items() if name not in ('path', 'name')}
+    if effect_id != IMAGE or not isinstance(settings, dict) or 'data' not in settings:
+        return settings
+    out = {key: value for key, value in settings.items() if key != 'data'}
+    out['image'] = digest(settings.get('data'))
+    return out
+
+
+def picture(settings):
+    """An Image's picture, a QImage (null when it has none or it cannot be
+    read), from its settings or their light form."""
+    from PySide6.QtGui import QImage
+    settings = settings if isinstance(settings, dict) else {}
+    key = settings.get('image') if 'data' not in settings else digest(settings.get('data'))
+    if not key:
+        return QImage()
+    with _pictures_lock:
+        if key in _decoded:
+            _decoded.move_to_end(key)
+            return _decoded[key]
+        data = settings.get('data') if 'data' in settings else _pictures.get(key)
+    image = QImage()
+    if data:
+        try:
+            image = QImage.fromData(base64.b64decode(data))
+        except ValueError:
+            image = QImage()
+    if image.isNull():
+        return image
+    with _pictures_lock:
+        return _keep(_decoded, key, image, PICTURES_KEPT)
+
+
+def image_from_file(path):
+    """(settings, '') for Image from the picture file at `path`, or (None,
+    why not). A picture larger than PICTURE_MAX_SIDE a side is made that
+    large; one that is not PNG or JPEG is kept as PNG."""
+    import os
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImageIOHandler, QImageReader
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)       # a photo's EXIF turn
+    found = bytes(reader.format()).decode('ascii', 'replace').lower()
+    image = reader.read()
+    if image.isNull():
+        return None, reader.errorString() or 'not a picture'
+    name = os.path.basename(str(path))
+    # A photo turned by its EXIF is kept turned: its own bytes would show it as it was taken.
+    turned = reader.transformation() != QImageIOHandler.TransformationNone
+    if max(image.width(), image.height()) > PICTURE_MAX_SIDE:
+        image = image.scaled(PICTURE_MAX_SIDE, PICTURE_MAX_SIDE, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        data = _encode(image, found)
+    elif found in ('png', 'jpeg', 'jpg') and not turned:
+        try:
+            with open(path, 'rb') as source:
+                data = source.read()
+        except OSError as error:
+            return None, str(error)
+    else:
+        data = _encode(image, found)
+    # A project's XML reader takes no text longer than 10 MB: smaller until it fits.
+    while len(data) > PICTURE_MAX_BYTES and min(image.width(), image.height()) > 16:
+        image = image.scaled(int(image.width() * 0.8), int(image.height() * 0.8), Qt.KeepAspectRatio,
+                             Qt.SmoothTransformation)
+        data = _encode(image, found)
+    return image_settings({'data': base64.b64encode(data).decode('ascii'), 'name': name,
+                           'width': image.width(), 'height': image.height()}), ''
+
+
+def _encode(image, found):
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    if found in ('jpeg', 'jpg') and not image.hasAlphaChannel():
+        image.save(buffer, 'JPEG', 92)
+    else:
+        image.save(buffer, 'PNG')
+    buffer.close()
+    return bytes(data)
+
+
+def fitted(width, height, box):
+    """(x, y, w, h): a `width` x `height` picture as large as it fits in
+    `box` (x, y, w, h) without changing its shape, in its middle."""
+    bx, by, bw, bh = box
+    if width <= 0 or height <= 0 or bw <= 0 or bh <= 0:
+        return bx, by, bw, bh
+    scale = min(bw / width, bh / height)
+    w, h = width * scale, height * scale
+    return bx + (bw - w) / 2, by + (bh - h) / 2, w, h
+
+
+def natural_region(width, height, picture_width, picture_height, most=0.9):
+    """The region (0..1 of a `picture_width` x `picture_height` video) a
+    `width` x `height` picture takes at its own size, in the middle; made
+    smaller to `most` of the video's width and height when it is larger."""
+    if width <= 0 or height <= 0 or picture_width <= 0 or picture_height <= 0:
+        return None
+    scale = min(1.0, most * picture_width / width, most * picture_height / height)
+    w, h = width * scale / picture_width, height * scale / picture_height
+    return {'x': round((1 - w) / 2, 6), 'y': round((1 - h) / 2, 6), 'w': round(w, 6), 'h': round(h, 6)}
+
+
+def paint_image(painter, settings, width, height):
+    """Image's picture drawn with `painter` on a `width` x `height` picture,
+    in its settings' 'region' (0..1; the whole picture without one)."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainter
+    image = picture(settings)
+    if image.isNull():
+        return
+    region = settings.get('region') if isinstance(settings, dict) else None
+    if isinstance(region, dict):
+        box = (region['x'] * width, region['y'] * height, region['w'] * width, region['h'] * height)
+    else:
+        box = (0.0, 0.0, float(width), float(height))
+    x, y, w, h = fitted(image.width(), image.height(), box)
+    painter.save()
+    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    painter.drawImage(QRectF(x, y, w, h), image)
+    painter.restore()
+
+
+def with_region(effect_id, settings, region):
+    """`settings` with the layer's region where the effect is drawn in it (Image, Video)."""
+    if effect_id not in (IMAGE, VIDEO):
+        return settings
+    from subtitld.modules import cue_kinds
+    return dict(settings or {}, region=cue_kinds.clean_region(region))
+
+
+def patches(effect_id, settings, width, height, first, end, region=None, rate=25.0, cancelled=lambda: False,
+            progress=lambda value: None):
     """[(frame, (x, y, w, h), bytes, codec)] of Subtitld's own effect
-    `effect_id` for frames `first` up to `end` of a `width` x `height` picture."""
+    `effect_id` for frames `first` up to `end` of a `width` x `height`
+    picture; `region`, the layer's, for one drawn in it (Image, Video);
+    `rate`, the frames a second a Video's file is read at."""
     if effect_id in LIVE:
+        settings = with_region(effect_id, settings, region)
         data = png(live_image([(effect_id, settings)], width, height))
         return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
+    if effect_id == VIDEO:
+        return video_patches(with_region(effect_id, settings, region), width, height, first, end, rate, cancelled,
+                             progress)
     raise ValueError(f'{effect_id} is not one of Subtitld\'s effects')
 
 
-LIVE = (FILL, SHAPES)
+# --------------------------------------------------------------------------- #
+# Video                                                                        #
+# --------------------------------------------------------------------------- #
+VIDEO = 'subtitld/video'
+
+
+def video_box(settings, width, height):
+    """(x, y, w, h) in whole pixels where a Video's frames are drawn on a
+    `width` x `height` picture: as large as they fit in its region (the
+    whole picture without one), their shape kept, in its middle; None for a
+    file with no size."""
+    vw, vh = int(settings.get('width') or 0), int(settings.get('height') or 0)
+    if vw <= 0 or vh <= 0:
+        return None
+    region = settings.get('region') if isinstance(settings.get('region'), dict) else None
+    box = (region['x'] * width, region['y'] * height, region['w'] * width, region['h'] * height) if region \
+        else (0.0, 0.0, float(width), float(height))
+    x, y, w, h = fitted(vw, vh, box)
+    left, top = max(0, int(round(x))), max(0, int(round(y)))
+    return left, top, max(1, min(int(width) - left, int(round(w)))), max(1, min(int(height) - top, int(round(h))))
+
+
+def webp(image, quality=92):
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, 'WEBP', quality)
+    buffer.close()
+    return bytes(data)
+
+
+def video_patches(settings, width, height, first, end, rate, cancelled=lambda: False, progress=lambda value: None):
+    """A Video's patches: each frame of the layer its file's frame there, in
+    its box (WebP, alpha kept); none where it shows nothing."""
+    from subtitld.modules import video_layer_media
+    settings = dict(video_layer_media.video_settings(settings), region=settings.get('region'))
+    box = video_box(settings, width, height)
+    if box is None:
+        raise RuntimeError('The video file has no picture')
+    out, count = [], max(0, end - first)
+    every = max(1, count // 50)
+    for k, image in video_layer_media.frames(settings, rate, first, count, box[2:], cancelled=cancelled):
+        if image is not None:
+            data = webp(image)
+            # A Qt with no WebP writer: PNG.
+            out.append((first + k, box, data, 'webp') if data else (first + k, box, png(image), 'png'))
+        if (k + 1) % every == 0:
+            progress((k + 1) / max(1, count))
+    if cancelled():
+        from subtitld.modules.video_layer_render import Cancelled
+        raise Cancelled()
+    return out
+
+
+def timed(cue):
+    """Whether the preview draws `cue`'s pile itself frame by frame: a Video
+    in it whose file is here, and nothing but live effects beside it."""
+    from subtitld.modules import video_layer_chain, video_layer_media
+    items = video_layer_chain.active(cue)
+    videos = [item for item in items if item['id'] == VIDEO]
+    return bool(videos) and all(item['id'] in LIVE or item['id'] == VIDEO for item in items) \
+        and all(video_layer_media.resolve(item.get('settings') or {}) for item in videos)
+
+
+def video_frames(cue, steps, into, width, height, rate):
+    """{index in `steps`: (QImage or None, whether it is the very frame)}
+    of the Video steps of `cue`'s pile `into` seconds from its start, at
+    their boxes' sizes on a `width` x `height` picture; frames not decoded
+    yet are asked for."""
+    from subtitld.modules import video_layer_media
+    out = {}
+    for number, (effect_id, settings) in enumerate(steps):
+        if effect_id != VIDEO:
+            continue
+        seconds = video_layer_media.clip_time(into, settings)
+        box = video_box(settings, width, height)
+        path = video_layer_media.resolve(settings)
+        if seconds is None or box is None or not path:
+            out[number] = (None, True)
+            continue
+        found = video_layer_media.reader(path, settings, rate, box[2:])
+        out[number] = found.frame(video_layer_media.frame_index(seconds, rate))
+    return out
+
+
+LIVE = (FILL, SHAPES, IMAGE)
 _previewing = {}
 
 
@@ -256,24 +573,42 @@ def live(cue):
 
 
 def live_settings(cue, previews=True):
-    """[(effect id, settings)] the preview draws `cue` with, previews included (`previews`)."""
+    """[(effect id, settings)] the preview draws `cue` with, previews
+    included (`previews`): each in its light form (an Image's picture by its
+    digest, with the layer's region), so they are quick to compare."""
     from subtitld.modules import video_layer_chain
-    return [(item['id'], (_previewing if previews else {}).get(str(item.get('uid')), item.get('settings')))
-            for item in video_layer_chain.active(cue)]
+    out = []
+    for item in video_layer_chain.active(cue):
+        settings = (_previewing if previews else {}).get(str(item.get('uid')), item.get('settings'))
+        settings = with_region(item['id'], light(item['id'], settings), cue.get('region'))
+        out.append((item['id'], settings))
+    return out
 
 
-def live_image(steps, width, height):
+def live_image(steps, width, height, frames=None):
     """A live pile's picture (`steps`: live_settings()), each effect over
-    the one before: a QImage (ARGB32 premultiplied) the picture's size."""
+    the one before: a QImage (ARGB32 premultiplied) the picture's size;
+    `frames`, a Video's frame by its index in `steps` (video_frames())."""
+    from PySide6.QtCore import QRectF
     from PySide6.QtGui import QImage, QPainter
     image = QImage(max(1, int(width)), max(1, int(height)), QImage.Format_ARGB32_Premultiplied)
     image.fill(0)
     painter = QPainter(image)
-    for effect_id, settings in steps:
+    for number, (effect_id, settings) in enumerate(steps):
         if effect_id == FILL:
             painter.fillRect(image.rect(), brush(settings, image.width(), image.height()))
         elif effect_id == SHAPES:
             paint_shapes(painter, settings, image.width(), image.height())
+        elif effect_id == IMAGE:
+            paint_image(painter, settings, image.width(), image.height())
+        elif effect_id == VIDEO:
+            frame = (frames or {}).get(number, (None, False))[0]
+            box = video_box(settings, image.width(), image.height())
+            if frame is not None and box is not None:
+                painter.save()
+                painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+                painter.drawImage(QRectF(*box), frame)
+                painter.restore()
     painter.end()
     return image
 
@@ -285,4 +620,8 @@ def effects():
     return [Effect(id=FILL, name=_('video_layer.effect.fill'), needs_region=False, builtin=True,
                    reads_picture=False),
             Effect(id=SHAPES, name=_('video_layer.effect.shapes'), needs_region=False, builtin=True,
+                   reads_picture=False),
+            Effect(id=IMAGE, name=_('video_layer.effect.image'), needs_region=False, builtin=True,
+                   reads_picture=False),
+            Effect(id=VIDEO, name=_('video_layer.effect.video'), needs_region=False, builtin=True,
                    reads_picture=False)]

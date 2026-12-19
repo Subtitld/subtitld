@@ -111,8 +111,18 @@ def entry(cue, uid):
 
 def key_part(cue, options=None):
     """What the pile adds to the render key: each effect switched on, with
-    the settings it is made with (`options(entry)` when given)."""
-    return [[item['id'], options(item) if options else (item.get('settings') or {})] for item in active(cue)]
+    the settings it is made with (`options(entry)` when given), in their
+    light form (an Image's picture by its digest: modules.video_layer_builtin)."""
+    from subtitld.modules.video_layer_builtin import light
+    return [[item['id'], light(item['id'], options(item) if options else (item.get('settings') or {}), key=True)]
+            for item in active(cue)]
+
+
+def light_entries(entries):
+    """A pile as it is compared (each effect's settings in their light form)."""
+    from subtitld.modules.video_layer_builtin import light
+    return [dict(item, settings=light(item.get('id'), item.get('settings'))) if isinstance(item, dict) else item
+            for item in entries or ()]
 
 
 def copied(cue):

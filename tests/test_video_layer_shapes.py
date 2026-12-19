@@ -45,7 +45,8 @@ def rgba(image, x, y):
 
 
 print('settings')
-check('offered among Subtitld\'s own, after Fill', [e.id for e in builtin.effects()], [builtin.FILL, builtin.SHAPES])
+check('offered among Subtitld\'s own, after Fill', [e.id for e in builtin.effects()],
+      [builtin.FILL, builtin.SHAPES, builtin.IMAGE, builtin.VIDEO])
 check('none by default', builtin.shapes_of(None), [])
 check('kept as an SVG document', builtin.shapes_settings(None)['svg'].startswith('<svg'), True)
 cleaned = builtin.clean_shape({'kind': 'star', 'x': 0.9, 'y': -1, 'w': 0.5, 'h': 2, 'color': 'nonsense', 'softness': 999})

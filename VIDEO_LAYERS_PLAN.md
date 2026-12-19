@@ -458,6 +458,46 @@ one effect.
   (`subtitld:softness`), not an SVG filter. Everything read in is checked
   by `timeline_svg.check` (no DOCTYPE, scripts, images or outside links).
   Settings from before (`{'shapes': [...]}`) are read as that document.
+- **Image** (2026-12-19, `subtitld/image`): a built-in effect laying a
+  picture file from the computer (PNG, JPEG, WebP, BMP, GIF, TIFF) over
+  the video, in the layer's region, as large as it fits there without
+  changing its shape, in its middle. Added from the pile's menu, it asks
+  for the file first (not added without one). On a layer with no other
+  effect the layer takes the picture's own size in the middle of the video
+  (at most nine tenths of it) and, with no label, the file's name; one
+  undo step. Its section shows the picture, its name and size, Replace…
+  and Own size. The picture is kept in the project (settings `{'data':
+  base64, 'name', 'width', 'height'}`), as the canvas's is, so it opens
+  where the file is not and a co-editor has it: PNG and JPEG as they are,
+  others as PNG, a photo's EXIF turn applied, smaller when over 3840 a side
+  or 6 MB (the XML reader takes no text over 10 MB). Render keys, the
+  preview's own keys and the pile's comparisons take its light form
+  (`video_layer_builtin.light`: the picture by its digest), so the same
+  picture is the same render everywhere and megabytes are never compared.
+  Live like Fill and Shapes, masks included (a mask of an Image is the
+  picture's alpha); placement, keys and opacity move, size, turn and fade
+  it like any layer.
+- **Video** (2026-12-19, `subtitld/video`, `modules/video_layer_media.py`):
+  a built-in effect laying a video file over the video, as Image lays a
+  picture (its region, its shape kept, placement, keys, opacity, masks).
+  Any video FFmpeg opens and APNG through FFmpeg; animated GIF and WebP
+  through Qt (FFmpeg reads no animated WebP). Transparency kept: VP9 alpha
+  (WebM, needs `-c:v libvpx-vp9` before the input), ProRes 4444,
+  QuickTime Animation, PNG in MOV, APNG, GIF, WebP. A turned phone video
+  comes upright. The file is referenced, not kept in the project
+  (`path`, `name`, `fingerprint` and what it is); the render key takes the
+  fingerprint, not the path, so the same file anywhere is the same render,
+  and a co-editor without the file sees the shared render. A file moved is
+  looked for by name beside the project and the video. It starts with the
+  layer and loops (animations by default) or shows nothing once it ends
+  (videos by default; added, the layer takes its length). The preview
+  draws it frame by frame at the size it shows it (`video_layer_builtin.
+  timed`), from a reader per file and size decoding ahead on its own
+  thread; the render (exports, layers above) is its frames in its box, as
+  WebP patches. Its section: a frame of it, name, size, length, frame
+  rate, transparency or "not on this computer", Replace…, Own size, Loop,
+  Fit length. Not yet: its sound, starting it from a point inside it,
+  its speed.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the

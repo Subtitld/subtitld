@@ -212,7 +212,8 @@ class PlayerWidget(QWidget):
                 # The video layers' patches for the very frame painted, lowest
                 # layer first, under the titles and subtitles.
                 patches = outer._video_layer_patches.layers(
-                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState)
+                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState,
+                    shown=(video_rect.width() * ratio, video_rect.height() * ratio))
                 if patches:
                     painter.save()
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)

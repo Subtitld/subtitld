@@ -1,0 +1,530 @@
+"""Video files laid over the video by the Video effect (modules.video_layer_builtin):
+what a file is, which of its frames shows when, and its frames decoded.
+
+A file is read by FFmpeg (video in any container FFmpeg opens, and APNG),
+or by Qt (animated GIF and WebP: FFmpeg reads no animated WebP), with its
+transparency where it has one: VP9's alpha (WebM) needs libvpx's decoder,
+named before the input; ProRes 4444, QuickTime Animation, PNG in MOV,
+APNG, GIF and WebP carry theirs in their pictures. A phone's turned video
+comes upright (FFmpeg turns it; its size is the turned one).
+
+`probe(path)` says what a file is: the Video effect's settings for it.
+`clip_time(into, settings)` is where in the file a layer is `into` seconds
+from its start: from its first frame, again and again when it loops,
+nothing once it has ended when it does not. Frames are counted at the
+project's frame rate (`frame_index`), so the preview and the renders pick
+the same one.
+
+The preview draws a layer's frames as it is shown (`reader(...)`, one per
+file and size, kept a few at a time): a `Reader` decodes them on a thread
+of its own, ahead of the one asked for while it plays, starting again
+where one is asked for out of its way, and says `hub.ready` as they come.
+Until one has come, the frame decoded nearest before it is shown. A
+render reads them in order (`frames(...)`).
+"""
+
+import bisect
+import json
+import logging
+import os
+import subprocess
+import threading
+from collections import OrderedDict
+
+from subtitld.modules import session
+
+log = logging.getLogger(__name__)
+
+FFMPEG, QT = 'ffmpeg', 'qt'
+# Pixel formats with alpha (FFmpeg's names hold an 'a' for it, and pal8 may).
+_ALPHA_FORMATS = ('yuva', 'rgba', 'bgra', 'argb', 'abgr', 'gbrap', 'ya8', 'ya16', 'pal8', 'rgba64', 'bgra64')
+QT_FORMATS = ('gif', 'webp')
+READERS_KEPT = 4
+FRAMES_KEPT = 96            # decoded frames a reader keeps
+AHEAD_SECONDS = 1.5         # how far a reader decodes past the frame asked for
+QT_BYTES = 600_000_000      # an animation read by Qt is made smaller to keep its frames under this
+EXTENSIONS = ('mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', 'ogv',
+              '3gp', 'mxf', 'gif', 'webp', 'apng', 'png')
+
+
+def _number(value, default=0.0):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number == number and number not in (float('inf'), float('-inf')) else default
+
+
+def _rate(text):
+    """A frame rate as ffprobe writes it ('30000/1001'), 0 for none."""
+    try:
+        top, _slash, bottom = str(text or '').partition('/')
+        value = float(top) / float(bottom or 1)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 0.0
+    return value if 0 < value < 1000 else 0.0
+
+
+# --------------------------------------------------------------------------- #
+# What a file is                                                              #
+# --------------------------------------------------------------------------- #
+def _qt_animation(path):
+    """(width, height, [delays in seconds]) of a GIF or WebP Qt reads as an
+    animation, or None."""
+    from PySide6.QtGui import QImageReader
+    reader = QImageReader(str(path))
+    if bytes(reader.format()).decode('ascii', 'replace').lower() not in QT_FORMATS or not reader.supportsAnimation():
+        return None
+    delays, size = [], None
+    while True:
+        image = reader.read()
+        if image.isNull():
+            break
+        size = size or (image.width(), image.height())
+        delays.append(reader.nextImageDelay())
+    if size is None:
+        return None
+    # A delay is the one after a frame; browsers show 0 and under 20 ms as 100 ms.
+    return size[0], size[1], [(delay if delay >= 20 else 100) / 1000.0 for delay in delays]
+
+
+def _ffprobe(path):
+    run = subprocess.run([str(session.FFPROBE_EXECUTABLE), '-v', 'error', '-show_streams', '-show_format',
+                          '-of', 'json', str(path)], capture_output=True, timeout=60, check=False,
+                         startupinfo=session.STARTUPINFO)
+    return json.loads(run.stdout or b'{}')
+
+
+def _packets_duration(path):
+    """The length of a stream that says none (an APNG): its packets' durations added up."""
+    run = subprocess.run([str(session.FFPROBE_EXECUTABLE), '-v', 'error', '-select_streams', 'v:0',
+                          '-show_entries', 'packet=duration_time', '-of', 'csv=p=0', str(path)],
+                         capture_output=True, timeout=60, check=False, startupinfo=session.STARTUPINFO)
+    total = sum(_number(line.strip().strip(','), 0.0) for line in run.stdout.decode(errors='replace').splitlines())
+    return total
+
+
+def probe(path):
+    """(settings, '') for the Video effect from the file at `path`, or
+    (None, why not)."""
+    from subtitld.modules import video_layers
+    path = os.path.abspath(str(path))
+    if not os.path.isfile(path):
+        return None, 'not found'
+    out = {'path': path, 'name': os.path.basename(path), 'fingerprint': video_layers.media_fingerprint(path)}
+    animation = _qt_animation(path)
+    if animation is not None:
+        width, height, delays = animation
+        duration = sum(delays)
+        out.update(width=width, height=height, duration=round(duration, 4), frames=len(delays),
+                   fps=round(len(delays) / duration, 3) if duration > 0 else 0.0, alpha=True, reader=QT,
+                   codec=os.path.splitext(path)[1].lstrip('.').lower(), loop=True)
+        return video_settings(out), ''
+    try:
+        found = _ffprobe(path)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return None, str(error)
+    streams = [stream for stream in found.get('streams') or [] if stream.get('codec_type') == 'video'
+               and not (stream.get('disposition') or {}).get('attached_pic')]
+    if not streams:
+        return None, 'it has no moving picture'
+    stream = streams[0]
+    width, height = int(_number(stream.get('width'))), int(_number(stream.get('height')))
+    if width <= 0 or height <= 0:
+        return None, 'its picture has no size'
+    turn = 0
+    for side in stream.get('side_data_list') or []:
+        turn = int(_number(side.get('rotation'), 0))
+    if turn == 0:
+        turn = int(_number((stream.get('tags') or {}).get('rotate'), 0))
+    if abs(turn) % 180 == 90:
+        width, height = height, width
+    codec = str(stream.get('codec_name') or '')
+    pix_fmt = str(stream.get('pix_fmt') or '')
+    tags = {str(key).lower(): value for key, value in (stream.get('tags') or {}).items()}
+    alpha = any(pix_fmt.startswith(prefix) for prefix in _ALPHA_FORMATS) or str(tags.get('alpha_mode')) == '1'
+    duration = _number(stream.get('duration')) or _number((found.get('format') or {}).get('duration'))
+    if duration <= 0:
+        duration = _packets_duration(path)
+    fps = _rate(stream.get('avg_frame_rate')) or _rate(stream.get('r_frame_rate'))
+    frames = int(_number(stream.get('nb_frames')))
+    if duration <= 0 and frames > 0 and fps > 0:
+        duration = frames / fps
+    if duration <= 0:
+        # A single picture (a PNG that is not animated): shown for as long as the layer.
+        duration, frames = 0.0, 1
+    animated = codec in ('apng', 'gif')
+    out.update(width=width, height=height, duration=round(duration, 4), fps=round(fps, 3), frames=frames,
+               alpha=bool(alpha), reader=FFMPEG, codec=codec, vp9_alpha=codec == 'vp9' and alpha,
+               loop=animated)
+    return video_settings(out), ''
+
+
+def video_settings(settings):
+    """The Video effect's settings, cleaned (see modules.video_layer_builtin)."""
+    settings = settings if isinstance(settings, dict) else {}
+    out = {'path': str(settings.get('path') or ''), 'name': str(settings.get('name') or '')[:255],
+           'fingerprint': str(settings.get('fingerprint') or '')[:64],
+           'reader': QT if settings.get('reader') == QT else FFMPEG,
+           'codec': str(settings.get('codec') or '')[:32]}
+    for key in ('width', 'height', 'frames'):
+        out[key] = max(0, int(_number(settings.get(key))))
+    for key in ('duration', 'fps'):
+        out[key] = max(0.0, round(_number(settings.get(key)), 4))
+    for key in ('alpha', 'vp9_alpha', 'loop'):
+        out[key] = bool(settings.get(key))
+    return out
+
+
+def resolve(settings):
+    """The file a Video's settings are of, where it is on this computer: its
+    path, else a file of its name beside the project or the video (a folder
+    moved, or opened on another computer); None when there is none."""
+    path = str((settings or {}).get('path') or '')
+    if path and os.path.isfile(path):
+        return path
+    name = str((settings or {}).get('name') or '') or os.path.basename(path)
+    if not name:
+        return None
+    folders = []
+    subtitle = getattr(session, 'SUBTITLE', None)
+    if subtitle is not None and getattr(subtitle, 'filepath', ''):
+        folders.append(os.path.dirname(subtitle.filepath))
+    video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+    if video.get('filepath'):
+        folders.append(os.path.dirname(video['filepath']))
+    for folder in folders:
+        candidate = os.path.join(folder, name)
+        if folder and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Which frame shows when                                                      #
+# --------------------------------------------------------------------------- #
+def clip_time(into, settings):
+    """Where in the file a layer shows `into` seconds from its start: None
+    before its start, and after the file's end unless it loops. A single
+    picture is shown throughout."""
+    into = float(into)
+    if into < 0:
+        return None
+    duration = float(settings.get('duration') or 0.0)
+    if duration <= 0:
+        return 0.0
+    if settings.get('loop'):
+        return into % duration
+    return into if into < duration else None
+
+
+def frame_index(seconds, rate):
+    """The frame of the file shown at `seconds` into it, counted at `rate`
+    (the project's frame rate)."""
+    return int(seconds * rate + 1e-6)
+
+
+def _scale_filter(size):
+    return f'scale={int(size[0])}:{int(size[1])}:flags=bicubic,format=rgba' if size else 'format=rgba'
+
+
+def _ffmpeg_command(path, settings, rate, size, start=0.0, loop=False, count=None):
+    command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin']
+    if loop:
+        command += ['-stream_loop', '-1']
+    if start > 0:
+        command += ['-ss', f'{start:.6f}']
+    if settings.get('vp9_alpha'):
+        command += ['-c:v', 'libvpx-vp9']
+    command += ['-i', str(path), '-map', '0:v:0', '-an', '-sn', '-vf', f'fps={rate:.6f},{_scale_filter(size)}']
+    if count is not None:
+        command += ['-frames:v', str(int(count))]
+    return command + ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
+
+
+class _QtFrames:
+    """An animation's frames as Qt reads them, each with the time it starts,
+    at `size` (or its own, made smaller to keep under QT_BYTES)."""
+
+    def __init__(self, path, size=None):
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtGui import QImage, QImageReader
+        reader = QImageReader(str(path))
+        self.images, self.starts = [], []
+        at = 0.0
+        scale = None
+        while True:
+            image = reader.read()
+            if image.isNull():
+                break
+            delay = reader.nextImageDelay()
+            if size:
+                image = image.scaled(QSize(int(size[0]), int(size[1])), Qt.IgnoreAspectRatio,
+                                     Qt.SmoothTransformation)
+            elif scale is None:
+                frames = max(1, reader.imageCount())
+                scale = min(1.0, (QT_BYTES / max(1, frames * image.width() * image.height() * 4)) ** 0.5)
+            if not size and scale is not None and scale < 1.0:
+                image = image.scaled(max(1, int(image.width() * scale)), max(1, int(image.height() * scale)),
+                                     Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            self.images.append(image.convertToFormat(QImage.Format_RGBA8888))
+            self.starts.append(at)
+            at += (delay if delay >= 20 else 100) / 1000.0
+        self.duration = at
+
+    def at(self, seconds):
+        if not self.images:
+            return None
+        return self.images[max(0, bisect.bisect_right(self.starts, seconds) - 1)]
+
+
+def frames(settings, rate, first, count, size, path=None, cancelled=lambda: False):
+    """The file's frames a layer shows on its `count` frames from layer
+    frame 0 (`first` is not used but for the caller), at `size` (width,
+    height): yields (layer frame index from 0, QImage RGBA8888 or None where
+    nothing shows)."""
+    from PySide6.QtGui import QImage
+    path = path or resolve(settings)
+    if not path:
+        raise RuntimeError(f"{settings.get('name') or 'The video file'} is not on this computer")
+    times = [clip_time(k / rate, settings) for k in range(count)]
+    if settings.get('reader') == QT:
+        animation = _QtFrames(path, size)
+        for k, seconds in enumerate(times):
+            if cancelled():
+                return
+            yield k, (None if seconds is None else animation.at(seconds))
+        return
+    shown = sum(1 for seconds in times if seconds is not None)
+    if shown == 0:
+        for k in range(count):
+            yield k, None
+        return
+    duration = float(settings.get('duration') or 0.0)
+    loop = bool(settings.get('loop')) and duration > 0
+    still = duration <= 0
+    # Looping, it is read on and on; else only as far as it shows.
+    wanted = count if loop else (1 if still else shown)
+    command = _ffmpeg_command(path, settings, rate, size, loop=loop, count=wanted)
+    width, height = int(size[0]), int(size[1])
+    frame_bytes = width * height * 4
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               startupinfo=session.STARTUPINFO)
+    try:
+        last = None
+        for k, seconds in enumerate(times):
+            if cancelled():
+                return
+            if seconds is None:
+                yield k, None
+                continue
+            if still and last is not None:
+                yield k, last
+                continue
+            data = process.stdout.read(frame_bytes)
+            if len(data) < frame_bytes:
+                # The file ended a frame early (its length rounded): its last frame stays.
+                yield k, last
+                continue
+            last = QImage(data, width, height, width * 4, QImage.Format_RGBA8888).copy()
+            yield k, last
+    finally:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        process.wait()
+
+
+def first_frame(settings, size, path=None, at=None):
+    """One frame of the file (a third of the way in, or `at` seconds), a QImage, null when it cannot be read."""
+    from PySide6.QtGui import QImage
+    path = path or resolve(settings)
+    if not path:
+        return QImage()
+    duration = float(settings.get('duration') or 0.0)
+    seconds = duration / 3 if at is None else at
+    if settings.get('reader') == QT:
+        animation = _QtFrames(path, size)
+        return animation.at(seconds) or QImage()
+    command = _ffmpeg_command(path, settings, 25.0, size, start=seconds, count=1)
+    try:
+        run = subprocess.run(command, capture_output=True, timeout=30, check=False, startupinfo=session.STARTUPINFO)
+    except (OSError, subprocess.SubprocessError):
+        return QImage()
+    width, height = int(size[0]), int(size[1])
+    if len(run.stdout) < width * height * 4:
+        return QImage()
+    return QImage(run.stdout, width, height, width * 4, QImage.Format_RGBA8888).copy()
+
+
+# --------------------------------------------------------------------------- #
+# The preview's frames                                                        #
+# --------------------------------------------------------------------------- #
+def _hub():
+    from PySide6.QtCore import QObject, Signal
+
+    class Hub(QObject):
+        ready = Signal()
+    return Hub()
+
+
+hub = None
+_readers = OrderedDict()
+_readers_lock = threading.Lock()
+
+
+def signals():
+    """The object whose `ready` says a frame was decoded (made on the GUI thread the first time)."""
+    global hub
+    if hub is None:
+        hub = _hub()
+    return hub
+
+
+def reader(path, settings, rate, size):
+    """The Reader of `path` at `size` (width, height) and `rate`, made the
+    first time; the least recent dropped past READERS_KEPT."""
+    signals()
+    key = (str(path), int(size[0]), int(size[1]), round(float(rate), 4), bool(settings.get('vp9_alpha')),
+           settings.get('reader'))
+    with _readers_lock:
+        found = _readers.get(key)
+        if found is not None:
+            _readers.move_to_end(key)
+            return found
+        found = _readers[key] = Reader(path, settings, rate, size)
+        while len(_readers) > READERS_KEPT:
+            _key, old = _readers.popitem(last=False)
+            old.close()
+    return found
+
+
+def close_all():
+    with _readers_lock:
+        for found in _readers.values():
+            found.close()
+        _readers.clear()
+
+
+class Reader:
+    """A file's frames at one size and frame rate, decoded on a thread of its
+    own: `frame(index)` gives frame `index` (counted at the rate) when it is
+    decoded, else the nearest one before it decoded, and asks for it."""
+
+    def __init__(self, path, settings, rate, size):
+        self.path, self.settings, self.rate = str(path), dict(settings), float(rate)
+        self.size = (max(1, int(size[0])), max(1, int(size[1])))
+        self.lock = threading.Condition()
+        self.images = OrderedDict()      # index -> QImage
+        self.wanted = None               # the index last asked for
+        self.closed = False
+        self.qt = None
+        self.thread = threading.Thread(target=self._run, name='subtitld-video-layer-reader', daemon=True)
+        self.thread.start()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.lock.notify_all()
+
+    def frame(self, index):
+        index = max(0, int(index))
+        with self.lock:
+            if index in self.images:
+                self.images.move_to_end(index)
+                found = self.images[index]
+            else:
+                before = [key for key in self.images if key <= index]
+                found = self.images[max(before)] if before else None
+            if self.wanted != index:
+                self.wanted = index
+                self.lock.notify_all()
+            return found, index in self.images
+
+    def _keep(self, index, image):
+        with self.lock:
+            self.images[index] = image
+            self.images.move_to_end(index)
+            while len(self.images) > FRAMES_KEPT:
+                self.images.popitem(last=False)
+            asked = index == self.wanted
+        # Painted again for the frame asked for, not each one decoded ahead.
+        if asked and hub is not None:
+            hub.ready.emit()
+
+    def _run(self):
+        try:
+            if self.settings.get('reader') == QT:
+                self._run_qt()
+            else:
+                self._run_ffmpeg()
+        except Exception:
+            log.exception('video layer: reading %s', self.path)
+
+    def _run_qt(self):
+        animation = _QtFrames(self.path, self.size)
+        while True:
+            with self.lock:
+                while not self.closed and (self.wanted is None or self.wanted in self.images):
+                    self.lock.wait()
+                if self.closed:
+                    return
+                index = self.wanted
+            image = animation.at(index / self.rate)
+            if image is not None:
+                self._keep(index, image)
+
+    def _run_ffmpeg(self):
+        from PySide6.QtGui import QImage
+        width, height = self.size
+        frame_bytes = width * height * 4
+        process, next_index = None, None
+        ahead = max(2, int(AHEAD_SECONDS * self.rate))
+        try:
+            while True:
+                with self.lock:
+                    while not self.closed and (self.wanted is None or (
+                            self.wanted in self.images and (process is None or next_index > self.wanted + ahead))):
+                        self.lock.wait()
+                    if self.closed:
+                        return
+                    wanted = self.wanted
+                    missing = wanted not in self.images
+                # Out of the way of the one decoding: start again where it is asked for. A frame
+                # decoded already, behind where it decodes, is not: it goes on ahead.
+                if process is None or (missing and wanted < next_index) or wanted > next_index + ahead:
+                    if process is not None:
+                        process.kill()
+                        process.wait()
+                    start = wanted / self.rate
+                    command = _ffmpeg_command(self.path, self.settings, self.rate, self.size, start=start)
+                    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                               startupinfo=session.STARTUPINFO)
+                    next_index = wanted
+                data = process.stdout.read(frame_bytes)
+                if len(data) < frame_bytes:
+                    # The file's end: what was asked past it shows its last frame.
+                    process.wait()
+                    process = None
+                    with self.lock:
+                        before = [key for key in self.images if key < next_index]
+                        last = self.images.get(max(before)) if before else None
+                        if last is not None and self.wanted is not None and self.wanted not in self.images:
+                            self.images[self.wanted] = last
+                        wanted_now = self.wanted
+                    if last is not None:
+                        if hub is not None:
+                            hub.ready.emit()
+                    with self.lock:
+                        while not self.closed and self.wanted == wanted_now:
+                            self.lock.wait()
+                        if self.closed:
+                            return
+                    continue
+                self._keep(next_index, QImage(data, width, height, width * 4, QImage.Format_RGBA8888).copy())
+                next_index += 1
+        finally:
+            if process is not None:
+                process.kill()
+                process.wait()
