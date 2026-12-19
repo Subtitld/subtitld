@@ -477,6 +477,27 @@ one effect.
   Live like Fill and Shapes, masks included (a mask of an Image is the
   picture's alpha); placement, keys and opacity move, size, turn and fade
   it like any layer.
+- **Video** (2026-12-19, `subtitld/video`, `modules/video_layer_media.py`):
+  a built-in effect laying a video file over the video, as Image lays a
+  picture (its region, its shape kept, placement, keys, opacity, masks).
+  Any video FFmpeg opens and APNG through FFmpeg; animated GIF and WebP
+  through Qt (FFmpeg reads no animated WebP). Transparency kept: VP9 alpha
+  (WebM, needs `-c:v libvpx-vp9` before the input), ProRes 4444,
+  QuickTime Animation, PNG in MOV, APNG, GIF, WebP. A turned phone video
+  comes upright. The file is referenced, not kept in the project
+  (`path`, `name`, `fingerprint` and what it is); the render key takes the
+  fingerprint, not the path, so the same file anywhere is the same render,
+  and a co-editor without the file sees the shared render. A file moved is
+  looked for by name beside the project and the video. It starts with the
+  layer and loops (animations by default) or shows nothing once it ends
+  (videos by default; added, the layer takes its length). The preview
+  draws it frame by frame at the size it shows it (`video_layer_builtin.
+  timed`), from a reader per file and size decoding ahead on its own
+  thread; the render (exports, layers above) is its frames in its box, as
+  WebP patches. Its section: a frame of it, name, size, length, frame
+  rate, transparency or "not on this computer", Replace…, Own size, Loop,
+  Fit length. Not yet: its sound, starting it from a point inside it,
+  its speed.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the

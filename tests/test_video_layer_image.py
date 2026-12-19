@@ -75,7 +75,7 @@ def picture_file(name, width, height, fmt, color='#ffff0000', half_clear=False):
 
 
 print('brought in')
-check('offered among Subtitld\'s own, after Shapes', [e.id for e in builtin.effects()][-1], builtin.IMAGE)
+check('offered among Subtitld\'s own, after Shapes', [e.id for e in builtin.effects()][2], builtin.IMAGE)
 logo = picture_file('logo.png', 40, 20, 'PNG', half_clear=True)
 settings, error = builtin.image_from_file(logo)
 check('a PNG: kept as it is, its name and size', (error, base64.b64decode(settings['data']) == open(logo, 'rb').read(),

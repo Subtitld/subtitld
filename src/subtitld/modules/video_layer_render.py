@@ -478,8 +478,11 @@ class Job(QObject):
             self._check()
             self._report(done, self.EFFECT)
             if effect.builtin:
-                patches = video_layer_builtin.patches(effect.id, options, width, height, self.first,
-                                                      self.first + count, region=self.cue.get('region'))
+                step_done = done
+                patches = video_layer_builtin.patches(
+                    effect.id, options, width, height, self.first, self.first + count,
+                    region=self.cue.get('region'), rate=self.rate, cancelled=lambda: self.stopped,
+                    progress=lambda value, at=step_done: self._report(at + share * value, self.EFFECT))
             else:
                 output_dir = os.path.join(self.folder, f'patches{number}')
                 os.makedirs(output_dir)

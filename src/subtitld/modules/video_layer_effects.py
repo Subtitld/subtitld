@@ -90,6 +90,9 @@ def options(effect, settings):
             return video_layer_builtin.shapes_settings(settings)
         if effect.id == video_layer_builtin.IMAGE:
             return video_layer_builtin.image_settings(settings)
+        if effect.id == video_layer_builtin.VIDEO:
+            from subtitld.modules import video_layer_media
+            return video_layer_media.video_settings(settings)
         return dict(settings)
     out = {}
     for fld in effect.settings if effect else ():

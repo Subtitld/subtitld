@@ -23,6 +23,11 @@ PATCHES_KEPT of them.
 The media's fingerprint (what the store and the render keys go by) reads a
 little of the file, so it too is worked out off the GUI thread, once.
 
+A pile with a Video (video_layer_builtin.timed) is drawn here too, frame by
+frame, from its file's frames as they are decoded (modules.
+video_layer_media: `ready` again when one comes); where its file is not on
+this computer, its render is drawn as any other.
+
 A layer with a mask (modules.video_layer_masks) is drawn through it: its
 patch multiplied by the mask's matte for that frame, kept for the next
 paint. Masks themselves draw nothing.
@@ -72,6 +77,8 @@ class PatchPainter(QObject):
         super().__init__(parent)
         self.known.connect(self._known)
         live.changed.connect(self.ready)
+        from subtitld.modules import video_layer_media
+        video_layer_media.signals().ready.connect(self.ready)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
@@ -94,6 +101,8 @@ class PatchPainter(QObject):
     def close(self):
         self.closed = True
         self.pool.shutdown(wait=False, cancel_futures=True)
+        from subtitld.modules import video_layer_media
+        video_layer_media.close_all()
 
     # ---------------------------------------------------------------- state
     def forget(self, key=None):
@@ -196,6 +205,8 @@ class PatchPainter(QObject):
             if video_layer_builtin.live(cue):
                 found = self._live(cue)
                 key = ('live', repr(video_layer_builtin.live_settings(cue)), self._live_size())
+            elif video_layer_builtin.timed(cue):
+                found, key = self._timed(cue, frame, rate)
             else:
                 key = keys.get(id(cue))
                 if not key:
@@ -267,6 +278,27 @@ class PatchPainter(QObject):
         else:
             self.live_images.move_to_end(item)
         return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
+
+    def _timed(self, cue, frame, rate):
+        """A pile with a Video, drawn for `frame` at the live size: (patch,
+        its key). A file's frame not decoded yet is asked for (`ready` when
+        it comes); the one decoded nearest before it shows meanwhile."""
+        width, height = self._live_size()
+        steps = video_layer_builtin.live_settings(cue)
+        into = frame / rate - float(cue.get('start') or 0.0)
+        frames = video_layer_builtin.video_frames(cue, steps, into, width, height, rate)
+        marker = tuple((number, id(image) if image is not None else None, exact)
+                       for number, (image, exact) in sorted(frames.items()))
+        key = ('timed', repr(steps), width, height, marker)
+        image = self.live_images.get(key)
+        if image is None:
+            image = video_layer_builtin.live_image(steps, width, height, frames=frames)
+            self.live_images[key] = image
+            while len(self.live_images) > 8:
+                self.live_images.popitem(last=False)
+        else:
+            self.live_images.move_to_end(key)
+        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height)), key
 
     def _laid(self, cue, key, frame, found):
         """A patch where its layer is laid at `frame`, as opaque as it is

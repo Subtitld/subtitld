@@ -114,7 +114,7 @@ def key_part(cue, options=None):
     the settings it is made with (`options(entry)` when given), in their
     light form (an Image's picture by its digest: modules.video_layer_builtin)."""
     from subtitld.modules.video_layer_builtin import light
-    return [[item['id'], light(item['id'], options(item) if options else (item.get('settings') or {}))]
+    return [[item['id'], light(item['id'], options(item) if options else (item.get('settings') or {}), key=True)]
             for item in active(cue)]
 
 
