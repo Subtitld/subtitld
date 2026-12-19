@@ -97,8 +97,9 @@ one picker; a tracker is named `<add-on id>/<tracker id>`.
 screen, a logo: flat and rigid; an object is a person, a face, a thing);
 `speed` lets it warn before a slow one. `frames` says how the tracker reads
 the frames: `ffv1` (the default), a lossless RGB video as for `video.patch`,
-or `gray`, raw grey levels, `frames_size` w x h bytes a frame one after
-another, for a tracker that should not carry a video decoder.
+`gray`, raw grey levels, `frames_size` w x h bytes a frame one after
+another, or `rgb`, raw red, green and blue, w x h x 3 bytes a frame, for a
+tracker that should not carry a video decoder.
 
     request:  {tracker, frames_path, frames_format, frames_size: [w, h], frames_rect: [x, y, w, h],
                start_frame, end_frame, reference_frame, fps, width, height,
