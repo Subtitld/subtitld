@@ -1033,8 +1033,8 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
 
         request:  {effect, frames_path, frames_rect: [x, y, w, h],
                    start_frame, end_frame, fps, width, height, colors,
-                   region: [x, y, w, h] | null, audio_path | null,
-                   video_path, output_dir, options}
+                   region: [x, y, w, h] | null, mask_path | null,
+                   audio_path | null, video_path, output_dir, options}
         progress: {value, message}                 # 0..1
         result:   {manifest: <output_dir>/patches.json}
 
@@ -1045,6 +1045,12 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
     ``video_path``. ``patches.json`` is ``{"patches": [{frame, x, y, w, h,
     file}]}``, in the picture's pixels, ``file`` a PNG or WebP with alpha in
     ``output_dir``. A frame with no patch is left as it is.
+
+    An effect declared ``"selection": true`` works where the layer's
+    selection is on each frame: ``mask_path`` is a grey FFV1 video of the
+    same area, frame for frame, white where the selection is (its keyed
+    region, or the layer's mask), and ``region`` the selection's bounds over
+    all the frames. Other effects get ``mask_path`` null.
     """
 
     def __init__(self, addon_id: str, manifest: dict, exe_path: str | Path,
