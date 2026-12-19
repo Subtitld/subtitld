@@ -26,6 +26,7 @@ ADDON_ID = 'mock-track'
 TRACKERS = [
     {'id': 'steady', 'name': 'Steady', 'kind': 'surface', 'speed': 'fast'},
     {'id': 'grey', 'name': 'Grey', 'kind': 'surface', 'speed': 'fast', 'frames': 'gray'},
+    {'id': 'colour', 'name': 'Colour', 'kind': 'object', 'speed': 'fast', 'frames': 'rgb'},
     {'id': 'slow', 'name': 'Slow', 'kind': 'object', 'speed': 'slow'},
     {'id': 'fail', 'name': 'Fail', 'kind': 'weird', 'speed': 'weird'},
     {'id': 'bad/id', 'name': 'Not one'},
@@ -60,9 +61,10 @@ def emit(frame):
 
 
 def frames_read(path, params=None):
-    if params and params.get('frames_format') == 'gray':
+    if params and params.get('frames_format') in ('gray', 'rgb'):
         width, height = params['frames_size']
-        return os.path.getsize(path) // (width * height), width, height
+        pixel = 3 if params['frames_format'] == 'rgb' else 1
+        return os.path.getsize(path) // (width * height * pixel), width, height
     probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries',
                             'stream=width,height,nb_read_frames', '-of', 'json', path], capture_output=True, text=True)
     stream = json.loads(probe.stdout)['streams'][0]
@@ -114,7 +116,7 @@ def main():
             continue
         if kind == 'video.track':
             params = frame.get('params') or {}
-            work = {'steady': steady, 'grey': steady, 'slow': slow}.get(params.get('tracker'), fail)
+            work = {'steady': steady, 'grey': steady, 'colour': steady, 'slow': slow}.get(params.get('tracker'), fail)
             threading.Thread(target=work, args=(frame['id'], params), daemon=True).start()
 
 

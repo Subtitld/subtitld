@@ -68,6 +68,7 @@ mock_track_addon.install(session.PATH_SUBTITLD_ADDONS)
 get_manager().discover()
 check('declared in the manifest', [tuple(found) for found in tracking_job.available()],
       [('mock-track/steady', 'Steady', 'surface', 'fast', 'ffv1'), ('mock-track/grey', 'Grey', 'surface', 'fast', 'gray'),
+       ('mock-track/colour', 'Colour', 'object', 'fast', 'rgb'),
        ('mock-track/slow', 'Slow', 'object', 'slow', 'ffv1'), ('mock-track/fail', 'Fail', 'object', 'fast', 'ffv1')])
 check('not one here', tracking_job.get('nobody/nothing'), None)
 
@@ -117,6 +118,17 @@ check('asked for grey frames', (request['params']['frames_format'], request['par
 check('every frame written, a byte a pixel', request['frames'], 40)
 check('the same track', len(result[0][0]['samples']), 40)
 check('ffv1 by default', params['frames_format'], 'ffv1')
+
+print('colour frames')
+job = tracking_job.track(dict(cue), 'mock-track/colour', 0.4, [0.4, 0.4, 0.2, 0.2])
+result = []
+job.finished.connect(lambda made, message: result.append((made, message)))
+wait(lambda: result)
+request = json.loads((Path(session.PATH_SUBTITLD_ADDONS) / 'mock-track' / 'last_request.json').read_text())
+check('asked for colour frames', (request['params']['frames_format'], request['params']['frames_size']),
+      ('rgb', [1280, 720]))
+check('every frame written, three bytes a pixel', request['frames'], 40)
+check('the same track', len(result[0][0]['samples']), 40)
 
 print('stopping and failing')
 job = tracking_job.track(dict(cue), 'mock-track/slow', 0.4, [0.4, 0.4, 0.2, 0.2])

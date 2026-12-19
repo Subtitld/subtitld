@@ -1097,8 +1097,9 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
 TRACKER_KINDS = ('surface', 'object')
 TRACKER_SPEEDS = ('fast', 'slow')
 # How a tracker reads the frames: a lossless RGB video (FFV1), or every
-# frame's grey levels one after another, a byte a pixel (raw 8-bit grey).
-TRACKER_FRAMES = ('ffv1', 'gray')
+# frame's pixels one after another, raw: grey levels, a byte a pixel, or
+# red, green and blue, three bytes a pixel.
+TRACKER_FRAMES = ('ffv1', 'gray', 'rgb')
 
 
 def _trackers_of(manifest: dict) -> list[dict]:
@@ -1149,8 +1150,9 @@ class AddonVideoTrackProvider(_AddonProviderMixin, VideoTrackProvider):
     ``frames_rect`` of the picture (``width`` x ``height``), scaled down to
     ``frames_size`` ([w, h]): they cover ``frames_rect``. As the tracker's
     ``frames`` in the manifest says, and the request's ``frames_format``:
-    'ffv1', a lossless RGB video (FFV1), or 'gray', every frame's grey
-    levels one after another, w x h bytes a frame, rows top to bottom. ``reference_frame`` is one of them: ``box`` is on it, and the tracker
+    'ffv1', a lossless RGB video (FFV1); 'gray', every frame's grey
+    levels one after another, w x h bytes a frame, rows top to bottom; or
+    'rgb', the same with red, green and blue, w x h x 3 bytes a frame. ``reference_frame`` is one of them: ``box`` is on it, and the tracker
     goes forward to the end and back to the start from it. ``box`` and
     every sample are fractions of the whole picture: x, y the box's top
     left in the request, the centre in a sample; w, h its size. A

@@ -5,8 +5,9 @@ changes around the reference frame), the frames it reads, and the request.
 1. Subtitld writes the cue's stretch of picture in the colours the preview
    shows, scaled down to fit TRACK_WIDTH x TRACK_HEIGHT: as a lossless RGB
    video (FFV1, video_layer_render.write_frames), or, for a tracker that
-   asks for it ('frames': 'gray'), as raw grey levels, which it reads with
-   nothing but numpy. A tracker never decodes the video itself.
+   asks for it ('frames': 'gray' or 'rgb'), as raw grey levels or raw RGB,
+   which it reads with nothing but numpy. A tracker never decodes the video
+   itself.
 2. The add-on is asked (`video.track`) with the box the user drew on the
    reference frame, and follows it both ways from there. The samples it
    finds come in parts, for the preview to draw the path as it grows.
@@ -40,7 +41,7 @@ class Tracker(NamedTuple):
     name: str
     kind: str = 'object'    # 'surface' or 'object'
     speed: str = 'fast'     # 'fast' or 'slow'
-    frames: str = 'ffv1'    # 'ffv1' or 'gray': how it reads the frames
+    frames: str = 'ffv1'    # 'ffv1', 'gray' or 'rgb': how it reads the frames
 
     @property
     def addon(self):
@@ -113,22 +114,28 @@ def cuts_for(path):
         return []
 
 
+# The raw frame formats: ffmpeg's pixel format and the bytes of a pixel.
+RAW_FRAMES = {'gray': ('gray', 1), 'rgb': ('rgb24', 3)}
+
+
 def write_gray_frames(video_path, out_path, first, end, rate, colors, size, cancelled=lambda: False,
-                      progress=lambda value: None, processes=None):
-    """Frames `first` up to `end` of `video_path` as raw grey levels at
-    `out_path`, scaled to `size` (width, height): a byte a pixel, one frame
-    after another. The number of frames written (fewer than asked where the
-    video ends)."""
+                      progress=lambda value: None, processes=None, frames='gray'):
+    """Frames `first` up to `end` of `video_path` as raw pixels at
+    `out_path`, scaled to `size` (width, height), one frame after another:
+    grey levels, a byte a pixel, or with `frames` 'rgb' red, green and blue,
+    three bytes a pixel. The number of frames written (fewer than asked
+    where the video ends)."""
     import subprocess
     width, height = int(size[0]), int(size[1])
     count = max(1, end - first)
     seek = max(0.0, (first - 0.5) / rate)
+    pixel_format, pixel_bytes = RAW_FRAMES[frames]
     command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-ss', f'{seek:.6f}', '-i', str(video_path),
                '-map', '0:v:0', '-fps_mode', 'passthrough', '-frames:v', str(count),
-               '-vf', f'{video_layers.rgb_filter(colors)},scale={width}:{height}:flags=area,format=gray',
-               '-f', 'rawvideo', '-pix_fmt', 'gray', '-']
+               '-vf', f'{video_layers.rgb_filter(colors)},scale={width}:{height}:flags=area,format={pixel_format}',
+               '-f', 'rawvideo', '-pix_fmt', pixel_format, '-']
     processes = processes if processes is not None else []
-    frame_bytes = width * height
+    frame_bytes = width * height * pixel_bytes
     written = 0
     decode = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     processes.append(decode)
@@ -208,11 +215,11 @@ class TrackJob(QObject):
             colors = video_layers.picture_colors(self.video_path)
             size = scaled_size(width, height)
             progress = lambda value: self._report(0.1 * value, self.PREPARING)
-            if self.tracker.frames == 'gray':
-                frames_path = os.path.join(self.folder, 'frames.gray')
+            if self.tracker.frames in RAW_FRAMES:
+                frames_path = os.path.join(self.folder, f'frames.{self.tracker.frames}')
                 written = write_gray_frames(self.video_path, frames_path, self.first, self.end, self.rate, colors,
                                             size, cancelled=lambda: self.stopped, progress=progress,
-                                            processes=self.processes)
+                                            processes=self.processes, frames=self.tracker.frames)
             else:
                 frames_path = os.path.join(self.folder, 'frames.mkv')
                 written = video_layer_render.write_frames(
