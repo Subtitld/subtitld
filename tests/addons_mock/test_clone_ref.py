@@ -503,12 +503,97 @@ def case_clipped_text_fits_audio():
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def case_voice_max_seconds():
+    """A voice that takes a shorter reference (`ref_max_seconds`, F5-TTS's
+    Haiku build: 5 s) gets one no longer than that, cut by the same rules
+    as to 12 s.
+
+    Validates:
+      1. `ref_max_seconds` reads the voice's number; none, or junk, is None.
+      2. An in-band line that fits is picked over a longer one.
+      3. With only longer lines, the clip and its timed text are cut to it.
+      4. Short lines are joined up to it, not past it."""
+    print('\n=== case 6: a shorter reference limit for a voice ===')
+    if shutil.which(session.FFMPEG_EXECUTABLE) is None:
+        print(f'  SKIP — {session.FFMPEG_EXECUTABLE} not on PATH')
+        return
+
+    class FakeProvider:
+        def list_voices(self):
+            return [{'id': 'f5-clone', 'requires': ['voice_ref_audio'], 'ref_max_seconds': 5.0},
+                    {'id': 'xtts-clone', 'requires': ['voice_ref_audio']},
+                    {'id': 'odd', 'requires': ['voice_ref_audio'], 'ref_max_seconds': 'soon'}]
+
+    provider = FakeProvider()
+    assert clone_ref.ref_max_seconds(provider, 'f5-clone') == 5.0
+    assert clone_ref.ref_max_seconds(provider, 'xtts-clone') is None
+    assert clone_ref.ref_max_seconds(provider, 'odd') is None
+    assert clone_ref.ref_max_seconds(provider, 'missing') is None
+    assert clone_ref.ref_max_seconds(provider, None) is None
+    print('  PASS — ref_max_seconds read from the voice')
+
+    workdir = tempfile.mkdtemp(prefix='clone-ref-max-')
+    src_wav = os.path.join(workdir, 'source.wav')
+    _make_sine_wav(src_wav, duration_sec=40.0)
+    original_video = session.VIDEO
+    original_subtitle = session.SUBTITLE
+    original_cache = session.PATH_SUBTITLD_USER_CACHE
+
+    def length(path):
+        with wave.open(path, 'rb') as wf:
+            return wf.getnframes() / wf.getframerate()
+
+    try:
+        from pathlib import Path
+        session.PATH_SUBTITLD_USER_CACHE = Path(workdir)
+        session.VIDEO = {'filepath': src_wav}
+        # A word a second, 10 of them, over 10 s.
+        words = [{'text': f'w{i} ', 'start': float(i), 'end': i + 0.8} for i in range(10)]
+        session.SUBTITLE = Subtitle({
+            'language': 'en',
+            'segments': [
+                {'speaker': 'A', 'start': 0.0, 'end': 4.0, 'text': 'four seconds'},
+                {'speaker': 'A', 'start': 5.0, 'end': 13.0, 'text': 'eight seconds'},
+                {'speaker': 'B', 'start': 20.0, 'end': 30.0, 'text': words},
+                {'speaker': 'C', 'start': 31.0, 'end': 33.0, 'text': 'one'},
+                {'speaker': 'C', 'start': 34.0, 'end': 36.0, 'text': 'two'},
+                {'speaker': 'C', 'start': 37.0, 'end': 39.0, 'text': 'three'},
+            ],
+        })
+
+        path, got = clone_ref.extract_speaker_reference_with_text('A')
+        assert got == 'eight seconds' and abs(length(path) - 8.0) < 0.05, (got, length(path))
+        path, got = clone_ref.extract_speaker_reference_with_text('A', 5.0)
+        assert got == 'four seconds' and abs(length(path) - 4.0) < 0.05, (got, length(path))
+        print('  PASS — the longest line that fits 5 s, over a longer one')
+
+        path, got = clone_ref.extract_speaker_reference_with_text('B', 5.0)
+        assert got == ' '.join(f'w{i}' for i in range(5)), f'timed cut wrong: {got!r}'
+        assert 4.7 <= length(path) <= 5.0, f'cut length wrong: {length(path):.2f}'
+        print(f'  PASS — longer lines only: 5 words, cut at {length(path):.2f}s')
+
+        path, got = clone_ref.extract_speaker_reference_with_text('C', 5.0)
+        assert got == 'one two', f'joined text wrong: {got!r}'
+        assert length(path) <= 5.0, f'joined past the limit: {length(path):.2f}'
+        print(f'  PASS — short lines joined to {length(path):.2f}s')
+
+        path, _got = clone_ref.extract_speaker_reference_with_text('A', 2.0)
+        assert length(path) <= 2.05, f'a limit under 3 s should cap it too: {length(path):.2f}'
+        print('  PASS — a limit under 3 s caps the clip')
+    finally:
+        session.VIDEO = original_video
+        session.SUBTITLE = Subtitle(original_subtitle)
+        session.PATH_SUBTITLD_USER_CACHE = original_cache
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 def main():
     case_classification()
     case_extract()
     case_concat_short_speeches()
     case_extract_with_text()
     case_clipped_text_fits_audio()
+    case_voice_max_seconds()
     print('\nAll clone_ref cases passed.')
     return 0
 

@@ -1408,7 +1408,7 @@ def regenerate_dub_for_selected(self):
     # clones with the qwen3 model).
     def send():
         if needs_ref:
-            ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name)
+            ref_path, ref_text = clone_ref.extract_speaker_reference_with_text(speaker_name, max_seconds)
             if ref_path:
                 request['voice_ref_audio'] = ref_path
                 # `skip_ref_text` per-addon opt-out — same gate as the two
@@ -1422,9 +1422,11 @@ def regenerate_dub_for_selected(self):
         self.timeline_widget.update()
 
     needs_ref = clone_ref.voice_id_requires_ref_audio(provider, voice_id)
+    # The longest reference the voice takes, when it takes less than usual.
+    max_seconds = clone_ref.ref_max_seconds(provider, voice_id) if needs_ref else None
     # The reference's words may have to be heard first (`clone_ref.when_ready`).
     if needs_ref:
-        clone_ref.when_ready(speaker_name, send)
+        clone_ref.when_ready(speaker_name, send, max_seconds)
     else:
         send()
 

@@ -22,6 +22,10 @@ Strategy
   speech recognition add-on hears in it (`when_ready`, `_fit_clipped`);
   the addon's own validation will surface an error if it's still too
   short.
+- A clone voice can take less: `ref_max_seconds` on its entry in the
+  add-on's manifest (`ref_max_seconds()`) lowers the 12 s bound, and
+  the 3 s one with it if need be. F5-TTS's Haiku build takes at most
+  about 5 s.
 - Output: mono 16 kHz WAV in
   `$SUBTITLD_USER_CACHE/clone-refs/<media_key>-<speaker_slug>.wav`.
   Re-extraction is skipped if the cache file already exists *and* the
@@ -60,6 +64,16 @@ log = logging.getLogger(__name__)
 # it's too short, which is preferable to refusing to extract.
 _TARGET_MIN_SEC = 3.0
 _TARGET_MAX_SEC = 12.0
+
+
+def _bounds(max_seconds: float | None) -> tuple[float, float]:
+    """The (shortest, longest) a reference aims for: the sweet spot, its
+    upper bound lowered to `max_seconds` when a voice takes less, and the
+    lower one with it if need be."""
+    longest = _TARGET_MAX_SEC
+    if max_seconds is not None and 0 < max_seconds < longest:
+        longest = float(max_seconds)
+    return min(_TARGET_MIN_SEC, longest), longest
 
 
 def _resolve_source_language() -> str | None:
@@ -180,7 +194,7 @@ def _cache_dir() -> Path:
 
 
 def _pick_spans_for_speaker(
-    speaker_name: str,
+    speaker_name: str, max_seconds: float | None = None,
 ) -> tuple[list[tuple[float, float]], list[str], list[tuple[float, list] | None]] | None:
     """Pick a list of [start, end] spans of source audio for the speaker,
     paired with the subtitle text spoken in each span.
@@ -219,7 +233,11 @@ def _pick_spans_for_speaker(
     same-speaker utterances tend to have similar prosody/recording
     conditions; jumping around the timeline introduces louder/softer
     discontinuities the embedding extractor doesn't like.
+
+    `max_seconds` lowers _TARGET_MAX_SEC for a voice that takes less
+    (`ref_max_seconds`); see `_bounds`.
     """
+    min_sec, max_sec = _bounds(max_seconds)
     segments = cue_kinds.subtitles(session.SUBTITLE.segments)
     # Resolve once, outside the loop — the source language is a
     # project-level property, identical for every segment.
@@ -248,18 +266,18 @@ def _pick_spans_for_speaker(
     if not candidates:
         return None
 
-    in_band = [c for c in candidates if _TARGET_MIN_SEC <= c[1] <= _TARGET_MAX_SEC]
+    in_band = [c for c in candidates if min_sec <= c[1] <= max_sec]
     if in_band:
         _idx, _dur, start, end, text, _pieces = max(in_band, key=lambda c: c[1])
         return [(start, end)], [text], [None]
 
     longest_dur = max(c[1] for c in candidates)
-    if longest_dur > _TARGET_MAX_SEC:
+    if longest_dur > max_sec:
         # Case 2 — at least one subtitle exceeds the upper bound. Pick
         # it and clamp from the start (we want the speaker's leading
         # delivery, not the tail that often drifts into silence).
         _idx, dur, start, _end, text, pieces = max(candidates, key=lambda c: c[1])
-        return [(start, start + _TARGET_MAX_SEC)], [text], [(dur, pieces)]
+        return [(start, start + max_sec)], [text], [(dur, pieces)]
 
     # Case 3 — all subtitles are shorter than _TARGET_MIN_SEC. Walk
     # chronologically, accumulating until we cross the min threshold or
@@ -270,12 +288,12 @@ def _pick_spans_for_speaker(
     selected_clipped: list[tuple[float, list] | None] = []
     total = 0.0
     for _idx, dur, start, end, text, pieces in candidates:
-        if total + dur > _TARGET_MAX_SEC:
+        if total + dur > max_sec:
             # The next chunk would overshoot. Trim it to what fits, but
             # only if the trimmed remainder is meaningful (>0.5 s, below
             # which ffmpeg's atrim produces tail garbage that hurts more
             # than it helps).
-            remaining = _TARGET_MAX_SEC - total
+            remaining = max_sec - total
             if remaining > 0.5:
                 selected_spans.append((start, start + remaining))
                 # Cut down to the same words by `_fit_clipped`, as in case 2.
@@ -287,7 +305,7 @@ def _pick_spans_for_speaker(
         selected_texts.append(text)
         selected_clipped.append(None)
         total += dur
-        if total >= _TARGET_MIN_SEC:
+        if total >= min_sec:
             break
 
     if not selected_spans:
@@ -354,18 +372,19 @@ def _untimed_cut(src: str, pick) -> tuple[float, float, float] | None:
     return start, end, clip[0]
 
 
-def when_ready(speaker_name: str, then) -> None:
+def when_ready(speaker_name: str, then, max_seconds: float | None = None) -> None:
     """Call `then()` once the speaker's reference can be built with its
     transcript: at once, unless its clip is cut short of a subtitle that
     has no word times. Then the speech recognition add-on hears the cut
     first (`_hear`), once per span (the words are kept on disk), and
     `then` runs when it answers or fails — a cut no add-on could time is
-    sent without its text (see `_fit_clipped`)."""
+    sent without its text (see `_fit_clipped`). `max_seconds` is the
+    voice's, as for `extract_speaker_reference_with_text`."""
     key = None
     try:
         src = _audio_source_for_clone()
         language = _resolve_source_language()
-        pick = _pick_spans_for_speaker(speaker_name) if src and language else None
+        pick = _pick_spans_for_speaker(speaker_name, max_seconds) if src and language else None
         cut = _untimed_cut(src, pick) if pick else None
         key = _span_key(src, cut[0], cut[1]) if cut else None
         if key is None or key in _unheard:
@@ -548,7 +567,7 @@ def _fit_span(keep: float, pieces: list) -> tuple[float, str]:
 
 
 def extract_speaker_reference_with_text(
-    speaker_name: str,
+    speaker_name: str, max_seconds: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Build (or reuse) a clone-reference WAV for the given speaker, and
     return the matching subtitle transcript for the picked spans.
@@ -584,13 +603,17 @@ def extract_speaker_reference_with_text(
     same; otherwise it is extracted again — a few tenths of a second for
     a 12 s clip, and the clip and its transcript always agree. A clip
     with no sidecar (from before it was kept) is extracted again too.
+
+    `max_seconds` is the longest reference the voice takes
+    (`ref_max_seconds`), None for no limit of its own: the clip is then
+    cut to it, the same way as to the usual 12 s.
     """
     src = _audio_source_for_clone()
     if not src:
         log.info('clone_ref: no source media for speaker %s', speaker_name)
         return None, None
 
-    pick = _pick_spans_for_speaker(speaker_name)
+    pick = _pick_spans_for_speaker(speaker_name, max_seconds)
     if not pick:
         log.info('clone_ref: speaker %s has no usable subtitle segments', speaker_name)
         return None, None
@@ -769,6 +792,31 @@ def voice_requires_ref_audio(voice: dict | None) -> bool:
     if isinstance(requires, list) and 'voice_ref_audio' in requires:
         return True
     return bool(voice.get('clone'))
+
+
+def _voice(provider, voice_id: str | None) -> dict | None:
+    if not voice_id:
+        return None
+    try:
+        voices = provider.list_voices() or []
+    except Exception:
+        return None
+    for v in voices:
+        if isinstance(v, dict) and v.get('id') == voice_id:
+            return v
+    return None
+
+
+def ref_max_seconds(provider, voice_id: str | None) -> float | None:
+    """The longest reference clip `voice_id` takes, from its
+    `ref_max_seconds` in the add-on's manifest (F5-TTS's Haiku build:
+    about 5 s); None when it declares none, or not a usable number."""
+    voice = _voice(provider, voice_id)
+    try:
+        seconds = float((voice or {}).get('ref_max_seconds'))
+    except (TypeError, ValueError):
+        return None
+    return seconds if seconds > 0 else None
 
 
 def provider_has_clone_voice(provider) -> bool:
