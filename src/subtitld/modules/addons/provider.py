@@ -509,7 +509,7 @@ class VideoTrackProvider(Provider):
 
     The trackers it offers are in ``trackers``: ``[{id, name, kind, speed,
     frames}]``, ``kind`` 'surface' (flat, rigid things) or 'object', ``speed``
-    'fast' or 'slow', ``frames`` 'ffv1' or 'gray' (how it reads them).
+    'fast' or 'slow', ``frames`` 'ffv1', 'gray' or 'rgb' (how it reads them).
 
     Signals
     -------
