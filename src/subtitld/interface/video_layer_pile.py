@@ -40,14 +40,15 @@ def _icon_button(icon, tooltip):
 
 
 def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id='', on_own_size=None,
-                    on_fit_length=None):
+                    on_fit_length=None, on_keys=None):
     """The settings of `effect` for its section: Fill's, Shapes' or Image's
     own editor, or a control for each field an add-on declares.
     `on_set(settings)` with the whole settings after each change;
     `on_preview(settings or None)` while one is tried before it is kept
     (None: it ended with nothing kept); `on_own_size(settings)` when Image's
     or Video's layer is to take its picture's own size, `on_fit_length(
-    settings)` when Video's is to be as long as its file."""
+    settings)` when Video's is to be as long as its file; `on_keys()` after
+    a change to the layer's keys alone (a shape's colour or softness keyed)."""
     if effect is not None and effect.id == video_layer_builtin.FILL:
         from subtitld.interface.video_layer_fill import FillEditor
         editor = FillEditor(settings)
@@ -60,6 +61,8 @@ def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''
         from subtitld.interface.video_layer_shapes import ShapesEditor
         editor = ShapesEditor(settings, uid=uid, cue_id=cue_id)
         editor.changed.connect(on_set)
+        if on_keys is not None:
+            editor.keys_changed.connect(on_keys)
         if on_preview is not None:
             editor.previewing.connect(on_preview)
             editor.preview_ended.connect(lambda: on_preview(None))
@@ -217,7 +220,8 @@ class EffectPile(QWidget):
                                             lambda settings, uid=entry['uid']: self._set_settings(uid, settings),
                                             lambda settings, uid=entry['uid']: self._preview(uid, settings),
                                             uid=entry['uid'], cue_id=(self.layer() or {}).get('id', ''),
-                                            on_own_size=self._own_size, on_fit_length=self._fit_length))
+                                            on_own_size=self._own_size, on_fit_length=self._fit_length,
+                                            on_keys=self._keys_changed))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
         section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
@@ -330,6 +334,18 @@ class EffectPile(QWidget):
     def _remove(self, uid):
         self.open.discard(uid)
         self._edit(lambda entries: entries.remove(next(item for item in entries if item['uid'] == uid)))
+        # A Shapes' shapes' keys go with it, in the same undo step.
+        cue = self.layer()
+        if isinstance(cue, dict) and video_layer_builtin.shapes_keyed(cue, uid):
+            video_layer_builtin.drop_shape_keys(cue, uid)
+
+    def _keys_changed(self):
+        """A shape's keys changed (the pile's settings did not): the preview
+        and the render's state are told as for any change."""
+        from subtitld.interface import video_layer_patches
+        session.set_unsaved(True)
+        video_layer_patches.live.changed.emit()
+        self.changed.emit()
 
     def _move(self, uid, step):
         def move(entries):
