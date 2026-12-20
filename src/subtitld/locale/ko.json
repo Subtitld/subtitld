@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "타이틀 설정",
     "title_panel.transform": "위치와 크기",
+    "title_panel.margins": "여백",
     "title_panel.transform_x": "가로",
     "title_panel.transform_y": "세로",
     "title_panel.transform_rotate": "회전",

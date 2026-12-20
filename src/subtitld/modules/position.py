@@ -63,10 +63,11 @@ WRITING_MODES = ('vertical-rl', 'vertical-lr')
 
 _LENGTH = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(%?)\s*$')
 
-# The keyframe paths of the margins, each a length with keys of its own.
+# The keyframe paths of the margins, each a length with keys of its own; a
+# title's margins (modules.title_themes) move as a subtitle's do.
 MARGIN_PATHS = {'h': 'position.h', 'v': 'position.v'}
-keyframes.register(MARGIN_PATHS['h'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_horizontal')
-keyframes.register(MARGIN_PATHS['v'], keyframes.LENGTH, cues=('subtitle',), label='formatting.position_vertical')
+keyframes.register(MARGIN_PATHS['h'], keyframes.LENGTH, cues=('subtitle', 'title'), label='formatting.position_horizontal')
+keyframes.register(MARGIN_PATHS['v'], keyframes.LENGTH, cues=('subtitle', 'title'), label='formatting.position_vertical')
 # The keyframe path of the rotation in the picture's plane.
 ROTATION_PATH = 'position.rotate.z'
 keyframes.register(ROTATION_PATH, keyframes.ANGLE, cues=('subtitle',), label='formatting.position_rotation', default=0.0)

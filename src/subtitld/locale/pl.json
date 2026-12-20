@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "Ustawienia tytułu",
     "title_panel.transform": "Położenie i rozmiar",
+    "title_panel.margins": "Marginesy",
     "title_panel.transform_x": "Poziomo",
     "title_panel.transform_y": "Pionowo",
     "title_panel.transform_rotate": "Obrót",
