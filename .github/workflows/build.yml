@@ -97,7 +97,7 @@ jobs:
           path: dist/*
 
   # ──────────────────────────────────────────────────────────────
-  # Linux: AppImage
+  # Linux: AppImage, and the .deb and .rpm of the same bundle
   # ──────────────────────────────────────────────────────────────
   appimage:
     needs: plan
@@ -152,6 +152,36 @@ jobs:
         with:
           name: appimage
           path: Subtitld-*.AppImage
+      - name: .deb and .rpm, of the same bundle
+        # The .rpm signed with the repository's key (packages.subtitld.org);
+        # unsigned where the secret is not set.
+        env:
+          LINUX_REPO_GPG_KEY: ${{ secrets.LINUX_REPO_GPG_KEY }}
+        run: |
+          if [ -n "$LINUX_REPO_GPG_KEY" ]; then
+            printf '%s\n' "$LINUX_REPO_GPG_KEY" > "$RUNNER_TEMP/repo-key.asc"
+            export RPM_SIGNING_KEY=$RUNNER_TEMP/repo-key.asc
+          fi
+          bash packaging/linux/build-packages.sh dist/subtitld linux-packages
+          rm -f "$RUNNER_TEMP/repo-key.asc"
+      - name: Install them on clean systems
+        # The oldest and newest Debian-likes, and Fedora: the package manager
+        # brings in what each package says it needs, and no more.
+        run: |
+          deb=$(echo linux-packages/subtitld_*.deb)
+          rpm=$(echo linux-packages/subtitld-*.rpm)
+          for image in ubuntu:22.04 debian:13 fedora:latest; do
+            echo "::group::$image"
+            case $image in fedora*) package=$rpm ;; *) package=$deb ;; esac
+            docker run --rm -v "$PWD":/w -w /w "$image" \
+              bash .github/scripts/smoke-linux-package.sh "$package"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: linux-packages/subtitld*
+          compression-level: 0
 
   # ──────────────────────────────────────────────────────────────
   # Linux: Snap

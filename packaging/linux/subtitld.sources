@@ -1,0 +1,4 @@
+Types: deb
+URIs: https://packages.subtitld.org/deb/
+Suites: ./
+Signed-By: /usr/share/keyrings/subtitld.asc

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitld packages</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #222; }
+  pre { background: #f3f3f3; padding: .75rem 1rem; overflow-x: auto; }
+  code, pre { font-size: 14px; }
+  @media (prefers-color-scheme: dark) { body { background: #161616; color: #ddd; } pre { background: #262626; } a { color: #8ab4ff; } }
+</style>
+</head>
+<body>
+<h1>Subtitld packages</h1>
+<p>The repositories of <a href="https://subtitld.org">Subtitld</a>, the subtitle editor, for 64-bit PCs.
+Once added, Subtitld updates with the rest of the system.</p>
+
+<h2>Debian, Ubuntu, Linux Mint, Pop!_OS</h2>
+<p>Debian 12, Ubuntu 22.04 and newer:</p>
+<pre>sudo curl -fsSLo /usr/share/keyrings/subtitld.asc https://packages.subtitld.org/subtitld.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/subtitld.sources https://packages.subtitld.org/subtitld.sources
+sudo apt update
+sudo apt install subtitld</pre>
+
+<h2>Fedora, RHEL-likes</h2>
+<pre>sudo curl -fsSLo /etc/yum.repos.d/subtitld.repo https://packages.subtitld.org/subtitld.repo
+sudo dnf install subtitld</pre>
+
+<h2>openSUSE</h2>
+<pre>sudo zypper addrepo https://packages.subtitld.org/subtitld.repo
+sudo zypper install subtitld</pre>
+
+<p>A package downloaded from the
+<a href="https://github.com/Subtitld/subtitld/releases/latest">latest release</a>
+adds the repository by itself (on Debian, Ubuntu and Fedora).</p>
+<p>Signing key: <a href="subtitld.asc">subtitld.asc</a>.</p>
+</body>
+</html>

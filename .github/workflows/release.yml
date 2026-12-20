@@ -63,6 +63,8 @@ jobs:
     needs: channel
     if: needs.channel.outputs.channel != ''
     uses: ./.github/workflows/build.yml
+    # LINUX_REPO_GPG_KEY signs the .rpm.
+    secrets: inherit
 
   # ──────────────────────────────────────────────────────────────
   # Snap Store: the beta or stable channel
@@ -164,7 +166,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-          pattern: '{pip,appimage,snap,flatpak,windows-*,macos-dmg,haiku}'
+          pattern: '{pip,appimage,linux-packages,snap,flatpak,windows-*,macos-dmg,haiku}'
           merge-multiple: true
       - name: Of Haiku's, Subtitld's own package only
         run: |
@@ -181,3 +183,50 @@ jobs:
             Build version: `${{ env.VERSION }}`
           append_body: true
           files: artifacts/*
+
+  # ──────────────────────────────────────────────────────────────
+  # packages.subtitld.org: stable only, once the GitHub Release has the
+  # .deb and .rpm. The server keeps the signed indexes alone; they name
+  # the packages pool/TAG/FILE, which it redirects to this release's
+  # downloads (packaging/linux/README.md). Skipped until the repository
+  # variable LINUX_REPO_TARGET is set.
+  # ──────────────────────────────────────────────────────────────
+  publish-linux-repo:
+    needs: [channel, build, publish-github-release]
+    if: needs.channel.outputs.channel == 'stable' && vars.LINUX_REPO_TARGET != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-packages
+          path: linux-packages
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y createrepo-c
+      - name: The indexes, signed
+        env:
+          LINUX_REPO_GPG_KEY: ${{ secrets.LINUX_REPO_GPG_KEY }}
+        run: |
+          export GNUPGHOME=$RUNNER_TEMP/gnupg
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$LINUX_REPO_GPG_KEY" | gpg --batch --import
+          bash packaging/linux/make-repo.sh "$TAG" site linux-packages/subtitld_*.deb linux-packages/subtitld-*.rpm
+          rm -rf "$GNUPGHOME"
+      - name: Upload to the server
+        env:
+          SSH_KEY: ${{ secrets.LINUX_REPO_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LINUX_REPO_KNOWN_HOSTS }}
+          TARGET: ${{ vars.LINUX_REPO_TARGET }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/key"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          # --delay-updates: the new indexes take the old ones' place together.
+          # .well-known is Let's Encrypt's, for the certificate's renewals.
+          rsync -rlt --chmod=D755,F644 --delete-after --delay-updates --exclude=/.well-known/ \
+            -e "ssh -i $RUNNER_TEMP/key -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes" \
+            site/ "$TARGET"
+          rm -f "$RUNNER_TEMP/key"
