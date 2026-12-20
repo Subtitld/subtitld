@@ -458,6 +458,21 @@ one effect.
   (`subtitld:softness`), not an SVG filter. Everything read in is checked
   by `timeline_svg.check` (no DOCTYPE, scripts, images or outside links).
   Settings from before (`{'shapes': [...]}`) are read as that document.
+- **Shape keys** (2026-12-20, the user's call): a form's colour and any
+  shape's softness may move, like the placement and opacity. Keys of the
+  layer, under `shapes.<pile entry uid>.<shape's number>.color` and
+  `.softness` (registered once as patterns, `shapes.*.*.color`: a `*`
+  in a keyframe path stands for any one part, and `keyframes.properties`
+  lists no pattern, so tracking offers none as a target). The document
+  keeps the shape's base values; `video_layer_builtin.shapes_at` writes the
+  keyed ones in for a moment. Drawn at the moment in the preview (the live
+  picture's key is its steps then), a mask's live matte and a render,
+  which makes a picture for each frame that differs and repeats it where
+  nothing moves; the render key takes the tracks. Taking a shape away
+  takes its keys and numbers the later shapes' again; a shape added comes
+  last, so none moves; removing the effect takes all of its shapes' keys.
+  The editor gives each line a key button for its colour and its softness,
+  its values shown at the playhead and set there where they have keys.
 - **Image** (2026-12-19, `subtitld/image`): a built-in effect laying a
   picture file from the computer (PNG, JPEG, WebP, BMP, GIF, TIFF) over
   the video, in the layer's region, as large as it fits there without

@@ -203,8 +203,10 @@ class PatchPainter(QObject):
             if not video_layer_chain.has_effects(cue):
                 continue
             if video_layer_builtin.live(cue):
-                found = self._live(cue)
-                key = ('live', repr(video_layer_builtin.live_settings(cue)), self._live_size())
+                # As it stands at this frame: its shapes' keys may move.
+                steps = video_layer_builtin.live_settings(cue, into=frame / rate - float(cue.get('start') or 0.0))
+                found = self._live(cue, steps)
+                key = ('live', repr(steps), self._live_size())
             elif video_layer_builtin.timed(cue):
                 found, key = self._timed(cue, frame, rate)
             else:
@@ -264,10 +266,11 @@ class PatchPainter(QObject):
             return own
         return shown
 
-    def _live(self, cue):
-        """A live pile's picture, kept by its settings and size."""
+    def _live(self, cue, steps=None):
+        """A live pile's picture, kept by its settings (`steps`, as it stands
+        at the frame shown) and size."""
         width, height = self._live_size()
-        steps = video_layer_builtin.live_settings(cue)
+        steps = steps if steps is not None else video_layer_builtin.live_settings(cue)
         item = (repr(steps), width, height)
         image = self.live_images.get(item)
         if image is None:
@@ -284,8 +287,8 @@ class PatchPainter(QObject):
         its key). A file's frame not decoded yet is asked for (`ready` when
         it comes); the one decoded nearest before it shows meanwhile."""
         width, height = self._live_size()
-        steps = video_layer_builtin.live_settings(cue)
         into = frame / rate - float(cue.get('start') or 0.0)
+        steps = video_layer_builtin.live_settings(cue, into=into)
         frames = video_layer_builtin.video_frames(cue, steps, into, width, height, rate)
         marker = tuple((number, id(image) if image is not None else None, exact)
                        for number, (image, exact) in sorted(frames.items()))

@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "タイトルの設定",
     "title_panel.transform": "位置とサイズ",
+    "title_panel.margins": "余白",
     "title_panel.transform_x": "水平",
     "title_panel.transform_y": "垂直",
     "title_panel.transform_rotate": "回転",

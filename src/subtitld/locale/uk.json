@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "Налаштування заголовка",
     "title_panel.transform": "Положення і розмір",
+    "title_panel.margins": "Відступи",
     "title_panel.transform_x": "По горизонталі",
     "title_panel.transform_y": "По вертикалі",
     "title_panel.transform_rotate": "Обертання",

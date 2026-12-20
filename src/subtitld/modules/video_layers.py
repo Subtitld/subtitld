@@ -119,6 +119,12 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
     what = {'v': KEY_VERSION, 'media': fingerprint or '', 'fps': round(float(rate), 3),
             'effects': video_layer_chain.key_part(cue), 'size': 'full' if full else PREVIEW_HEIGHT,
             'region': cue_kinds.clean_region(cue.get('region')), 'frames': [first, end], 'below': below}
+    # A shape's colour or softness that moves (video_layer_builtin) makes
+    # other frames; one that does not adds nothing, so a key stays as it was.
+    from subtitld.modules import video_layer_builtin
+    moving = video_layer_builtin.shape_key_part(cue)
+    if moving:
+        what['shape_keys'] = moving
     text = json.dumps(what, sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:40]
 

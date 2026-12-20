@@ -15,6 +15,13 @@ have handles too, and a double-click adds or takes away one, as on a mask.
 While a shape is dragged the preview draws it where it is (`previewing`);
 let go, it is kept, one undo step.
 
+A form's colour and any shape's softness may move: each has a key button
+(modules.video_layer_builtin, shape keys), and shows its value at the
+playhead, following it. Changed while it has keys, the key at the playhead
+is set (one there made, or the one there changed), as a layer's placement
+is; without keys, the shape's own value. Taking a shape away takes its keys
+(`keys_changed` after a change to the layer's keys alone).
+
 `editing(layer)` gives the open editor of `layer`'s Shapes, if any, for
 the preview.
 """
@@ -26,9 +33,11 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QButtonGroup, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, \
     QPushButton, QVBoxLayout, QWidget
 
+from subtitld.interface import keyframe_widgets
 from subtitld.interface.translation import _
 from subtitld.interface.video_layer_fill import _color_button, ask_color, paint
-from subtitld.modules import session, video_layer_builtin as builtin, video_layer_chain, video_layer_svg
+from subtitld.modules import history, keyframes, session, video_layer_builtin as builtin, video_layer_chain, \
+    video_layer_svg
 
 _KIND_NAMES = ((builtin.RECT, 'video_layer.shapes.rect'), (builtin.ELLIPSE, 'video_layer.shapes.ellipse'),
                (builtin.POLYGON, 'video_layer.shapes.polygon'))
@@ -69,6 +78,7 @@ class ShapesEditor(QWidget):
     changed = Signal(dict)
     previewing = Signal(dict)
     preview_ended = Signal()
+    keys_changed = Signal()
 
     def __init__(self, settings, uid='', cue_id='', parent=None):
         super().__init__(parent)
@@ -106,7 +116,85 @@ class ShapesEditor(QWidget):
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.group.idClicked.connect(self.select)
+        self._follows = None
         self._build()
+
+    # ------------------------------------------------------------ the keys
+    def cue(self):
+        """The layer whose Shapes these are, or None."""
+        segments = session.SUBTITLE.segments if session.SUBTITLE is not None else []
+        return next((item for item in segments if isinstance(item, dict) and item.get('id') == self.cue_id), None) \
+            if self.cue_id else None
+
+    def _path(self, index, what):
+        return builtin.shape_path(self.uid, index, what)
+
+    def _into(self, cue):
+        return keyframes.time_in(cue, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
+
+    def value_now(self, index, what):
+        """Shape `index`'s colour or softness as it stands at the playhead."""
+        cue = self.cue()
+        base = self.items[index].get(what) if 0 <= index < len(self.items) else None
+        if cue is None or not keyframes.animates(cue, self._path(index, what)):
+            return base
+        found = keyframes.value_at(cue, self._path(index, what), self._into(cue))
+        return base if found is None else found
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Its values follow the playhead, as the placement's do.
+        preview = getattr(self.window(), 'preview_panel_player', None)
+        signal = getattr(preview, 'position_changed_signal', None)
+        if signal is not None and self._follows is not preview:
+            signal.connect(self.refresh_keys)
+            self._follows = preview
+        self.refresh_keys()
+
+    def refresh_keys(self, *_args):
+        """The lines' colours, softnesses and key buttons as the layer stands at the playhead."""
+        try:
+            if not self.isVisible():
+                return
+        except RuntimeError:            # its widget is gone
+            return
+        for index, found in enumerate(getattr(self, 'lines', [])):
+            if found['color'] is not None:
+                paint(found['color'], self.value_now(index, 'color'))
+            spin = found['softness']
+            if spin is not None and not (spin.hasFocus() and spin.lineEdit().isModified()):
+                spin.blockSignals(True)
+                spin.setValue(float(self.value_now(index, 'softness') or 0))
+                spin.blockSignals(False)
+            for button in found['keys']:
+                button.refresh()
+
+    def _key_button(self, index, what):
+        button = keyframe_widgets.KeyframeButton(self._path(index, what), self.cue,
+                                                 value=lambda: self.items[index].get(what)
+                                                 if 0 <= index < len(self.items) else None)
+        button.changed.connect(self._keys_changed)
+        return button
+
+    def _keys_changed(self):
+        self.refresh_keys()
+        self.keys_changed.emit()
+
+    def _set_keyed(self, index, what, value):
+        """Shape `index`'s `what` set at the playhead where it has keys: True
+        when it had (a key set there, one undo step), False when the shape's
+        own value is to change."""
+        cue = self.cue()
+        path = self._path(index, what)
+        if cue is None or not keyframes.animates(cue, path):
+            return False
+        into = self._into(cue)
+        if keyframes.value_at(cue, path, into) == value:
+            return True
+        history.history_append(session.SUBTITLE.segments)
+        keyframes.edit_value(cue, path, into, value)
+        self._keys_changed()
+        return True
 
     # ------------------------------------------------------------ the lines
     @property
@@ -144,7 +232,7 @@ class ShapesEditor(QWidget):
             number.setAccessibleName(_('video_layer.shapes.select') + f' {index + 1}')
             self.group.addButton(number, index)
             line.addWidget(number)
-            found = {'row': row, 'number': number, 'kind': None, 'color': None, 'softness': None}
+            found = {'row': row, 'number': number, 'kind': None, 'color': None, 'softness': None, 'keys': []}
             if shape['kind'] in builtin.SHAPE_KINDS:
                 kind = QComboBox()
                 for value, key in _KIND_NAMES:
@@ -156,6 +244,9 @@ class ShapesEditor(QWidget):
                 color = _color_button(shape['color'], _('video_layer.shapes.color'))
                 color.clicked.connect(lambda _checked=False, index=index: self._pick_color(index))
                 line.addWidget(color)
+                key = self._key_button(index, 'color')
+                line.addWidget(key)
+                found['keys'].append(key)
                 found.update(kind=kind, color=color)
             else:
                 name = QLabel(_('video_layer.shapes.drawing') if shape['kind'] == video_layer_svg.DRAWING
@@ -174,8 +265,11 @@ class ShapesEditor(QWidget):
                 softness.setValue(shape.get('softness') or 0)
                 softness.setToolTip(_('video_layer.shapes.softness'))
                 softness.setAccessibleName(_('video_layer.shapes.softness'))
-                softness.valueChanged.connect(lambda value, index=index: self._set_shape(index, softness=value))
+                softness.valueChanged.connect(lambda value, index=index: self._set_softness(index, value))
                 line.addWidget(softness)
+                key = self._key_button(index, 'softness')
+                line.addWidget(key)
+                found['keys'].append(key)
                 found['softness'] = softness
             line.addStretch(1)
             remove = QPushButton()
@@ -191,6 +285,7 @@ class ShapesEditor(QWidget):
             self.lines.append(found)
         if self.editable(self.selected):
             self.group.button(self.selected).setChecked(True)
+        self.refresh_keys()
 
     # ---------------------------------------------------------- the changes
     def _sync(self):
@@ -257,6 +352,17 @@ class ShapesEditor(QWidget):
             if _selected.get(self.uid, 0) >= index:
                 _selected[self.uid] = max(0, _selected.get(self.uid, 0) - 1)
             self._keep()
+            # Its keys go with it (in the undo step just taken), the later
+            # shapes' numbered as they now are.
+            cue = self.cue()
+            if cue is not None and builtin.shapes_keyed(cue, self.uid):
+                builtin.drop_shape_keys(cue, self.uid, index)
+                self._keys_changed()
+
+    def _set_softness(self, index, value):
+        self._sync()
+        if 0 <= index < len(self.items) and not self._set_keyed(index, 'softness', round(float(value), 2)):
+            self._set_shape(index, softness=value)
 
     def _set_shape(self, index, **change):
         self._sync()
@@ -272,7 +378,7 @@ class ShapesEditor(QWidget):
 
     def _pick_color(self, index):
         self._sync()
-        before = self.items[index]['color']
+        before = self.value_now(index, 'color')
         button = self.lines[index]['color']
 
         def trying(name):
@@ -281,7 +387,10 @@ class ShapesEditor(QWidget):
         color = ask_color(before, self, trying)
         paint(button, color or before)
         if color and color != before:
-            self._set_shape(index, color=color)
+            if not self._set_keyed(index, 'color', color):
+                self._set_shape(index, color=color)
+            else:
+                self.preview_ended.emit()
         else:
             self.preview_ended.emit()
 

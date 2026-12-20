@@ -33,7 +33,10 @@ theme has not (another theme's) is kept, unused, for that theme.
 
 A select field named "placement" places the title where its value says
 (PLACEMENTS: a keypad number, as {\\anN} places a subtitle); the title's own
-margins (modules.position) move it from there.
+margins (modules.position) move it from there. Those may move too: keys
+under the margins' paths, as a subtitle's have (interface/title_panel.py
+sets them, at the playhead). A new placement takes the margins and their
+keys away, as they would be counted from another edge.
 
 Whatever its theme, a title can also be moved, turned and sized as a whole,
 on top of what the theme draws ('title_transform', TRANSFORM_FIELDS): moved
@@ -425,6 +428,19 @@ def alignment(theme, settings):
     """The keypad number a title is placed at: its "placement", else the
     middle of the picture."""
     return PLACEMENTS.get(settings.get('placement'), 5) if theme.field('placement') else 5
+
+
+def keypad(title):
+    """The keypad number `title` stands at, which its margins are counted
+    from (modules.position): its own ({\\anN} in its text), else its
+    theme's placement."""
+    from subtitld.modules import markup
+    from subtitld.modules.segment import text_of
+    text = text_of(title)
+    lead, _body = markup.split_lead(text)
+    if lead:
+        return markup.alignment(text)
+    return alignment(of(title), values(title))
 
 
 # What a title looks like in a format of subtitles (ASS, TTML), as those

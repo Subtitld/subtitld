@@ -8,8 +8,11 @@ the title themes' cards (interface/html_theme_browser.py). In the
 dialog each of the theme's fields gets the control its type asks for
 (subtitle_style_panel.field_control); a bool other fields are
 `visible_if` is a group that can be switched off, those fields inside it.
-Last, for any theme, a group switched off at first that moves, turns and
-sizes the title as a whole (title_themes.TRANSFORM_FIELDS). A change is
+Then, for any theme, the title's margins from the edge it is placed at, as
+a subtitle's position menu has them (modules.position): numbers in percent
+of the picture, read and set at the playhead, each with a key button so it
+can move (modules.keyframes). Last, a group switched off at first that
+moves, turns and sizes the title as a whole (title_themes.TRANSFORM_FIELDS). A change is
 the title's own: what it sets apart from the theme's defaults; Reset
 takes them all back to the theme's, and the title where its theme puts it.
 
@@ -19,16 +22,18 @@ Labels come from the locale files when they have
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QPushButton, QScrollArea, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QDoubleSpinBox, QFrame, QGridLayout, QGroupBox, QLabel,
+                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from subtitld.interface import theme, utils
+from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.subtitle_style_panel import _text, field_control
 from subtitld.interface.translation import _
-from subtitld.modules import history, title_themes
+from subtitld.modules import history, keyframes, position, session, title_themes
 
 COLUMNS = 2
+# The margins' rows: the spin box's key, the axis (modules.position).
+MARGIN_AXES = {'horizontal': 'h', 'vertical': 'v'}
 
 
 def theme_name(theme):
@@ -55,6 +60,7 @@ class TitleSettingsDialog(utils.SimpleDialog):
         self.setObjectName('title_settings_dialog')
         self.title = title
         self.fields_widget = None
+        self.margin_spins, self.margin_keys = {}, {}
         self.reject_button.setText(_('timeline_style.reset_options'))
         self.reject_button.clicked.disconnect()
         self.reject_button.clicked.connect(self.reset)
@@ -91,6 +97,7 @@ class TitleSettingsDialog(utils.SimpleDialog):
             if field['key'] in switches:
                 inside = [f for f in theme.fields if f.get('visible_if') == field['key']]
                 self.fields_widget.layout().addWidget(self._group(theme, field, inside, values))
+        self.fields_widget.layout().addWidget(self._margins_group())
         self.fields_widget.layout().addWidget(self._transform_group())
         self.scroll.setWidget(self.fields_widget)
         if self.isVisible():
@@ -137,6 +144,97 @@ class TitleSettingsDialog(utils.SimpleDialog):
         grid.setColumnStretch(COLUMNS, 1)
         return group
 
+    # --- margins, as a subtitle's (modules.position) ------------------------
+    def _margins_group(self):
+        """The title's margins from the edge it is placed at, at the
+        playhead, each with its key button."""
+        group = QGroupBox(_('title_panel.margins'))
+        group.setObjectName('title_margins_group')
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(10)
+        group.setLayout(grid)
+        self.margin_spins, self.margin_keys = {}, {}
+        for row, key in enumerate(MARGIN_AXES):
+            label = QLabel(_(f'formatting.position_{key}'))
+            spin = QDoubleSpinBox()
+            spin.setObjectName(f'title_margin_{key}')
+            spin.setDecimals(1)
+            spin.setSingleStep(0.5)
+            spin.setSuffix(' %')
+            spin.setKeyboardTracking(False)
+            spin.setCorrectionMode(QAbstractSpinBox.CorrectToNearestValue)
+            spin.setToolTip(_(f'formatting.position_{key}_tip'))
+            spin.valueChanged.connect(lambda _value=0, k=key: self._set_margin(k))
+            label.setBuddy(spin)
+            button = keyframe_widgets.KeyframeButton(position.MARGIN_PATHS[MARGIN_AXES[key]], lambda: self.title,
+                                                     value=lambda k=key: self._margin_now(k))
+            button.changed.connect(self._margin_keys_changed)
+            grid.addWidget(label, row, 0)
+            grid.addWidget(spin, row, 1)
+            grid.addWidget(button, row, 2)
+            self.margin_spins[key], self.margin_keys[key] = spin, button
+        grid.setColumnStretch(3, 1)
+        self._show_margins()
+        return group
+
+    @staticmethod
+    def _safe():
+        player = session.CONFIG.get('videoplayer', {})
+        return player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100
+
+    def _into(self):
+        """Seconds into the title the playhead is, on its grid of frames."""
+        return keyframes.time_in(self.title, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
+
+    def _margins(self):
+        """(across, up-or-down) percentages the title stands at, at the playhead."""
+        return position.margins(position.at(self.title, self._into()), title_themes.keypad(self.title), self._safe())
+
+    def _margin_now(self, key):
+        """A margin as the title shows it at the playhead, as a file writes
+        it: what a first key holds."""
+        across, down = self._margins()
+        return position.percent(across if key == 'horizontal' else down)
+
+    def _show_margins(self):
+        """The margin numbers as the title stands at the playhead; a centred
+        axis runs either way from the middle, one at an edge only inwards."""
+        if not self.margin_spins:
+            return
+        keypad = title_themes.keypad(self.title)
+        across, down = self._margins()
+        for key, value, centred in (('horizontal', across, keypad in (2, 5, 8)),
+                                    ('vertical', down, keypad in (4, 5, 6))):
+            spin = self.margin_spins[key]
+            spin.blockSignals(True)
+            spin.setRange(-50, 50) if centred else spin.setRange(0, 100)
+            spin.setValue(value)
+            spin.blockSignals(False)
+        for button in self.margin_keys.values():
+            button.refresh()
+
+    def _set_margin(self, key):
+        """A margin typed: at the playhead, a key there for one that moves."""
+        history.history_append()
+        into = self._into()
+        place = position.at(self.title, into)
+        place = place._replace(**{MARGIN_AXES[key]: position.percent(self.margin_spins[key].value())})
+        position.set_margins(self.title, place, into)
+        self.margin_keys[key].refresh()
+        self.changed.emit()
+
+    def _margin_keys_changed(self):
+        self._show_margins()
+        session.set_unsaved(True)
+        self.changed.emit()
+
+    def _drop_margins(self):
+        """The title back where its placement puts it: margins and their keys gone."""
+        position.store(self.title, position.of(self.title)._replace(h='', v=''))
+        position.drop_margin_keys(self.title)
+
     def _transform_group(self):
         """The title moved, turned and sized as a whole, whatever its theme."""
         values = title_themes.transform_values(self.title)
@@ -172,14 +270,21 @@ class TitleSettingsDialog(utils.SimpleDialog):
             value = title_themes.set_value(self.title, key, value)
         except (KeyError, ValueError):
             return None
+        if key == 'placement':
+            # Margins kept would be counted from another edge now.
+            self._drop_margins()
+            self._show_margins()
         self.changed.emit()
         return value
 
     def reset(self):
-        if self.title.get('title_settings') or self.title.get('title_transform'):
+        placed = position.of(self.title)
+        if self.title.get('title_settings') or self.title.get('title_transform') or placed.h or placed.v \
+                or position.moves(self.title):
             history.history_append()
             self.title['title_settings'] = {}
             self.title.pop('title_transform', None)
+            self._drop_margins()
             self.build()
             self.changed.emit()
 

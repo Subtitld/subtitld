@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "Nastavení nadpisu",
     "title_panel.transform": "Poloha a velikost",
+    "title_panel.margins": "Okraje",
     "title_panel.transform_x": "Vodorovně",
     "title_panel.transform_y": "Svisle",
     "title_panel.transform_rotate": "Otočení",

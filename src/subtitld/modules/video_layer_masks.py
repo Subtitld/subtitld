@@ -250,8 +250,14 @@ class Matte:
         if self.mask is None or not self.covers(frame):
             return None
         amount = self._opacity(frame)
-        if self.live is not None:
-            marker = ('live', width, height, self._placed(frame), amount)
+        live = self.live
+        if live is not None:
+            # Its shapes as they stand then, where their keys move
+            # (video_layer_builtin.steps_at).
+            from subtitld.modules import video_layer_builtin
+            live = video_layer_builtin.steps_at(self.mask, live, frame / self.rate - float(self.mask.get('start', 0)))
+            marker = ('live', width, height, self._placed(frame), amount) + \
+                ((repr(live),) if live is not self.live else ())
         else:
             marker = (('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)) + (amount,)
         with self.lock:
@@ -261,7 +267,7 @@ class Matte:
         if self.live is not None:
             from subtitld.modules import video_layer_builtin
             from PySide6.QtGui import QImage
-            image = video_layer_builtin.live_image(self.live, width, height).convertToFormat(QImage.Format_Alpha8)
+            image = video_layer_builtin.live_image(live, width, height).convertToFormat(QImage.Format_Alpha8)
         else:
             image = self._made(frame, width, height) if self.key else self._drawn(frame, width, height)
         image = self._laid(image, frame, width, height)
