@@ -2413,13 +2413,16 @@ def add_title(self, position):
 
 
 def add_video_layer(self, position):
-    """A video layer from `position` on layer 1, selected, its label to be
-    typed; its region is drawn on the picture (VIDEO_LAYERS_PLAN.md)."""
+    """A video layer from `position`, selected, its label to be typed; its
+    region is drawn on the picture (VIDEO_LAYERS_PLAN.md). It goes on a layer
+    of its own above any video layer under `position`
+    (cue_kinds.layer_for_new), not over it on the same layer."""
     if not cue_kinds.shown(cue_kinds.VIDEO):
         cue_kinds.set_shown(cue_kinds.VIDEO, True)
         self.timeline_show_videos_button.setChecked(True)
     session.SUBTITLE.selected = subtitles.add_video_layer(
-        position=position, duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
+        position=position, duration=session.CONFIG['default_new_subtitle_duration'] or 3.0,
+        layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, position))
     self.timeline_widget._apply_geometry()
     _added_cue(self)
 

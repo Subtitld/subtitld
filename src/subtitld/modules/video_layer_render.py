@@ -484,6 +484,9 @@ class Job(QObject):
         self.fingerprint = fingerprint
         self.rate = rate
         self.steps = list(steps)      # [(Effect, provider or None, options)]
+        # The pile's entries, as the steps are made of them (steps_of): a
+        # Shapes' keys are found by its entry's uid.
+        self.entries = [dict(item) for item in video_layer_chain.active(cue)]
         self.full = bool(full)
         self.key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
         self.store = video_layer_store.for_media(fingerprint)
@@ -514,6 +517,19 @@ class Job(QObject):
     # ---------------------------------------------------------------- steps
     def start(self):
         threading.Thread(target=self._work, name='video-layer-render', daemon=True).start()
+
+    def _moment_of(self, number, effect, options):
+        """For step `number`, a Shapes whose shapes' keys move: the
+        settings a frame is drawn with (video_layer_builtin.shapes_at);
+        None for a step that is the same every frame."""
+        from subtitld.modules import video_layer_builtin
+        if effect.id != video_layer_builtin.SHAPES or number >= len(self.entries):
+            return None
+        uid = self.entries[number].get('uid')
+        if not video_layer_builtin.shapes_keyed(self.cue, uid):
+            return None
+        start = float(self.cue.get('start') or 0.0)
+        return lambda frame: video_layer_builtin.shapes_at(self.cue, uid, options, frame / self.rate - start)
 
     def _report(self, value, step):
         self.value, self.step = value, step
@@ -595,7 +611,8 @@ class Job(QObject):
                 patches = video_layer_builtin.patches(
                     effect.id, options, width, height, self.first, self.first + count,
                     region=self.cue.get('region'), rate=self.rate, cancelled=lambda: self.stopped,
-                    progress=lambda value, at=step_done: self._report(at + share * value, self.EFFECT))
+                    progress=lambda value, at=step_done: self._report(at + share * value, self.EFFECT),
+                    at=self._moment_of(number, effect, options))
             else:
                 output_dir = os.path.join(self.folder, f'patches{number}')
                 os.makedirs(output_dir)

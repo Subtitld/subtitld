@@ -23,7 +23,9 @@ edited on the preview (interface.video_layer_region), each a solid colour
 with an edge softness of Subtitld's own; anything else in it, an SVG file
 brought in included, is drawn as it is. On a mask, where they are is
 where the layers through it show. It reads no picture either. (Settings
-from before, {'shapes': [...]}, are read as that document.)
+from before, {'shapes': [...]}, are read as that document.) A form's colour
+and a shape's softness may move: keys of the layer's (shape keys, below),
+written into the document for a moment by `shapes_at`.
 
 **Image** ('subtitld/image') lays a picture file from the computer over
 the video, in the layer's region (the whole picture when it has none),
@@ -73,6 +75,8 @@ import hashlib
 import math
 import threading
 from collections import OrderedDict
+
+from subtitld.modules import keyframes
 
 FILL = 'subtitld/fill'
 COLOR, LINEAR, RADIAL = 'color', 'linear', 'radial'
@@ -238,6 +242,106 @@ def paint_shapes(painter, settings, width, height):
     """Shapes drawn with `painter` on a `width` x `height` picture, first to last."""
     from subtitld.modules import video_layer_svg
     video_layer_svg.paint(painter, shapes_settings(settings)['svg'], width, height)
+
+
+# A shape's colour and softness may move (modules.keyframes): keys of the
+# layer's, under 'shapes.<pile entry uid>.<shape's number>.color' and
+# '...softness', the number its place in the document, counted from 0. The
+# shape itself keeps its base values; `shapes_at` writes the keyed ones into
+# the document for a moment. Taking a shape away takes its keys and numbers
+# the later shapes' again (`drop_shape_keys`); one added comes last, so no
+# other moves.
+SHAPE_KEY_ROOT = 'shapes'
+SHAPE_KEYED = ('color', 'softness')
+keyframes.register(f'{SHAPE_KEY_ROOT}.*.*.color', keyframes.COLOR, cues=('video',), label='video_layer.shapes.color')
+keyframes.register(f'{SHAPE_KEY_ROOT}.*.*.softness', keyframes.NUMBER, cues=('video',), clamp=(0.0, MAX_SOFTNESS),
+                   label='video_layer.shapes.softness')
+
+
+def shape_path(uid, index, what):
+    """The key path of shape `index`'s `what` ('color' or 'softness') in pile entry `uid`."""
+    return f'{SHAPE_KEY_ROOT}.{uid}.{int(index)}.{what}'
+
+
+def shape_tracks(cue, uid=None):
+    """{(uid, index, what): path} of the shape keys `cue` holds (of pile
+    entry `uid` only, when given)."""
+    out = {}
+    for path in keyframes.of(cue) or {}:
+        parts = path.split('.')
+        if len(parts) == 4 and parts[0] == SHAPE_KEY_ROOT and parts[2].isdigit() and parts[3] in SHAPE_KEYED \
+                and (uid is None or parts[1] == str(uid)):
+            out[(parts[1], int(parts[2]), parts[3])] = path
+    return out
+
+
+def shapes_keyed(cue, uid=None):
+    """Whether a shape of `cue`'s (of pile entry `uid`, when given) has keys."""
+    return bool(shape_tracks(cue, uid))
+
+
+def shapes_at(cue, uid, settings, into):
+    """Shapes' `settings` of pile entry `uid` as they stand `into` seconds
+    into `cue`: each keyed colour and softness written into its shape;
+    `settings` themselves when none is keyed."""
+    tracks = shape_tracks(cue, uid)
+    if not tracks:
+        return settings
+    from subtitld.modules import video_layer_svg
+    shapes = shapes_of(settings)
+    for (_uid, index, what), path in tracks.items():
+        if index >= len(shapes) or shapes[index].get('kind') == video_layer_svg.OTHER \
+                or (what == 'color' and shapes[index].get('kind') not in SHAPE_KINDS):
+            continue
+        value = keyframes.value_at(cue, path, into)
+        if value is not None:
+            shapes[index][what] = value
+    return with_shapes(settings, shapes)
+
+
+def steps_at(cue, steps, into):
+    """A live pile's steps (`live_settings`) as they stand `into` seconds
+    into `cue`, its shapes' keys worked out."""
+    if not shapes_keyed(cue):
+        return steps
+    from subtitld.modules import video_layer_chain
+    out = []
+    for item, (effect_id, settings) in zip(video_layer_chain.active(cue), steps):
+        if effect_id == SHAPES:
+            settings = shapes_at(cue, item.get('uid'), settings, into)
+        out.append((effect_id, settings))
+    return out
+
+
+def shape_key_part(cue):
+    """What the shapes' keys add to `cue`'s render key: their tracks, of the
+    effects switched on; None when none moves."""
+    from subtitld.modules import video_layer_chain
+    uids = {str(item.get('uid')) for item in video_layer_chain.active(cue) if item.get('id') == SHAPES}
+    animation = keyframes.of(cue) or {}
+    found = {path: animation[path] for (uid, _index, _what), path in shape_tracks(cue).items() if uid in uids}
+    return found or None
+
+
+def drop_shape_keys(cue, uid, index=None):
+    """The keys of shape `index` of pile entry `uid` taken away, the later
+    shapes' numbered one less (all of the entry's shapes' keys, without
+    `index`). Returns the cue."""
+    animation = keyframes.of(cue)
+    if not animation:
+        return cue
+    held = {}
+    for path, track in animation.items():
+        parts = path.split('.')
+        if len(parts) == 4 and parts[0] == SHAPE_KEY_ROOT and parts[1] == str(uid) and parts[2].isdigit():
+            number = int(parts[2])
+            if index is None or number == int(index):
+                continue
+            if number > int(index):
+                path = shape_path(uid, number - 1, parts[3])
+        held[path] = track
+    keyframes.store(cue, held)
+    return cue
 
 
 def fill_image(settings, width, height):
@@ -447,15 +551,29 @@ def with_region(effect_id, settings, region):
 
 
 def patches(effect_id, settings, width, height, first, end, region=None, rate=25.0, cancelled=lambda: False,
-            progress=lambda value: None):
+            progress=lambda value: None, at=None):
     """[(frame, (x, y, w, h), bytes, codec)] of Subtitld's own effect
     `effect_id` for frames `first` up to `end` of a `width` x `height`
     picture; `region`, the layer's, for one drawn in it (Image, Video);
-    `rate`, the frames a second a Video's file is read at."""
+    `rate`, the frames a second a Video's file is read at. `at(frame)`,
+    when given, is the settings a frame is drawn with (shapes whose keys
+    move: `shapes_at`): a picture for each different one."""
     if effect_id in LIVE:
-        settings = with_region(effect_id, settings, region)
-        data = png(live_image([(effect_id, settings)], width, height))
-        return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
+        if at is None:
+            settings = with_region(effect_id, settings, region)
+            data = png(live_image([(effect_id, settings)], width, height))
+            return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
+        made, out = {}, []
+        for number, frame in enumerate(range(first, end)):
+            if cancelled():
+                break
+            now = with_region(effect_id, at(frame), region)
+            marker = repr(now)
+            if marker not in made:
+                made[marker] = png(live_image([(effect_id, now)], width, height))
+            out.append((frame, (0, 0, int(width), int(height)), made[marker], 'png'))
+            progress((number + 1) / max(1, end - first))
+        return out
     if effect_id == VIDEO:
         return video_patches(with_region(effect_id, settings, region), width, height, first, end, rate, cancelled,
                              progress)
@@ -572,17 +690,19 @@ def live(cue):
     return bool(items) and all(item['id'] in LIVE for item in items)
 
 
-def live_settings(cue, previews=True):
+def live_settings(cue, previews=True, into=None):
     """[(effect id, settings)] the preview draws `cue` with, previews
     included (`previews`): each in its light form (an Image's picture by its
-    digest, with the layer's region), so they are quick to compare."""
+    digest, with the layer's region), so they are quick to compare. With
+    `into`, seconds into the cue, as they stand then (`steps_at`: its
+    shapes' keys)."""
     from subtitld.modules import video_layer_chain
     out = []
     for item in video_layer_chain.active(cue):
         settings = (_previewing if previews else {}).get(str(item.get('uid')), item.get('settings'))
         settings = with_region(item['id'], light(item['id'], settings), cue.get('region'))
         out.append((item['id'], settings))
-    return out
+    return out if into is None else steps_at(cue, out, into)
 
 
 def live_image(steps, width, height, frames=None):

@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "Cài đặt tiêu đề",
     "title_panel.transform": "Vị trí và kích thước",
+    "title_panel.margins": "Lề",
     "title_panel.transform_x": "Ngang",
     "title_panel.transform_y": "Dọc",
     "title_panel.transform_rotate": "Xoay",

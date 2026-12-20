@@ -106,33 +106,53 @@ class Property(NamedTuple):
 
 
 _REGISTRY = {}
+# Paths with a '*' for a part of their own (a shape's number, say), each
+# standing for every path that has anything there: 'shapes.*.*.color'.
+WILDCARD = '*'
+_PATTERNS = {}
 
 
 def register(path, type, cues=(), clamp=None, label='', default=None):
     """Say that `path` may be animated and holds values of `type`, and
     `default` where a cue does not say it. Registering a path again
-    replaces what it said."""
+    replaces what it said. A part of `path` that is WILDCARD stands for any
+    one part: the path is a pattern, which `registered` matches the paths
+    of cues against, and which `properties` does not list (it is not a
+    property a cue can be offered, only a family of them)."""
     if type not in TYPES:
         raise ValueError(f'unknown keyframe type {type!r}')
     if not path or any(not part for part in str(path).split('.')):
         raise ValueError(f'bad property path {path!r}')
     found = Property(str(path), type, tuple(cues or ()), tuple(clamp) if clamp else None, label, default)
-    _REGISTRY[found.path] = found
+    (_PATTERNS if WILDCARD in found.path.split('.') else _REGISTRY)[found.path] = found
     return found
 
 
 def unregister(path):
     _REGISTRY.pop(path, None)
+    _PATTERNS.pop(path, None)
+
+
+def _matches(pattern, path):
+    wanted, parts = pattern.split('.'), path.split('.')
+    return len(wanted) == len(parts) and all(want == WILDCARD or want == part for want, part in zip(wanted, parts))
 
 
 def registered(path):
-    """The Property `path` was registered as, or None."""
-    return _REGISTRY.get(path)
+    """The Property `path` was registered as, or None: its own, else that of
+    the first pattern it matches (with `path` as its path)."""
+    found = _REGISTRY.get(path)
+    if found is not None or not isinstance(path, str):
+        return found
+    for pattern, family in _PATTERNS.items():
+        if _matches(pattern, path):
+            return family._replace(path=path)
+    return None
 
 
 def properties(cue_kind=None):
     """The registered properties, those a cue of `cue_kind` may animate when
-    given, in the order they were registered."""
+    given, in the order they were registered (patterns aside)."""
     return [found for found in _REGISTRY.values()
             if cue_kind is None or not found.cues or cue_kind in found.cues]
 

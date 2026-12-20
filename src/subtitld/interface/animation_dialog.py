@@ -17,7 +17,8 @@ Shift keeps the move to one axis), a drag on nothing selects the keys it
 encloses, a double-click puts a key on the nearest curve there. Delete
 takes the selected keys away, Home shows every key, Ctrl+A selects them
 all. The wheel zooms in time (with Ctrl, in value); Shift+wheel or a
-middle drag moves the view. The ruler along the bottom moves the playhead.
+middle drag moves the view. The ruler along the bottom moves the playhead:
+the timeline's own, as dragging it there would.
 
 On the right, the selected key: its time (counted from the cue's start or
 back from its end), its value, how it travels into the next key, and its
@@ -74,7 +75,13 @@ def graphable(path):
 
 def label_of(path):
     found = keyframes.registered(path)
-    return _(found.label) if found and found.label else path
+    label = _(found.label) if found and found.label else path
+    # A shape's colour or softness (modules.video_layer_builtin): which
+    # shape's, by its number in the Shapes editor.
+    parts = str(path).split('.')
+    if found and len(parts) == 4 and parts[0] == 'shapes' and parts[2].isdigit():
+        label = f'{_("video_layer.shapes.kind")} {int(parts[2]) + 1} · {label}'
+    return label
 
 
 def _nice_step(span, pixels, least):
@@ -809,12 +816,27 @@ class AnimationDialog(utils.SimpleDialog):
             timeline.update()
 
     def seek(self, at):
-        player = getattr(self.host, 'preview_panel_player', None)
+        """The playhead `at` seconds into the cue, moved as a drag on the
+        timeline moves it: the timeline's own playhead, and the preview
+        through the timeline's seek, its scrubber showing each place
+        (interface.scrub_frames), so the picture follows the ruler as
+        smoothly as it follows the timeline."""
         moment = float(self.cue['start']) + at
-        if player is not None:
+        timeline = getattr(self.host, 'timeline_widget', None)
+        player = getattr(self.host, 'preview_panel_player', None)
+        if timeline is not None and player is not None:
+            old_x = (session.SUBTITLE.position or 0.0) * timeline.width_proportion
+            session.SUBTITLE.position = moment
+            if (session.CONFIG or {}).get('repeat_activated'):
+                session.REPEAT_DURATION_BUFFER = []
+            timeline.seek.emit(moment)
+            timeline.update_playhead(old_x)
+        elif player is not None:
             player.set_position(moment)
         else:
             session.SUBTITLE.position = moment
+        # Its own playhead at once, not at the next look at the timeline's.
+        self.graph._playhead = at
         self.graph.update()
 
     # --- Playing it -------------------------------------------------------------

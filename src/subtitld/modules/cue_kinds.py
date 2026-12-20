@@ -228,6 +228,20 @@ def layer_numbers(segments):
     return sorted({layer_of(cue) for cue in of_kind(segments, VIDEO)})
 
 
+def layer_for_new(segments, position):
+    """The layer a new video layer starting at `position` goes on: one above
+    every video layer under `position`, so it is laid over them and none is
+    cut short; layer 1 when nothing is there. With no layer left above, the
+    lowest one free at `position`, or the top one."""
+    busy = {layer_of(cue) for cue in of_kind(segments, VIDEO)
+            if float(cue.get('start', 0)) <= position < float(cue.get('end', 0))}
+    if not busy:
+        return 1
+    if max(busy) < MAX_LAYER:
+        return max(busy) + 1
+    return next((layer for layer in range(1, MAX_LAYER + 1) if layer not in busy), MAX_LAYER)
+
+
 def regions_meet(one, other):
     """Whether two regions share any of the picture; a missing region (the
     effect finds its own place) may be anywhere, so it meets every one."""

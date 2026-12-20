@@ -233,6 +233,50 @@ QTest.mouseClick(dialog.graph, Qt.LeftButton, Qt.NoModifier, ruler)
 check('to that moment of the cue', round(session.SUBTITLE.position, 1), 11.5)
 dialog.reject()
 
+print('the ruler drags the timeline\'s own playhead')
+from PySide6.QtCore import QObject, Signal as _Signal
+
+
+class Timeline(QObject):
+    seek = _Signal(float)
+    width_proportion = 10.0
+
+    def __init__(self):
+        super().__init__()
+        self.sought, self.drawn = [], []
+        self.seek.connect(lambda moment: self.sought.append(round(moment, 3)))
+
+    def update_playhead(self, old_x):
+        self.drawn.append((round(old_x, 1), round(session.SUBTITLE.position, 3)))
+
+    def update(self):
+        pass
+
+
+class ScrubHost:
+    def __init__(self):
+        self.timeline_widget = Timeline()
+        self.preview_panel_player = type('P', (), {'set_position': lambda self, m: fails.append('set_position')})()
+
+
+scrub_host = ScrubHost()
+cue = sliding()
+session.SUBTITLE.position = 3.0
+dialog = ad.AnimationDialog(cue, scrub_host)
+dialog.resize(700, 420)
+dialog.graph.resize(600, 320)
+start = QPointF(dialog.graph.to_screen(0.5, 0).x(), dialog.graph.ruler_rect().center().y()).toPoint()
+end = QPointF(dialog.graph.to_screen(2.0, 0).x(), dialog.graph.ruler_rect().center().y()).toPoint()
+QTest.mousePress(dialog.graph, Qt.LeftButton, Qt.NoModifier, start)
+QTest.mouseMove(dialog.graph, end)
+QTest.mouseRelease(dialog.graph, Qt.LeftButton, Qt.NoModifier, end)
+sought = scrub_host.timeline_widget.sought
+check('each place through the timeline\'s seek', (len(sought) >= 2, round(sought[0], 1), round(sought[-1], 1)),
+      (True, 10.5, 12.0))
+check('its playhead drawn where it was and is', scrub_host.timeline_widget.drawn[0], (30.0, sought[0]))
+check('the dialog\'s line there at once', round(dialog.graph._playhead, 1), 2.0)
+dialog.reject()
+
 print('zoom and frame')
 cue = sliding()
 dialog = opened(cue)

@@ -1480,6 +1480,7 @@
     "export_dialog.marks_markers_audacity": "Audacity labels (.txt)",
     "title_panel.settings": "Başlık ayarları",
     "title_panel.transform": "Konum ve boyut",
+    "title_panel.margins": "Kenar boşlukları",
     "title_panel.transform_x": "Yatay",
     "title_panel.transform_y": "Dikey",
     "title_panel.transform_rotate": "Döndürme",

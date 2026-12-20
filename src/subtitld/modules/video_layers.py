@@ -128,6 +128,12 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
                              'keys': {path: animation[path] for path in video_layer_place.REGION_PATHS
                                       + (video_layer_place.ROTATION,) if path in animation},
                              'mask': video_layer_masks.signature(cue, segments, fingerprint, rate, full=full)}
+    # A shape's colour or softness that moves (video_layer_builtin) makes
+    # other frames; one that does not adds nothing, so a key stays as it was.
+    from subtitld.modules import video_layer_builtin
+    moving = video_layer_builtin.shape_key_part(cue)
+    if moving:
+        what['shape_keys'] = moving
     text = json.dumps(what, sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:40]
 
