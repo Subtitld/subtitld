@@ -6,7 +6,7 @@
 #   docker run --rm -v "$PWD":/w -w /w ubuntu:24.04 \
 #       bash .github/scripts/smoke-appimage.sh Subtitld-*.AppImage
 #
-# Works in Debian/Ubuntu (22.04 on) and Fedora images.
+# Works in Debian/Ubuntu (22.04 on), Fedora and openSUSE Tumbleweed images.
 set -euo pipefail
 
 appimage=$(realpath "$1")
@@ -28,6 +28,10 @@ if command -v apt-get > /dev/null; then
     apt-cache show libasound2t64 > /dev/null 2>&1 || t64=
     apt-get install -y -qq xvfb xauth libegl1 libgl1 libfontconfig1 libdbus-1-3 libx11-xcb1 \
         libxkbcommon0 libpulse0 libglib2.0-0$t64 libasound2$t64 weston > /dev/null
+elif command -v zypper > /dev/null; then
+    zypper --non-interactive --quiet install xvfb-run xauth Mesa-libEGL1 Mesa-libGL1 fontconfig \
+        libdbus-1-3 libX11-xcb1 libxkbcommon0 libpulse0 libglib-2_0-0 libgthread-2_0-0 libasound2 \
+        dejavu-fonts which findutils weston > /dev/null
 else
     dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth mesa-libEGL mesa-libGL fontconfig \
         dbus-libs libX11-xcb libxkbcommon pulseaudio-libs glib2 alsa-lib which weston > /dev/null
@@ -60,7 +64,13 @@ for lib in PySide6/Qt/plugins/platformthemes/libqgtk3.so libgtk-3.so.0; do
         exit 1
     fi
 done
-SMOKE_LOG=/tmp/smoke.log bash "$here/smoke.sh" 25 xvfb-run -a /tmp/squashfs-root/AppRun
+# A 24-bit screen, as every desktop has: openSUSE's xvfb-run makes an 8-bit
+# one by default (Debian's and Fedora's are 24-bit), where Qt has no image
+# format for its windows and crashes on the first paint. And a fontconfig
+# that cannot read the system's configuration is one the AppImage should not
+# carry (subtitld.spec).
+SMOKE_LOG=/tmp/smoke.log SMOKE_FAIL_ON='Fontconfig error' bash "$here/smoke.sh" 25 \
+    xvfb-run -a -s '-screen 0 1280x1024x24' /tmp/squashfs-root/AppRun
 
 # The preview's picture: a few seconds of AV1, the format of most YouTube
 # downloads, which PySide6's own FFmpeg shows only with a GPU's help (none
