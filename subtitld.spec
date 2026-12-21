@@ -81,6 +81,13 @@ a = Analysis(
 # PortAudio plays it to the first free card: an HDMI port, on a desktop with
 # PipeWire (issue #59). Every Linux desktop has a libasound.
 #
+# libfontconfig and libfreetype too, also on that excludelist: fontconfig
+# reads the system's own configuration (/etc/fonts), written for the system's
+# version. The build machine's (Ubuntu 22.04's 2.13) cannot read newer ones:
+# on openSUSE Tumbleweed it rejects the rules that say what sans-serif,
+# monospace and emoji are, with 75 errors at every start. Every Linux desktop
+# has both, and a newer one reads the older files.
+#
 # Qt's GTK platform theme (libqgtk3) out, and the GTK it alone brings: it
 # draws the file dialogs with the build machine's GTK, into which GTK then
 # loads the system's own modules (gdk-pixbuf's SVG loader, GIO's gvfs and
@@ -92,7 +99,8 @@ a = Analysis(
 GTK_THEME_ONLY = ('libqgtk3.so', 'libgtk-3.so.0', 'libgdk-3.so.0', 'libepoxy.so.0',
                   'libatk-1.0.so.0', 'libatk-bridge-2.0.so.0', 'libatspi.so.0')
 a.binaries = [entry for entry in a.binaries
-              if os.path.basename(entry[0]) not in ('libstdc++.so.6', 'libgcc_s.so.1', 'libasound.so.2')
+              if os.path.basename(entry[0]) not in ('libstdc++.so.6', 'libgcc_s.so.1', 'libasound.so.2',
+                                                 'libfontconfig.so.1', 'libfreetype.so.6')
               + GTK_THEME_ONLY]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
