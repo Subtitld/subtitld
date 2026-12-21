@@ -202,13 +202,31 @@ def set_value(cue, path, into, value):
 def placement_at(cue, into):
     """(made, laid, turn): the region the cue was made for, the region it is
     laid at `into` seconds from its start and its turn there; None where it
-    is laid as it was made."""
-    if not moves(cue):
+    is laid as it was made, as is one made where its selection is on each
+    frame (modules.video_layer_effects.selects)."""
+    if not moves(cue) or _selects(cue):
         return None
     made, laid, turn = base_region(cue), region_at(cue, into), rotation_at(cue, into)
     if abs(turn) < 1e-9 and all(abs(made[axis] - laid[axis]) < 1e-9 for axis in made):
         return None
     return made, laid, turn
+
+
+def _selects(cue):
+    from subtitld.modules import video_layer_effects
+    return video_layer_effects.selects(cue)
+
+
+def selection_at(cue, into, width, height):
+    """The polygon (four (x, y) pixel corners) of `cue`'s region laid
+    `into` seconds from its start and turned, on a `width` x `height`
+    picture: what an effect working on a selection works on there."""
+    laid, turn = region_at(cue, into), math.radians(rotation_at(cue, into))
+    cx, cy = (laid['x'] + laid['w'] / 2) * width, (laid['y'] + laid['h'] / 2) * height
+    hw, hh = laid['w'] * width / 2, laid['h'] * height / 2
+    cos, sin = math.cos(turn), math.sin(turn)
+    return [(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos) for dx, dy in ((-hw, -hh), (hw, -hh), (hw, hh),
+                                                                              (-hw, hh))]
 
 
 def signature(cue):
@@ -342,12 +360,13 @@ class Placement:
         self.cue = {key: copy.deepcopy(cue.get(key)) for key in ('start', 'end', 'region', 'animation', ROTATION,
                                                                    OPACITY, 'kind', 'role')}
         self.rate = float(rate)
+        self.selects = _selects(cue)
 
     def _into(self, frame):
         return int(frame) / self.rate - float(self.cue.get('start') or 0.0)
 
     def at(self, frame):
-        return placement_at(self.cue, self._into(frame))
+        return None if self.selects else placement_at(self.cue, self._into(frame))
 
     def opacity(self, frame):
         return opacity_at(self.cue, self._into(frame))

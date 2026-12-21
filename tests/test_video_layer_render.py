@@ -75,7 +75,7 @@ check('declared in the manifest', [(e.id, e.name, e.needs_region, e.needs_audio,
       [('subtitld/fill', 'Fill', False, False, False), ('subtitld/shapes', 'Shapes', False, False, False),
        ('subtitld/image', 'Image', False, False, False), ('subtitld/video', 'Video', False, False, False),
        ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
-       ('mock-patch/bright', 'Bright parts', True, False, True)])
+       ('mock-patch/erase', 'Erase', True, False, False), ('mock-patch/bright', 'Bright parts', True, False, True)])
 invert = video_layer_effects.get('mock-patch/invert')
 check('its settings', [f['key'] for f in invert.settings], ['every', 'slow', 'fail', 'outside', 'escape'])
 check('asked with defaults, clamped, and only its own',

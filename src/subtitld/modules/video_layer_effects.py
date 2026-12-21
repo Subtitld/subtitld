@@ -6,8 +6,17 @@ settings as fields the way a `config_schema` has them. Subtitld's own are
 'subtitld/<effect>' (modules.video_layer_builtin), offered first. An effect
 with `"makes": "mask"` is offered to masks only (modules.video_layer_masks):
 a mask is the alpha of its pile's picture.
+
+An effect with `"selection": true` works on a selection that may move
+(text or a thing taken out of the picture): it is made, frame by frame,
+where the layer's region is laid on that frame, turned, or where its mask
+is when it has one, and handed that selection as a mask video
+(`mask_path`). Its patches are laid where they were made: the layer's
+placement chose what it worked on rather than moving what it made
+(`selects`, modules.video_layer_place).
 """
 
+import time
 from dataclasses import dataclass, field
 
 from subtitld.modules.addons import schema as _schema
@@ -25,6 +34,7 @@ class Effect:
     makes_mask: bool = False    # it makes a mask ("makes": "mask"): offered to masks, not picture layers
     builtin: bool = False       # one of Subtitld's own (modules.video_layer_builtin)
     reads_picture: bool = True  # it reads the picture under it (Fill does not)
+    selection: bool = False     # made where the layer's region (or mask) is on each frame ("selection": true)
 
     @property
     def addon(self):
@@ -53,8 +63,36 @@ def available():
                               settings=tuple(effect.get('settings') or ()),
                               needs_region=bool(effect.get('needs_region', True)),
                               needs_audio=bool(effect.get('needs_audio', False)),
-                              makes_mask=effect.get('makes') == 'mask'))
+                              makes_mask=effect.get('makes') == 'mask',
+                              selection=bool(effect.get('selection', False))))
     return out
+
+
+SELECTION_KEPT_SECONDS = 2.0
+_selection_ids = (0.0, frozenset())
+
+
+def selection_ids():
+    """The ids of the effects here that work on a selection, looked up again
+    every few seconds (the preview asks on every frame)."""
+    global _selection_ids
+    found_at, found = _selection_ids
+    now = time.monotonic()
+    if now - found_at > SELECTION_KEPT_SECONDS:
+        try:
+            found = frozenset(effect.id for effect in available() if effect.selection)
+        except Exception:  # no add-on manager yet (a test, the command line)
+            found = frozenset()
+        _selection_ids = (now, found)
+    return found
+
+
+def selects(cue):
+    """Whether video layer `cue` is made where its selection is on each
+    frame: an effect of its pile switched on works on a selection."""
+    from subtitld.modules import video_layer_chain
+    ids = selection_ids()
+    return bool(ids) and any(item.get('id') in ids for item in video_layer_chain.active(cue))
 
 
 def get(effect_id):

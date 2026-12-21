@@ -31,6 +31,7 @@ the layer changes.
 of date (made, but changed since, or a layer below it was), failed.
 """
 
+import copy
 import json
 import logging
 import os
@@ -72,6 +73,17 @@ def region_pixels(region, width, height):
     return [x, y, w, h]
 
 
+def around(pixels, width, height, margin=MARGIN):
+    """[x, y, w, h] of `pixels` ([x, y, w, h]) and `margin` around it,
+    inside the picture, in even numbers."""
+    x, y, w, h = pixels
+    left, top = max(0, x - margin) // 2 * 2, max(0, y - margin) // 2 * 2
+    right, bottom = min(width, x + w + margin), min(height, y + h + margin)
+    w, h = right - left, bottom - top
+    w, h = max(2, w - w % 2), max(2, h - h % 2)
+    return [left, top, min(w, width - left), min(h, height - top)]
+
+
 def frames_rect(region, width, height, margin=MARGIN):
     """[x, y, w, h] of the picture an effect reads: its region and `margin`
     around it, inside the picture, in even numbers; the whole picture for
@@ -79,12 +91,94 @@ def frames_rect(region, width, height, margin=MARGIN):
     pixels = region_pixels(region, width, height)
     if pixels is None:
         return [0, 0, width, height]
-    x, y, w, h = pixels
-    left, top = max(0, x - margin) // 2 * 2, max(0, y - margin) // 2 * 2
-    right, bottom = min(width, x + w + margin), min(height, y + h + margin)
-    w, h = right - left, bottom - top
-    w, h = max(2, w - w % 2), max(2, h - h % 2)
-    return [left, top, min(w, width - left), min(h, height - top)]
+    return around(pixels, width, height, margin)
+
+
+# --------------------------------------------------------------------------- #
+# A selection that may move                                                   #
+# --------------------------------------------------------------------------- #
+def selection_image(cue, matte, frame, rate, width, height):
+    """The selection of layer `cue` at `frame` on a `width` x `height`
+    picture (QImage, Grayscale8, white where it is): its mask's matte when
+    it has one (`matte`), else its region laid there and turned
+    (video_layer_effects: an effect working on a selection)."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QPolygonF
+    width, height = int(width), int(height)
+    if matte is not None:
+        found = matte.image(frame, width, height)
+        if found is None:
+            image = QImage(width, height, QImage.Format_Grayscale8)
+            image.fill(0)
+            return image
+        # An Alpha8 matte's bytes are how much of it there is: the grey levels.
+        alpha = found.convertToFormat(QImage.Format_Alpha8)
+        return QImage(alpha.constBits(), width, height, alpha.bytesPerLine(), QImage.Format_Grayscale8).copy()
+    image = QImage(width, height, QImage.Format_Grayscale8)
+    image.fill(0)
+    into = int(frame) / float(rate) - float(cue.get('start') or 0.0)
+    corners = video_layer_place.selection_at(cue, into, width, height)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(255, 255, 255))
+    painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in corners]))
+    painter.end()
+    return image
+
+
+def write_selection(cue, matte, rate, first, count, width, height, out_path, cancelled=lambda: False,
+                    processes=None):
+    """The selection of layer `cue` on each of `count` frames from `first`,
+    on the whole `width` x `height` picture, as a grey FFV1 video at
+    `out_path` (white where it is). Returns [x, y, w, h], the pixels it
+    covers on any of them, or None where it covers none."""
+    import numpy
+    encoder = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray',
+               '-s', f'{width}x{height}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'gray',
+               str(out_path)]
+    processes = processes if processes is not None else []
+    encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    processes.append(encode)
+    left = top = None
+    right = bottom = 0
+    try:
+        for index in range(count):
+            if cancelled():
+                raise Cancelled()
+            image = selection_image(cue, matte, first + index, rate, width, height)
+            line = image.bytesPerLine()
+            values = numpy.frombuffer(image.constBits(), numpy.uint8, line * height).reshape(height, line)[:, :width]
+            rows, columns = numpy.nonzero(values.any(axis=1))[0], numpy.nonzero(values.any(axis=0))[0]
+            if len(rows):
+                top = rows[0] if top is None else min(top, rows[0])
+                left = columns[0] if left is None else min(left, columns[0])
+                bottom, right = max(bottom, rows[-1] + 1), max(right, columns[-1] + 1)
+            encode.stdin.write(numpy.ascontiguousarray(values).tobytes())
+        encode.stdin.close()
+        if encode.wait(timeout=600) != 0:
+            raise RuntimeError(f'FFmpeg could not write the selection: '
+                               f'{encode.stderr.read().decode(errors="replace")[-400:]}')
+    except BrokenPipeError:
+        raise RuntimeError(f'FFmpeg could not write the selection: {encode.stderr.read().decode(errors="replace")[-400:]}')
+    finally:
+        _kill(encode)
+    if top is None:
+        return None
+    return [int(left), int(top), int(right - left), int(bottom - top)]
+
+
+def crop_video(in_path, out_path, rect, pixel_format, processes=None):
+    """`rect` ([x, y, w, h]) of the FFV1 video at `in_path`, as one at `out_path`."""
+    x, y, w, h = rect
+    command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-i', str(in_path), '-vf',
+               f'crop={w}:{h}:{x}:{y}', '-c:v', 'ffv1', '-pix_fmt', pixel_format, str(out_path)]
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if processes is not None:
+        processes.append(process)
+    _out, error = process.communicate()
+    if process.returncode != 0:
+        raise RuntimeError(f'FFmpeg could not crop the selection: {error.decode(errors="replace")[-400:]}')
 
 
 # --------------------------------------------------------------------------- #
@@ -385,7 +479,7 @@ class Job(QObject):
     def __init__(self, cue, segments, video_path, fingerprint, rate, steps, full=False):
         super().__init__()
         self.cue_id = str(cue.get('id') or '')
-        self.cue = dict(cue)
+        self.cue = copy.deepcopy(dict(cue))
         self.video_path = str(video_path)
         self.fingerprint = fingerprint
         self.rate = rate
@@ -402,6 +496,9 @@ class Job(QObject):
                        video_layer_masks.matte_for(other, segments, rate, self.store, fingerprint, full=full),
                        video_layer_place.placement_for(other, rate))
                       for other in cue_kinds.below(cue, segments) if video_layer_chain.has_effects(other)]
+        # What an effect working on a selection works on, when the layer has a mask: its matte.
+        self.selection_matte = video_layer_masks.matte_for(cue, segments, rate, self.store, fingerprint, full=full) \
+            if any(effect.selection for effect, _provider, _options in self.steps) else None
         # Kept while the project still uses them; the preview render this one replaces goes.
         self.keys_in_use = set(video_layers.keys(segments, fingerprint, rate).values()) if not full else set()
         self.first, self.end = video_layers.frame_range(cue, rate)
@@ -472,8 +569,22 @@ class Job(QObject):
         self.folder = tempfile.mkdtemp(prefix=self.key[:12] + '-', dir=jobs_folder())
         colors = video_layers.picture_colors(self.video_path)
         rect = frames_rect(self.cue.get('region'), width, height)
+        region = region_pixels(self.cue.get('region'), width, height)
         reads = [effect.reads_picture for effect, _provider, _options in self.steps]
         count = self.end - self.first
+        mask_path, selected = None, True
+        if any(effect.selection for effect, _provider, _options in self.steps):
+            # Where the selection is on each frame: the effect reads that area and the selection over it.
+            whole = os.path.join(self.folder, 'selection-whole.mkv')
+            covered = write_selection(self.cue, self.selection_matte, self.rate, self.first, count, width, height,
+                                      whole, cancelled=lambda: self.stopped, processes=self.processes)
+            self._check()
+            if covered is None:
+                selected = False
+            else:
+                rect, region = around(covered, width, height), covered
+                mask_path = os.path.join(self.folder, 'selection.mkv')
+                crop_video(whole, mask_path, rect, 'gray', self.processes)
         frames_path = None
         share = 1.0 / (len(self.steps) + (1 if any(reads) else 0) + 0.2)
         if any(reads):
@@ -493,7 +604,9 @@ class Job(QObject):
         for number, (effect, provider, options) in enumerate(self.steps):
             self._check()
             self._report(done, self.EFFECT)
-            if effect.builtin:
+            if effect.selection and not selected:
+                patches = []    # its selection covers nothing: nothing to work on
+            elif effect.builtin:
                 step_done = done
                 patches = video_layer_builtin.patches(
                     effect.id, options, width, height, self.first, self.first + count,
@@ -506,7 +619,7 @@ class Job(QObject):
                 params = {'effect': effect.effect, 'frames_path': frames_path, 'frames_rect': rect,
                           'start_frame': self.first, 'end_frame': self.first + count, 'fps': self.rate,
                           'width': width, 'height': height, 'colors': colors,
-                          'region': region_pixels(self.cue.get('region'), width, height),
+                          'region': region, 'mask_path': mask_path if effect.selection else None,
                           'audio_path': audio_path if effect.needs_audio else None, 'video_path': self.video_path,
                           'output_dir': output_dir, 'options': options}
                 manifest_path = self._ask_and_wait(number, provider, params, done, share)

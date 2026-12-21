@@ -113,8 +113,8 @@ WebP plugin. Identical patches are stored once, as in the subtitle cache.
 
     request:  {effect, frames_path, frames_rect: [x, y, w, h],
                start_frame, end_frame, fps, width, height, colors,
-               region: [x, y, w, h] | null, audio_path | null,
-               video_path, output_dir, options}
+               region: [x, y, w, h] | null, mask_path | null,
+               audio_path | null, video_path, output_dir, options}
     progress: {value, message}
     result:   {manifest: <output_dir>/patches.json}
 
@@ -136,6 +136,20 @@ whether it needs audio, and its hardware labels (compute). An effect with
 `"makes": "mask"` makes masks (see Masks): it is asked the same way, its
 `frames_path` is the video with no layers laid over it, and only the alpha
 of its patches is used (opaque where the mask is; their colour is not).
+
+An effect with `"selection": true` works on a selection that may move:
+text or a thing taken out of the picture (2026-12-19). It is made where
+the layer's region is laid on each frame (its keys of x, y, width, height
+and turn), or where its mask is when it is linked to one; `mask_path` is
+a grey FFV1 video (`gray`) of the area `frames_rect`, frame for frame with
+`frames_path`, white where the selection is (grey at a feathered or
+antialiased edge). `frames_rect` is the area the selection covers on any
+frame and 32 px around it, `region` that area without the margin. Its
+patches are laid where they were made: the layer's placement chose what
+it worked on and does not move what it made
+(`video_layer_effects.selects`, `video_layer_place.placement_at`). Its
+render key holds its keys, turn and mask. A selection that covers nothing
+makes an empty render without asking the add-on.
 
 What Subtitld takes from an add-on is checked: frames of the layer,
 rectangles inside the picture, PNG or WebP files inside `output_dir`.
