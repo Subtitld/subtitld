@@ -1,0 +1,7 @@
+#!/bin/sh
+# /usr/bin/subtitld of the .deb and .rpm: the bundle in /opt/subtitld, with
+# the AppImage's settings (build-appimage.sh's AppRun says why): Qt's GLX
+# integration off, the desktop portal's file dialogs and colour scheme.
+export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+exec /opt/subtitld/subtitld "$@"

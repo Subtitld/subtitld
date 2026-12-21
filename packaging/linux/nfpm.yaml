@@ -1,0 +1,99 @@
+# Subtitld's .deb and .rpm (nfpm): the PyInstaller bundle the AppImage has,
+# in /opt/subtitld, with the files a desktop needs to know it (launcher,
+# icons, file types, project thumbnails). Built by build-packages.sh, which
+# fills the ${...} from the environment: BUNDLE is the bundle, STAGE the
+# files it makes.
+#
+# What the bundle leaves to the system (subtitld.spec, and what
+# .github/scripts/smoke-appimage.sh installs on a bare system) is what the
+# packages depend on. The .rpm names it by library (soname), so that one
+# package installs on Fedora, openSUSE and the others alike.
+
+name: subtitld
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: none
+release: 1
+section: video
+priority: optional
+maintainer: Jonatã Bolzan Loss <subtitld@subtitld.org>
+vendor: Subtitld
+homepage: https://subtitld.org
+license: GPL-3.0-or-later
+description: |-
+  Create and edit subtitles
+  Subtitld is a subtitle editor: timing on the waveform, transcription,
+  translation, dubbing and burnt-in titles, in 434 formats.
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= ${GLIBC})
+      - libstdc++6 (>= 12)
+      - libgcc-s1
+      - libegl1
+      - libgl1
+      - libfontconfig1
+      - libdbus-1-3
+      - libx11-xcb1
+      - libxkbcommon0
+      - libpulse0
+      - libglib2.0-0t64 | libglib2.0-0
+      - libasound2t64 | libasound2
+      - python3
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_${GLIBC})(64bit)
+      - libstdc++.so.6(GLIBCXX_3.4.29)(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libEGL.so.1()(64bit)
+      - libGL.so.1()(64bit)
+      - libfontconfig.so.1()(64bit)
+      - libdbus-1.so.3()(64bit)
+      - libX11-xcb.so.1()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libpulse.so.0()(64bit)
+      - libglib-2.0.so.0()(64bit)
+      - libgthread-2.0.so.0()(64bit)
+      - libasound.so.2()(64bit)
+      - /usr/bin/python3
+
+# zstd: dpkg and rpm read it on every system new enough for the bundle's
+# glibc (Debian 12, Ubuntu 22.04, Fedora, openSUSE Tumbleweed), and xz takes
+# minutes longer.
+deb:
+  compression: zstd
+rpm:
+  compression: zstd
+  group: Applications/Multimedia
+  signature:
+    # The repository's key (secret LINUX_REPO_GPG_KEY); unsigned without it.
+    key_file: ${RPM_SIGNING_KEY}
+
+# Last in the file: build-packages.sh adds the file types' icons, one by
+# one (the folders are hicolor-icon-theme's), and the repository's entries
+# (subtitld.sources, subtitld.repo and the key) once packaging/linux has the
+# key, so that a package installed by hand gets its updates too.
+contents:
+  - src: ${BUNDLE}
+    dst: /opt/subtitld
+    type: tree
+  - src: ${STAGE}/subtitld
+    dst: /usr/bin/subtitld
+    file_info: {mode: 0755}
+  - src: ${STAGE}/subtitld-thumbnailer
+    dst: /usr/bin/subtitld-thumbnailer
+    file_info: {mode: 0755}
+  - src: ${STAGE}/files/org.subtitld.Subtitld.desktop
+    dst: /usr/share/applications/org.subtitld.Subtitld.desktop
+  - src: ${STAGE}/files/org.subtitld.Subtitld.appdata.xml
+    dst: /usr/share/metainfo/org.subtitld.Subtitld.metainfo.xml
+  - src: ${STAGE}/files/org.subtitld.Subtitld.mime.xml
+    dst: /usr/share/mime/packages/org.subtitld.Subtitld.xml
+  - src: ${STAGE}/files/org.subtitld.Subtitld.thumbnailer
+    dst: /usr/share/thumbnailers/org.subtitld.Subtitld.thumbnailer
+  - src: ${STAGE}/files/subtitld.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/org.subtitld.Subtitld.svg
+  - src: ${STAGE}/files/subtitld.png
+    dst: /usr/share/icons/hicolor/512x512/apps/org.subtitld.Subtitld.png
