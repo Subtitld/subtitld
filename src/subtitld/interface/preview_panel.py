@@ -4,7 +4,7 @@ import time
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QVBoxLayout, QGraphicsScene, QGraphicsView, QFrame, QGraphicsOpacityEffect, QSizePolicy, QRubberBand
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt, QRect, QRectF, QPoint, QPointF, QSize, QMargins, QMarginsF, Signal, QTimer, QEvent, QByteArray, QBuffer, QIODevice
-from PySide6.QtGui import QPainter, QPen, QColor, QFont, QBrush, QImage
+from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QBrush, QImage, QPolygonF
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaMetaData
 from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 
@@ -28,6 +28,7 @@ from subtitld.modules import session
 from subtitld.modules import subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
+from subtitld.modules import appearance
 from subtitld.modules.segment import text_of
     
 
@@ -251,18 +252,28 @@ class PlayerWidget(QWidget):
                                         area.height() * video_rect.height())
                         # Dragged, it follows the pointer; dropped, it stays
                         # where it was let go until it is drawn there.
+                        shift = QPointF()
                         if drag is not None and drag['segment'] is showing:
-                            target.translate(drag['delta'])
+                            shift = drag['delta']
                         elif moved is not None and moved['segment'] is showing and moved['image'] is image:
-                            target.translate(moved['delta'])
+                            shift = moved['delta']
                         elif moved is not None:
                             outer._subtitle_moved = moved = None
+                        target.translate(shift)
                         painter.drawImage(target, image)
-                        outer._subtitle_hit = {'segment': showing, 'rect': target, 'video': QRectF(video_rect), 'image': image}
+                        outer._subtitle_hit = {'segment': showing, 'rect': target, 'video': QRectF(video_rect), 'image': image,
+                                               'shift': QPointF(shift)}
                         if drag is not None:
                             painter.setPen(QPen(QColor('#b8cee0'), 1, Qt.DashLine))
                             painter.setBrush(Qt.NoBrush)
                             painter.drawRect(target)
+                    # The selected subtitle moved or sized off the picture's
+                    # own place and size: the picture as it is drawn on it,
+                    # all around it darkened.
+                    hit = outer._subtitle_hit
+                    if hit is not None and hit['segment'] is session.SUBTITLE.selected \
+                            and outer._media_player.playbackState() != QMediaPlayer.PlayingState:
+                        outer._paint_picture_frame(painter, renderer, hit, at, item_rect, video_rect)
 
                 title_safe_margin_qrect = video_rect - QMarginsF(
                     (session.CONFIG.get('videoplayer', {}).get('safe_margin_title_x', 10) / 100) * video_rect.width(),
@@ -855,6 +866,45 @@ class PlayerWidget(QWidget):
             return True
         return super().eventFilter(obj, event)
 
+    def _paint_picture_frame(widget, painter, renderer, hit, at, item_rect, video_rect):
+        """The picture the subtitle in `hit` is drawn on, where its offset,
+        scale and turn (modules.appearance) carry it: outlined, and all
+        outside it darkened, so a subtitle not where or as big as its style
+        puts it reads as such. Nothing when it is neither moved nor sized."""
+        if video_rect.width() <= 0 or video_rect.height() <= 0:
+            return
+        segment = renderer._at_moment(hit['segment'], at)
+        middle = renderer.middle(hit['segment'])
+        if middle is None:
+            # Read from disk: the middle of what it draws, which a subtitle
+            # half off the picture has clipped.
+            rect = hit['rect']
+            middle = ((rect.center().x() - video_rect.x()) / video_rect.width(),
+                      (rect.center().y() - video_rect.y()) / video_rect.height())
+        else:
+            # Dragged, the picture goes with it.
+            shift = hit.get('shift') or QPointF()
+            middle = (middle[0] + shift.x() / video_rect.width(), middle[1] + shift.y() / video_rect.height())
+        corners = appearance.picture_frame(segment, middle, video_rect.width() / video_rect.height())
+        if corners is None:
+            return
+        frame = QPolygonF([QPointF(video_rect.x() + x * video_rect.width(), video_rect.y() + y * video_rect.height())
+                           for x, y in corners])
+        outside = QPainterPath()
+        outside.setFillRule(Qt.OddEvenFill)
+        outside.addRect(QRectF(item_rect).united(video_rect))
+        outside.addPolygon(frame)
+        outside.closeSubpath()
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 150))
+        painter.drawPath(outside)
+        painter.setPen(QPen(QColor('#b8cee0'), 1, Qt.DashLine))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawPolygon(frame)
+        painter.restore()
+
     # --- placing the subtitle by dragging it ---------------------------------
     def _point_on_item(widget, pos):
         return widget._graphics_video_item.mapFromScene(widget._graphics_view.mapToScene(pos))
@@ -874,7 +924,8 @@ class PlayerWidget(QWidget):
 
     def _subtitle_drag_event(widget, viewport, event):
         """Moves the subtitle on screen with the pointer: its margins from
-        the edge it is aligned to, one undo step per drag. Shift keeps it
+        the edge it is aligned to, or its x and y where it is already moved
+        off its place by them, one undo step per drag. Shift keeps it
         to one axis; a right click lets it go where it was."""
         etype = event.type()
         drag = widget._subtitle_drag
@@ -922,13 +973,21 @@ class PlayerWidget(QWidget):
             from subtitld.interface import keyframe_widgets
             from subtitld.modules import keyframes
             into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
-            place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
-                                              delta.x() / video.width(), delta.y() / video.height(), safe)
             widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'delta': delta}
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()
-            subtitle_position.set_margins(segment, place, into)
+            now = keyframes.resolved(segment, into) if keyframes.animates(segment) else segment
+            x, y = appearance.offset(now)
+            if (x, y) != (0.0, 0.0) or appearance.offset_moves(segment):
+                # Moved off its place already (modules.appearance): its
+                # offset follows the pointer, its margins stay.
+                appearance.set_offset(segment, x + delta.x() / video.width() * 100,
+                                      y + delta.y() / video.height() * 100, into)
+            else:
+                place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
+                                                  delta.x() / video.width(), delta.y() / video.height(), safe)
+                subtitle_position.set_margins(segment, place, into)
             session.set_unsaved(True)
             return True
         return False
