@@ -47,6 +47,9 @@ REQUIRES_python314="
 	lib:libavutil >= 58
 	lib:libjpeg
 	lib:libpng16
+	# GCC 14's or newer, which the compiler that builds it links to: R1/beta6
+	# comes with GCC 13's, where the module does not load.
+	lib:libstdc++ >= 6.0.33
 	lib:libswscale >= 7
 	lib:libz
 	"

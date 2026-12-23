@@ -78,6 +78,9 @@ for the Wav2Lip add-on, without objdetect and features2d. The app looks only
 at the names of the packages an add-on needs, so it never replaces an old
 one: the app's own requirement is what makes pkgman do it.
 
+It also requires GCC 14's libstdc++ or newer. The 4.13.0 did not say so, and
+does not import on an R1/beta6 whose `gcc_syslibs` was never updated.
+
 It is the one long build of the tree. `haiku-build.sh` leaves it out when
 hpkg.subtitld.org already serves the version and revision of the recipe, and
 installs that one.
