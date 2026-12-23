@@ -127,7 +127,28 @@ INSTALL()
 	DESTDIR=$PWD/stage cmake --install build --component python
 	mkdir -p $python/vendor-packages
 	cp -r stage$python/vendor-packages/cv2 $python/vendor-packages/
-	rm -rf $python/vendor-packages/cv2/__pycache__
+
+	# Its loader looks for the module in the folder it was installed to, which
+	# here is haikuporter's, not the package's: beside itself instead, as in
+	# PyPI's wheels. There are no libraries of its own to find.
+	local cv2=$python/vendor-packages/cv2
+	cat > $cv2/config-$pythonVersion.py <<- EOF
+		PYTHON_EXTENSIONS_PATHS = [
+		    os.path.join(LOADER_DIR, 'python-$pythonVersion')
+		] + PYTHON_EXTENSIONS_PATHS
+	EOF
+	echo "BINARIES_PATHS = [] + BINARIES_PATHS" > $cv2/config.py
+
+	# It has to import from anywhere, with all Subtitld asks of it.
+	mkdir moved
+	cp -r $cv2 moved/
+	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD/moved python$pythonVersion -c "
+import cv2
+assert cv2.__file__.startswith('$PWD/moved'), cv2.__file__
+assert cv2.FaceDetectorYN and cv2.dnn_TextDetectionModel_DB and cv2.MSER_create
+assert cv2.CAP_FFMPEG in cv2.videoio_registry.getBackends()
+print('cv2', cv2.__version__, 'imports from', cv2.__file__)
+"
 
 	# What is linked in besides OpenCV.
 	mkdir -p $docDir
@@ -138,13 +159,4 @@ INSTALL()
 	packageEntries $pythonPackage \
 		$prefix/lib/python* \
 		$docDir
-}
-
-TEST()
-{
-	PYTHONPATH=$PWD/stage$prefix/lib/python$pythonVersion/vendor-packages \
-		python$pythonVersion -c "
-import cv2
-assert cv2.FaceDetectorYN and cv2.dnn_TextDetectionModel_DB and cv2.MSER_create and cv2.VideoCapture
-"
 }
