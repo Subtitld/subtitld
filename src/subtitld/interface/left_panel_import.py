@@ -649,6 +649,124 @@ class _SubtitleTracksPanel(_GenericASRPanel):
         widget._list(again=True)
 
 
+class _ScreenTextPanel(_GenericASRPanel):
+    """Panel for the built-in ``screen-text`` engine: the text burned into
+    the video's picture (subtitles, titles, credits, signs), found on the
+    whole frame and read by the OCR add-on installed (modules.screen_text).
+    Shown only while one is. Like a transcription the cues replace the
+    subtitles, or those of the range or selection chosen; their times are
+    the video's own, so only that part of the video is scanned and nothing
+    is shifted."""
+
+    def __init__(widget, provider, parent=None):
+        super().__init__(provider, parent)
+        widget.word_timing_check.setVisible(False)
+        held = widget._options()
+        widget.min_duration_spin = utils.LabeledDoubleSpinBox()
+        widget.min_duration_spin.setRange(0.0, 10.0)
+        widget.min_duration_spin.setDecimals(2)
+        widget.min_duration_spin.setSingleStep(0.1)
+        widget.min_duration_spin.setValue(float(held['min_duration']))
+        widget.min_duration_spin.valueChanged.connect(lambda value: widget._remember('min_duration', value))
+        widget.min_confidence_spin = utils.LabeledDoubleSpinBox()
+        widget.min_confidence_spin.setRange(0.0, 1.0)
+        widget.min_confidence_spin.setDecimals(2)
+        widget.min_confidence_spin.setSingleStep(0.05)
+        widget.min_confidence_spin.setValue(float(held['min_confidence']))
+        widget.min_confidence_spin.valueChanged.connect(lambda value: widget._remember('min_confidence', value))
+        widget.follow_check = QCheckBox()
+        widget.follow_check.setChecked(bool(held['follow_motion']))
+        widget.follow_check.toggled.connect(lambda on: widget._remember('follow_motion', on))
+        widget.fades_check = QCheckBox()
+        widget.fades_check.setChecked(bool(held['fades']))
+        widget.fades_check.toggled.connect(lambda on: widget._remember('fades', on))
+        widget.places_check = QCheckBox()
+        widget.places_check.setChecked(bool(held['places_only']))
+        widget.places_check.toggled.connect(lambda on: widget._remember('places_only', on))
+        for number, field in enumerate((widget.min_duration_spin, widget.min_confidence_spin, widget.follow_check,
+                                        widget.fades_check, widget.places_check), 1):
+            widget.layout().insertWidget(number, field)
+        widget.translate()
+
+    @staticmethod
+    def _options():
+        from subtitld.modules import screen_text
+        held = session.CONFIG.get('transcription', {}).get('screen_text') or {}
+        return dict(screen_text.DEFAULT_OPTIONS, **{key: value for key, value in held.items()
+                                                    if key in screen_text.DEFAULT_OPTIONS})
+
+    def _remember(widget, key, value):
+        session.CONFIG.setdefault('transcription', {}).setdefault('screen_text', {})[key] = value
+
+    def can_start(widget):
+        """Whether there is a video to scan; when there is none, say so,
+        before anything is cleared for the run."""
+        if (session.VIDEO or {}).get('filepath'):
+            return True
+        dialog = utils.SimpleDialog(widget, title=_('import_panel.screen_text_no_video_title'))
+        label = QLabel(_('import_panel.screen_text_no_video'))
+        label.setWordWrap(True)
+        dialog.content.layout().addWidget(label)
+        dialog.reject_button.setVisible(False)
+        dialog.exec()
+        return False
+
+    def transcript(widget):
+        video = (session.VIDEO or {}).get('filepath')
+        if not video:
+            QTimer.singleShot(0, widget.transcript_finished.emit)
+            return
+        scope_range = getattr(widget.window(), '_transcription_scope_range', None)
+        widget._scope_offset = 0.0
+        widget._scope_range = scope_range
+        widget._scope_target = getattr(widget.window(), '_transcription_scope_target', None) if scope_range else None
+        widget._scope_target_parts = []
+        widget.transcript_started.emit()
+        options = widget._options()
+        options['span'] = list(scope_range) if scope_range is not None else None
+        options['language'] = session.SUBTITLE.language or 'en-us'
+        widget.provider.transcribe(video, options['language'], options)
+
+    def _on_finished(widget, segments):
+        scope_range = getattr(widget, '_scope_range', None)
+        if scope_range is not None:
+            first, last = scope_range
+            segments = [segment for segment in segments if first - 1e-6 <= float(segment['start']) < last]
+        if not segments:
+            dialog = utils.SimpleDialog(widget, title=_('import_panel.screen_text_none_title'))
+            label = QLabel(_('import_panel.screen_text_none'))
+            label.setWordWrap(True)
+            dialog.content.layout().addWidget(label)
+            dialog.reject_button.setVisible(False)
+            dialog.exec()
+            widget.transcript_finished.emit()
+            return
+        _GenericASRPanel._on_finished(widget, segments)
+
+    def translate(widget):
+        if not hasattr(widget, 'places_check'):
+            return                                   # the base class's __init__ asks before the fields are there
+        from subtitld.modules import picture_ocr
+        engine = picture_ocr.ocr_provider()
+        widget.info_label.setText(_('import_panel.screen_text_info').format(
+            engine=engine.display_name if engine is not None else 'OCR'))
+        widget.min_duration_spin.setLabel(_('import_panel.screen_text_min_duration'))
+        widget.min_confidence_spin.setLabel(_('import_panel.screen_text_min_confidence'))
+        widget.follow_check.setText(_('import_panel.screen_text_follow'))
+        widget.follow_check.setToolTip(_('import_panel.screen_text_follow_tip'))
+        widget.fades_check.setText(_('import_panel.screen_text_fades'))
+        widget.fades_check.setToolTip(_('import_panel.screen_text_fades_tip'))
+        widget.places_check.setText(_('import_panel.screen_text_places_only'))
+        widget.places_check.setToolTip(_('import_panel.screen_text_places_only_tip'))
+
+
+def _screen_text_readable():
+    """Whether the text on screen can be read here: an OCR add-on is
+    installed to read it, and OpenCV is there to find it."""
+    from subtitld.modules import screen_text
+    return screen_text.available() and _ocr_engine() is not None
+
+
 # Built-in transcription provider IDs whose panels are constructed once
 # at load() time (because they own expensive state we can't afford to
 # discard on `providers_changed`). Empty today: every registered ASR
@@ -833,14 +951,20 @@ def _populate_asr_addons(self):
         # and subtitle tracks, then the real ASR engines by id — the most
         # basic ways to get subtitles in first.
         providers = addons.get_manager().providers_for_task(TASK_ASR_TRANSCRIBE)
-        providers.sort(key=lambda p: ({'import': 0, 'captions': 1, 'subtitles': 2}.get(p.id, 3), p.id))
+        providers.sort(key=lambda p: ({'import': 0, 'captions': 1, 'subtitles': 2, 'screen-text': 3}.get(p.id, 4), p.id))
+        # The text on screen is read by an OCR add-on: offered while one is installed.
+        screen_text_readable = _screen_text_readable()
         for provider in providers:
             if provider.id in _BUILTIN_ASR_IDS:
+                continue
+            if provider.id == 'screen-text' and not screen_text_readable:
                 continue
             panel = previous_panels.pop(provider.id, None)
             if panel is not None and panel.provider is provider:
                 if isinstance(panel, _SubtitleTracksPanel):
                     panel._list(again=True)          # an OCR add-on may have come or gone
+                if isinstance(panel, _ScreenTextPanel):
+                    panel.translate()                # its name, should another OCR add-on read now
                 stack.addWidget(panel)
                 combobox.addItem(provider.id)
                 continue
@@ -852,6 +976,8 @@ def _populate_asr_addons(self):
                 panel = _CaptionsPanel(provider)
             elif provider.id == 'subtitles':
                 panel = _SubtitleTracksPanel(provider)
+            elif provider.id == 'screen-text':
+                panel = _ScreenTextPanel(provider)
             else:
                 panel = _GenericASRPanel(provider)
             panel.transcript_started.connect(lambda: global_panel_import_start_transcription_progress_start(self))
@@ -1165,6 +1291,8 @@ def _label_start_button(self):
             button.setText(_('import_panel.read_captions'))
         elif engine == 'subtitles':
             button.setText(_('import_panel.read_subtitles'))
+        elif engine == 'screen-text':
+            button.setText(_('import_panel.screen_text_read'))
         else:
             button.setText(_('transcription_panel.start_transcription'))
 

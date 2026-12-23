@@ -30,8 +30,9 @@ dependencies = [
     "PySide6>=6.11.2,<6.12",
     "PySideSix-Frameless-Window",
     # Reads the video's frames for speaker portraits, and finds the faces in
-    # them with the bundled YuNet model (modules/face_detection.py), which
-    # OpenCV runs from 4.8 on.
+    # them with the bundled YuNet model (modules/face_detection.py), and the
+    # text on screen with the bundled PP-OCRv3 detector
+    # (modules/screen_text.py), which OpenCV runs from 4.8 on.
     "opencv-python>=4.8",
     "python-docx",
     # Reads and writes USF projects and USFX manifests (modules.xmltree),
