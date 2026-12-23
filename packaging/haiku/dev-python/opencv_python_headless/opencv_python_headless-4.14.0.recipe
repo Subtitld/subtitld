@@ -95,6 +95,9 @@ BUILD()
 	# -fPIC by hand and ENABLE_PIC=OFF, as in HaikuPorts' opencv: CMake's PIE
 	# flags make executables Haiku cannot link.
 	# protobuf (dnn's ONNX reader) is OpenCV's own copy.
+	# No thread pool: a network's layers map and unmap their buffers all the
+	# time, which several threads make far slower on Haiku (YuNet on 4 cores:
+	# 672 ms a picture with threads, 67 ms without). FFmpeg has its own threads.
 	cmake -S . -B build -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=$prefix \
@@ -103,6 +106,7 @@ BUILD()
 		-DBUILD_LIST=core,imgproc,imgcodecs,videoio,dnn,objdetect,features2d,calib3d,flann,video,python3 \
 		$off \
 		-DWITH_FFMPEG=ON \
+		-DWITH_PTHREADS_PF=OFF \
 		-DWITH_JPEG=ON -DBUILD_JPEG=OFF -DWITH_PNG=ON -DBUILD_PNG=OFF -DBUILD_ZLIB=OFF \
 		-DWITH_PROTOBUF=ON -DBUILD_PROTOBUF=ON \
 		-DCPU_BASELINE=SSE3 -DCPU_DISPATCH=SSE4_1,SSE4_2,AVX,FP16,AVX2 \
@@ -150,6 +154,7 @@ import cv2
 assert cv2.__file__.startswith('$PWD/moved'), cv2.__file__
 assert cv2.FaceDetectorYN and cv2.dnn_TextDetectionModel_DB and cv2.MSER_create
 assert cv2.CAP_FFMPEG in cv2.videoio_registry.getBackends()
+assert cv2.getNumThreads() == 1
 print('cv2', cv2.__version__, 'imports from', cv2.__file__)
 "
 

@@ -81,6 +81,10 @@ one: the app's own requirement is what makes pkgman do it.
 It also requires GCC 14's libstdc++ or newer. The 4.13.0 did not say so, and
 does not import on an R1/beta6 whose `gcc_syslibs` was never updated.
 
+It is built without OpenCV's thread pool, which makes networks slower on
+Haiku, not faster: in a virtual machine with 4 cores, finding faces took 672 ms
+a picture with it and 67 ms without.
+
 It is the one long build of the tree. `haiku-build.sh` leaves it out when
 hpkg.subtitld.org already serves the version and revision of the recipe, and
 installs that one.
