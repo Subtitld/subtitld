@@ -268,6 +268,9 @@ class SubtitleRenderer(QObject):
         self.cache = OrderedDict()      # key -> (QRectF of the stage, 0..1, or None; QImage or None)
         self.bytes = 0
         self.last = {}                  # id(segment) -> key of the layer last drawn for it
+        # key -> the cue's own middle, (x, y) fractions of the stage, for
+        # the layers rendered while running (a layer read from disk has none).
+        self.middles = {}
         self.queue = OrderedDict()      # key -> job, waiting
         self.jobs = {}                  # key -> job, of the keys asked for lately (a read from disk may fail)
         self.sent = {}                  # job id -> job, with the helper
@@ -387,6 +390,9 @@ class SubtitleRenderer(QObject):
                 image = QImage(data, header['w'], header['h'], header['w'] * 4,
                                QImage.Format_ARGB32_Premultiplied).copy()
                 layer = (QRectF(x / width, y / height, w / width, h / height), image)
+                middle = header.get('middle')
+                if isinstance(middle, (list, tuple)) and len(middle) == 2:
+                    self.middles[job['key']] = (float(middle[0]) / width, float(middle[1]) / height)
             self.stats['rendered'] += 1
             if self.disk is not None:
                 self.disk.put(job['key'], *layer)
@@ -423,9 +429,15 @@ class SubtitleRenderer(QObject):
                 log.debug('waited %.0f ms for a subtitle layer', self.gaps[-1])
         while self.bytes > RAM_LIMIT and len(self.cache) > 1:
             _key, (_rect, old) = self.cache.popitem(last=False)
+            self.middles.pop(_key, None)
             if old is not None:
                 self.bytes -= old.sizeInBytes()
         self.layer_ready.emit()
+
+    def middle(self, segment):
+        """The middle of the cue last drawn for `segment`, (x, y) fractions
+        of the stage, or None when it is not known."""
+        return self.middles.get(self.last.get(id(segment)))
 
     def warm_up(self):
         """Start the helper and load the style now, before the first

@@ -219,8 +219,9 @@ _POSITION_KEYS = {7: 'top_left', 8: 'top', 9: 'top_right', 4: 'left', 5: 'middle
 _MARGIN_AXES = {'horizontal': 'h', 'vertical': 'v'}
 # The rows of how it is drawn (modules.appearance), each the property it
 # sets and what one of the row's units is of it (opacity and scale shown in
-# percent).
-_DRAWN = {'rotation': (appearance.ROTATION, 1.0), 'opacity': (appearance.OPACITY, 100.0),
+# percent; the offset is in percent of the picture already).
+_DRAWN = {'x': (appearance.X, 1.0), 'y': (appearance.Y, 1.0),
+          'rotation': (appearance.ROTATION, 1.0), 'opacity': (appearance.OPACITY, 100.0),
           'scale': (appearance.SCALE, 100.0)}
 
 
@@ -442,20 +443,21 @@ class FormattingBar(QWidget):
         self.position_menu.addAction(action)
         # Finer than the nine places: margins from the edge it is aligned
         # to, in percent of the picture (also by dragging the subtitle on
-        # the video), a turn, how opaque and how big; each may move.
+        # the video), its middle moved from there, a turn, how opaque and
+        # how big; each may move.
         fine = QWidget()
         form = QGridLayout(fine)
         form.setContentsMargins(8, 2, 8, 6)
         form.setHorizontalSpacing(6)
         form.setVerticalSpacing(4)
         self.place_labels, self.place_spins, self.place_keys = {}, {}, {}
-        for row, (key, suffix) in enumerate((('horizontal', ' %'), ('vertical', ' %'), ('rotation', ' °'),
-                                             ('opacity', ' %'), ('scale', ' %'))):
+        for row, (key, suffix) in enumerate((('horizontal', ' %'), ('vertical', ' %'), ('x', ' %'), ('y', ' %'),
+                                             ('rotation', ' °'), ('opacity', ' %'), ('scale', ' %'))):
             label = QLabel()
             spin = QDoubleSpinBox()
             spin.setObjectName(f'subtitle_formatting_place_{key}')
             spin.setDecimals(1)
-            spin.setSingleStep(0.5 if key in _MARGIN_AXES else 1)
+            spin.setSingleStep(0.5 if key in _MARGIN_AXES or key in ('x', 'y') else 1)
             spin.setSuffix(suffix)
             spin.setKeyboardTracking(False)
             spin.valueChanged.connect(lambda _value=0, k=key: self._set_place(k))
@@ -472,7 +474,8 @@ class FormattingBar(QWidget):
             button.changed.connect(self._margin_keys_changed)
             form.addWidget(button, row, 2)
             self.place_keys[key] = button
-        for key, low, high in (('rotation', -3600, 3600), ('opacity', 0, 100),
+        for key, low, high in (('x', *appearance.OFFSET_RANGE), ('y', *appearance.OFFSET_RANGE),
+                               ('rotation', -3600, 3600), ('opacity', 0, 100),
                                ('scale', appearance.SCALE_RANGE[0] * 100, appearance.SCALE_RANGE[1] * 100)):
             self.place_spins[key].blockSignals(True)
             self.place_spins[key].setRange(low, high)
@@ -789,8 +792,9 @@ class FormattingBar(QWidget):
 
     @staticmethod
     def _drop_drawn(segment):
-        """Opacity and scale back to 1, and their keys and the turn's gone."""
-        for key in (appearance.OPACITY, appearance.SCALE):
+        """Opacity and scale back to 1, not moved, and their keys and the
+        turn's gone."""
+        for key in (appearance.OPACITY, appearance.SCALE, 'offset'):
             segment.pop(key, None)
         appearance.drop_keys(segment)
 

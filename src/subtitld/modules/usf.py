@@ -93,6 +93,10 @@ SUBTITLDCC_WRITING = 'subtitldcc:writing'
 # How opaque and how big it is drawn (modules.appearance), when not 1.
 SUBTITLDCC_OPACITY = 'subtitldcc:opacity'
 SUBTITLDCC_SCALE = 'subtitldcc:scale'
+# How far its middle is moved from where its place and margins put it, in
+# percent of the picture's width and height, right and down, when not 0.
+SUBTITLDCC_X = 'subtitldcc:x'
+SUBTITLDCC_Y = 'subtitldcc:y'
 # A subtitle timed word by word (modules.segment) is a <karaoke>, each piece
 # after a <k t="…"/> giving its length in milliseconds, a <k> with no text
 # after it a pause, as USF has it. How a piece lights up and the level it
@@ -689,7 +693,8 @@ class USFReader():
             subtitle['bidi'] = element.attrs[SUBTITLDCC_BIDI]
         if element.attrs.get(SUBTITLDCC_WRITING) in subtitld_position.WRITING_MODES:
             subtitle['writing'] = element.attrs[SUBTITLDCC_WRITING]
-        for key, attribute in ((appearance.OPACITY, SUBTITLDCC_OPACITY), (appearance.SCALE, SUBTITLDCC_SCALE)):
+        for key, attribute in ((appearance.OPACITY, SUBTITLDCC_OPACITY), (appearance.SCALE, SUBTITLDCC_SCALE),
+                               (appearance.X, SUBTITLDCC_X), (appearance.Y, SUBTITLDCC_Y)):
             if element.attrs.get(attribute):
                 appearance.store(subtitle, key, element.attrs[attribute])
         if element.attrs.get(SUBTITLDCC_LOOK):
@@ -1186,6 +1191,9 @@ class USFWriter():
             new_sub[SUBTITLDCC_OPACITY] = f'{appearance.opacity(subtitle):g}'
         if text_override is None and appearance.scale(subtitle) != 1.0:
             new_sub[SUBTITLDCC_SCALE] = f'{appearance.scale(subtitle):g}'
+        for attribute, amount in zip((SUBTITLDCC_X, SUBTITLDCC_Y), appearance.offset(subtitle)):
+            if text_override is None and amount:
+                new_sub[attribute] = f'{amount:g}'
         if text_override is None and subtitld_look.of(subtitle):
             new_sub[SUBTITLDCC_LOOK] = json.dumps(subtitld_look.of(subtitle), separators=(',', ':'), sort_keys=True)
         kind = cue_kinds.kind_of(subtitle)
