@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal  # noqa: E402
 
-from subtitld.modules import keyframes, markup, position, session, tracking  # noqa: E402
+from subtitld.modules import appearance, keyframes, markup, position, session, tracking  # noqa: E402
 from subtitld.modules import screen_text  # noqa: E402
 
 fails = []
@@ -140,6 +140,14 @@ def margin_at(cue, axis, into):
     return position.as_percent(getattr(position.at(cue, into), axis))
 
 
+OFFSET_PATHS = {'h': appearance.X, 'v': appearance.Y}
+
+
+def offset_at(cue, axis, into):
+    """Its x ('h') or y ('v') offset, in percent of the picture."""
+    return float(keyframes.value_at(cue, OFFSET_PATHS[axis], into) or 0.0)
+
+
 def main():
     if not shutil.which('ffmpeg') or not os.path.isfile(FONT) or not screen_text.available():
         print('SKIP: needs ffmpeg with drawtext, DejaVu Sans Bold and OpenCV')
@@ -180,26 +188,31 @@ def main():
         near('top left: across margin (%)', margin_at(cue, 'h', 0), 60 / W * 100, 1.0)
         near('top left: down margin (%)', margin_at(cue, 'v', 0), 50 / H * 100, 1.5)
 
-    # The moving lines' keys follow the drawn paths within 1 % of the picture.
+    # The moving lines' x and y keys follow the drawn paths within 1 % of the
+    # picture (right and down count up), and their margins stay as at their
+    # first frame.
     for text, keypad, first, axis, speed, size, sign in (
-            ('Sliding title', 1, 4.5, 'h', SLIDE_SPEED, W, 1), ('Directed by Someone', 2, 8.0, 'v', SCROLL_SPEED, H, 1)):
+            ('Sliding title', 1, 4.5, 'h', SLIDE_SPEED, W, 1), ('Directed by Someone', 2, 8.0, 'v', SCROLL_SPEED, H, -1)):
         cue = cue_for(cues, first, keypad)
         if not cue or not tracking.tracked(cue):
             continue
-        check(f'{text}: keyed', keyframes.animates(cue, position.MARGIN_PATHS[axis]), True)
+        check(f'{text}: x/y keyed', keyframes.animates(cue, OFFSET_PATHS[axis]), True)
+        check(f'{text}: margins not keyed', any(keyframes.animates(cue, path) for path in position.MARGIN_PATHS.values()),
+              False)
         check(f'{text}: tracker', tracking.of(cue)['tracker'], 'screen-text')
         worst = 0.0
         duration = cue['end'] - cue['start']
-        base = margin_at(cue, axis, 0.0)
+        base = offset_at(cue, axis, 0.0)
+        near(f'{text}: no offset at its first frame (%)', round(base, 3), 0.0, 0.5)
         for step in range(0, int(duration * RATE)):
             into = step / RATE
             want = sign * speed * into / size * 100
-            got = margin_at(cue, axis, into) - base
+            got = offset_at(cue, axis, into) - base
             worst = max(worst, abs(got - want))
         near(f'{text}: worst miss of the drawn path (% of the picture)', round(worst, 3), 0.0, 1.0)
         other = 'v' if axis == 'h' else 'h'
-        if keyframes.animates(cue, position.MARGIN_PATHS[other]):
-            drift = max(abs(margin_at(cue, other, s / RATE) - margin_at(cue, other, 0.0))
+        if keyframes.animates(cue, OFFSET_PATHS[other]):
+            drift = max(abs(offset_at(cue, other, s / RATE) - offset_at(cue, other, 0.0))
                         for s in range(int(duration * RATE)))
             near(f'{text}: still across the other way (%)', round(drift, 3), 0.0, 1.0)
 

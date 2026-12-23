@@ -36,9 +36,10 @@ middle is in on its first frame is its place (keypad numbers: 7 8 9 top,
 (`places_only` keeps just the nine places). Text that moves or grows by
 more than MOVE_SHARE of the picture over the cue is given a 'tracking'
 (modules.tracking) made from the boxes followed, tracker 'screen-text',
-the cue's first frame its reference, linked to the margins as a tracked
-cue is (and to the scale when it grows), so it moves as the text did and
-can be relinked or baked like any other track. With `fades`, a line's
+the cue's first frame its reference, linked to its x and y offset
+(modules.appearance) on top of the first frame's margins (and to the scale
+when it grows), so it moves as the text did and can be relinked or baked
+like any other track. With `fades`, a line's
 contrast with what is around it gives keys on the opacity where it fades
 in or out.
 
@@ -67,7 +68,7 @@ except Exception:  # optional: not packaged on some platforms
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
-from subtitld.modules import markup, position, session, tracking
+from subtitld.modules import appearance, markup, position, session, tracking
 
 log = logging.getLogger(__name__)
 
@@ -1156,7 +1157,9 @@ def cue_of(lines, texts, size, rate, options):
             sizes = [math.sqrt(s[3] * s[4]) for s in steady]
             grown = (max(sizes) - min(sizes)) / max(min(sizes), 1e-9)
         if moved > MOVE_SHARE or grown > GROW_SHARE:
-            links = list(tracking.DEFAULT_LINKS)
+            # The move is the subtitle's x and y (modules.appearance), on
+            # top of the place and margins of its first frame, which stay.
+            links = [{'channel': 'x', 'property': appearance.X}, {'channel': 'y', 'property': appearance.Y}]
             if grown > GROW_SHARE:
                 links.append({'channel': 's', 'property': 'scale'})
             box = [samples[0][1] - samples[0][3] / 2, samples[0][2] - samples[0][4] / 2, samples[0][3], samples[0][4]]
