@@ -42,7 +42,8 @@ of premultiplied ARGB32, w × h, rows w × 4 bytes long):
 
     {"hello": {"views": 3}}
     {"ready": true}                                    a page is ready, once
-    {"id": 7, "rect": [x, y, w, h] or null, "w": …, "h": …, "bytes": …}
+    {"id": 7, "rect": [x, y, w, h] or null, "w": …, "h": …, "bytes": …,
+     "middle": [x, y] or null}                          the cue's own middle, unclipped
 """
 
 import json
@@ -299,8 +300,8 @@ def main():
             if rect is None:
                 send({'id': job['id'], 'rect': None})
             else:
-                send({'id': job['id'], 'rect': rect, 'w': crop.width(), 'h': crop.height(), 'bytes': len(data)},
-                     data)
+                send({'id': job['id'], 'rect': rect, 'w': crop.width(), 'h': crop.height(), 'bytes': len(data),
+                      'middle': answer.get('middle')}, data)
             self.worker.schedule()
 
     class Worker(QObject):

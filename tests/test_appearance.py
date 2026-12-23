@@ -38,11 +38,12 @@ def near(name, got, want, within=1e-3):
 
 print('registered')
 found = {p.path: p for p in kf.properties('subtitle')}
-check('the three, as numbers and an angle', [(path, found[path].type) for path in appearance.PATHS],
-      [('opacity', 'number'), ('scale', 'number'), ('position.rotate.z', 'angle')])
+check('the five, as numbers and an angle', [(path, found[path].type) for path in appearance.PATHS],
+      [('opacity', 'number'), ('scale', 'number'), ('position.rotate.z', 'angle'), ('offset.x', 'number'),
+       ('offset.y', 'number')])
 plain = {'start': 0.0, 'end': 2.0, 'text': 'Plain'}
 check('a subtitle that says none: the defaults', [kf.value_at(plain, path, 1.0) for path in appearance.PATHS],
-      [1.0, 1.0, 0.0])
+      [1.0, 1.0, 0.0, 0.0, 0.0])
 check('nothing drawn differently', appearance.drawn(plain), None)
 appearance.store(plain, appearance.OPACITY, 0.5)
 appearance.store(plain, appearance.SCALE, 1.0)
@@ -52,7 +53,7 @@ check('clamped', appearance.scale(plain), appearance.SCALE_RANGE[1])
 plain.pop('scale')
 fading = dict(plain, animation={'opacity': [{'t': 0, 'value': 0.0}, {'t': 1.0, 'value': 1.0}]})
 near('keyed: half way, half', kf.value_at(fading, 'opacity', 0.5), 0.5)
-check('as drawn at a moment', appearance.drawn(kf.resolved(fading, 0.5)), {'opacity': 0.5, 'scale': 1.0})
+check('as drawn at a moment', appearance.drawn(kf.resolved(fading, 0.5)), {'opacity': 0.5, 'scale': 1.0, 'x': 0.0, 'y': 0.0})
 
 print('the position menu')
 session.SUBTITLE.segments = []
@@ -86,7 +87,8 @@ print('the preview')
 from subtitld.interface import subtitle_renderer
 renderer = subtitle_renderer.SubtitleRenderer.__new__(subtitle_renderer.SubtitleRenderer)
 renderer.keyframes = subtitle_renderer.KEYFRAMES_EXACT
-check('at a moment', appearance.drawn(renderer._at_moment(dict(fading, start=0.0), 0.25)), {'opacity': 0.25, 'scale': 1.0})
+check('at a moment', appearance.drawn(renderer._at_moment(dict(fading, start=0.0), 0.25)),
+      {'opacity': 0.25, 'scale': 1.0, 'x': 0.0, 'y': 0.0})
 host = (Path(__file__).resolve().parents[1] / 'src/subtitld/subtitle_styles/host.js').read_text()
 check('the page draws them', 'job.appearance' in host and 'style.opacity' in host, True)
 
