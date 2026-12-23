@@ -42,6 +42,7 @@ REQUIRES_python314="
 	cmd:python$pythonVersion
 	# FFmpeg 6, as Qt Multimedia's: HaikuPorts has 4.2 and 8 as well.
 	lib:libavcodec >= 60
+	lib:libavdevice >= 60
 	lib:libavformat >= 60
 	lib:libavutil >= 58
 	lib:libjpeg
@@ -58,6 +59,7 @@ BUILD_REQUIRES="
 	haiku_devel
 	numpy_$pythonPackage
 	devel:libavcodec >= 60
+	devel:libavdevice >= 60
 	devel:libavformat >= 60
 	devel:libavutil >= 58
 	devel:libjpeg
@@ -110,7 +112,7 @@ BUILD()
 		-DOPENCV_GENERATE_PKGCONFIG=OFF
 
 	# A build without video or images would still succeed: stop here instead.
-	grep -q "define HAVE_FFMPEG" build/cvconfig.h
+	grep -q -- "-DHAVE_FFMPEG" build/build.ninja
 	grep -q "define HAVE_JPEG" build/cvconfig.h
 	grep -q "define HAVE_PNG" build/cvconfig.h
 
