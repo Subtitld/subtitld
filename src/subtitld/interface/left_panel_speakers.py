@@ -4,7 +4,7 @@ import logging
 
 try:
     import cv2
-except Exception:  # optional: not packaged on some platforms (e.g. Haiku)
+except Exception:  # optional: a platform may not package it
     cv2 = None
 import numpy as np
 
