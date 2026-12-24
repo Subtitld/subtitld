@@ -12,7 +12,7 @@ too). Without one, the dialog says which to install instead.
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QProgressBar
+from PySide6.QtWidgets import QComboBox, QLabel, QProgressBar
 
 from subtitld.interface import utils
 from subtitld.interface import translation
@@ -26,6 +26,9 @@ class EngineComboBox(utils.LabeledComboBox):
 
     def __init__(widget, parent=None):
         super().__init__(parent=parent)
+        # A long name does not widen the panel it is in.
+        widget.combobox.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        widget.combobox.setMinimumContentsLength(10)
         widget.activated.connect(widget._choose)
         widget.refresh()
 
