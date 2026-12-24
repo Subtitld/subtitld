@@ -424,6 +424,77 @@ snap, Flatpak, AUR, Windows (portable, installer, MSIX), macOS, Haiku.
 Built and tried locally first (Docker, the Haiku VM), CI only for what
 needs it. `--video-check` proves it in each.
 
+*Done 2026-12-24 as far as this machine goes.* Windows, macOS and the real
+snap are built only by CI, which has not run: the branch is not pushed.
+
+One script builds the library everywhere,
+`packaging/video-engine/build.sh` (the compiler says for which system:
+Linux, Windows with MinGW, macOS, Haiku), and `library.py` finds it beside
+itself in every package. It is always built against the FFmpeg the
+package's Qt already uses, so there is still one copy (decision 4):
+
+| Package | Its FFmpeg | How the library gets in | Tried here |
+|---|---|---|---|
+| AppImage, .deb, .rpm | ours, 7.1.5 with dav1d (`packaging/qt-ffmpeg`, which keeps its headers now) | built after PyInstaller, straight into the bundle (`build-appimage.sh`) | AppImage built in an Ubuntu 22.04 container as CI does, then its smoke test on Ubuntu 22.04 and 24.04, Debian 13 and Fedora; the .deb installed on Ubuntu 22.04 and Debian 13 and the .rpm on Fedora, in clean containers: AV1 and H.264 on both players |
+| snap | the same | the same lines, in the part's build (`snap/snapcraft.yaml`) | no LXD here, so not the snap itself: the recipe's own lines in an Ubuntu 22.04 container, with core22's Python 3.10; AV1 and H.264 on both players |
+| Flatpak | the runtime's, 7.1 | built in the manifest, pkg-config | built with flatpak-builder; the check run inside its sandbox: AV1 and H.264 on both players |
+| AUR | Arch's | built in `build()`, pkg-config; the package is per architecture now | built by `aur-build.sh` in an Arch container (its FFmpeg is libavcodec 63 already); namcap has nothing new to say once glibc is named; AV1 and H.264 on both players |
+| Windows (portable, installer, MSIX) | PySide6's DLLs | MinGW links to the DLLs themselves, its threads linked in; built after PyInstaller, before the three are packed | cross-compiled here and run under Wine against PySide6's Windows DLLs: every call of the library answers (frames by time, sound, tags, a PNG, a name with accents). Not the app |
+| macOS | PySide6's dylibs | built before PyInstaller, which rewrites its paths and signs it | nothing: no Mac here |
+| Haiku | Haiku's 6.1, the one Qt uses there | the recipe builds and installs it | package built in an R1/beta6 VM by `haiku-build.sh`; installed, it plays H.264, AV1 and VP9 on both players, off-screen and on Haiku's own screen |
+| pip | PySide6's | not at all: the wheel stays pure Python, the preview stays on QMediaPlayer | - |
+
+What makes that hold:
+- **The package's FFmpeg and no other.** On Linux the bundles' library
+  carries the path to `PySide6/Qt/lib` in itself, in the old form that is
+  looked along before `LD_LIBRARY_PATH` (`DT_RPATH`). Debian 13 has an
+  FFmpeg 7.1 of its own with the same file names: with it installed, the
+  AppImage's library still took the AppImage's (the smoke tests look).
+  On Windows `library.py` loads PySide6's FFmpeg DLLs by their path first.
+- **Headers for PySide6's FFmpeg**, which ships none
+  (`packaging/video-engine/ffmpeg_headers.py`): out of the FFmpeg source
+  pinned in `packaging/qt-ffmpeg/build-linux.sh`, same version. Checked
+  against an installed 7.1: the same files. The build script refuses
+  headers of one FFmpeg with the libraries of another.
+- **`subtitld --video-check`** plays its videos with both players now
+  (`qt` or `engine` asks for one). The engine's part goes through the
+  whole of it, `Player` on the library: it fails without the library, when
+  the library was built for another FFmpeg than the one it runs on, under
+  ten frames in three seconds, on times that do not rise, or on a picture
+  of one colour. `.github/scripts/video-check.sh` makes the clips with the
+  package's own `ffmpeg` and runs it, for every package's smoke test
+  (VP9 where that `ffmpeg` writes no H.264: Haiku's).
+  `tests/test_video_check.py`.
+- The three engine suites pass on the library built for FFmpeg 8.0 (this
+  machine's) and for PySide6's 7.1. The library has now been built
+  against libavcodec 60 (Haiku), 61, 62 and 63 (Arch).
+
+Found on the way, and fixed here: **three lines that Python 3.10 cannot
+read**, and the snap's Python is core22's 3.10. Two in `layouts/lines.py`
+(a backslash inside an f-string's braces), on master since 12 December,
+after 26.12: read when Subtitld starts, so a snap built from master does
+not start. One in `theme_check.py` (a third level of quotes inside an
+f-string), there since November and in the 26.12 snap, where
+`--check-theme` fails. The whole of `src/` compiles on 3.10 again.
+
+What M4 leaves:
+- **CI has not run.** Windows and macOS as whole apps, the real snap, and
+  Haiku and the rest on GitHub's machines. The macOS part was written
+  without a Mac to try a line of it.
+- **AV1 on Windows and macOS** still needs a GPU, on both players:
+  PySide6's FFmpeg there has no software AV1 decoder. The checks there
+  play H.264 only. Ours to change once the FFmpeg is ours to choose (M5).
+- **pip** has no library. For M5: a wheel per system, or pip stays on
+  QMediaPlayer.
+- **AUR**: when Arch moves to an FFmpeg with other file names, the
+  installed library stops loading until the package is rebuilt, and the
+  preview is QMediaPlayer's until then. After M5 that would be no preview.
+- **Where Qt's player is only reported** (Windows, macOS, Haiku in CI):
+  it was never checked on those runners before, so a failure there is a
+  warning, not the build's.
+- The engine's test suites were not run on Windows or Haiku, only the
+  check above and the call-by-call one.
+
 **M5. On by default.** One release with the old player still behind the
 switch. Then QMediaPlayer, `video_frames.py` and the workarounds go; if
 nothing else uses it by then, QtMultimedia leaves the packages.
@@ -451,10 +522,11 @@ mapping.
 
 ## Risks and unknowns
 
-- **Not checked yet:** which FFmpeg version the Flatpak runtime and Haiku
-  have; where the headers and import libraries for PySide6's 7.1 come from
-  on Windows and macOS (a build of our own, as `packaging/qt-ffmpeg`, may
-  be needed there).
+- ~~Not checked yet: which FFmpeg the Flatpak runtime and Haiku have;
+  where the headers and import libraries for PySide6's 7.1 come from on
+  Windows and macOS.~~ M4: the runtime has 7.1, Haiku 6.1 (Qt's there);
+  the headers come from the pinned FFmpeg source, and no import library
+  is needed (MinGW links to the DLLs).
 - **The GIL.** PERFORMANCE.md found Qt's image calls from a Python thread
   stall the GUI. The compositor must avoid them; M0 measures it.
 - **Pacing.** A timer on the GUI thread is as late as the GUI thread is.

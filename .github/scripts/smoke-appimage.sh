@@ -72,17 +72,24 @@ done
 SMOKE_LOG=/tmp/smoke.log SMOKE_FAIL_ON='Fontconfig error' bash "$here/smoke.sh" 25 \
     xvfb-run -a -s '-screen 0 1280x1024x24' /tmp/squashfs-root/AppRun
 
+# The video engine's library: in, and finding the AppImage's own FFmpeg
+# (PySide6's place), not a system's of the same version.
+internal=/tmp/squashfs-root/usr/bin/subtitld/_internal
+engine=$internal/subtitld/modules/video_engine/libsubtitldvideo.so
+[ -f "$engine" ] || { echo "::error::the video engine's library is not in the AppImage"; exit 1; }
+while read -r name _ path _; do
+    case $name in libav*|libsw*) ;; *) continue ;; esac
+    if [ "$(dirname "$(realpath -m "$path")")" != "$(realpath "$internal/PySide6/Qt/lib")" ]; then
+        echo "::error::the video engine's library takes $name from $path, outside the AppImage"
+        exit 1
+    fi
+done < <(ldd "$engine")
 # The preview's picture: a few seconds of AV1, the format of most YouTube
 # downloads, which PySide6's own FFmpeg shows only with a GPU's help (none
-# here), and of H.264, made with the AppImage's ffmpeg and played with its Qt.
-internal=/tmp/squashfs-root/usr/bin/subtitld/_internal
-clip() {
-    LD_LIBRARY_PATH=$internal "$internal/ffmpeg" -hide_banner -loglevel error -y \
-        -f lavfi -i testsrc2=size=320x180:rate=25 -t 4 "$@"
-}
-clip -c:v libaom-av1 -cpu-used 8 -row-mt 1 /tmp/av1.mkv
-clip -c:v libx264 -pix_fmt yuv420p /tmp/h264.mp4
-QT_QPA_PLATFORM=offscreen /tmp/squashfs-root/AppRun --video-check /tmp/av1.mkv /tmp/h264.mp4
+# here), and of H.264, made with the AppImage's ffmpeg and played with both
+# of the preview's players, Qt's and the video engine.
+FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required \
+    bash "$here/video-check.sh" /tmp/clips /tmp/squashfs-root/AppRun
 
 # And on Wayland, with weston as a headless desktop. A window Qt cannot make
 # there leaves the app running, so its output is checked as well.

@@ -5,7 +5,8 @@
 # a newer libva and libstdc++ than the AppImage carries), and the picture of an AV1 video never shows. The same
 # FFmpeg, 7.1.5 (PySide6 6.11's), built with dav1d (VideoLAN's AV1 decoder) as the snap's qt-ffmpeg part
 # (snap/snapcraft.yaml) is: only the libraries Qt's FFmpeg plugin links, and only what they need, so no VAAPI or
-# TLS. It decodes in software, everywhere.
+# TLS. It decodes in software, everywhere. Its headers are kept beside the libraries (include/): the video
+# engine's own library is built against it (packaging/video-engine/build.sh).
 #
 #   packaging/qt-ffmpeg/build-linux.sh            # → packaging/qt-ffmpeg/dist/linux-x86_64/
 #
@@ -42,6 +43,7 @@ for lib in avcodec avformat avutil swresample swscale; do
     cp -L "$WORK/install/usr/lib/$soname" "$OUT/$soname"
 done
 strip --strip-unneeded "$OUT"/lib*.so.*
+cp -r "$WORK/install/usr/include" "$OUT/include"
 dav1d=$(ldd "$OUT/libavcodec.so."* | awk '/libdav1d/ {print $3}')
 cp -L "$dav1d" "$OUT/"
 cp COPYING.LGPLv2.1 "$OUT/licenses/ffmpeg.txt"

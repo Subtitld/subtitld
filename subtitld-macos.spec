@@ -33,6 +33,15 @@ if os.path.isfile(os.path.join(libdatachannel_dir, 'libopus.0.dylib')):
 else:
     print('WARNING: no libopus in', libdatachannel_dir, '- the voice call will be off')
 
+# The video engine's library (packaging/video-engine/build.sh builds it against PySide6's own FFmpeg, where pip
+# put it): beside the engine's modules, where modules/video_engine/library.py looks. PyInstaller points it at the
+# FFmpeg in the app, as it does every library it takes in. Without it the preview stays on Qt's player.
+video_engine = os.path.join('packaging', 'video-engine', 'dist', 'macos-arm64', 'libsubtitldvideo.dylib')
+if os.path.isfile(video_engine):
+    binaries_list.append((video_engine, 'subtitld/modules/video_engine'))
+else:
+    print('WARNING: no', video_engine, '- the preview will not have the video engine')
+
 a = Analysis(
     ['src/subtitld/__main__.py'],
     pathex=[],

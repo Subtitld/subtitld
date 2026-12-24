@@ -1,38 +1,103 @@
 #!/bin/sh
-# Builds the video engine's decoder (subtitld_video.c) for Linux.
+# Builds the video engine's decoder (subtitld_video.c): for Linux, Haiku,
+# macOS and Windows (MinGW's gcc, from Git's bash), whichever the compiler
+# builds for.
 #
 #   packaging/video-engine/build.sh [OUTPUT]
 #
-# OUTPUT defaults to src/subtitld/modules/video_engine/libsubtitldvideo.so,
-# where a checkout run from source finds it (library.py).
+# OUTPUT defaults to the library's place in a checkout run from source,
+# src/subtitld/modules/video_engine/ (libsubtitldvideo.so, .dylib on macOS,
+# subtitldvideo.dll on Windows): beside library.py, which looks for it
+# there in every package too.
 #
 # It links to the FFmpeg that pkg-config finds; PKG_CONFIG_PATH picks
-# another. For an FFmpeg with no .pc files (PySide6's own, in
-# PySide6/Qt/lib), give its headers and its libraries:
+# another. For an FFmpeg with no .pc files (PySide6's own, or the one a
+# package puts in its place), give its headers and the folder of its
+# libraries, which are then linked to by file:
 #
 #   FFMPEG_INCLUDE=/path/to/ffmpeg-7.1/include FFMPEG_LIBDIR=.../PySide6/Qt/lib build.sh
+#
+# RPATH: where the library looks for its FFmpeg first when it is loaded
+# ($ORIGIN, or @loader_path on macOS, is its own folder). A package that
+# carries its own FFmpeg sets it, so that a system's FFmpeg of the same
+# version is not taken for it:
+#
+#   RPATH='$ORIGIN/../../../PySide6/Qt/lib'
+#
+# CC picks the compiler (a cross compiler too: x86_64-w64-mingw32-gcc);
+# CFLAGS and LDFLAGS are a distribution's own, as makepkg sets them.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-out=${1:-$here/../../src/subtitld/modules/video_engine/libsubtitldvideo.so}
+cc=${CC:-cc}
+machine=$($cc -dumpmachine)
+case $machine in
+    *mingw*|*windows*) target=windows name=subtitldvideo.dll pattern='%s-*.dll' ;;
+    *darwin*) target=macos name=libsubtitldvideo.dylib pattern='lib%s.*.dylib' ;;
+    *haiku*) target=haiku name=libsubtitldvideo.so pattern='lib%s.so.*' ;;
+    *) target=linux name=libsubtitldvideo.so pattern='lib%s.so.*' ;;
+esac
+out=${1:-$here/../../src/subtitld/modules/video_engine/$name}
 
 if [ -n "${FFMPEG_LIBDIR:-}" ]; then
-    cflags="-I${FFMPEG_INCLUDE:?FFMPEG_INCLUDE goes with FFMPEG_LIBDIR}"
+    include=${FFMPEG_INCLUDE:?FFMPEG_INCLUDE goes with FFMPEG_LIBDIR}
+    cflags="-I$include"
     libs=""
-    for name in avformat avcodec swscale swresample avutil; do
-        found=$(ls "$FFMPEG_LIBDIR"/lib$name.so* 2>/dev/null | head -n 1)
-        [ -n "$found" ] || { echo "no lib$name in $FFMPEG_LIBDIR" >&2; exit 1; }
+    for lib in avformat avcodec swscale swresample avutil; do
+        # shellcheck disable=SC2059
+        glob=$(printf "$pattern" $lib)
+        found=
+        # The shortest name of several (libavcodec.so.61 and .61.19.101 are one).
+        # shellcheck disable=SC2231
+        for file in "$FFMPEG_LIBDIR"/$glob; do
+            if [ -e "$file" ]; then found=$file; break; fi
+        done
+        [ -n "$found" ] || { echo "no $lib library in $FFMPEG_LIBDIR" >&2; exit 1; }
         libs="$libs $found"
+        if [ $lib = avcodec ]; then
+            # The headers have to be this FFmpeg's: its structures change
+            # from one major version to the next.
+            major=$(sed -n 's/^#define LIBAVCODEC_VERSION_MAJOR *\([0-9]*\).*/\1/p' \
+                "$include/libavcodec/version_major.h")
+            case $(basename "$found") in
+                *[.-]$major|*[.-]$major.*) ;;
+                *) echo "$found is not libavcodec $major, which the headers in $include are for" >&2; exit 1 ;;
+            esac
+        fi
     done
-    # PySide6's FFmpeg needs Qt's stand-ins for OpenSSL and VA-API, which
-    # the app has loaded by then (library.py): not looked for here.
-    libs="$libs -Wl,--allow-shlib-undefined"
 else
     cflags=$(pkg-config --cflags libavformat libavcodec libswscale libswresample libavutil)
     libs=$(pkg-config --libs libavformat libavcodec libswscale libswresample libavutil)
 fi
 
+rpath=${RPATH:-}
+case $target in
+    windows)
+        # MinGW's own libraries (its POSIX threads among them) inside, so
+        # the library needs FFmpeg's and Windows' alone.
+        flags="-shared -static -pthread" ;;
+    macos)
+        # For the oldest macOS PySide6's FFmpeg runs on, not this machine's.
+        export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
+        # Room in its header for PyInstaller to write the app's paths in.
+        flags="-dynamiclib -install_name @rpath/$name -Wl,-headerpad_max_install_names"
+        [ -z "$rpath" ] || flags="$flags -Wl,-rpath,$rpath" ;;
+    haiku)
+        # Threads are in Haiku's libroot.
+        flags="-shared -fPIC"
+        [ -z "$rpath" ] || flags="$flags -Wl,-rpath,$rpath -Wl,--disable-new-dtags" ;;
+    linux)
+        flags="-shared -fPIC -pthread"
+        # Before LD_LIBRARY_PATH too (DT_RPATH, not DT_RUNPATH): a frozen
+        # app and a snap both set that.
+        [ -z "$rpath" ] || flags="$flags -Wl,-rpath,$rpath -Wl,--disable-new-dtags"
+        # PySide6's FFmpeg needs Qt's stand-ins for OpenSSL and VA-API,
+        # which the app has loaded by then (library.py): not looked for here.
+        [ -z "${FFMPEG_LIBDIR:-}" ] || libs="$libs -Wl,--allow-shlib-undefined" ;;
+esac
+
+mkdir -p "$(dirname "$out")"
 # shellcheck disable=SC2086
-${CC:-cc} -O2 -fPIC -shared -pthread -fvisibility=hidden -Wall -Wextra \
-    $cflags "$here/subtitld_video.c" -o "$out" $libs
+$cc ${CFLAGS:--O2} -fvisibility=hidden -Wall -Wextra $flags \
+    $cflags "$here/subtitld_video.c" -o "$out" ${LDFLAGS:-} $libs
 echo "$out"

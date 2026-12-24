@@ -32,6 +32,8 @@ COLORS_PREVIEW, COLORS_FFMPEG = 0, 1
 _LOG_QUIET, _LOG_ERROR = -8, 16
 
 _state = {'tried': False, 'lib': None, 'error': None}
+# FFmpeg's libraries, each after the ones it needs.
+_FFMPEG = ('avutil', 'swresample', 'swscale', 'avcodec', 'avformat')
 
 
 class Info(ctypes.Structure):
@@ -73,26 +75,52 @@ def _candidates():
         yield os.path.join(here, name)
 
 
+def _qt_ffmpeg():
+    """Where PySide6 keeps its own FFmpeg (the first of the folders that
+    has it), and its libraries' names there, each after the ones it
+    needs."""
+    if sys.platform == 'win32':
+        import PySide6
+        # Beside Qt's own DLLs; a frozen app may have them at its top.
+        folders = [os.path.dirname(PySide6.__file__), getattr(sys, '_MEIPASS', None)]
+        return [folder for folder in folders if folder], ['%s-*.dll' % name for name in _FFMPEG]
+    from PySide6.QtCore import QLibraryInfo
+    folders = [QLibraryInfo.path(QLibraryInfo.LibraryPath.LibrariesPath)]
+    if sys.platform == 'darwin':
+        return folders, ['lib%s.*.dylib' % name for name in _FFMPEG]
+    # Qt's stand-ins for OpenSSL and VA-API first, which that FFmpeg needs.
+    return folders, ['libQt6FFmpegStub-*.so*'] + ['lib%s.so.*' % name for name in _FFMPEG]
+
+
 def _load_qt_ffmpeg():
     """PySide6's own FFmpeg, loaded by path so that a library built against
-    it finds it: it is in no folder the loader looks in. Qt's stand-ins for
-    OpenSSL and VA-API first, which that FFmpeg needs."""
+    it finds it: it is in no folder the loader looks in."""
     try:
-        from PySide6.QtCore import QLibraryInfo
-        folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.LibrariesPath)
+        folders, patterns = _qt_ffmpeg()
     except Exception:
         return
     mode = getattr(ctypes, 'RTLD_GLOBAL', 0)
-    for pattern in ('libQt6FFmpegStub-*.so*', 'libavutil.so.*', 'libswresample.so.*', 'libswscale.so.*',
-                    'libavcodec.so.*', 'libavformat.so.*'):
-        for path in sorted(glob.glob(os.path.join(folder, pattern))):
-            try:
-                ctypes.CDLL(path, mode=mode)
-            except OSError:
-                pass
+    for folder in folders:
+        found = [sorted(glob.glob(os.path.join(folder, pattern))) for pattern in patterns]
+        if not any(found):
+            continue
+        for paths in found:
+            for path in paths:
+                try:
+                    ctypes.CDLL(path, mode=mode)
+                except OSError:
+                    pass
+        return
 
 
 def _open(path):
+    if sys.platform == 'win32':
+        # Windows has no path written in a library to look along (the
+        # RPATH a package's build gives it elsewhere: build.sh), and takes
+        # a library of the same name that is loaded already: PySide6's
+        # FFmpeg first, which the library is built against there.
+        _load_qt_ffmpeg()
+        return ctypes.CDLL(path)
     try:
         return ctypes.CDLL(path)
     except OSError:
@@ -112,6 +140,7 @@ def load():
         try:
             lib = _open(path)
             lib.sv_version.restype = ctypes.c_char_p
+            lib.sv_linked.restype = ctypes.c_uint
             lib.sv_open.restype = ctypes.c_void_p
             lib.sv_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
             lib.sv_open_with.restype = ctypes.c_void_p
@@ -172,6 +201,21 @@ def error():
 def version():
     lib = load()
     return lib.sv_version().decode() if lib is not None else None
+
+
+def linked():
+    """The libavcodec the library found when it was loaded, as (major,
+    minor, micro): `version()` names the one it was built with."""
+    lib = load()
+    if lib is None:
+        return None
+    number = lib.sv_linked()
+    return number >> 16, (number >> 8) & 255, number & 255
+
+
+def where():
+    """The library's file, once loaded."""
+    return _state.get('path') if load() is not None else None
 
 
 def pixels(image):

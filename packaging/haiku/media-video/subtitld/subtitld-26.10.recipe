@@ -78,6 +78,13 @@ REQUIRES="
 	lib:libopus
 	lib:libssl
 	lib:libcrypto
+	# The video engine's library (packaging/video-engine) is built against
+	# FFmpeg 6, the one Qt's own player uses on Haiku.
+	lib:libavcodec >= 60
+	lib:libavformat >= 60
+	lib:libavutil >= 58
+	lib:libswresample >= 4
+	lib:libswscale >= 7
 	cmd:ffmpeg
 	cmd:python3.14
 	"
@@ -90,11 +97,17 @@ BUILD_REQUIRES="
 	wheel_python314
 	devel:libssl
 	devel:libcrypto
+	devel:libavcodec >= 60
+	devel:libavformat >= 60
+	devel:libavutil >= 58
+	devel:libswresample >= 4
+	devel:libswscale >= 7
 	"
 BUILD_PREREQUIRES="
 	cmd:cmake
 	cmd:ninja
 	cmd:patch
+	cmd:pkg_config
 	cmd:g++
 	cmd:gcc
 	cmd:python3.14
@@ -119,6 +132,9 @@ BUILD()
 
 	python3.14 -m build --wheel --no-isolation
 
+	# The video engine's library, against Haiku's FFmpeg.
+	sh packaging/video-engine/build.sh $PWD/libsubtitldvideo.so
+
 	# libdatachannel: data channels only. usrsctp has sconn_len here, and
 	# libdatachannel's own code has to know it too.
 	cmake -S $sourceDir2 -B libdatachannel-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -140,6 +156,10 @@ INSTALL()
 	cp $sourceDir3/LICENSE $docDir/libdatachannel/LICENSE.libjuice
 	cp $sourceDir4/LICENSE.md $docDir/libdatachannel/LICENSE.usrsctp
 	cp $sourceDir5/LICENSE $docDir/libdatachannel/LICENSE.plog
+
+	# The video engine's library, beside the engine's modules, where it is
+	# looked for (modules/video_engine/library.py).
+	cp libsubtitldvideo.so $package/modules/video_engine/
 
 	# The application, in the apps directory: Subtitld's own script, with its
 	# signature, version and icon as attributes (subtitld.rdef.in). Started

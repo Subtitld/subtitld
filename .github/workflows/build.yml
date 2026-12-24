@@ -329,6 +329,25 @@ jobs:
           & dist\Subtitld\ffmpeg.exe -hide_banner -version | Select-Object -First 1
           # The timeline's shot changes grid reads cuts with this filter (modules/shot_changes.py).
           if (-not (& dist\Subtitld\ffmpeg.exe -hide_banner -filters | Select-String -Quiet '\bscdet\b')) { throw 'the bundled ffmpeg has no scdet filter' }
+      - name: Video engine library
+        # Subtitld's own video engine (VIDEO_ENGINE_PLAN.md): its library, built against the FFmpeg in the bundle
+        # (PySide6's, which brings no headers: ffmpeg_headers.py fetches them) and put beside the engine's
+        # modules, where it is looked for. MinGW's gcc, which links to the DLLs themselves.
+        shell: bash
+        run: |
+          python packaging/video-engine/ffmpeg_headers.py packaging/video-engine/dist/ffmpeg-headers
+          ffmpeg_dlls=$(dirname "$(find dist/Subtitld/_internal -name 'avcodec-*.dll' | head -1)")
+          library=dist/Subtitld/_internal/subtitld/modules/video_engine/subtitldvideo.dll
+          gcc --version | head -1
+          CC=gcc FFMPEG_INCLUDE=packaging/video-engine/dist/ffmpeg-headers FFMPEG_LIBDIR="$ffmpeg_dlls" \
+            sh packaging/video-engine/build.sh "$library"
+          # It needs FFmpeg's DLLs and Windows' own, and none of MinGW's.
+          objdump -p "$library" | grep 'DLL Name'
+          if objdump -p "$library" | grep 'DLL Name' |
+              grep -Eiv 'kernel32|msvcrt|ucrtbase|api-ms-win-|avcodec-|avformat-|avutil-|swscale-|swresample-'; then
+            echo "::error::the video engine's library needs DLLs the bundle does not have"
+            exit 1
+          fi
       - name: Command line
         # subtitld-cli.exe, the console twin: it prints, and gives exit codes (modules/cli.py).
         run: |
@@ -379,6 +398,16 @@ jobs:
         run: |
           template=$(cygpath -m "$(find "$PWD/dist/Subtitld" -path '*/subtitld/themes/classic.html' | head -1)")
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld/Subtitld.exe
+      - name: The preview's picture
+        # A few seconds of H.264, made with the bundled ffmpeg and played by the video engine, through the
+        # console twin, which says what it finds (video-check.sh). Qt's player is looked at as well, and only
+        # reported: it was never checked on this runner, which may not show its frames.
+        shell: bash
+        run: |
+          export FFMPEG=dist/Subtitld/ffmpeg.exe AV1=skip QT_QPA_PLATFORM=windows
+          PLAYERS=engine bash .github/scripts/video-check.sh build/clips dist/Subtitld/subtitld-cli.exe
+          PLAYERS=qt bash .github/scripts/video-check.sh build/clips dist/Subtitld/subtitld-cli.exe ||
+            echo "::warning::Qt's player showed no picture on this runner"
       - name: Portable (zip)
         run: Compress-Archive dist\Subtitld "Subtitld-$env:VERSION-portable.zip"
       - name: Installer (NSIS)
@@ -446,6 +475,12 @@ jobs:
           python -m pip install --upgrade pip
           # Pillow: PyInstaller makes the app's .icns from the PNG with it.
           pip install pyinstaller pillow .
+          # Subtitld's own video engine (VIDEO_ENGINE_PLAN.md): its library, built against PySide6's own FFmpeg
+          # (which brings no headers: ffmpeg_headers.py fetches them), for the spec to take into the app.
+          python packaging/video-engine/ffmpeg_headers.py packaging/video-engine/dist/ffmpeg-headers
+          qt=$(python -c 'import os, PySide6; print(os.path.join(os.path.dirname(PySide6.__file__), "Qt", "lib"))')
+          FFMPEG_INCLUDE=packaging/video-engine/dist/ffmpeg-headers FFMPEG_LIBDIR="$qt" RPATH="$qt" \
+            sh packaging/video-engine/build.sh packaging/video-engine/dist/macos-arm64/libsubtitldvideo.dylib
           pyinstaller subtitld-macos.spec --clean --noconfirm
       - name: The voice call's codec works through ctypes
         # opus_encoder_ctl is variadic, which ctypes may pass wrongly on Apple Silicon: modules/opus.py checks a
@@ -482,6 +517,17 @@ jobs:
             echo "::error::the bundled ffmpeg links to Homebrew libraries"
             exit 1
           fi
+          # The video engine's library: in, and looking for FFmpeg inside the app, not where this machine's pip
+          # put PySide6 (which a check run here would find all the same).
+          ve=$(find "$app" -name libsubtitldvideo.dylib -type f | head -1)
+          [ -n "$ve" ] || { echo "::error::the video engine's library is not in the bundle"; exit 1; }
+          otool -L "$ve"
+          otool -l "$ve" | grep -A2 LC_RPATH | grep ' path ' || true
+          if otool -l "$ve" | grep -A2 LC_RPATH | grep ' path ' | grep -v '@loader_path' ||
+              otool -L "$ve" | grep -E '/opt/homebrew|/Users/|hostedtoolcache'; then
+            echo "::error::the video engine's library looks for FFmpeg outside the app"
+            exit 1
+          fi
       - name: Start it
         run: bash .github/scripts/smoke.sh 40 dist/Subtitld.app/Contents/MacOS/Subtitld
       - name: Render a subtitle
@@ -489,6 +535,17 @@ jobs:
         run: |
           template=$(find "$PWD/dist/Subtitld.app" -path '*/subtitld/themes/classic.html' | head -1)
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld.app/Contents/MacOS/Subtitld
+      - name: The preview's picture
+        # A few seconds of H.264, made with the bundled ffmpeg and played by the video engine (video-check.sh).
+        # Qt's player is looked at as well, and only reported: it was never checked on this runner, which may
+        # not show its frames.
+        run: |
+          FFMPEG=$(find dist/Subtitld.app -name ffmpeg -type f -perm -u+x | head -1)
+          export FFMPEG AV1=skip QT_QPA_PLATFORM=cocoa
+          app=dist/Subtitld.app/Contents/MacOS/Subtitld
+          PLAYERS=engine bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips" "$app"
+          PLAYERS=qt bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips" "$app" ||
+            echo "::warning::Qt's player showed no picture on this runner"
       - name: Create the DMG
         run: |
           create-dmg \

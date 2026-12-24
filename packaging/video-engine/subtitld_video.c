@@ -21,6 +21,7 @@
  *   int        sv_has(decoder, time_us)        whether that frame is decoded (nothing asked)
  *   void       sv_stats(decoder, int64_t[4])   seeks, decoded, converted, retries
  *   void       sv_close(decoder)
+ *   unsigned   sv_linked(void)                 the libavcodec running, as avcodec_version() has it
  *   void       sv_set_log_level(level)         FFmpeg's own messages (AV_LOG_*)
  *   void       sv_blend(...)                   a premultiplied BGRA picture over another
  *   void       sv_blend_scaled(...)            the same, stretched into a rectangle
@@ -45,7 +46,8 @@
  * before it.
  *
  * Only FFmpeg's stable calls, so the same source builds against FFmpeg 6,
- * 7 and 8. POSIX threads: Windows needs a few lines more.
+ * 7 and 8. POSIX threads: on Windows MinGW's, linked into the library
+ * (build.sh).
  */
 #include <errno.h>
 #include <pthread.h>
@@ -64,7 +66,11 @@
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 
+#ifdef _WIN32
+#define SV_API __declspec(dllexport)
+#else
 #define SV_API __attribute__((visibility("default")))
+#endif
 #define NONE INT64_MIN
 
 typedef struct SvInfo {
@@ -648,6 +654,13 @@ static void *run(void *arg)
 SV_API const char *sv_version(void)
 {
     return "c " LIBAVCODEC_IDENT;
+}
+
+/* The libavcodec found when the library was loaded: the one above is the
+ * one it was built with, and a package has to have brought the same. */
+SV_API unsigned sv_linked(void)
+{
+    return avcodec_version();
 }
 
 SV_API void sv_close(SvDecoder *d)
