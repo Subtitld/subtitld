@@ -18,14 +18,24 @@
  *   int        sv_frame_at(decoder, time_us, out, stride, wait_ms, &pts_us)
  *                  1: the frame is in `out` (not copied when out is NULL),
  *                  0: not decoded yet (it is being; ask again), < 0: failed
+ *   int        sv_has(decoder, time_us)        whether that frame is decoded (nothing asked)
  *   void       sv_stats(decoder, int64_t[4])   seeks, decoded, converted, retries
  *   void       sv_close(decoder)
  *   void       sv_set_log_level(level)         FFmpeg's own messages (AV_LOG_*)
  *   void       sv_blend(...)                   a premultiplied BGRA picture over another
  *   void       sv_blend_scaled(...)            the same, stretched into a rectangle
+ *   uint8_t   *sv_picture(data, size, &w, &h)  a PNG's or a WebP's pixels (sv_free)
+ *   int        sv_file_tags(path, out, size)   what a file says of itself, a line each
+ *   uint8_t   *sv_file_cover(path, &size)     the picture attached to it, as stored (sv_free)
+ *   SvSound   *sv_sound_open(path, rate, error, error_size)
+ *   int        sv_sound_read(sound, start, count, out)   its sound, from any sample on
+ *   void       sv_sound_info(sound, int64_t[4])
+ *   void       sv_sound_close(sound)
  *
  * Frames come as BGRA, premultiplied where the file's picture is
- * see-through (opaque otherwise, the fourth byte 255).
+ * see-through (opaque otherwise, the fourth byte 255), and turned as the
+ * file says its picture is to be shown (a phone's video held upright):
+ * the size asked for is the turned picture's.
  *
  * Frames are kept from `behind` before the time last asked for to `ahead`
  * after it, so playing on and stepping back are both served from memory;
@@ -46,10 +56,12 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
 #include <libavutil/display.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 
 #define SV_API __attribute__((visibility("default")))
@@ -68,6 +80,9 @@ typedef struct SvInfo {
     /* Whether its picture is see-through somewhere (by its pixel format,
      * or a Matroska alpha_mode tag). */
     int32_t alpha;
+    /* Whether the picture is shown on its side (turned a quarter): its
+     * width and height above are the file's, the frames' the other way. */
+    int32_t transposed;
 } SvInfo;
 
 /* How an untagged picture's colours are read: as the preview reads the
@@ -87,6 +102,10 @@ typedef struct SvDecoder {
     AVPacket *packet;
     int index, draining, sws_threads, colors;
     int64_t start_us, frame_us;
+    /* How the picture is turned to be shown: a point x, y of the file's
+     * goes to turn[0] x + turn[2] y, turn[1] x + turn[3] y (moved back
+     * into the picture). */
+    int turn[4], turned, transposed;
 
     struct SwsContext *sws;
     int sws_key[8];
@@ -274,11 +293,84 @@ static int full_range(const AVFrame *frame)
         || frame->format == AV_PIX_FMT_YUVJ444P;
 }
 
+/* The file's display matrix as a turn by quarters and a flip, when it is
+ * one: any other (a picture leaning a few degrees) is shown as it is. */
+static void read_turn(SvDecoder *d)
+{
+    const int32_t *matrix = NULL;
+    int turn[4];
+
+    d->turn[0] = d->turn[3] = 1;
+    d->turn[1] = d->turn[2] = 0;
+    d->turned = d->transposed = 0;
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(60, 31, 102)
+    const AVPacketSideData *side = av_packet_side_data_get(d->stream->codecpar->coded_side_data,
+                                                           d->stream->codecpar->nb_coded_side_data,
+                                                           AV_PKT_DATA_DISPLAYMATRIX);
+    matrix = side ? (const int32_t *)side->data : NULL;
+#else
+    matrix = (const int32_t *)av_stream_get_side_data(d->stream, AV_PKT_DATA_DISPLAYMATRIX, NULL);
+#endif
+    if (!matrix)
+        return;
+    for (int i = 0; i < 4; i++) {
+        double value = matrix[i < 2 ? i : i + 1] / 65536.0;
+        turn[i] = value > 0.5 ? 1 : value < -0.5 ? -1 : 0;
+    }
+    if (abs(turn[0]) + abs(turn[2]) != 1 || abs(turn[1]) + abs(turn[3]) != 1 || abs(turn[0]) + abs(turn[1]) != 1)
+        return;
+    memcpy(d->turn, turn, sizeof(turn));
+    d->transposed = turn[0] == 0;
+    d->turned = !(turn[0] == 1 && turn[3] == 1);
+}
+
+static AVFrame *blank(SvDecoder *d, int w, int h)
+{
+    AVFrame *out = av_frame_alloc();
+    if (!out || !d->pool)
+        goto fail;
+    out->buf[0] = av_buffer_pool_get(d->pool);
+    if (!out->buf[0])
+        goto fail;
+    out->format = AV_PIX_FMT_BGRA;
+    out->width = w;
+    out->height = h;
+    out->data[0] = out->buf[0]->data;
+    out->linesize[0] = FFALIGN(w * 4, 64);
+    return out;
+fail:
+    av_frame_free(&out);
+    return NULL;
+}
+
+/* `src` turned into `dst` (each BGRA, `dst` the turned size). */
+static void turn_into(const SvDecoder *d, const AVFrame *src, AVFrame *dst)
+{
+    const int a = d->turn[0], b = d->turn[1], c = d->turn[2], e = d->turn[3];
+    const int sw = src->width, sh = src->height;
+    const int tx = -((a < 0 ? a * (sw - 1) : 0) + (c < 0 ? c * (sh - 1) : 0));
+    const int ty = -((b < 0 ? b * (sw - 1) : 0) + (e < 0 ? e * (sh - 1) : 0));
+    /* The matrix is a turn: its inverse is itself, laid the other way. */
+    const ptrdiff_t step = (ptrdiff_t)c * src->linesize[0] + a * 4;
+
+    for (int q = 0; q < dst->height; q++) {
+        int x = -a * tx + b * (q - ty), y = -c * tx + e * (q - ty);
+        const uint8_t *in = src->data[0] + (ptrdiff_t)y * src->linesize[0] + (ptrdiff_t)x * 4;
+        uint32_t *out = (uint32_t *)(dst->data[0] + (size_t)q * dst->linesize[0]);
+        for (int p = 0; p < dst->width; p++, in += step)
+            memcpy(out + p, in, 4);
+    }
+}
+
 static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int scaler)
 {
-    int key[8] = {frame->width, frame->height, frame->format, matrix_of(d, frame), full_range(frame), w, h, scaler};
-    int stride = FFALIGN(w * 4, 64), size = stride * h + 64;
-    AVFrame *out;
+    /* Scaled as the file has it, then turned: `w` and `h` are the turned
+     * picture's. */
+    const int sw = d->transposed ? h : w, sh = d->transposed ? w : h;
+    int key[8] = {frame->width, frame->height, frame->format, matrix_of(d, frame), full_range(frame), sw, sh, scaler};
+    /* One pool for both: the larger of the two. */
+    int size = FFMAX(FFALIGN(w * 4, 64) * h, FFALIGN(sw * 4, 64) * sh) + 64;
+    AVFrame *out, *turned;
 
     if (!d->sws || memcmp(key, d->sws_key, sizeof(key))) {
         static const int flags[] = {SWS_FAST_BILINEAR, SWS_BILINEAR, SWS_BICUBIC, SWS_AREA};
@@ -289,8 +381,8 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
         av_opt_set_int(d->sws, "srcw", frame->width, 0);
         av_opt_set_int(d->sws, "srch", frame->height, 0);
         av_opt_set_int(d->sws, "src_format", frame->format, 0);
-        av_opt_set_int(d->sws, "dstw", w, 0);
-        av_opt_set_int(d->sws, "dsth", h, 0);
+        av_opt_set_int(d->sws, "dstw", sw, 0);
+        av_opt_set_int(d->sws, "dsth", sh, 0);
         av_opt_set_int(d->sws, "dst_format", AV_PIX_FMT_BGRA, 0);
         av_opt_set_int(d->sws, "sws_flags", flags[scaler < 0 || scaler > 3 ? 1 : scaler], 0);
         av_opt_set_int(d->sws, "threads", d->sws_threads, 0);
@@ -309,22 +401,21 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
         d->pool = av_buffer_pool_init(size, NULL);
         d->pool_size = size;
     }
-    out = av_frame_alloc();
-    if (!out || !d->pool)
-        goto fail;
-    out->buf[0] = av_buffer_pool_get(d->pool);
-    if (!out->buf[0])
-        goto fail;
-    out->format = AV_PIX_FMT_BGRA;
-    out->width = w;
-    out->height = h;
-    out->data[0] = out->buf[0]->data;
-    out->linesize[0] = stride;
+    out = blank(d, sw, sh);
+    if (!out)
+        return NULL;
     if (sws_scale_frame(d->sws, out, frame) < 0)
         goto fail;
     if (has_alpha(frame->format))
         premultiply(out);
-    return out;
+    if (!d->turned)
+        return out;
+    turned = blank(d, w, h);
+    if (!turned)
+        goto fail;
+    turn_into(d, out, turned);
+    av_frame_free(&out);
+    return turned;
 fail:
     av_frame_free(&out);
     return NULL;
@@ -472,6 +563,25 @@ static void *run(void *arg)
         ret = next_frame(d, frame);
         pthread_mutex_lock(&d->lock);
         if (ret == AVERROR_EOF) {
+            if (d->after_seek) {
+                /* Not one frame from where the seek landed to the file's
+                 * end. From its start, the picture cannot be decoded
+                 * (asked again, it would be sought again, for ever);
+                 * from anywhere else, it may be what is there that
+                 * cannot: from further back. */
+                if (d->seek_at_start) {
+                    d->failed = 1;
+                    pthread_cond_broadcast(&d->came);
+                    continue;
+                }
+                int64_t goal = clamp_time(d, d->wanted);
+                d->retry_back = d->retry_back ? d->retry_back * 2 : 1000000;
+                d->stats[3]++;
+                pthread_mutex_unlock(&d->lock);
+                do_seek(d, goal, goal - d->retry_back);
+                pthread_mutex_lock(&d->lock);
+                continue;
+            }
             if (d->skipping)
                 finish_skip(d, NULL, 0);
             d->eof = 1;
@@ -622,8 +732,9 @@ SV_API SvDecoder *sv_open_with(const char *path, int threads, const char *decode
         ? av_rescale_q(d->stream->start_time, d->stream->time_base, AV_TIME_BASE_Q) : 0;
     d->sws_threads = threads > 0 ? (threads > 4 ? 4 : threads) : 4;
     d->packet = av_packet_alloc();
-    d->out_w = d->codec->width;
-    d->out_h = d->codec->height;
+    read_turn(d);
+    d->out_w = d->transposed ? d->codec->height : d->codec->width;
+    d->out_h = d->transposed ? d->codec->width : d->codec->height;
     d->scaler = 1;
     d->ahead = 12;
     d->behind = 8;
@@ -669,6 +780,7 @@ SV_API void sv_info(SvDecoder *d, SvInfo *info)
 #endif
     if (matrix)
         info->rotation = (int)(-av_display_rotation_get(matrix));
+    info->transposed = d->transposed;
     info->file_start_us = d->format->start_time != AV_NOPTS_VALUE ? d->format->start_time : 0;
     {
         AVRational sar = av_guess_sample_aspect_ratio(d->format, d->stream, NULL);
@@ -743,6 +855,19 @@ SV_API int sv_frame_at(SvDecoder *d, int64_t time_us, uint8_t *out, int stride, 
     }
     pthread_mutex_unlock(&d->lock);
     return result;
+}
+
+/* Whether the frame showing at `time_us` is decoded, at the size frames
+ * come now. Nothing is asked: the decoder goes on with what it was at. */
+SV_API int sv_has(SvDecoder *d, int64_t time_us)
+{
+    int i, has;
+
+    pthread_mutex_lock(&d->lock);
+    i = d->resized ? -1 : find_slot(d, clamp_time(d, time_us));
+    has = i >= 0 && d->slots[i].image->width == d->out_w && d->slots[i].image->height == d->out_h;
+    pthread_mutex_unlock(&d->lock);
+    return has;
 }
 
 SV_API void sv_set_log_level(int level)
@@ -885,4 +1010,551 @@ SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uin
     }
     free(left);
     free(across);
+}
+
+/* ------------------------------------------------------------ pictures */
+SV_API void sv_free(void *memory)
+{
+    free(memory);
+}
+
+/* A PNG's pixels, or those of a WebP that keeps them exactly, BGRA
+ * premultiplied, `*width` × `*height`, each row straight after the last:
+ * for sv_free. NULL when it is neither, the FFmpeg here cannot read it, or
+ * it is broken. No thread but the caller's, and nothing shared: any
+ * number at once. */
+SV_API uint8_t *sv_picture(const uint8_t *data, int size, int *width, int *height)
+{
+    static const uint8_t png[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    enum AVCodecID id = AV_CODEC_ID_NONE;
+    const AVCodec *codec;
+    AVCodecContext *context = NULL;
+    AVPacket *packet = NULL;
+    AVFrame *frame = NULL;
+    struct SwsContext *sws = NULL;
+    uint8_t *out = NULL, *planes[4] = {NULL};
+    int strides[4] = {0}, ok = 0;
+
+    /* A PNG, or a WebP that keeps its pixels exactly ("VP8L"): one that
+     * does not comes out a little otherwise from one FFmpeg to the next,
+     * and from Qt's reader, which is left to read it. */
+    if (size >= 8 && !memcmp(data, png, 8))
+        id = AV_CODEC_ID_PNG;
+    else if (size >= 16 && !memcmp(data, "RIFF", 4) && !memcmp(data + 8, "WEBPVP8L", 8))
+        id = AV_CODEC_ID_WEBP;
+    codec = id != AV_CODEC_ID_NONE ? avcodec_find_decoder(id) : NULL;
+    if (!codec)
+        return NULL;
+    context = avcodec_alloc_context3(codec);
+    packet = av_packet_alloc();
+    frame = av_frame_alloc();
+    if (!context || !packet || !frame || av_new_packet(packet, size) < 0)
+        goto end;
+    memcpy(packet->data, data, size);
+    context->thread_count = 1;
+    if (avcodec_open2(context, codec, NULL) < 0 || avcodec_send_packet(context, packet) < 0)
+        goto end;
+    if (avcodec_receive_frame(context, frame) < 0) {
+        /* Some decoders give their one picture only when told no more comes. */
+        avcodec_send_packet(context, NULL);
+        if (avcodec_receive_frame(context, frame) < 0)
+            goto end;
+    }
+    if (frame->width < 1 || frame->height < 1 || frame->width > 16384 || frame->height > 16384)
+        goto end;
+    sws = sws_alloc_context();
+    if (!sws)
+        goto end;
+    av_opt_set_int(sws, "srcw", frame->width, 0);
+    av_opt_set_int(sws, "srch", frame->height, 0);
+    av_opt_set_int(sws, "src_format", frame->format, 0);
+    av_opt_set_int(sws, "dstw", frame->width, 0);
+    av_opt_set_int(sws, "dsth", frame->height, 0);
+    av_opt_set_int(sws, "dst_format", AV_PIX_FMT_BGRA, 0);
+    av_opt_set_int(sws, "sws_flags", SWS_BILINEAR | SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT, 0);
+    if (sws_init_context(sws, NULL, NULL) < 0)
+        goto end;
+    if (!is_rgb(frame->format))
+        sws_setColorspaceDetails(sws, sws_getCoefficients(SWS_CS_ITU601), full_range(frame),
+                                 sws_getCoefficients(SWS_CS_ITU709), 1, 0, 1 << 16, 1 << 16);
+    out = malloc((size_t)frame->width * frame->height * 4);
+    if (!out)
+        goto end;
+    planes[0] = out;
+    strides[0] = frame->width * 4;
+    if (sws_scale(sws, (const uint8_t *const *)frame->data, frame->linesize, 0, frame->height, planes, strides) < 0)
+        goto end;
+    if (has_alpha(frame->format)) {
+        AVFrame view = {0};
+        view.data[0] = out;
+        view.linesize[0] = strides[0];
+        view.width = frame->width;
+        view.height = frame->height;
+        premultiply(&view);
+    }
+    *width = frame->width;
+    *height = frame->height;
+    ok = 1;
+end:
+    if (!ok) {
+        free(out);
+        out = NULL;
+    }
+    sws_freeContext(sws);
+    av_frame_free(&frame);
+    av_packet_free(&packet);
+    avcodec_free_context(&context);
+    return out;
+}
+
+/* ---------------------------------------------------------------- tags */
+typedef struct Lines {
+    char *out;
+    int size, used;
+} Lines;
+
+/* "name=value\n", the value on one line; dropped when it does not fit. */
+static void add_line(Lines *lines, const char *name, const char *value)
+{
+    int need = (int)strlen(name) + (int)strlen(value) + 2;
+    char *at;
+
+    if (!*value || lines->used + need >= lines->size)
+        return;
+    at = lines->out + lines->used;
+    lines->used += snprintf(at, lines->size - lines->used, "%s=%s\n", name, value);
+    for (char *p = at + strlen(name) + 1; *p && p[1]; p++)
+        if (*p == '\n' || *p == '\r')
+            *p = ' ';
+}
+
+static void add_number(Lines *lines, const char *name, int64_t value)
+{
+    char text[32];
+    snprintf(text, sizeof(text), "%lld", (long long)value);
+    add_line(lines, name, text);
+}
+
+static void add_tags(Lines *lines, const AVDictionary *tags)
+{
+    const AVDictionaryEntry *tag = NULL;
+    char name[80];
+
+    while ((tag = av_dict_get(tags, "", tag, AV_DICT_IGNORE_SUFFIX))) {
+        int i = snprintf(name, sizeof(name), "tag:");
+        for (const char *p = tag->key; *p && i < (int)sizeof(name) - 1; p++)
+            name[i++] = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+        name[i] = 0;
+        add_line(lines, name, tag->value);
+    }
+}
+
+/* The picture attached to the file at `path` (an album's cover, a film's
+ * poster), as the file stores it (a PNG's or a JPEG's bytes): `size`
+ * bytes, to be freed with sv_free(). NULL when it has none. */
+SV_API uint8_t *sv_file_cover(const char *path, int *size)
+{
+    AVFormatContext *format = NULL;
+    uint8_t *out = NULL;
+
+    *size = 0;
+    if (avformat_open_input(&format, path, NULL, NULL) < 0)
+        return NULL;
+    for (unsigned i = 0; i < format->nb_streams && !out; i++) {
+        AVStream *stream = format->streams[i];
+        if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) && stream->attached_pic.size > 0) {
+            out = malloc(stream->attached_pic.size);
+            if (out) {
+                memcpy(out, stream->attached_pic.data, stream->attached_pic.size);
+                *size = stream->attached_pic.size;
+            }
+        }
+    }
+    avformat_close_input(&format);
+    return out;
+}
+
+/* What the file at `path` says of itself, into `out` (`size` bytes), a
+ * "name=value" line each: its tags as "tag:title" (the file's, then its
+ * sound's and its picture's own, the first said standing), and
+ * duration_us, bit_rate, video_bit_rate, video_codec, hdr, audio_bit_rate,
+ * audio_codec, sample_rate, channels. The count of bytes written, < 0
+ * when the file cannot be read. */
+SV_API int sv_file_tags(const char *path, char *out, int size)
+{
+    AVFormatContext *format = NULL;
+    Lines lines = {out, size, 0};
+    int video, audio;
+
+    if (size < 1)
+        return -1;
+    out[0] = 0;
+    if (avformat_open_input(&format, path, NULL, NULL) < 0)
+        return -1;
+    if (avformat_find_stream_info(format, NULL) < 0) {
+        avformat_close_input(&format);
+        return -1;
+    }
+    video = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    audio = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
+    if (video >= 0 && (format->streams[video]->disposition & AV_DISPOSITION_ATTACHED_PIC))
+        video = -1;                     /* a cover is no picture to play */
+    add_tags(&lines, format->metadata);
+    if (audio >= 0)
+        add_tags(&lines, format->streams[audio]->metadata);
+    if (video >= 0)
+        add_tags(&lines, format->streams[video]->metadata);
+    if (format->duration != AV_NOPTS_VALUE)
+        add_number(&lines, "duration_us", format->duration);
+    if (format->bit_rate > 0)
+        add_number(&lines, "bit_rate", format->bit_rate);
+    if (video >= 0) {
+        const AVCodecParameters *par = format->streams[video]->codecpar;
+        if (par->bit_rate > 0)
+            add_number(&lines, "video_bit_rate", par->bit_rate);
+        add_line(&lines, "video_codec", avcodec_get_name(par->codec_id));
+        add_number(&lines, "hdr", par->color_trc == AVCOL_TRC_SMPTE2084 || par->color_trc == AVCOL_TRC_ARIB_STD_B67);
+    }
+    if (audio >= 0) {
+        const AVCodecParameters *par = format->streams[audio]->codecpar;
+        if (par->bit_rate > 0)
+            add_number(&lines, "audio_bit_rate", par->bit_rate);
+        add_line(&lines, "audio_codec", avcodec_get_name(par->codec_id));
+        add_number(&lines, "sample_rate", par->sample_rate);
+        add_number(&lines, "channels", par->ch_layout.nb_channels);
+    }
+    avformat_close_input(&format);
+    return lines.used;
+}
+
+/* --------------------------------------------------------------- sound */
+/* A file's sound, read from any sample on: for the sound engine to play
+ * until it has the file's sound extracted. Samples are counted at the rate
+ * asked for, from the sound's own first one (as the extracted sound is
+ * laid: FFmpeg writes it from there). Out comes two channels a sample,
+ * float: one channel twice, more than two mixed down to two. */
+typedef struct SvSound {
+    char *path;
+    AVFormatContext *format;
+    AVCodecContext *codec;
+    AVStream *stream;
+    AVPacket *packet;
+    AVFrame *frame;
+    struct SwrContext *swr;
+    int index, rate, channels, in_rate, in_format, in_channels;
+    int64_t start_us, total;
+    /* The sample the first one held is, or the next to come when none is;
+     * known (`placed`) once a frame has come since the last seek. */
+    int64_t next;
+    int placed, eof, sent_end;
+    int fresh;              /* nothing read since it was opened: it is at its start */
+    float *held;
+    int held_count, held_size;
+    pthread_mutex_t lock;
+} SvSound;
+
+static void sound_unload(SvSound *s)
+{
+    swr_free(&s->swr);
+    avcodec_free_context(&s->codec);
+    avformat_close_input(&s->format);
+    s->stream = NULL;
+}
+
+/* The file opened and its sound's decoder made, at the file's start. */
+static int sound_load(SvSound *s)
+{
+    const AVCodec *codec = NULL;
+    int ret = avformat_open_input(&s->format, s->path, NULL, NULL);
+
+    if (ret >= 0)
+        ret = avformat_find_stream_info(s->format, NULL);
+    if (ret >= 0)
+        ret = s->index = av_find_best_stream(s->format, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
+    if (ret >= 0) {
+        s->stream = s->format->streams[s->index];
+        s->codec = avcodec_alloc_context3(codec);
+        ret = s->codec ? avcodec_parameters_to_context(s->codec, s->stream->codecpar) : AVERROR(ENOMEM);
+    }
+    if (ret >= 0) {
+        s->codec->pkt_timebase = s->stream->time_base;
+        ret = avcodec_open2(s->codec, codec, NULL);
+    }
+    if (ret < 0) {
+        sound_unload(s);
+        return ret;
+    }
+    for (unsigned i = 0; i < s->format->nb_streams; i++)
+        if ((int)i != s->index)
+            s->format->streams[i]->discard = AVDISCARD_ALL;
+    s->held_count = 0;
+    s->next = 0;
+    s->eof = s->sent_end = s->placed = 0;
+    s->fresh = 1;
+    return 0;
+}
+
+SV_API void sv_sound_close(SvSound *s)
+{
+    if (!s)
+        return;
+    pthread_mutex_destroy(&s->lock);
+    sound_unload(s);
+    free(s->held);
+    av_frame_free(&s->frame);
+    av_packet_free(&s->packet);
+    free(s->path);
+    free(s);
+}
+
+SV_API SvSound *sv_sound_open(const char *path, int rate, char *error, int error_size)
+{
+    SvSound *s = calloc(1, sizeof(*s));
+    int64_t length = 0;
+    int ret = AVERROR(ENOMEM);
+
+    if (!s)
+        return NULL;
+    pthread_mutex_init(&s->lock, NULL);
+    s->rate = rate > 0 ? rate : 48000;
+    s->path = strdup(path);
+    s->packet = av_packet_alloc();
+    s->frame = av_frame_alloc();
+    if (s->path && s->packet && s->frame)
+        ret = sound_load(s);
+    if (ret < 0) {
+        if (error && error_size > 0 && ret == AVERROR_STREAM_NOT_FOUND)
+            snprintf(error, error_size, "no sound");
+        else if (error && error_size > 0)
+            av_strerror(ret, error, error_size);
+        sv_sound_close(s);
+        return NULL;
+    }
+    s->channels = s->codec->ch_layout.nb_channels == 1 ? 1 : 2;
+    s->start_us = s->stream->start_time != AV_NOPTS_VALUE
+        ? av_rescale_q(s->stream->start_time, s->stream->time_base, AV_TIME_BASE_Q) : 0;
+    if (s->stream->duration != AV_NOPTS_VALUE && s->stream->duration > 0)
+        length = av_rescale_q(s->stream->duration, s->stream->time_base, AV_TIME_BASE_Q);
+    else if (s->format->duration != AV_NOPTS_VALUE)
+        length = s->format->duration;
+    s->total = av_rescale(length, s->rate, 1000000);
+    return s;
+}
+
+/* [0] its samples in all (as the file says its length), [1] the rate of
+ * the file's own, [2] its channels, [3] where its first sample is in the
+ * file's time, in microseconds. */
+SV_API void sv_sound_info(SvSound *s, int64_t *out)
+{
+    int64_t file_start;
+
+    memset(out, 0, 4 * sizeof(*out));
+    pthread_mutex_lock(&s->lock);
+    if (s->format) {
+        file_start = s->format->start_time != AV_NOPTS_VALUE ? s->format->start_time : 0;
+        out[0] = s->total;
+        out[1] = s->codec->sample_rate;
+        out[2] = s->codec->ch_layout.nb_channels;
+        out[3] = s->start_us - file_start;
+    }
+    pthread_mutex_unlock(&s->lock);
+}
+
+/* What is decoded first after a seek is not right yet: an MP3's frame
+ * leans on up to 511 bytes of the frames before it, which in a quiet
+ * passage is ten of them. So a seek goes this far before the sample
+ * wanted, in microseconds, and what comes before it is let go. */
+#define SOUND_RUN_IN 300000
+
+static void sound_seek(SvSound *s, int64_t start)
+{
+    int64_t at = s->start_us + av_rescale(start, 1000000, s->rate) - SOUND_RUN_IN;
+    int64_t ts = av_rescale_q(at, AV_TIME_BASE_Q, s->stream->time_base);
+
+    if (at <= s->start_us) {
+        /* Its start: the file opened anew. A seek there lands on the
+         * first packet in one container and past it in the next (an
+         * AAC's first packet is before its sound's start), or fails. */
+        sound_unload(s);
+        sound_load(s);
+        return;
+    }
+    /* The last packet at or before it. */
+    if (avformat_seek_file(s->format, s->index, INT64_MIN, ts, ts, 0) < 0
+            && avformat_seek_file(s->format, s->index, INT64_MIN, ts, INT64_MAX, 0) < 0) {
+        /* Nowhere to go: silence, rather than the sound of another place. */
+        s->held_count = 0;
+        s->eof = 1;
+        s->placed = 0;
+        return;
+    }
+    avcodec_flush_buffers(s->codec);
+    swr_free(&s->swr);
+    s->held_count = 0;
+    s->eof = s->sent_end = s->placed = 0;
+    /* Where it is taken to have landed, should the file give no times. */
+    s->next = FFMAX(0, av_rescale(at - s->start_us, s->rate, 1000000));
+}
+
+static int sound_resampler(SvSound *s, const AVFrame *frame)
+{
+    AVChannelLayout in = {0}, out = {0};
+    int ret;
+
+    if (s->swr && s->in_rate == frame->sample_rate && s->in_format == frame->format
+            && s->in_channels == frame->ch_layout.nb_channels)
+        return 0;
+    swr_free(&s->swr);
+    if (frame->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC || !av_channel_layout_check(&frame->ch_layout))
+        av_channel_layout_default(&in, frame->ch_layout.nb_channels);
+    else if (av_channel_layout_copy(&in, &frame->ch_layout) < 0)
+        return -1;
+    av_channel_layout_default(&out, s->channels);
+    ret = swr_alloc_set_opts2(&s->swr, &out, AV_SAMPLE_FMT_FLT, s->rate, &in, frame->format, frame->sample_rate,
+                              0, NULL);
+    if (ret >= 0)
+        ret = swr_init(s->swr);
+    av_channel_layout_uninit(&in);
+    av_channel_layout_uninit(&out);
+    if (ret < 0) {
+        swr_free(&s->swr);
+        return -1;
+    }
+    s->in_rate = frame->sample_rate;
+    s->in_format = frame->format;
+    s->in_channels = frame->ch_layout.nb_channels;
+    return 0;
+}
+
+/* Room for `count` more samples held. */
+static int sound_room(SvSound *s, int count)
+{
+    if (s->held_count + count > s->held_size) {
+        int size = s->held_count + count + 4096;
+        float *held = realloc(s->held, (size_t)size * s->channels * sizeof(float));
+        if (!held)
+            return -1;
+        s->held = held;
+        s->held_size = size;
+    }
+    return 0;
+}
+
+/* Decode on until some samples are held, or the sound ends. */
+static void sound_more(SvSound *s)
+{
+    int errors = 0;
+
+    while (!s->eof && !s->held_count) {
+        int ret = avcodec_receive_frame(s->codec, s->frame);
+
+        if (ret == AVERROR(EAGAIN)) {
+            if (s->sent_end) {
+                s->eof = 1;
+                break;
+            }
+            ret = av_read_frame(s->format, s->packet);
+            if (ret < 0) {
+                avcodec_send_packet(s->codec, NULL);
+                s->sent_end = 1;
+                continue;
+            }
+            if (s->packet->stream_index == s->index && avcodec_send_packet(s->codec, s->packet) < 0 && ++errors > 64)
+                s->eof = 1;
+            av_packet_unref(s->packet);
+            continue;
+        }
+        if (ret < 0) {
+            /* The end: what the resampler still holds comes out. */
+            if (s->swr && ret == AVERROR_EOF) {
+                int left = swr_get_out_samples(s->swr, 0);
+                if (left > 0 && !sound_room(s, left)) {
+                    uint8_t *into = (uint8_t *)s->held;
+                    int got = swr_convert(s->swr, &into, left, NULL, 0);
+                    if (got > 0)
+                        s->held_count = got;
+                }
+            }
+            if (ret == AVERROR_EOF || ++errors > 64)
+                s->eof = 1;
+            continue;
+        }
+        if (!s->placed) {
+            int64_t ts = s->frame->best_effort_timestamp;
+            if (ts != AV_NOPTS_VALUE)
+                s->next = av_rescale(av_rescale_q(ts, s->stream->time_base, AV_TIME_BASE_Q) - s->start_us,
+                                     s->rate, 1000000);
+            s->placed = 1;
+        }
+        if (!sound_resampler(s, s->frame)) {
+            int count = swr_get_out_samples(s->swr, s->frame->nb_samples);
+            if (count > 0 && !sound_room(s, count)) {
+                uint8_t *into = (uint8_t *)(s->held + (size_t)s->held_count * s->channels);
+                int got = swr_convert(s->swr, &into, count, (const uint8_t **)s->frame->extended_data,
+                                      s->frame->nb_samples);
+                if (got > 0)
+                    s->held_count += got;
+            }
+        }
+        av_frame_unref(s->frame);
+    }
+}
+
+/* `count` samples from sample `start` on into `out` (two floats each):
+ * silence where the file has none. How many were the file's. */
+SV_API int sv_sound_read(SvSound *s, int64_t start, int count, float *out)
+{
+    int done = 0, heard = 0;
+
+    memset(out, 0, (size_t)count * 2 * sizeof(float));
+    if (count <= 0 || start < 0)
+        return 0;
+    pthread_mutex_lock(&s->lock);
+    /* On from where it is, or a little further (decoded on, and let go):
+     * anywhere else is sought. Just opened, it is at its start. */
+    if (s->format
+            && (s->fresh ? start > s->rate / 2 : !s->placed || start < s->next || start - s->next > s->rate / 2))
+        sound_seek(s, start);
+    if (!s->format) {
+        pthread_mutex_unlock(&s->lock);
+        return 0;                       /* it could not be opened again */
+    }
+    s->fresh = 0;
+    while (done < count) {
+        int64_t skip;
+        int take;
+
+        if (!s->held_count) {
+            if (s->eof)
+                break;
+            sound_more(s);
+            continue;
+        }
+        if (start + done < s->next) {
+            /* The sound has none here (it starts later, or has a hole). */
+            int64_t gap = s->next - (start + done);
+            done += (int)FFMIN(gap, count - done);
+            continue;
+        }
+        skip = start + done - s->next;
+        if (skip >= s->held_count) {
+            s->next += s->held_count;
+            s->held_count = 0;
+            continue;
+        }
+        take = (int)FFMIN(s->held_count - skip, count - done);
+        if (s->channels == 2)
+            memcpy(out + (size_t)done * 2, s->held + (size_t)skip * 2, (size_t)take * 2 * sizeof(float));
+        else
+            for (int i = 0; i < take; i++)
+                out[(done + i) * 2] = out[(done + i) * 2 + 1] = s->held[skip + i];
+        s->held_count -= (int)skip + take;
+        memmove(s->held, s->held + (size_t)((int)skip + take) * s->channels,
+                (size_t)s->held_count * s->channels * sizeof(float));
+        s->next += skip + take;
+        done += take;
+        heard += take;
+    }
+    pthread_mutex_unlock(&s->lock);
+    return heard;
 }

@@ -8,9 +8,15 @@ again a little later (playing) or a little earlier (a step back) is
 answered from memory.
 
 Frames are BGRA, premultiplied where the file's picture is see-through:
-what a QImage calls ARGB32_Premultiplied (RGB32 for one that is not).
-`blend` lays such a picture over another, stretched where it has to be,
-without Qt and with the other threads running.
+what a QImage calls ARGB32_Premultiplied (RGB32 for one that is not), and
+turned as the file says its picture is shown (a phone's video held
+upright). `blend` lays such a picture over another, stretched where it has
+to be, without Qt and with the other threads running.
+
+Also here, as they need the same FFmpeg and nothing else: `picture` (a
+PNG's pixels, decoded with the other threads running, which Qt's own
+reader does not let them), `file_tags` (what a file says of itself) and
+`Sound` (a file's sound, read from any sample on).
 """
 
 import ctypes
@@ -35,7 +41,7 @@ class Info(ctypes.Structure):
                 ('rotation', ctypes.c_int32), ('bits', ctypes.c_int32),
                 ('codec', ctypes.c_char * 32), ('pix_fmt', ctypes.c_char * 32),
                 ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32),
-                ('alpha', ctypes.c_int32)]
+                ('alpha', ctypes.c_int32), ('transposed', ctypes.c_int32)]
 
 
 class NoVideo(Exception):
@@ -44,6 +50,10 @@ class NoVideo(Exception):
 
 class NoDecoder(Exception):
     """The FFmpeg here has not the decoder asked for by name."""
+
+
+class NoSound(Exception):
+    """The file has no sound."""
 
 
 def _names():
@@ -120,6 +130,22 @@ def load():
                                         ctypes.c_int, ctypes.POINTER(ctypes.c_int64)]
             lib.sv_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
             lib.sv_stats.restype = None
+            lib.sv_has.argtypes = [ctypes.c_void_p, ctypes.c_int64]
+            lib.sv_picture.restype = ctypes.c_void_p
+            lib.sv_picture.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
+                                       ctypes.POINTER(ctypes.c_int)]
+            lib.sv_free.argtypes = [ctypes.c_void_p]
+            lib.sv_free.restype = None
+            lib.sv_file_tags.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+            lib.sv_file_cover.restype = ctypes.c_void_p
+            lib.sv_file_cover.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
+            lib.sv_sound_open.restype = ctypes.c_void_p
+            lib.sv_sound_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+            lib.sv_sound_info.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+            lib.sv_sound_info.restype = None
+            lib.sv_sound_read.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_int, ctypes.c_void_p]
+            lib.sv_sound_close.argtypes = [ctypes.c_void_p]
+            lib.sv_sound_close.restype = None
             lib.sv_set_log_level.argtypes = [ctypes.c_int]
             lib.sv_set_log_level.restype = None
         except (OSError, AttributeError) as problem:
@@ -164,11 +190,112 @@ def blend(onto, width, height, stride, picture, picture_width, picture_height, p
                            float(x), float(y), float(w), float(h))
 
 
+def picture(data, make):
+    """Decode `data` (the bytes of a PNG, or of a WebP that keeps its
+    pixels exactly) with the other threads running. `make(width, height)`
+    is called once its size is known, on this thread, and gives where its
+    pixels go: `pixels()` of a QImage that size (BGRA premultiplied, a row
+    straight after the last), or None to leave it. True when they were put
+    there; False when the bytes are neither (a WebP that does not keep
+    them exactly comes out a little otherwise from one FFmpeg to the next:
+    Qt reads those), are broken, or the FFmpeg here cannot read them."""
+    lib = load()
+    if lib is None:
+        return False
+    width, height = ctypes.c_int(), ctypes.c_int()
+    pointer = lib.sv_picture(data, len(data), ctypes.byref(width), ctypes.byref(height))
+    if not pointer:
+        return False
+    try:
+        into = make(width.value, height.value)
+        if into is None:
+            return False
+        ctypes.memmove(into, pointer, width.value * height.value * 4)
+    finally:
+        lib.sv_free(pointer)
+    return True
+
+
+def file_tags(path):
+    """What the file at `path` says of itself: {name: text}. Its tags are
+    'tag:title' and so on, lower case; the rest duration_us, bit_rate,
+    video_bit_rate, video_codec, hdr, audio_bit_rate, audio_codec,
+    sample_rate, channels, where known. {} when it cannot be read."""
+    lib = load()
+    if lib is None:
+        return {}
+    out = ctypes.create_string_buffer(32768)
+    if lib.sv_file_tags(os.fsencode(str(path)), out, len(out)) < 0:
+        return {}
+    found = {}
+    for line in out.value.decode(errors='replace').split('\n'):
+        name, mark, value = line.partition('=')
+        if mark and name not in found:
+            found[name] = value
+    return found
+
+
+def file_cover(path):
+    """The picture attached to the file at `path` (an album's cover), as
+    the file stores it: a PNG's or a JPEG's bytes. None when it has none."""
+    lib = load()
+    if lib is None:
+        return None
+    size = ctypes.c_int(0)
+    pointer = lib.sv_file_cover(os.fsencode(str(path)), ctypes.byref(size))
+    if not pointer:
+        return None
+    try:
+        return ctypes.string_at(pointer, size.value)
+    finally:
+        lib.sv_free(pointer)
+
+
+class Sound:
+    """One file's sound, two channels at `rate` samples a second, read from
+    any sample on. Samples are counted from the sound's own first one."""
+
+    def __init__(self, path, rate=48000):
+        lib = load()
+        if lib is None:
+            raise RuntimeError(error())
+        self.lib = lib
+        self.path = str(path)
+        self.rate = int(rate)
+        message = ctypes.create_string_buffer(256)
+        self.handle = lib.sv_sound_open(os.fsencode(self.path), self.rate, message, 256)
+        if not self.handle:
+            text = message.value.decode(errors='replace')
+            if text == 'no sound':
+                raise NoSound(self.path)
+            raise RuntimeError(f'{self.path}: {text}')
+        info = (ctypes.c_int64 * 4)()
+        lib.sv_sound_info(self.handle, info)
+        # As the file says its length: one that says none has 0.
+        self.frames = int(info[0])
+        self.source_rate, self.source_channels = int(info[1]), int(info[2])
+        # Where its first sample is in the file's time, in seconds.
+        self.start = info[3] / 1_000_000
+
+    def read(self, start, count, into):
+        """`count` samples from sample `start` on into `into` (the address
+        of count × 2 floats), silence where the file has none: how many
+        were the file's."""
+        if not self.handle:
+            return 0
+        return self.lib.sv_sound_read(self.handle, int(start), int(count), into)
+
+    def close(self):
+        handle, self.handle = self.handle, None
+        if handle:
+            self.lib.sv_sound_close(handle)
+
+
 class Decoder:
     """One video file's frames."""
 
     def __init__(self, path, size=None, threads=0, scaler=BILINEAR, ahead=12, behind=8, decoder=None,
-                 colors=COLORS_PREVIEW):
+                 colors=COLORS_PREVIEW, start=None):
         lib = load()
         if lib is None:
             raise RuntimeError(error())
@@ -187,16 +314,20 @@ class Decoder:
         info = Info()
         lib.sv_info(self.handle, ctypes.byref(info))
         self.info = info
-        self.width, self.height = info.width, info.height
+        # As shown: a picture on its side has the file's the other way.
+        self.transposed = bool(info.transposed)
+        self.width, self.height = (info.height, info.width) if self.transposed else (info.width, info.height)
         self.rate = info.rate_num / info.rate_den if info.rate_num > 0 and info.rate_den > 0 else 0.0
         self.duration = info.duration_us / 1_000_000
         # The file's 0 in the stream's time: a transport stream's first
-        # frame is rarely at 0, and the player's 0 is that frame.
-        self.start = info.file_start_us / 1_000_000
+        # frame is rarely at 0, and the player's 0 is that frame. `start`
+        # says another (0 for a copy made of a video, whose times are the
+        # player's already).
+        self.start = info.file_start_us / 1_000_000 if start is None else float(start)
         self.codec = info.codec.decode(errors='replace')
         self.alpha = bool(info.alpha)
         self.rotation = info.rotation
-        self.size = (info.width, info.height)
+        self.size = (self.width, self.height)
         self.scaler, self.ahead, self.behind = scaler, ahead, behind
         if size:
             self.set_output(size)
@@ -205,8 +336,9 @@ class Decoder:
         """The picture's width and height as shown: the pixels' shape taken
         in (a DVD's are not square)."""
         info = self.info
-        width = self.width * info.sar_num / max(1, info.sar_den)
-        return max(2, int(round(width))), self.height
+        width = info.width * info.sar_num / max(1, info.sar_den)
+        shown = max(2, int(round(width))), info.height
+        return (shown[1], shown[0]) if self.transposed else shown
 
     def set_output(self, size, scaler=None):
         """Frames come `size` (width, height) from now on."""
@@ -239,6 +371,12 @@ class Decoder:
         if got == 0:
             return None
         return pts.value / 1_000_000 - self.start
+
+    def has(self, seconds):
+        """Whether the frame showing at `seconds` is decoded. Nothing is
+        asked: the decoder goes on with what it was at."""
+        return bool(self.handle) and bool(
+            self.lib.sv_has(self.handle, int(round((seconds + self.start) * 1_000_000))))
 
     def stats(self):
         out = (ctypes.c_int64 * 4)()

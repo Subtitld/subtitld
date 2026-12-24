@@ -18,15 +18,23 @@ Playing, the picture holds the last whole frame while a later one waits
 for a layer, and the sound goes on: `late` counts the frames that were not
 there at their time, `held` how long the picture stood for them.
 
-Not here yet (VIDEO_ENGINE_PLAN.md, M3): rotated video turned, the file's
-own sound before the sound engine has it, most of the metadata.
+A dragged playhead asks for places faster than a video with keyframes
+seconds apart gives their frames: `scrub` sends the picture alone to a
+place and takes its frame from the video's scrub copy (`set_quick`), whole
+all the same; `setPosition` there then gives the frame exactly. A file
+with sound alone has its canvas for a picture (`set_canvas`), the layers
+laid over it as over a video's frames. `still` is the video's own frame at
+its own size, with nothing over it, for a picture kept or sent.
+
+The file's own sound, until the sound engine has it extracted, is sound.py.
 """
 
 import threading
 import time
 
-from PySide6.QtCore import QObject, QSize, QSizeF, QTimer, Qt, Signal
-from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer
+from PySide6.QtCore import QDateTime, QObject, QSize, QSizeF, QTimer, Qt, Signal
+from PySide6.QtGui import QImage
+from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer, QtVideo
 
 from subtitld.modules import video_layers
 from subtitld.modules.video_engine import compositor as composing
@@ -51,18 +59,63 @@ PREPARE_EVERY = 0.25
 # it and counted (`gave_up`): a file that cannot be read must not stop the
 # picture for good.
 HOLD_LIMIT = 3.0
+# `still` waits this long for the frame, in ms.
+STILL_WAIT_MS = 4000
+
+# A file's tags (FFmpeg's names) as QMediaMetaData has them, as Qt's own
+# player reads them: the first of a key that the file has.
+_TAGS = (('title', QMediaMetaData.Title), ('comment', QMediaMetaData.Comment),
+         ('description', QMediaMetaData.Description), ('synopsis', QMediaMetaData.Description),
+         ('genre', QMediaMetaData.Genre), ('date', QMediaMetaData.Date), ('year', QMediaMetaData.Date),
+         ('creation_time', QMediaMetaData.Date), ('language', QMediaMetaData.Language),
+         ('author', QMediaMetaData.Author), ('artist', QMediaMetaData.ContributingArtist),
+         ('copyright', QMediaMetaData.Copyright), ('publisher', QMediaMetaData.Publisher),
+         ('album', QMediaMetaData.AlbumTitle), ('album_artist', QMediaMetaData.AlbumArtist),
+         ('track', QMediaMetaData.TrackNumber), ('performer', QMediaMetaData.LeadPerformer),
+         ('composer', QMediaMetaData.Composer))
+_TURNS = {0: QtVideo.Rotation.None_, 90: QtVideo.Rotation.Clockwise90, 180: QtVideo.Rotation.Clockwise180,
+          270: QtVideo.Rotation.Clockwise270}
+
+
+def metadata_of(tags):
+    """What a file says of itself (library.file_tags) by QMediaMetaData's keys."""
+    values = {}
+    for name, key in _TAGS:
+        text = (tags.get('tag:' + name) or '').strip()
+        if not text or key in values:
+            continue
+        if key == QMediaMetaData.Date:
+            for form in (Qt.ISODateWithMs, Qt.ISODate):
+                moment = QDateTime.fromString(text, form)
+                if moment.isValid():
+                    text = moment
+                    break
+        elif key == QMediaMetaData.TrackNumber:
+            first = text.split('/')[0].strip()
+            text = int(first) if first.isdigit() else text
+        values[key] = text
+    for name, key in (('audio_bit_rate', QMediaMetaData.AudioBitRate), ('video_bit_rate', QMediaMetaData.VideoBitRate)):
+        if (tags.get(name) or '').isdigit():
+            values[key] = int(tags[name])
+    if 'hdr' in tags:
+        values[QMediaMetaData.HasHdrContent] = tags['hdr'] == '1'
+    return values
 
 
 class Frame:
     """A frame of the picture, as far as the preview asks a QVideoFrame:
-    the video's, with the video layers showing at it laid over. `number`
-    is the frame its layers are of, `key` what they were."""
+    the video's (or a canvas, for sound alone), with the video layers
+    showing at it laid over. `number` is the frame its layers are of, `key`
+    what they were."""
 
-    def __init__(self, image, seconds, number=0, key=()):
+    def __init__(self, image, seconds, number=0, key=(), rough=False):
         self.image = image
         self.seconds = seconds
         self.number = number
         self.key = key
+        # The picture under the layers is the scrub copy's (a dragged
+        # playhead's), not the video's own.
+        self.rough = rough
 
     def isValid(self):
         return True
@@ -102,6 +155,12 @@ class MetaData:
     def value(self, key):
         return self.values.get(key)
 
+    def keys(self):
+        return list(self.values)
+
+    def isEmpty(self):
+        return not self.values
+
 
 class Player(QObject):
     positionChanged = Signal(int)
@@ -112,6 +171,7 @@ class Player(QObject):
     # The file has a picture and it cannot be decoded.
     pictureFailed = Signal()
     _opened = Signal(int, object, str)
+    _tagged = Signal(int, object)
     # A whole frame was made (said from the compositor's thread).
     _made = Signal(int)
 
@@ -135,8 +195,17 @@ class Player(QObject):
         # () -> seconds, or None: where playback is about to go back to (a
         # stretch being repeated).
         self.loop_start = None
+        # The picture under the layers: the file's decoder, or a Still
+        # (the canvas of a file with sound alone).
         self._decoder = None
         self._compositor = None
+        self._path = ''
+        self._tags = {}                 # what the file says of itself, by QMediaMetaData's keys
+        self._canvas = None             # the picture of a file with sound alone
+        self._quick_path = None         # the video's scrub copy
+        self._quick = False             # the place is a dragged playhead's: its frame fast, not exact
+        self._chasing = False           # a dragged playhead's frame is on its way and not out yet
+        self._next = None               # where the hand went meanwhile, with no copy to look at
         self._known = {}                # frame number -> _Known
         self._stale = False             # every frame's layers are to be asked again
         self._came = False              # something a frame waited for has come
@@ -168,6 +237,7 @@ class Player(QObject):
         self._resize_timer.setSingleShot(True)
         self._resize_timer.timeout.connect(self._apply_box)
         self._opened.connect(self._on_opened)
+        self._tagged.connect(self._on_tagged)
         self._made.connect(self._on_made)
 
     # -- the file ----------------------------------------------------------
@@ -180,9 +250,14 @@ class Player(QObject):
         self._drop_decoder()
         self._timer.stop()
         self._has_video = False
-        self._whole = None
+        self._whole = self._frame = None
         self._jumped = self._settling = True
         self._position = 0.0
+        self._path = path
+        self._tags = {}
+        self._quick_path = None
+        self._quick = self._chasing = False
+        self._next = None
         if self._state != QMediaPlayer.StoppedState:
             self._state = QMediaPlayer.StoppedState
             self.playbackStateChanged.emit(self._state)
@@ -205,6 +280,19 @@ class Player(QObject):
             except RuntimeError:        # this player is gone
                 if decoder is not None:
                     decoder.close()
+                return
+            # What the file says of itself, once the picture is on its way.
+            values = metadata_of(library.file_tags(path))
+            cover = library.file_cover(path)
+            if cover:
+                # As QMediaPlayer says it: the picture attached to the file.
+                image = QImage.fromData(cover)
+                if not image.isNull():
+                    values[QMediaMetaData.ThumbnailImage] = image
+            try:
+                self._tagged.emit(token, values)
+            except RuntimeError:
+                pass
 
         threading.Thread(target=work, name='video-engine-open', daemon=True).start()
 
@@ -221,11 +309,58 @@ class Player(QObject):
             self._fit(self._box or FIRST_BOX)
             self._box = None
             self._compositor = composing.Compositor(decoder, came=lambda: self._say_made(token))
+            self._compositor.set_quick(self._quick_path)
             self._known = {}
             self._stale = self._jumped = self._settling = True
         self._set_status(QMediaPlayer.LoadedMedia)
         if problem:
             self.pictureFailed.emit()
+        elif decoder is None:
+            self._use_canvas()
+        self._timer.start()
+
+    def _on_tagged(self, token, values):
+        if token == self._token:
+            self._tags = values
+
+    # -- sound alone: its canvas -------------------------------------------
+
+    def set_canvas(self, image):
+        """The picture of a file with sound alone (a QImage; None for
+        none): the layers are laid over it as over a video's frames. Said
+        as often as the preview likes: the same picture again is nothing."""
+        if image is self._canvas:
+            return
+        self._canvas = image
+        self._use_canvas()
+
+    def _use_canvas(self):
+        base = self._decoder
+        if isinstance(base, library.Decoder) or self._has_video \
+                or self._status in (QMediaPlayer.NoMedia, QMediaPlayer.LoadingMedia):
+            return
+        image = self._canvas
+        if image is None or image.isNull():
+            if base is not None:
+                self._drop_decoder()
+                self._whole = self._frame = None
+            return
+        if base is None:
+            token = self._token
+            self._decoder = composing.Still(image, self._layers_rate())
+            self._fit(self._box or FIRST_BOX)
+            self._box = None
+            self._compositor = composing.Compositor(self._decoder, came=lambda: self._say_made(token))
+            self._known = {}
+        else:
+            # Another picture: every frame is made again, at the size the
+            # preview's next paint says (it may be of another shape).
+            base.set_picture(image)
+            self._fit(base.size)
+            self._compositor.resize(base.size)
+            self._whole = None
+            self._box = None
+        self._stale = self._jumped = self._settling = True
         self._timer.start()
 
     def _say_made(self, token):
@@ -291,13 +426,17 @@ class Player(QObject):
         return 0.0
 
     def metaData(self):
+        values = dict(self._tags)
         decoder = self._decoder
-        if decoder is None:
-            return MetaData()
-        values = {QMediaMetaData.Resolution: QSize(*decoder.shown_size()),
-                  QMediaMetaData.Duration: self.duration()}
-        if decoder.rate > 0:
-            values[QMediaMetaData.VideoFrameRate] = decoder.rate
+        if isinstance(decoder, library.Decoder):
+            values[QMediaMetaData.Resolution] = QSize(*decoder.shown_size())
+            if decoder.rate > 0:
+                values[QMediaMetaData.VideoFrameRate] = decoder.rate
+            turn = _TURNS.get(decoder.rotation % 360)
+            if turn is not None:
+                values[QMediaMetaData.Orientation] = turn
+        if self._status not in (QMediaPlayer.NoMedia, QMediaPlayer.LoadingMedia) and self.duration() > 0:
+            values[QMediaMetaData.Duration] = self.duration()
         return MetaData(values)
 
     def native_size(self):
@@ -305,6 +444,73 @@ class Player(QObject):
         if self._decoder is None:
             return QSizeF()
         return QSizeF(*self._decoder.shown_size())
+
+    def still(self):
+        """The video's own frame of where the picture is, at the video's
+        own size and with nothing laid over it, as a QImage; None when
+        there is none (no picture, or it cannot be decoded). It is decoded
+        for this, which takes a moment: for a picture kept or sent, not
+        for drawing."""
+        decoder, frame = self._decoder, self._frame
+        if not isinstance(decoder, library.Decoder) or frame is None:
+            return None
+        try:
+            own = library.Decoder(decoder.path, ahead=1, behind=0)
+        except Exception:
+            return None
+        image, got = None, None
+        try:
+            own.set_output(own.shown_size())
+            image = QImage(own.size[0], own.size[1],
+                           QImage.Format_ARGB32_Premultiplied if own.alpha else QImage.Format_RGB32)
+            pixels = library.pixels(image)
+            got = own.frame_at(frame.seconds + 0.001, pixels, image.bytesPerLine(), wait_ms=STILL_WAIT_MS)
+            del pixels
+        except Exception:
+            got = None
+        finally:
+            # Closing waits for its thread: not on this one.
+            threading.Thread(target=own.close, daemon=True).start()
+        return image if got is not None else None
+
+    # -- a dragged playhead ------------------------------------------------
+
+    def set_quick(self, path):
+        """The video's scrub copy is at `path` (modules.scrub_copy; None
+        for none): `scrub` reads from it."""
+        self._quick_path = str(path) if path else None
+        if self._compositor is not None and isinstance(self._decoder, library.Decoder):
+            self._compositor.set_quick(self._quick_path)
+
+    def scrub(self, seconds):
+        """The picture alone to `seconds`, as soon as a frame of there can
+        be shown: the scrub copy's, unless the video's own is decoded
+        already (a step to the frame beside), or there is no copy. Whole
+        all the same. Paused only, and nothing is said of the position:
+        `setPosition` there, once the hand rests, gives the frame exactly."""
+        if self._state == QMediaPlayer.PlayingState:
+            return
+        seconds = max(0.0, float(seconds))
+        compositor = self._compositor
+        if self._quick and self._chasing and not (compositor is not None and compositor.has_copy()):
+            # No copy to look at: the video's own decoder takes a seek's
+            # time for each place, and a place asked before it is there
+            # starts the seek over. A hand that keeps moving would see
+            # nothing until it rests. So the frame it is on its way to is
+            # shown first, and the newest place asked is the next.
+            self._next = seconds
+            return
+        self._look(seconds)
+
+    def _look(self, seconds):
+        self._position = seconds
+        self._anchor = (self._position, time.perf_counter())
+        self._quick = self._chasing = True
+        self._next = None
+        self._jumped = self._settling = True
+        if self._status == QMediaPlayer.EndOfMedia:
+            self._set_status(QMediaPlayer.LoadedMedia)
+        self._timer.start()
 
     # -- the size frames are made ------------------------------------------
 
@@ -361,6 +567,8 @@ class Player(QObject):
         self._anchor = (self._position, time.perf_counter())
         self._said = None
         self._settling = True
+        self._quick = self._chasing = False
+        self._next = None
         self._prepared_at = 0.0
         self._state = QMediaPlayer.PlayingState
         if self._status == QMediaPlayer.EndOfMedia:
@@ -393,6 +601,8 @@ class Player(QObject):
     def setPosition(self, milliseconds):
         self._position = max(0.0, milliseconds / 1000)
         self._anchor = (self._position, time.perf_counter())
+        self._quick = self._chasing = False
+        self._next = None
         self._jumped = self._settling = True
         if self._status == QMediaPlayer.EndOfMedia:
             self._set_status(QMediaPlayer.LoadedMedia)
@@ -533,7 +743,11 @@ class Player(QObject):
             self._failed()
             return
         if self._present(at, playing) and not playing:
-            self._timer.stop()
+            self._chasing = False
+            if self._next is not None and self._quick:
+                self._look(self._next)      # where the hand went meanwhile
+            else:
+                self._timer.stop()
 
     def _present(self, at, playing):
         """Put out the whole frame showing at `at`. True when the frame out
@@ -542,8 +756,10 @@ class Player(QObject):
         rate = self._layers_rate()
         number = video_layers.frame_of(at, rate)
         now = time.perf_counter()
+        if isinstance(self._decoder, composing.Still):
+            self._decoder.rate = rate   # a canvas's frames are the project's
         self._offer(number, playing, now)
-        compositor.aim(at, playing, rate)
+        compositor.aim(at, playing, rate, quick=self._quick)
         whole, looked_at, due = compositor.take(at)
         if not playing:
             # The frame of this very place, and nothing else.
@@ -578,7 +794,7 @@ class Player(QObject):
     def _put_out(self, whole):
         self._whole = whole
         self._jumped = False
-        self._frame = Frame(whole.image, whole.seconds, whole.number, whole.key)
+        self._frame = Frame(whole.image, whole.seconds, whole.number, whole.key, whole.rough)
         self.frameChanged.emit(self._frame)
 
     def frame(self):

@@ -19,7 +19,7 @@ out=${1:-$here/../../src/subtitld/modules/video_engine/libsubtitldvideo.so}
 if [ -n "${FFMPEG_LIBDIR:-}" ]; then
     cflags="-I${FFMPEG_INCLUDE:?FFMPEG_INCLUDE goes with FFMPEG_LIBDIR}"
     libs=""
-    for name in avformat avcodec swscale avutil; do
+    for name in avformat avcodec swscale swresample avutil; do
         found=$(ls "$FFMPEG_LIBDIR"/lib$name.so* 2>/dev/null | head -n 1)
         [ -n "$found" ] || { echo "no lib$name in $FFMPEG_LIBDIR" >&2; exit 1; }
         libs="$libs $found"
@@ -28,8 +28,8 @@ if [ -n "${FFMPEG_LIBDIR:-}" ]; then
     # the app has loaded by then (library.py): not looked for here.
     libs="$libs -Wl,--allow-shlib-undefined"
 else
-    cflags=$(pkg-config --cflags libavformat libavcodec libswscale libavutil)
-    libs=$(pkg-config --libs libavformat libavcodec libswscale libavutil)
+    cflags=$(pkg-config --cflags libavformat libavcodec libswscale libswresample libavutil)
+    libs=$(pkg-config --libs libavformat libavcodec libswscale libswresample libavutil)
 fi
 
 # shellcheck disable=SC2086

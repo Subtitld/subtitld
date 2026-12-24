@@ -1,5 +1,6 @@
 import math
 import os
+import threading
 import time
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QVBoxLayout, QGraphicsScene, QGraphicsView, QFrame, QGraphicsOpacityEffect, QSizePolicy, QRubberBand
@@ -62,6 +63,8 @@ class PlayerWidget(QWidget):
     picture_unavailable_signal = Signal()
     # The picture started or stopped playing: True or False.
     playing_changed = Signal(bool)
+    # On the video engine: the file's own sound was opened (on a thread).
+    _file_sound_opened = Signal(int, object)
     def __init__(widget, parent=None):
         super().__init__(parent)
         widget.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
@@ -96,6 +99,12 @@ class PlayerWidget(QWidget):
             widget._media_player.audioOutputChanged.connect(widget._sound_handed_over, Qt.DirectConnection)
 
         widget._audio_device = audioengine.SoundDeviceAudioEngine()
+        # On the engine, the file's own sound played by the sound engine
+        # until it has it extracted (`_play_file_sound`): its track, clip
+        # and source.
+        widget._file_sound = None
+        widget._file_sound_token = 0
+        widget._file_sound_opened.connect(widget._on_file_sound_opened)
 
         # play() starts the picture when the sound starts being heard; this
         # timer waits for that moment (see `_start_picture`).
@@ -195,6 +204,10 @@ class PlayerWidget(QWidget):
                 item_rect = self.boundingRect()
                 native = self.nativeSize()
                 shown_canvas = session.SUBTITLE.canvas if canvas.is_audio() else None
+                if outer._engine:
+                    # Sound alone: the engine lays the video layers over the
+                    # canvas as over a video's frames, and its frame is drawn.
+                    outer._tell_canvas()
                 if shown_canvas:
                     # Sound alone: its canvas where the picture would be
                     # (modules.canvas), over whatever the player shows of it.
@@ -205,8 +218,9 @@ class PlayerWidget(QWidget):
                     video_rect = QRectF(item_rect.x() + (item_rect.width() - vw) / 2.0,
                                         item_rect.y() + (item_rect.height() - vh) / 2.0, vw, vh)
                     painter.fillRect(item_rect, Qt.black)
-                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
-                    painter.drawImage(video_rect, picture)
+                    if not (outer._engine and made is not None):
+                        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                        painter.drawImage(video_rect, picture)
                 elif native is not None and native.width() > 0 and native.height() > 0:
                     scale = min(item_rect.width() / native.width(), item_rect.height() / native.height())
                     vw = native.width() * scale
@@ -223,7 +237,7 @@ class PlayerWidget(QWidget):
                 wanted = outer._scrubber.draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
                 outer._draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
                 picture = scrub_image if scrub_image is not None else made
-                if picture is not None and not shown_canvas:
+                if picture is not None and (not shown_canvas or outer._engine):
                     if picture.size().toTuple() == wanted:
                         # Made at the size it is drawn: put on whole pixels
                         # as it is, which is ten times quicker than scaled.
@@ -241,7 +255,7 @@ class PlayerWidget(QWidget):
                 # frame has them on it already (modules.video_engine): it is
                 # only asked whether they are still what they were.
                 patches = None
-                if outer._engine and picture is made and made is not None and not shown_canvas:
+                if outer._engine and picture is made and made is not None:
                     outer._media_player.check()
                 else:
                     patches = outer._video_layer_patches.layers(
@@ -461,6 +475,70 @@ class PlayerWidget(QWidget):
         """Let go of the file."""
         from PySide6.QtCore import QUrl
         widget._media_player.setSource(QUrl())
+        if widget._engine:
+            widget._drop_file_sound()
+            widget._last_video_frame = None
+
+    def _tell_canvas(widget):
+        """On the video engine: the canvas of a file with sound alone is
+        the picture its layers are laid over (None for a video). Said when
+        a file is opened and at every paint: a canvas changed is seen then."""
+        shown = session.SUBTITLE.canvas if session.SUBTITLE is not None and canvas.is_audio() else None
+        widget._media_player.set_canvas(canvas_picture.image(shown) if shown else None)
+
+    # -- the file's own sound, until the sound engine has it (the engine) --
+    def _play_file_sound(widget, path):
+        """On the video engine, which has no sound of its own: the file's
+        sound through the sound engine, read from the file itself
+        (modules.video_engine.sound), until the sound engine has it
+        extracted (`hand_sound_to_engine`). Opened on a thread."""
+        widget._drop_file_sound()
+        device = widget._audio_device
+        if getattr(device, 'original_track', None) is not None:
+            return          # the sound engine has this video's sound (a proxy took the video's place)
+        token, rate = widget._file_sound_token, device.samplerate
+        length = (session.VIDEO or {}).get('duration') or 0.0
+
+        def work():
+            from subtitld.modules.video_engine import sound
+            try:
+                source = sound.Source(path, rate, length)
+            except Exception:           # no sound, or none that can be read
+                return
+            try:
+                widget._file_sound_opened.emit(token, source)
+            except RuntimeError:        # this preview is gone
+                source.close()
+
+        threading.Thread(target=work, name='video-engine-sound', daemon=True).start()
+
+    def _on_file_sound_opened(widget, token, source):
+        device = widget._audio_device
+        if token != widget._file_sound_token or getattr(device, 'original_track', None) is not None:
+            threading.Thread(target=source.close, daemon=True).start()
+            return
+        clip = device.load_clip(source)
+        track = device.generate_track()
+        track.add_clip(clip)
+        device.add_track(track)
+        widget._file_sound = (track, clip, source)
+
+    def _drop_file_sound(widget):
+        """The file's own sound out of the sound engine; one being opened is let go."""
+        widget._file_sound_token += 1
+        held, widget._file_sound = widget._file_sound, None
+        if held is None:
+            return
+        track, clip, source = held
+        device = widget._audio_device
+        # A list of its own: the mixer's thread may be going through the old one.
+        device.tracks = [other for other in device.tracks if other is not track]
+
+        def close():
+            clip.shutdown()
+            source.close()
+
+        threading.Thread(target=close, daemon=True).start()
 
     def _sound_clock(widget):
         """The engine's clock: the position being heard, or None with no
@@ -556,6 +634,9 @@ class PlayerWidget(QWidget):
            and step back so the player isn't stuck at EndOfMedia.
         """
         if status in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia):
+            if widget._engine:
+                # Sound alone: its canvas is the picture from now on.
+                widget._tell_canvas()
             pending = getattr(widget, '_pending_seek_seconds', None)
             if pending is not None:
                 widget._pending_seek_seconds = None
@@ -665,6 +746,10 @@ class PlayerWidget(QWidget):
             from PySide6.QtCore import QUrl
             widget._picture_seen = False
             widget._picture_unavailable_sent = False
+            if widget._engine:
+                # The frame of the file before is not this one's.
+                widget._last_video_frame = None
+                widget._play_file_sound(str(filepath))
             widget._media_player.setSource(QUrl.fromLocalFile(str(filepath)))
             widget._scrubber.set_media(filepath, kind=(session.VIDEO or {}).get('kind'))
             if widget._frames is not None:
@@ -804,7 +889,13 @@ class PlayerWidget(QWidget):
         the old one stopped, mid-way between keyframes. The decoder fails on
         those packets and shows the next keyframe instead of the frame under
         the playhead. Paused, seek to where the player is. Playing, the new
-        demuxer starts from where the picture is, past 0, and seeks itself."""
+        demuxer starts from where the picture is, past 0, and seeks itself.
+
+        On the video engine the sound engine played the file's own sound
+        itself (`_play_file_sound`): that is let go."""
+        if widget._engine:
+            widget._drop_file_sound()
+            return
         output = widget._audio_output
         if output is None:
             return
@@ -888,6 +979,12 @@ class PlayerWidget(QWidget):
         frame = widget._last_video_frame
         if frame is None or not frame.isValid():
             return None
+        if widget._engine:
+            # The engine's frames are the size they are drawn, the video
+            # layers on them: the video's own, at its own size, is asked for.
+            image = widget._media_player.still()
+            if image is not None and not image.isNull():
+                return image
         image = frame.toImage()
         return None if image.isNull() else image
 
@@ -1130,8 +1227,10 @@ class PlayerWidget(QWidget):
         if clipped.width() < 4 or clipped.height() < 4:
             return
 
-        frame_size = frame.size()
-        fw, fh = frame_size.width(), frame_size.height()
+        frame_image = widget.current_frame()
+        if frame_image is None:
+            return
+        fw, fh = frame_image.width(), frame_image.height()
         scale_x = fw / video_rect.width()
         scale_y = fh / video_rect.height()
         fx = int(round((clipped.x() - video_rect.x()) * scale_x))
@@ -1143,7 +1242,6 @@ class PlayerWidget(QWidget):
         fw_sel = max(1, min(fw_sel, fw - fx))
         fh_sel = max(1, min(fh_sel, fh - fy))
 
-        frame_image = frame.toImage()
         cropped = frame_image.copy(QRect(fx, fy, fw_sel, fh_sel))
         if cropped.isNull():
             return

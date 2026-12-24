@@ -10,7 +10,11 @@ engine plays the preview's picture behind `CONFIG['video_engine']`
 (or `SUBTITLD_VIDEO_ENGINE=1` for one run), off unless set, on Linux, with
 the library built by `packaging/video-engine/build.sh`. M2 done
 2026-12-24: on the engine the video layers are part of the frame, and a
-frame is put out only when every one of them is on it. Not pushed.
+frame is put out only when every one of them is on it. M3 done
+2026-12-24: on the engine the preview does the rest of what it did on
+QMediaPlayer (a dragged playhead, a sound file's canvas, the file's own
+sound, video held upright, what the file says of itself, the frame for
+others). Not pushed.
 
 It follows PERFORMANCE.md ("Should we replace the video engine?") and the
 "Later: proxies and our own playback" section of VIDEO_LAYERS_PLAN.md.
@@ -302,6 +306,118 @@ What M2 leaves, on the engine:
 the engine (it reads the scrub copy itself, so Haiku, which has no OpenCV,
 gets fast scrubbing too); speed, repeat, proxies, sound-only, the cannot-
 decode message, the end of the file, the list above.
+
+*Done 2026-12-24.* What the library gained (`subtitld_video.c`, which
+links libswresample now too):
+- **Frames turned and mirrored** as the file says its picture is shown (a
+  phone's video held upright): the same picture as `ffmpeg`'s own (mean
+  difference 0.0) for a quarter turn either way, upside down, mirrored,
+  and turned and mirrored.
+- **A PNG's or a lossless WebP's pixels** (`sv_picture`), premultiplied,
+  equal to Qt's: a layer's patches are decoded there, without Python's
+  lock. A lossy WebP stays with Qt (FFmpeg 7.1 and 8.0 decode it
+  differently, up to 41 levels).
+- **What a file says of itself** (`sv_file_tags`, `sv_file_cover`): its
+  tags, bit rates, HDR, the picture attached to it.
+- **A file's sound from any sample on** (`sv_sound_*`), two channels at
+  the device's rate.
+
+On the engine:
+- **A dragged playhead.** `interface/scrub_frames.py` still says what a
+  drag is; the frames are the engine's (`Player.scrub`): the scrub copy's,
+  read by the library (no OpenCV), whole with their layers as any frame,
+  or the video's own where it is decoded already (a step to the frame
+  beside). When the hand rests, the video's own frame of there. With no
+  copy yet, the frame the decoder is on its way to is shown before it
+  goes to the newest place.
+- **A sound file's canvas** is the picture the layers are laid over
+  (`compositor.Still`): a frame for each of the project's, whole.
+- **The file's own sound** is played by the sound engine, read from the
+  file (`video_engine/sound.py`, a clip on a track of its own), until the
+  extraction is done (`hand_sound_to_engine`); not when the sound engine
+  has the sound already (a proxy put in the video's place).
+- **The frame handed to others** (a speaker's face, subtitld.cc's still)
+  is the video's own again, full size, without the layers
+  (`Player.still`); the recent files' card and the project's thumbnail
+  keep what is on screen.
+- **Metadata** as the metadata panel asks it, turned video's
+  `Orientation` and the attached picture (`ThumbnailImage`, as
+  QMediaPlayer names it) included.
+- Checked and unchanged in code: frame steps, half and double speed, a
+  repeated stretch, a proxy in and out, the end of the file (the preview
+  stops a frame or two short of it on both players).
+
+Measured in a real window on the sound device (Wayland, 1080p25 H.264
+with keyframes 10 s apart, `spikes/video-engine/preview_more.py`):
+
+| | QMediaPlayer | engine |
+|---|---|---|
+| dragged, a seek each 1/60 s: pictures a second | 60 | 59 |
+| the video's own frame after the hand rests | 176–286 ms, the frame before | 117–131 ms, the frame of there |
+| a repeated stretch: the picture stands at the turn | 82–262 ms | 75–132 ms |
+| … and is back with the sound | after more than 0.9 s | at once, on the stretch's first frame |
+| half speed, 4 s | 50 frames of 50 | 50 of 50 |
+| double speed, 1080p60, 4 s | 480 of 480 | 480 of 480 |
+| playing on the file's own sound, 6 s | (its own output) | 150 of 150, the picture 2 ms from the sound |
+
+Playing through three layers (M2's measurement again): 220 frames of 220,
+none late, the GUI thread 0.8 ms late at the 95th and 15–23 ms at the
+longest, now that patches are decoded in the library (M2's runs: 2–12 ms
+and 32–413 ms; the machine's load was not the same, so only the direction
+is to be read). In the whole app, engine on: a 1080p video dragged before its
+scrub copy was made showed 7 pictures in 2 s, with the copy 112 for 118
+seeks; a sound file played 95 canvas frames, the 50 inside an Image
+layer's time with it and no other.
+
+Found and fixed on the way:
+- **The picture ran ahead of the sound** by up to six frames (M2's): a
+  paused seek to a place a hair before its frame (0.1 × 59 is
+  5.8999999999999995, and places are rounded to the microsecond) was
+  taken for "the file's first frame comes after its time", and from then
+  on playing from before that place showed the frames decoded ahead.
+- **A picture that cannot be decoded** made the decoder seek for ever
+  (190,000 seeks in 3 s) and nothing was said (M1's). It says so after
+  one look from the file's start.
+- **Dragging with no scrub copy** showed nothing until the hand rested:
+  each place asked started the seek over.
+- The sound reader: a seek to an MP4's start lands on its second packet
+  (the file is opened again instead); an MP3's frame leans on up to ten
+  before it (0.3 s read before a place); a seek before a Matroska's first
+  packet fails on FFmpeg 7.1.
+
+Tests: `tests/test_video_engine_player.py`, 178 checks, on FFmpeg 8.0 and
+on PySide6's 7.1, with the two before it. The 29 preview, scrubbing and
+layer tests pass on QMediaPlayer. With the engine switched on, 11 of the
+14 that open a preview pass as they are; the other three look inside
+QMediaPlayer (its video sink, its audio output, the OpenCV scrubber's own
+picture).
+
+What M3 leaves:
+- **A repeat loop's turn is a seek**: the stretch's first frames are not
+  kept for it. It is already shorter than QMediaPlayer's and with the
+  sound, so this was not built; far after a keyframe on a slow machine it
+  will be longer than the 75–132 ms here.
+- **Until the scrub copy is made** (some seconds after a video is first
+  opened; never, with scrub copies switched off) a drag shows 3–4
+  pictures a second on such a video.
+- **A file whose sound starts after its picture** is heard that much
+  early: the engine's reader counts from the sound's first sample, as the
+  extraction it stands in for does (so QMediaPlayer's preview has this
+  too, once the sound is extracted). Read in the code, not measured.
+- **A stretch in the middle of a file that cannot be decoded** ends the
+  picture for the whole file, as a file with no decodable picture does
+  (read in the code, not tried).
+- **A turned Video element** is still read through the `ffmpeg` program
+  (`video_layer_media`), as are files only that program's codecs read.
+- The file format and codec names QMediaPlayer gives are not in the
+  engine's metadata (the app does not show them); nor `Url` and
+  `MediaType`, which the metadata panel has rows for (not checked whether
+  QMediaPlayer ever fills those).
+- `interface/scrub_frames.py`'s OpenCV reader and the three tests above
+  stay for QMediaPlayer, until M5.
+- Memory was not measured again (the scrub copy's decoder keeps five
+  frames at the size drawn).
+- Only Linux, as before.
 
 **M4. Packages.** The library built and found in each: AppImage, deb, rpm,
 snap, Flatpak, AUR, Windows (portable, installer, MSIX), macOS, Haiku.

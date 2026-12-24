@@ -18,6 +18,13 @@ scrub, and the scrubber takes them:
   a time: the next place is asked for once a frame of the last one comes.
 
 The sound goes where the playhead rests, once.
+
+On the video engine (modules.video_engine) the frames of a scrub are the
+engine's own: it reads the copy itself, with no OpenCV (so Haiku, which
+has none, scrubs fast too), lays the video layers over each frame as over
+any other, and asked for one place after another shows the newest. Here
+only the hand is followed: which seeks are a scrub, where it rests (the
+engine then gives that place's frame exactly), and the sound there.
 """
 
 import math
@@ -114,6 +121,8 @@ class Scrubber(QObject):
     def __init__(self, preview):
         super().__init__(preview)
         self.preview = preview
+        # The preview's player is the video engine: the frames are its own.
+        self.engine = bool(getattr(preview, '_engine', False))
         self.media = None           # the file the player plays
         self.source = None          # the all-intra file frames are read from
         self.decoder = None
@@ -144,10 +153,12 @@ class Scrubber(QObject):
         self.rest_timer.stop()
         if not self.media or kind == 'audio':
             self.source = None
+            self._tell_engine()
             return
         # A proxy (modules.proxy) has its copy too: its colours may be read
         # otherwise than OpenCV reads them.
         self.source = scrub_copy.ready(self.media)
+        self._tell_engine()
         if self.source is None:
             scrub_copy.ensure(self.media, done=self._made, kind=kind)
         else:
@@ -163,7 +174,13 @@ class Scrubber(QObject):
     def _on_copy_made(self, source, made):
         if made and source == self.media:
             self.source = made
+            self._tell_engine()
             self._decoder()
+
+    def _tell_engine(self):
+        """The engine reads the copy itself: it is told where it is."""
+        if self.engine:
+            self.preview._media_player.set_quick(self.source)
 
     def _stop_decoder(self):
         if self.decoder is not None:
@@ -172,8 +189,8 @@ class Scrubber(QObject):
 
     def _decoder(self):
         """The thread reading the copy, started when first needed; None
-        when there is nothing to read from."""
-        if cv2 is None or not self.source:
+        when there is nothing to read from, or the engine reads it."""
+        if self.engine or cv2 is None or not self.source:
             return None
         if self.decoder is not None and (self.decoder.failed or self.decoder.path != self.source):
             if self.decoder.failed:
@@ -224,6 +241,12 @@ class Scrubber(QObject):
             return False
         self.target = seconds
         self.rest_timer.start(REST_MS)
+        if self.engine:
+            # Its frame of there, as soon as can be; the exact one when
+            # the hand rests (`settle` sends it there).
+            self.player_at = None
+            self.preview._media_player.scrub(seconds)
+            return True
         decoder = self._decoder()
         if decoder is not None:
             decoder.request(seconds)
@@ -254,6 +277,8 @@ class Scrubber(QObject):
     def frame_shown(self, frame):
         """A frame of the player's came."""
         self.in_flight = None
+        if self.engine:
+            return                      # nothing of this scrubber's is drawn over it
         if self.target is not None and self.decoder is None and self.player_at != self.target:
             self._send(self.target)          # the next place of the scrub
         elif self.exact and not self.active() and self._there(frame):

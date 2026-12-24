@@ -28,6 +28,9 @@ folder on `LD_LIBRARY_PATH` to run.
   real window with the sound device, on either player (M1).
 - `preview_layers.py qt|engine VIDEO SOUND.wav`: the same with video layers
   over the picture: how many frames show with a layer missing (M2).
+- `preview_more.py qt|engine VIDEO [SOUND.wav|-] [REPEAT_AT]`: the same,
+  for a dragged playhead, a repeated stretch, half and double speed, and
+  the file's own sound before the extraction is done (M3).
 
 The test videos are FFmpeg's `testsrc2` with noise, encoded as cameras and
 screen recorders do: 1080p25 H.264 with a keyframe every 10 s and two

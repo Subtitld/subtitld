@@ -19,7 +19,7 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtCore import QEventLoop, QTimer, QUrl
+from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication
 from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer
 app = QApplication([])
@@ -229,7 +229,9 @@ check('the picture said to be there', unavailable, [])
 print('another file after it')
 player.loadfile(str(stream))
 check('opened', wait(5, lambda: media.mediaStatus() == QMediaPlayer.LoadedMedia), True)
-check('its first frame', wait(5, lambda: player._last_video_frame.seconds < 0.1), True)
+# The frame of the file before is let go with it.
+check('its first frame', wait(5, lambda: player._last_video_frame is not None
+                              and player._last_video_frame.seconds < 0.1), True)
 wait(0.5)
 check('its frames the size they are drawn too', player._last_video_frame.size().toTuple(), (320, 180))
 

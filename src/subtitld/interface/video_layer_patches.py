@@ -59,6 +59,7 @@ from PySide6.QtGui import QImage
 
 from subtitld.modules import (cue_kinds, session, video_layer_builtin, video_layer_chain, video_layer_masks,
                               video_layer_place, video_layer_render, video_layer_store, video_layers)
+from subtitld.modules.video_engine import library as engine_library
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ class PatchPainter(QObject):
         video_layer_media.signals().came.connect(self.came)
         self.patches_kept, self.live_kept = PATCHES_KEPT, 8
         self.bytes_kept, self.images_bytes = None, 0
+        self.engine = False             # the preview's player is the video engine (`for_engine`)
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
@@ -184,8 +186,31 @@ class PatchPainter(QObject):
 
     def for_engine(self):
         """The video engine asks ahead of the frame shown: more patches are
-        kept, within a size."""
+        kept, within a size, and they are decoded by the engine's library."""
         self.patches_kept, self.bytes_kept = ENGINE_PATCHES_KEPT, ENGINE_PATCH_BYTES
+        self.engine = True
+
+    def _decode(self, data, codec):
+        """A patch's bytes as a picture, premultiplied; a null one when
+        they are none. On the engine its library decodes them where it can
+        (a PNG, a WebP kept exactly: the same pixels), as it lets the other
+        threads run meanwhile. Qt's reader holds them up for as long as it
+        reads, 2 to 9 ms a patch: a few at once, as at a layer's start, and
+        the window stood still for a frame or two. Qt reads the rest."""
+        if self.engine:
+            made = []
+
+            def make(width, height):
+                made.append(QImage(width, height, QImage.Format_ARGB32_Premultiplied))
+                return engine_library.pixels(made[0])
+
+            try:
+                if engine_library.picture(data, make):
+                    return made[0]
+            except Exception:           # the library gone: Qt's reader
+                pass
+        image = QImage.fromData(data, codec.upper())
+        return image if image.isNull() else image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
     def _media(self):
         video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
@@ -496,9 +521,8 @@ class PatchPainter(QObject):
             patch = store.patch(key, frame) if render and render['state'] == video_layer_store.READY else None
             if patch is not None and render['width'] > 0 and render['height'] > 0:
                 x, y, w, h, codec, data = patch
-                image = QImage.fromData(data, codec.upper())
+                image = self._decode(data, codec)
                 if not image.isNull():
-                    image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
                     found = (QRectF(x / render['width'], y / render['height'],
                                     w / render['width'], h / render['height']), image,
                              (x, y, render['width'], render['height']))
