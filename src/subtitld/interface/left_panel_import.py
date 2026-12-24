@@ -484,6 +484,12 @@ def _ocr_engine():
     return picture_ocr.ocr_provider()
 
 
+def _engine_combobox(panel):
+    """The choice of the OCR add-on that reads pictures, in `panel`."""
+    from subtitld.interface.picture_ocr_dialog import EngineComboBox
+    return EngineComboBox(panel)
+
+
 def _readable(track, ocr=None):
     """Whether the subtitles engine can read the track: a text one, a
     teletext page, or a PGS, VobSub or DVB one when an OCR add-on (`ocr`) is
@@ -535,6 +541,10 @@ class _SubtitleTracksPanel(_GenericASRPanel):
         widget.track_combo = utils.LabeledComboBox()
         widget.track_combo.combobox.activated.connect(lambda _index: widget._remember())
         widget.layout().insertWidget(1, widget.track_combo)
+        # Which OCR add-on reads the picture tracks, where there are any.
+        widget.engine_combo = _engine_combobox(widget)
+        widget.engine_combo.activated.connect(lambda: widget._list(again=True))
+        widget.layout().insertWidget(2, widget.engine_combo)
         widget.translate()
 
     def _tracks(widget):
@@ -591,6 +601,9 @@ class _SubtitleTracksPanel(_GenericASRPanel):
         combo.setPlaceholderText(_('import_panel.no_subtitles_title'))
         # Open even with no text track, to show why those there cannot be read.
         combo.setEnabled(bool(tracks))
+        widget.engine_combo.refresh()
+        if not any(track['kind'] == 'pictures' and _readable(track, ocr) for track in tracks):
+            widget.engine_combo.hide()
 
     def _remember(widget):
         track = widget._track()
@@ -616,7 +629,7 @@ class _SubtitleTracksPanel(_GenericASRPanel):
         return False
 
     def update(widget):
-        widget._list()
+        widget._list(again=True)                     # another OCR add-on may have been chosen elsewhere
 
     def transcript(widget):
         widget._list()
@@ -712,8 +725,11 @@ class _ScreenTextPanel(_GenericASRPanel):
         # (one that works on a selection) on a video layer over each cue.
         widget.remove_combobox = utils.LabeledComboBox()
         widget.remove_combobox.activated.connect(widget._remember_remove)
-        for number, field in enumerate((widget.min_duration_spin, widget.min_confidence_spin, widget.follow_check,
-                                        widget.fades_check, widget.places_check, widget.remove_combobox), 1):
+        widget.engine_combo = _engine_combobox(widget)
+        widget.engine_combo.activated.connect(widget._say_engine)
+        for number, field in enumerate((widget.engine_combo, widget.min_duration_spin, widget.min_confidence_spin,
+                                        widget.follow_check, widget.fades_check, widget.places_check,
+                                        widget.remove_combobox), 1):
             widget.layout().insertWidget(number, field)
         widget.translate()
 
@@ -760,6 +776,7 @@ class _ScreenTextPanel(_GenericASRPanel):
 
     def update(widget):
         super().update()
+        widget._say_engine()
         widget._fill_remove()
 
     def can_start(widget):
@@ -834,13 +851,17 @@ class _ScreenTextPanel(_GenericASRPanel):
             pass
         session.set_unsaved()
 
+    def _say_engine(widget):
+        """Name the OCR add-on that reads, the one chosen."""
+        engine = _ocr_engine()
+        widget.engine_combo.refresh()
+        widget.info_label.setText(_('import_panel.screen_text_info').format(
+            engine=engine.display_name if engine is not None else 'OCR'))
+
     def translate(widget):
         if not hasattr(widget, 'places_check'):
             return                                   # the base class's __init__ asks before the fields are there
-        from subtitld.modules import picture_ocr
-        engine = picture_ocr.ocr_provider()
-        widget.info_label.setText(_('import_panel.screen_text_info').format(
-            engine=engine.display_name if engine is not None else 'OCR'))
+        widget._say_engine()
         widget.min_duration_spin.setLabel(_('import_panel.screen_text_min_duration'))
         widget.min_confidence_spin.setLabel(_('import_panel.screen_text_min_confidence'))
         widget.follow_check.setText(_('import_panel.screen_text_follow'))

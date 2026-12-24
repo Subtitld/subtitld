@@ -51,6 +51,19 @@ def ocr_provider():
     return manager.default_for_task(TASK_OCR_RECOGNIZE)
 
 
+def ocr_providers():
+    """Every OCR engine there is to choose from, by the name shown."""
+    from subtitld.modules.addons.manager import get_manager
+    return sorted(get_manager().providers_for_task(TASK_OCR_RECOGNIZE),
+                  key=lambda provider: (provider.display_name.lower(), provider.id))
+
+
+def set_ocr_provider(provider_id):
+    """Read pictures with this engine from now on (ocr_provider)."""
+    from subtitld.modules.addons import registry
+    registry.set_default_for_task(TASK_OCR_RECOGNIZE, provider_id)
+
+
 def is_picture_file(path):
     """Whether the file at `path` holds picture subtitles: a .sup, an .idx,
     or a .sub that is a VobSub (not MicroDVD's text)."""

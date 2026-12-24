@@ -461,6 +461,7 @@
     "picture_ocr.title": "画像の字幕を読み取る",
     "picture_ocr.message": "{filepath} の字幕は画像です。{engine} がその文字を読み取り、ほかの字幕と同じように編集できるようにします。字幕の言語はどれですか？",
     "picture_ocr.language": "言語",
+    "picture_ocr.engine": "読み取りに使うアドオン",
     "picture_ocr.read": "読み取る",
     "picture_ocr.reading": "字幕を読み取っています…",
     "picture_ocr.failed": "字幕を読み取れませんでした: {error}",

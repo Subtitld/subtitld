@@ -467,6 +467,7 @@
     "picture_ocr.title": "Ler legendas em imagens",
     "picture_ocr.message": "As legendas em {filepath} são imagens. O {engine} lê o texto delas, que você pode editar depois como qualquer outra legenda. Em que idioma elas estão?",
     "picture_ocr.language": "Idioma",
+    "picture_ocr.engine": "Ler com",
     "picture_ocr.read": "Ler",
     "picture_ocr.reading": "Lendo as legendas…",
     "picture_ocr.failed": "Não foi possível ler as legendas: {error}",

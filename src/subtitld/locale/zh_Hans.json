@@ -461,6 +461,7 @@
     "picture_ocr.title": "读取图片字幕",
     "picture_ocr.message": "{filepath} 中的字幕是图片。{engine} 会识别其中的文字，之后你可以像编辑其他字幕一样编辑它们。字幕是什么语言？",
     "picture_ocr.language": "语言",
+    "picture_ocr.engine": "识别插件",
     "picture_ocr.read": "读取",
     "picture_ocr.reading": "正在读取字幕…",
     "picture_ocr.failed": "无法读取字幕：{error}",

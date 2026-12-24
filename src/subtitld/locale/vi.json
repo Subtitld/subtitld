@@ -461,6 +461,7 @@
     "picture_ocr.title": "Đọc phụ đề dạng hình ảnh",
     "picture_ocr.message": "Phụ đề trong {filepath} là hình ảnh. {engine} đọc chữ trong đó để bạn có thể sửa như mọi phụ đề khác. Phụ đề bằng ngôn ngữ nào?",
     "picture_ocr.language": "Ngôn ngữ",
+    "picture_ocr.engine": "Đọc bằng",
     "picture_ocr.read": "Đọc",
     "picture_ocr.reading": "Đang đọc phụ đề…",
     "picture_ocr.failed": "Không đọc được phụ đề: {error}",

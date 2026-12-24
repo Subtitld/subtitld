@@ -461,6 +461,7 @@
     "picture_ocr.title": "Görüntülerdeki altyazıları oku",
     "picture_ocr.message": "{filepath} içindeki altyazılar görüntüdür. {engine} metinlerini okur; ardından onları diğer altyazılar gibi düzenleyebilirsiniz. Hangi dilde?",
     "picture_ocr.language": "Dil",
+    "picture_ocr.engine": "Okuyan eklenti",
     "picture_ocr.read": "Oku",
     "picture_ocr.reading": "Altyazılar okunuyor…",
     "picture_ocr.failed": "Altyazılar okunamadı: {error}",
