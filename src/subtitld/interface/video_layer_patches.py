@@ -31,6 +31,22 @@ this computer, its render is drawn as any other.
 A layer with a mask (modules.video_layer_masks) is drawn through it: its
 patch multiplied by the mask's matte for that frame, kept for the next
 paint. Masks themselves draw nothing.
+
+The video engine (modules.video_engine) does not draw what has come: it
+asks for a frame's `plan`, every layer's picture for it and whether any is
+still on its way, and shows the frame only once all of them are on it. It
+asks ahead of the frame shown, and `prepare` reads what the layers about
+to start will need. `came` says something asked for has come (a patch
+read, even when there was none to read), `changed` that what was drawn
+before may be drawn otherwise now.
+
+A plan goes by frames, as a layer's render and an export do
+(video_layers.frame_range): a layer is on the frames its render has, and a
+Video's file starts on the first of them. `layers` goes by the frame's
+time, which differs by a frame where a layer starts between two frames,
+nearer the one before: there it starts a frame late, and where two layers
+drawn from renders meet, that frame has neither (the first one's render is
+over, the next one's time not begun). A plan has the next one's.
 """
 
 import logging
@@ -48,6 +64,33 @@ log = logging.getLogger(__name__)
 
 PATCHES_KEPT = 160
 AHEAD_SECONDS = 0.5
+# The engine asks ahead, and prepares the layers about to start: more are
+# kept, as far as they fit in so many bytes (a patch can be the whole
+# picture); these many at least, whatever their size.
+ENGINE_PATCHES_KEPT = 320
+ENGINE_PATCH_BYTES = 256 * 1024 * 1024
+PATCHES_ALWAYS = 24
+# A layer about to start has this many of its first frames read ahead.
+PREPARED_FRAMES = 3
+
+
+def _bytes(found):
+    """The memory a patch read takes; none where the render has no patch."""
+    return found[1].sizeInBytes() if found is not None else 0
+
+
+class Plan:
+    """What is laid over one frame of the picture: `items`, lowest layer
+    first, each (x, y, w, h in 0..1 of the picture, QImage); `pending`
+    while a layer's picture for it is still on its way; `key`, the same
+    for the same pictures in the same places."""
+    __slots__ = ('items', 'pending', 'key')
+
+    def __init__(self, items=(), pending=False, key=()):
+        self.items, self.pending, self.key = items, pending, key
+
+
+NOTHING = Plan()
 
 
 class _Live(QObject):
@@ -72,13 +115,21 @@ class PatchPainter(QObject):
     ready = Signal()
     # The open video's fingerprint is known (worked out off the GUI thread).
     known = Signal()
+    # Something asked for has come, a patch read with nothing in it included.
+    came = Signal()
+    # What was drawn before may be drawn otherwise now.
+    changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.known.connect(self._known)
         live.changed.connect(self.ready)
+        live.changed.connect(self.changed)
         from subtitld.modules import video_layer_media
         video_layer_media.signals().ready.connect(self.ready)
+        video_layer_media.signals().came.connect(self.came)
+        self.patches_kept, self.live_kept = PATCHES_KEPT, 8
+        self.bytes_kept, self.images_bytes = None, 0
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='video-layer-patches')
         self.lock = threading.Lock()
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
@@ -111,6 +162,7 @@ class PatchPainter(QObject):
         with self.lock:
             if not key:
                 self.images.clear()
+                self.images_bytes = 0
                 self.asked.clear()
                 self.masked.clear()
                 self.placed.clear()
@@ -118,6 +170,7 @@ class PatchPainter(QObject):
             else:
                 for item in [item for item in self.images if item[0] == key]:
                     del self.images[item]
+                self.images_bytes = sum(_bytes(found) for found in self.images.values())
                 for item in [item for item in self.masked if item[0] == key]:
                     del self.masked[item]
                 for item in [item for item in self.placed if item[0] == key]:
@@ -127,6 +180,12 @@ class PatchPainter(QObject):
             self.keys_for = None
             self.latest_keys.clear()
         self.ready.emit()
+        self.changed.emit()
+
+    def for_engine(self):
+        """The video engine asks ahead of the frame shown: more patches are
+        kept, within a size."""
+        self.patches_kept, self.bytes_kept = ENGINE_PATCHES_KEPT, ENGINE_PATCH_BYTES
 
     def _media(self):
         video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
@@ -149,6 +208,7 @@ class PatchPainter(QObject):
         self.fingerprint = value or ''
         self.known.emit()
         self.ready.emit()
+        self.changed.emit()
 
     def _known(self):
         """Layers asked about before the fingerprint was known were told "not made": asked again."""
@@ -181,24 +241,69 @@ class PatchPainter(QObject):
         """[(QRectF in 0..1 of the picture, QImage)] to draw over the frame
         at `at` seconds, lowest layer first; `shown`, the (width, height) in
         pixels the picture is drawn at, for the live piles."""
+        return [found[:2] for _key, found in self._walk(at, None, playing, shown)[0]]
+
+    def plan(self, frame, playing=False, shown=None):
+        """The Plan of frame `frame` of the picture (counted as
+        video_layers.frame_of counts), for the video engine: every layer
+        showing at it, or `pending` while one is on its way. Asking is what
+        has it read, decoded or drawn."""
+        found, pending = self._walk(None, int(frame), playing, shown)
+        if not found and not pending:
+            return NOTHING
+        items = tuple((area.x(), area.y(), area.width(), area.height(), image) for _key, (area, image, _at) in found)
+        return Plan(items, pending, (self.shown_size, tuple(key for key, _found in found)))
+
+    def prepare(self, frame, seconds=1.0):
+        """The layers that start within `seconds` after frame `frame` have
+        their first frames asked for now, so they are here when their time
+        comes: patches read, a Video's file opened, an Image's picture
+        decoded."""
+        if session.SUBTITLE is None:
+            return
+        rate = video_layers.fps()
+        for cue in cue_kinds.picture_layers(session.SUBTITLE.segments):
+            first = video_layers.frame_range(cue, rate)[0]
+            if frame < first <= frame + int(seconds * rate):
+                for number in range(first, first + PREPARED_FRAMES):
+                    self._walk(None, number, False, None)
+
+    def _walk(self, at, frame, playing, shown):
+        """([(what it is, (QRectF in 0..1, QImage, where it is laid))],
+        whether a layer's picture is still on its way) for the frame at
+        `at` seconds, or frame `frame` (then at its own time)."""
         if shown is not None:
             self.shown_size = (max(1, int(round(shown[0]))), max(1, int(round(shown[1]))))
         # Hiding the lanes on the timeline does not hide what the layers do to the picture.
         if session.SUBTITLE is None:
-            return []
+            return [], False
         segments = session.SUBTITLE.segments
-        showing = video_layers.showing(segments, at)
+        rate = video_layers.fps()
+        firsts = None
+        if at is None:
+            # By frames: on the ones its render has.
+            at = frame / rate
+            firsts = {}
+            for cue in cue_kinds.picture_layers(segments):
+                first, end = video_layers.frame_range(cue, rate)
+                if first <= frame < end:
+                    firsts[id(cue)] = first
+            showing = [cue for cue in cue_kinds.picture_layers(segments) if id(cue) in firsts]
+        else:
+            showing = video_layers.showing(segments, at)
         if not showing:
-            return []
+            return [], False
         keys = self.render_keys()
         if not keys:
-            return []
+            # Not known yet which renders these are (the media's fingerprint
+            # is being worked out): on their way.
+            return [], self.fingerprint is None and any(video_layer_chain.has_effects(cue) for cue in showing)
         store = video_layer_store.for_media(self.fingerprint)
         if store is None:
-            return []
-        rate = video_layers.fps()
-        frame = video_layers.frame_of(at, rate)
-        out = []
+            return [], False
+        if frame is None:
+            frame = video_layers.frame_of(at, rate)
+        out, pending = [], False
         for cue in showing:
             if not video_layer_chain.has_effects(cue):
                 continue
@@ -208,46 +313,59 @@ class PatchPainter(QObject):
                 found = self._live(cue, steps)
                 key = ('live', repr(steps), self._live_size())
             elif video_layer_builtin.timed(cue):
-                found, key = self._timed(cue, frame, rate)
+                found, key, exact = self._timed(cue, frame, rate, firsts[id(cue)] if firsts is not None else None)
+                pending = pending or not exact
             else:
                 key = keys.get(id(cue))
                 if not key:
                     continue
-                found = self._get(store, key, frame)
+                # Whether it is read is asked with the patch, in one look: a
+                # read that ends between two looks would have the frame taken
+                # for one with no patch.
+                found, read = self._look(store, key, frame)
                 ready = video_layer_render.state(cue, segments, self.fingerprint, rate) == video_layer_render.READY
+                if found is None and ready and not read:
+                    pending = True
                 if found is None and not ready:
                     # Being made again: the one made before meanwhile.
                     previous = self._latest(store, cue.get('id'))
                     if previous and previous != key:
-                        found = self._get(store, previous, frame)
-                        if found or not self._read_yet(store, previous, frame):
+                        found, read = self._look(store, previous, frame)
+                        if found or not read:
                             key = previous
+                        if found is None and not read:
+                            pending = True
                 # Until the frame is read (just asked for, or a render just
                 # made), what was drawn for it before, if that was its render
                 # or the one before: the picture does not blink.
                 seen = self.shown.get(cue.get('id'))
-                if found is None and seen is not None and seen[0] == frame and not self._read_yet(store, key, frame) \
+                if found is None and seen is not None and seen[0] == frame and not read \
                         and (ready or seen[2] == key):
                     found, key = seen[1], seen[2]
                 if found:
                     self.shown[cue.get('id')] = (frame, found, key)
             if found:
-                found = self._laid(cue, key, frame, found)
+                what = [key if isinstance(key, tuple) else (key, frame)]
+                into = frame / rate - float(cue.get('start') or 0.0)
+                placed = video_layer_place.placement_at(cue, into)
+                amount = round(video_layer_place.opacity_at(cue, into), 4)
+                if placed is not None or amount < 1.0:
+                    what.append((repr(placed), amount))
+                found = self._laid(cue, key, frame, found, placed, amount)
             if found:
                 matte = self.mattes.get(id(cue))
                 if matte is not None:
+                    what.append(id(matte))
                     found = self._through(matte, key, frame, found)
                 if found:
-                    out.append(found[:2])
+                    area = found[0]
+                    what.append((area.x(), area.y(), area.width(), area.height()))
+                    out.append((tuple(what), found))
             if playing and isinstance(key, str):
                 last = min(video_layers.frame_range(cue, rate)[1], frame + int(AHEAD_SECONDS * rate) + 1)
                 for ahead in range(frame + 1, last):
                     self._get(store, key, ahead)
-        return out
-
-    def _read_yet(self, store, key, frame):
-        with self.lock:
-            return (key, frame) in self.images
+        return out, pending
 
     def _latest(self, store, cue_id):
         """The render last made for a layer (kept until a render is made or read again)."""
@@ -276,20 +394,24 @@ class PatchPainter(QObject):
         if image is None:
             image = video_layer_builtin.live_image(steps, width, height)
             self.live_images[item] = image
-            while len(self.live_images) > 8:
+            while len(self.live_images) > self.live_kept:
                 self.live_images.popitem(last=False)
         else:
             self.live_images.move_to_end(item)
         return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
 
-    def _timed(self, cue, frame, rate):
+    def _timed(self, cue, frame, rate, first=None):
         """A pile with a Video, drawn for `frame` at the live size: (patch,
-        its key). A file's frame not decoded yet is asked for (`ready` when
-        it comes); the one decoded nearest before it shows meanwhile."""
+        its key, whether every Video's frame in it is the very one). A
+        file's frame not decoded yet is asked for (`ready` when it comes);
+        the one decoded nearest before it shows meanwhile. `first`, the
+        layer's first frame when frames are gone by: the file starts on it,
+        as in its render."""
         width, height = self._live_size()
         into = frame / rate - float(cue.get('start') or 0.0)
         steps = video_layer_builtin.live_settings(cue, into=into)
-        frames = video_layer_builtin.video_frames(cue, steps, into, width, height, rate)
+        frames = video_layer_builtin.video_frames(cue, steps, into if first is None else (frame - first) / rate,
+                                                  width, height, rate)
         marker = tuple((number, id(image) if image is not None else None, exact)
                        for number, (image, exact) in sorted(frames.items()))
         key = ('timed', repr(steps), width, height, marker)
@@ -297,19 +419,22 @@ class PatchPainter(QObject):
         if image is None:
             image = video_layer_builtin.live_image(steps, width, height, frames=frames)
             self.live_images[key] = image
-            while len(self.live_images) > 8:
+            while len(self.live_images) > self.live_kept:
                 self.live_images.popitem(last=False)
         else:
             self.live_images.move_to_end(key)
-        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height)), key
+        exact = all(very for _image, very in frames.values())
+        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height)), key, exact
 
-    def _laid(self, cue, key, frame, found):
+    def _laid(self, cue, key, frame, found, placed=None, amount=None):
         """A patch where its layer is laid at `frame`, as opaque as it is
-        there (modules.video_layer_place): kept, as the preview paints the
-        same frame many times."""
-        into = frame / video_layers.fps() - float(cue.get('start') or 0.0)
-        placed = video_layer_place.placement_at(cue, into)
-        amount = round(video_layer_place.opacity_at(cue, into), 4)
+        there (modules.video_layer_place; `placed` and `amount` when they
+        are worked out already): kept, as the preview paints the same frame
+        many times."""
+        if amount is None:
+            into = frame / video_layers.fps() - float(cue.get('start') or 0.0)
+            placed = video_layer_place.placement_at(cue, into)
+            amount = round(video_layer_place.opacity_at(cue, into), 4)
         if placed is None and amount >= 1.0:
             return found
         item = (key, frame, repr(placed), amount)
@@ -346,16 +471,21 @@ class PatchPainter(QObject):
         return result
 
     def _get(self, store, key, frame):
+        return self._look(store, key, frame)[0]
+
+    def _look(self, store, key, frame):
+        """(a render's patch for `frame`, whether it is read): None and read
+        where the render has none there; not read, it is asked for."""
         item = (key, frame)
         with self.lock:
             if item in self.images:
                 self.images.move_to_end(item)
-                return self.images[item]
+                return self.images[item], True
             if item in self.asked:
-                return None
+                return None, False
             self.asked.add(item)
         self.pool.submit(self._read, store, key, frame)
-        return None
+        return None, False
 
     def _read(self, store, key, frame):
         if self.closed:
@@ -376,8 +506,16 @@ class PatchPainter(QObject):
             log.warning('video layers: patch %s/%s not read: %s', key, frame, error)
         with self.lock:
             self.asked.discard((key, frame))
+            # Kept; the oldest go past the count kept and, on the engine,
+            # past the bytes kept.
+            self.images_bytes += _bytes(found) - _bytes(self.images.pop((key, frame), None))
             self.images[(key, frame)] = found
-            while len(self.images) > PATCHES_KEPT:
-                self.images.popitem(last=False)
-        if found is not None and not self.closed:
+            while len(self.images) > self.patches_kept or (
+                    self.bytes_kept is not None and self.images_bytes > self.bytes_kept
+                    and len(self.images) > PATCHES_ALWAYS):
+                self.images_bytes -= _bytes(self.images.popitem(last=False)[1])
+        if self.closed:
+            return
+        if found is not None:
             self.ready.emit()
+        self.came.emit()

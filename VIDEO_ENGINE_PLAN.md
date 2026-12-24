@@ -8,8 +8,9 @@ with a player of our own on FFmpeg's libraries.
 (a Rust one measured the same and was dropped). M1 done the same day: the
 engine plays the preview's picture behind `CONFIG['video_engine']`
 (or `SUBTITLD_VIDEO_ENGINE=1` for one run), off unless set, on Linux, with
-the library built by `packaging/video-engine/build.sh`. The layers are
-still painted as before: the flashes are M2's.
+the library built by `packaging/video-engine/build.sh`. M2 done
+2026-12-24: on the engine the video layers are part of the frame, and a
+frame is put out only when every one of them is on it. Not pushed.
 
 It follows PERFORMANCE.md ("Should we replace the video engine?") and the
 "Later: proxies and our own playback" section of VIDEO_LAYERS_PLAN.md.
@@ -87,6 +88,9 @@ What the engine gives that patching does not:
    picture, then each layer's picture, lowest first, into one image. It
    asks the layers through one function (frame → what to draw), the same
    one the preview uses now. A frame goes to the queue only when whole.
+   (As built in M2: what a frame's layers are is asked on the GUI thread,
+   where they are drawn and kept as before; the pixels are put together
+   on the compositor's thread, in C.)
 4. **Presenter, on the GUI thread.** A precise timer picks the queued frame
    the clock has reached and paints it. Subtitles and titles are still
    painted over it as now; they have their own renderer and cache.
@@ -186,6 +190,113 @@ What M1 leaves, on the engine only (QMediaPlayer is as it was):
 (patches read, Video elements opened, the loop point too). Video elements
 decoded by the engine instead of an `ffmpeg` pipe. The hold rule and the
 late counter. **The flashes end here.**
+
+*Done 2026-12-24.* On the engine a frame is the video's picture with its
+layers on it, made on a thread of its own, and the preview shows only
+whole frames:
+
+- `interface/video_layer_patches.py`: `PatchPainter.plan(frame)` answers
+  for a frame *number* with every layer's picture and whether any is still
+  on its way (`pending`), and `prepare` has the layers that start within a
+  second read ahead (patches, a Video's file opened and its first frames
+  decoded, an Image decoded; at a repeat loop, those at the loop's start).
+  A plan goes by frames as renders and exports do (`frame_range`).
+- `modules/video_engine/compositor.py`: the decoder's only reader. Base
+  frame and layers put together in C (`sv_blend_scaled`, Python's lock let
+  go), six frames ahead of the clock.
+- `player.py`: the hold rule. Playing, a frame whose layers are not here
+  is not shown: the last whole one stays, the clock and the sound go on,
+  `late` counts the frames and `held_ms` the time. Paused, the frame of
+  the place is shown once whole. A layer that never comes is given up on
+  after 3 s (`gave_up`), so a broken file cannot freeze the picture.
+- Video elements are decoded by the engine's decoder (the `fps` filter's
+  choice of frame kept, bicubic, the `ffmpeg` program's colours); the
+  program still reads what the decoder cannot (VP9 with alpha where the
+  FFmpeg linked has no libvpx, as PySide6's; a rotated file; GIF and WebP
+  as before).
+- The library: pictures with alpha come premultiplied; `sv_open_with`
+  (a decoder by name, whose colours); `sv_blend_scaled`.
+
+`tests/test_video_engine_layers.py` plays three layers (from a render,
+live, a looping Video) through the real preview and looks at every frame
+put out: each layer on it from its first frame to its last, and its very
+frame. It holds the store's reads at a gate to prove the hold rule, and
+compares the blend with Qt's and the element's frames with the program's.
+It passes on FFmpeg 8.0 (the system's) and on PySide6's 7.1.
+`spikes/video-engine/preview_layers.py` does it in a real window, with
+the sound device, on either player (a 1080p file shown at 720p; eight
+layers of half a second from renders, an Image, a looping Video; 9 s
+played, 163 frames with layers), on a quiet machine and on one busy with
+other work:
+
+| | engine | QMediaPlayer |
+|---|---|---|
+| frames with a layer missing, or a Video's frame not its own: quiet | 0, 0, 0 | 2 |
+| the same, busy | 0 in each of 8 runs | 4, 5, 7 |
+| frames shown of 225: quiet / busy | 218–220 / 194–220 | 220 / 176–192 |
+| frames late (held): quiet / busy | 0–2 (3–9 ms) / 0–1 (2–18 ms) | does not wait |
+| GUI thread's lateness, 95th, quiet | 0.7–1.4 ms | 0.6–6.8 ms |
+| memory after the layers | 715–725 MB | 555–560 MB |
+
+(QMediaPlayer's counts are with its window on screen. Wayland does not
+repaint a covered window, so the script asks at each frame what the paint
+would; covered, 11 to 16 frames are missing a layer, which nobody sees.)
+
+The whole app on the engine, three layers, 7 s played three times: no
+frame with a layer missing, one or two passed over, one late.
+
+The engine's memory: the decoder's frames ahead and behind (20), the
+whole frames kept (12), what is laid over the frames about to show. The
+patches read are kept within 256 MB (`ENGINE_PATCH_BYTES`), not by count
+alone: a patch can be the whole picture.
+
+Three defects found on the way, the first two in the app as it is:
+
+- **A patch read between two looks was taken for none.** The preview
+  asked for a frame's patch (not here yet), then whether it had been read
+  (yes, meanwhile), and drew the frame without it. One look now
+  (`_look`). The old preview had this too: one of the flashes.
+- **A layer that starts between two frames** starts a frame late in the
+  preview, and where two layers meet there one frame has neither: the
+  preview goes by the frame's time, a render by `frame_range` (the frame
+  nearest the layer's start), so the first layer's render is over and the
+  next one's time not begun. On the engine a plan goes by frames, as the
+  render and the export do; `PatchPainter.layers`, which QMediaPlayer's
+  preview uses, still goes by time.
+- **M1's decoder kept every frame since the last seek** (560–670 MB at
+  720p after a few hundred frames). It lets go of the ones behind now
+  (245 MB). And a file kept as RGB had its colours shifted when scaled.
+
+Seen on the way, in QMediaPlayer's preview and not looked into:
+`tests/test_scrubbing.py` ends in a segmentation fault now and then, in
+Qt's own `QGraphicsVideoItem.paint`, in the part where the player itself
+is sent each place ("without the copy"): 3 of 14 runs on master's code,
+5 of 14 on this branch's, two at a time. The engine's library is not
+loaded there.
+
+What M2 leaves, on the engine:
+- **While the playhead is dragged** (the scrub copy's frame shows) **and
+  on a sound-only file** (the canvas), layers are painted as before, at
+  paint time. M3, with scrubbing through the engine.
+- **Decoding a patch holds Python's lock** (2–9 ms each, Qt's PNG reader):
+  on a busy machine, when a layer starts, a burst of them stopped the GUI
+  thread 30–60 ms and a frame or two were passed over (none is shown
+  without its layer); on a quiet one nothing over 30 ms. QMediaPlayer's
+  preview has the same burst. Decoding them in the library ends it. M3.
+- **What a frame's layers are is asked on the GUI thread.** When that
+  thread stands (a long operation), no frame ahead is made, and the
+  picture holds a little longer than the thread stood (a 1 s stall, 170 ms
+  more).
+- **Memory:** about 160 MB more than QMediaPlayer's preview at 720p, and
+  it grows with the size the preview is drawn at. The decoder's 20 frames
+  and the compositor's 12 overlap; a Video element's layer is drawn as a
+  picture the size of the frame for each of its frames.
+- **The base video's jump at a repeat loop** is not prepared, only the
+  layers there: the loop's first frame comes as fast as a seek does.
+- **The frame handed to others** (the recent files' card, the project's
+  thumbnail, a speaker's face) has the layers on it now.
+- `late` means frames not whole at their time (in M1 it counted ticks).
+- Only Linux, as M1.
 
 **M3. Everything else the player did.** Exact stepping; scrubbing through
 the engine (it reads the scrub copy itself, so Haiku, which has no OpenCV,

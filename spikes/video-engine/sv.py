@@ -14,7 +14,8 @@ class Info(ctypes.Structure):
                 ('duration_us', ctypes.c_int64), ('start_us', ctypes.c_int64), ('frames', ctypes.c_int64),
                 ('rotation', ctypes.c_int32), ('bits', ctypes.c_int32),
                 ('codec', ctypes.c_char * 32), ('pix_fmt', ctypes.c_char * 32),
-                ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32)]
+                ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32),
+                ('alpha', ctypes.c_int32)]
 
 
 def load(library):

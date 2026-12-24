@@ -9,6 +9,10 @@
  * rounding never picks its neighbour.
  *
  *   SvDecoder *sv_open(path, threads, error, error_size)
+ *   SvDecoder *sv_open_with(path, threads, decoder_name, colors, error, error_size)
+ *                  decoder_name: FFmpeg's decoder to use for the picture
+ *                  (libvpx-vp9 reads a WebM's transparency), NULL for its own;
+ *                  colors: SV_COLORS_PREVIEW or SV_COLORS_FFMPEG (below)
  *   void       sv_info(decoder, &info)
  *   int        sv_set_output(decoder, width, height, scaler, ahead, behind)
  *   int        sv_frame_at(decoder, time_us, out, stride, wait_ms, &pts_us)
@@ -18,9 +22,14 @@
  *   void       sv_close(decoder)
  *   void       sv_set_log_level(level)         FFmpeg's own messages (AV_LOG_*)
  *   void       sv_blend(...)                   a premultiplied BGRA picture over another
+ *   void       sv_blend_scaled(...)            the same, stretched into a rectangle
+ *
+ * Frames come as BGRA, premultiplied where the file's picture is
+ * see-through (opaque otherwise, the fourth byte 255).
  *
  * Frames are kept from `behind` before the time last asked for to `ahead`
- * after it, so playing on and stepping back are both served from memory.
+ * after it, so playing on and stepping back are both served from memory;
+ * older ones are let go as new ones come.
  * A time outside that is reached by decoding on (no frame converted on the
  * way) when no keyframe lies between, else by seeking to the keyframe
  * before it.
@@ -56,7 +65,15 @@ typedef struct SvInfo {
      * the player's 0. And the shape of a pixel, 1:1 unless the file says. */
     int64_t file_start_us;
     int32_t sar_num, sar_den;
+    /* Whether its picture is see-through somewhere (by its pixel format,
+     * or a Matroska alpha_mode tag). */
+    int32_t alpha;
 } SvInfo;
+
+/* How an untagged picture's colours are read: as the preview reads the
+ * video's (BT.709 above 576 lines, BT.601 up to them), or as the `ffmpeg`
+ * program does (BT.601), which is how a Video element's render is made. */
+enum { SV_COLORS_PREVIEW = 0, SV_COLORS_FFMPEG = 1 };
 
 typedef struct Slot {
     int64_t pts;
@@ -68,7 +85,7 @@ typedef struct SvDecoder {
     AVCodecContext *codec;
     AVStream *stream;
     AVPacket *packet;
-    int index, draining, sws_threads;
+    int index, draining, sws_threads, colors;
     int64_t start_us, frame_us;
 
     struct SwsContext *sws;
@@ -140,10 +157,31 @@ static void clear_ring(SvDecoder *d)
     d->ring_count = 0;
 }
 
+/* Frames more than `behind` before the one asked for are let go. */
+static void trim_slots(SvDecoder *d)
+{
+    int64_t t = clamp_time(d, d->wanted);
+    int at = -1, drop;
+
+    for (int i = d->count - 1; i >= 0; i--)
+        if (d->slots[i].pts <= t) {
+            at = i;
+            break;
+        }
+    drop = at - d->behind;
+    if (drop <= 0)
+        return;
+    for (int i = 0; i < drop; i++)
+        av_frame_free(&d->slots[i].image);
+    memmove(d->slots, d->slots + drop, sizeof(Slot) * (d->count - drop));
+    d->count -= drop;
+}
+
 static void push_slot(SvDecoder *d, int64_t pts, AVFrame *image)
 {
     if (!image)
         return;
+    trim_slots(d);
     if (d->count == d->capacity) {
         av_frame_free(&d->slots[0].image);
         memmove(d->slots, d->slots + 1, sizeof(Slot) * (d->count - 1));
@@ -179,7 +217,7 @@ static int64_t keyframe_before(SvDecoder *d, int64_t t)
 /* ---------------------------------------------------------- converting */
 /* As modules.video_layers.colors_from reads a picture's colours: by its
  * tags, and untagged BT.709 above 576 lines, BT.601 up to them. */
-static int matrix_of(const AVFrame *frame)
+static int matrix_of(const SvDecoder *d, const AVFrame *frame)
 {
     switch (frame->colorspace) {
     case AVCOL_SPC_BT709:
@@ -191,7 +229,40 @@ static int matrix_of(const AVFrame *frame)
     case AVCOL_SPC_BT2020_CL:
         return SWS_CS_BT2020;
     default:
+        if (d->colors == SV_COLORS_FFMPEG)
+            return SWS_CS_ITU601;
         return frame->height > 576 ? SWS_CS_ITU709 : SWS_CS_ITU601;
+    }
+}
+
+/* A picture kept as red, green and blue (or a palette of them) has no
+ * matrix or range to be read by. */
+static int is_rgb(int format)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(format);
+    return desc && (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL));
+}
+
+static int has_alpha(int format)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(format);
+    return desc && (desc->flags & AV_PIX_FMT_FLAG_ALPHA);
+}
+
+/* Straight BGRA to premultiplied, in place. */
+static void premultiply(AVFrame *image)
+{
+    for (int y = 0; y < image->height; y++) {
+        uint8_t *p = image->data[0] + (size_t)y * image->linesize[0];
+        for (int x = 0; x < image->width; x++, p += 4) {
+            unsigned a = p[3];
+            if (a == 255)
+                continue;
+            for (int c = 0; c < 3; c++) {
+                unsigned v = p[c] * a + 128;
+                p[c] = (uint8_t)((v + (v >> 8)) >> 8);
+            }
+        }
     }
 }
 
@@ -205,7 +276,7 @@ static int full_range(const AVFrame *frame)
 
 static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int scaler)
 {
-    int key[8] = {frame->width, frame->height, frame->format, matrix_of(frame), full_range(frame), w, h, scaler};
+    int key[8] = {frame->width, frame->height, frame->format, matrix_of(d, frame), full_range(frame), w, h, scaler};
     int stride = FFALIGN(w * 4, 64), size = stride * h + 64;
     AVFrame *out;
 
@@ -228,8 +299,9 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
             d->sws = NULL;
             return NULL;
         }
-        sws_setColorspaceDetails(d->sws, sws_getCoefficients(key[3]), key[4],
-                                 sws_getCoefficients(SWS_CS_ITU709), 1, 0, 1 << 16, 1 << 16);
+        if (!is_rgb(frame->format))
+            sws_setColorspaceDetails(d->sws, sws_getCoefficients(key[3]), key[4],
+                                     sws_getCoefficients(SWS_CS_ITU709), 1, 0, 1 << 16, 1 << 16);
         memcpy(d->sws_key, key, sizeof(key));
     }
     if (!d->pool || d->pool_size != size) {
@@ -250,6 +322,8 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
     out->linesize[0] = stride;
     if (sws_scale_frame(d->sws, out, frame) < 0)
         goto fail;
+    if (has_alpha(frame->format))
+        premultiply(out);
     return out;
 fail:
     av_frame_free(&out);
@@ -492,7 +566,8 @@ SV_API void sv_close(SvDecoder *d)
     free(d);
 }
 
-SV_API SvDecoder *sv_open(const char *path, int threads, char *error, int error_size)
+SV_API SvDecoder *sv_open_with(const char *path, int threads, const char *decoder_name, int colors, char *error,
+                               int error_size)
 {
     SvDecoder *d = calloc(1, sizeof(*d));
     const AVCodec *codec = NULL;
@@ -501,11 +576,23 @@ SV_API SvDecoder *sv_open(const char *path, int threads, char *error, int error_
 
     if (!d)
         return NULL;
+    d->colors = colors;
     ret = avformat_open_input(&d->format, path, NULL, NULL);
     if (ret >= 0)
         ret = avformat_find_stream_info(d->format, NULL);
     if (ret >= 0)
         ret = d->index = av_find_best_stream(d->format, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
+    if (ret >= 0 && decoder_name && *decoder_name) {
+        /* The decoder asked for by name, when it is one for this picture. */
+        const AVCodec *named = avcodec_find_decoder_by_name(decoder_name);
+        if (!named || named->id != d->format->streams[d->index]->codecpar->codec_id) {
+            if (error && error_size > 0)
+                snprintf(error, error_size, "no decoder %s", decoder_name);
+            sv_close(d);
+            return NULL;
+        }
+        codec = named;
+    }
     if (ret >= 0) {
         d->stream = d->format->streams[d->index];
         d->codec = avcodec_alloc_context3(codec);
@@ -552,6 +639,11 @@ SV_API SvDecoder *sv_open(const char *path, int threads, char *error, int error_
     return d;
 }
 
+SV_API SvDecoder *sv_open(const char *path, int threads, char *error, int error_size)
+{
+    return sv_open_with(path, threads, NULL, SV_COLORS_PREVIEW, error, error_size);
+}
+
 SV_API void sv_info(SvDecoder *d, SvInfo *info)
 {
     AVRational rate = d->stream->avg_frame_rate.num ? d->stream->avg_frame_rate : d->stream->r_frame_rate;
@@ -582,6 +674,10 @@ SV_API void sv_info(SvDecoder *d, SvInfo *info)
         AVRational sar = av_guess_sample_aspect_ratio(d->format, d->stream, NULL);
         info->sar_num = sar.num > 0 && sar.den > 0 ? sar.num : 1;
         info->sar_den = sar.num > 0 && sar.den > 0 ? sar.den : 1;
+    }
+    {
+        const AVDictionaryEntry *tag = av_dict_get(d->stream->metadata, "alpha_mode", NULL, 0);
+        info->alpha = has_alpha(d->codec->pix_fmt) || (tag && tag->value && tag->value[0] == '1');
     }
     snprintf(info->codec, sizeof(info->codec), "%s", avcodec_get_name(d->codec->codec_id));
     snprintf(info->pix_fmt, sizeof(info->pix_fmt), "%s", desc ? desc->name : "?");
@@ -680,4 +776,113 @@ SV_API void sv_blend(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *s
             o[3] = 255;
         }
     }
+}
+
+/* A BGRA pixel's four bytes spread over a 64-bit word, 16 bits each, so
+ * one multiplication weighs all four; and back. */
+static inline uint64_t spread(uint32_t p)
+{
+    uint64_t v = p;
+    v = (v | (v << 16)) & 0x0000FFFF0000FFFFULL;
+    return (v | (v << 8)) & 0x00FF00FF00FF00FFULL;
+}
+
+static inline uint32_t squeeze(uint64_t v)
+{
+    v = (v | (v >> 8)) & 0x0000FFFF0000FFFFULL;
+    return (uint32_t)(v | (v >> 16));
+}
+
+#define LANES 0x00FF00FF00FF00FFULL
+
+/* `src` (premultiplied BGRA, sw by sh) over `dst` (BGRA, opaque), stretched
+ * into the rectangle x, y, w, h of it, which may start and end within a
+ * pixel: sampled between its four nearest pixels, and a pixel the
+ * rectangle covers in part takes that part of it. */
+SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *src, int sw, int sh,
+                            int sstride, double x, double y, double w, double h)
+{
+    int px0, px1, py0, py1, n;
+    int32_t *left, *right;
+    uint16_t *across, *cover;
+
+    if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0)
+        return;
+    if (x == (int)x && y == (int)y && w == sw && h == sh) {
+        sv_blend(dst, dw, dh, dstride, src, sw, sh, sstride, (int)x, (int)y);
+        return;
+    }
+    px0 = x < 0 ? 0 : (int)x;
+    py0 = y < 0 ? 0 : (int)y;
+    px1 = x + w > dw ? dw : (int)(x + w) + ((x + w) > (int)(x + w));
+    py1 = y + h > dh ? dh : (int)(y + h) + ((y + h) > (int)(y + h));
+    n = px1 - px0;
+    if (n <= 0 || py1 <= py0)
+        return;
+    left = malloc(sizeof(int32_t) * 2 * n);
+    across = malloc(sizeof(uint16_t) * 2 * n);
+    if (!left || !across) {
+        free(left);
+        free(across);
+        return;
+    }
+    right = left + n;
+    cover = across + n;
+    for (int i = 0; i < n; i++) {
+        double lo = px0 + i > x ? px0 + i : x, hi = px0 + i + 1 < x + w ? px0 + i + 1 : x + w;
+        double u = (px0 + i + 0.5 - x) * sw / w - 0.5;
+        int whole;
+        if (u < 0)
+            u = 0;
+        if (u > sw - 1)
+            u = sw - 1;
+        whole = (int)u;
+        left[i] = whole * 4;
+        right[i] = (whole + 1 < sw ? whole + 1 : whole) * 4;
+        across[i] = (uint16_t)((u - whole) * 256 + 0.5);
+        cover[i] = (uint16_t)((hi > lo ? hi - lo : 0) * 256 + 0.5);
+    }
+    for (int py = py0; py < py1; py++) {
+        double lo = py > y ? py : y, hi = py + 1 < y + h ? py + 1 : y + h;
+        double v = (py + 0.5 - y) * sh / h - 0.5;
+        unsigned down, tall = (unsigned)((hi > lo ? hi - lo : 0) * 256 + 0.5);
+        const uint8_t *top, *bottom;
+        uint8_t *o = dst + (size_t)py * dstride + (size_t)px0 * 4;
+        int whole;
+
+        if (v < 0)
+            v = 0;
+        if (v > sh - 1)
+            v = sh - 1;
+        whole = (int)v;
+        down = (unsigned)((v - whole) * 256 + 0.5);
+        top = src + (size_t)whole * sstride;
+        bottom = src + (size_t)(whole + 1 < sh ? whole + 1 : whole) * sstride;
+        for (int i = 0; i < n; i++, o += 4) {
+            uint32_t a, b, c, e, under;
+            uint64_t one, two, mix, keep;
+            unsigned f = across[i], part = (cover[i] * tall) >> 8;
+
+            memcpy(&a, top + left[i], 4);
+            memcpy(&b, top + right[i], 4);
+            memcpy(&c, bottom + left[i], 4);
+            memcpy(&e, bottom + right[i], 4);
+            if (!(a | b | c | e))
+                continue;
+            one = ((spread(a) * (256 - f) + spread(b) * f) >> 8) & LANES;
+            two = ((spread(c) * (256 - f) + spread(e) * f) >> 8) & LANES;
+            mix = ((one * (256 - down) + two * down) >> 8) & LANES;
+            if (part < 256)
+                mix = ((mix * part) >> 8) & LANES;
+            if (!mix)
+                continue;
+            memcpy(&under, o, 4);
+            keep = spread(under) * (255 - (unsigned)(mix >> 48)) + 0x0080008000800080ULL;
+            keep = ((keep + ((keep >> 8) & LANES)) >> 8) & LANES;
+            under = squeeze(mix + keep) | 0xFF000000u;
+            memcpy(o, &under, 4);
+        }
+    }
+    free(left);
+    free(across);
 }

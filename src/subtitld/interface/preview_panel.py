@@ -30,6 +30,7 @@ from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules import appearance
 from subtitld.modules import video_engine
+from subtitld.modules import video_layers
 from subtitld.modules.segment import text_of
     
 
@@ -76,6 +77,12 @@ class PlayerWidget(QWidget):
             widget._media_player = engine_player.Player(widget)
             widget._media_player.clock = widget._sound_clock
             widget._media_player.length = lambda: (session.VIDEO or {}).get('duration')
+            # Its frames come whole, the video layers on them: it asks what
+            # is laid over each, ahead of its time.
+            widget._media_player.layers = widget._layers_over
+            widget._media_player.frame_rate = video_layers.fps
+            widget._media_player.prepare = lambda number: widget._video_layer_patches.prepare(number)
+            widget._media_player.loop_start = widget._repeat_start
             widget._audio_output = None
             QApplication.instance().aboutToQuit.connect(widget._media_player.close)
         else:
@@ -230,10 +237,16 @@ class PlayerWidget(QWidget):
                         painter.restore()
 
                 # The video layers' patches for the very frame painted, lowest
-                # layer first, under the titles and subtitles.
-                patches = outer._video_layer_patches.layers(
-                    outer._picture_time(), playing=outer.is_playing(),
-                    shown=(video_rect.width() * ratio, video_rect.height() * ratio))
+                # layer first, under the titles and subtitles. The engine's
+                # frame has them on it already (modules.video_engine): it is
+                # only asked whether they are still what they were.
+                patches = None
+                if outer._engine and picture is made and made is not None and not shown_canvas:
+                    outer._media_player.check()
+                else:
+                    patches = outer._video_layer_patches.layers(
+                        outer._picture_time(), playing=outer.is_playing(),
+                        shown=(video_rect.width() * ratio, video_rect.height() * ratio))
                 if patches:
                     painter.save()
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -359,6 +372,13 @@ class PlayerWidget(QWidget):
         widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
         widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
         QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
+        if widget._engine:
+            # The engine waits for a frame's layers: it is told when one
+            # comes, and when what they are may have changed.
+            widget._video_layer_patches.for_engine()
+            widget._video_layer_patches.ready.connect(widget._media_player.nudge)
+            widget._video_layer_patches.came.connect(widget._media_player.nudge)
+            widget._video_layer_patches.changed.connect(widget._media_player.changed)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
@@ -387,6 +407,8 @@ class PlayerWidget(QWidget):
             widget._prefetched = None       # what is ahead may have changed
             try:
                 item.update()
+                if widget._engine:
+                    widget._media_player.changed()      # a video layer may be what changed
             except RuntimeError:            # this preview is gone
                 session._document_change_callbacks.remove(repaint_subtitle)
         session._document_change_callbacks.append(repaint_subtitle)
@@ -447,6 +469,20 @@ class PlayerWidget(QWidget):
         if device.stream is None or not device.playing:
             return None
         return device.heard_position
+
+    def _layers_over(widget, number, playing, size):
+        """What the video layers lay over frame `number` of the picture,
+        drawn `size`: the engine's question (`Player.layers`)."""
+        return widget._video_layer_patches.plan(number, playing=playing, shown=size)
+
+    def _repeat_start(widget):
+        """Where playback is about to go back to: the start of the stretch
+        being repeated, in its last second; else None."""
+        stretches = session.REPEAT_DURATION_BUFFER
+        if not session.CONFIG.get('repeat_activated') or len(stretches) < 2 or session.SUBTITLE is None:
+            return None
+        start, end = stretches[0]
+        return start if 0.0 <= end - (session.SUBTITLE.position or 0.0) < 1.0 else None
 
     def _made_image(widget):
         """The player's frame ready to draw, or None."""

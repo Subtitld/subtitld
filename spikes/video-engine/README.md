@@ -26,6 +26,8 @@ folder on `LD_LIBRARY_PATH` to run.
 - `run.sh BUILD VIDEOS OUT`: all of the measurements.
 - `preview_real.py qt|engine VIDEO SOUND.wav`: the app's real preview in a
   real window with the sound device, on either player (M1).
+- `preview_layers.py qt|engine VIDEO SOUND.wav`: the same with video layers
+  over the picture: how many frames show with a layer missing (M2).
 
 The test videos are FFmpeg's `testsrc2` with noise, encoded as cameras and
 screen recorders do: 1080p25 H.264 with a keyframe every 10 s and two

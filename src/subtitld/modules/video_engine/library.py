@@ -6,6 +6,11 @@ last one whose timestamp is not after it. The decoder keeps the frames
 around the time last asked for, decoded on a thread of its own, so asking
 again a little later (playing) or a little earlier (a step back) is
 answered from memory.
+
+Frames are BGRA, premultiplied where the file's picture is see-through:
+what a QImage calls ARGB32_Premultiplied (RGB32 for one that is not).
+`blend` lays such a picture over another, stretched where it has to be,
+without Qt and with the other threads running.
 """
 
 import ctypes
@@ -14,6 +19,9 @@ import os
 import sys
 
 BILINEAR_FAST, BILINEAR, BICUBIC, AREA = range(4)
+# How an untagged picture's colours are read: as the preview reads the
+# video's, or as the `ffmpeg` program does (a Video element's render).
+COLORS_PREVIEW, COLORS_FFMPEG = 0, 1
 
 _LOG_QUIET, _LOG_ERROR = -8, 16
 
@@ -26,11 +34,16 @@ class Info(ctypes.Structure):
                 ('duration_us', ctypes.c_int64), ('start_us', ctypes.c_int64), ('frames', ctypes.c_int64),
                 ('rotation', ctypes.c_int32), ('bits', ctypes.c_int32),
                 ('codec', ctypes.c_char * 32), ('pix_fmt', ctypes.c_char * 32),
-                ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32)]
+                ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32),
+                ('alpha', ctypes.c_int32)]
 
 
 class NoVideo(Exception):
     """The file has no picture."""
+
+
+class NoDecoder(Exception):
+    """The FFmpeg here has not the decoder asked for by name."""
 
 
 def _names():
@@ -91,6 +104,13 @@ def load():
             lib.sv_version.restype = ctypes.c_char_p
             lib.sv_open.restype = ctypes.c_void_p
             lib.sv_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+            lib.sv_open_with.restype = ctypes.c_void_p
+            lib.sv_open_with.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                                         ctypes.c_char_p, ctypes.c_int]
+            lib.sv_blend_scaled.restype = None
+            lib.sv_blend_scaled.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                            ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                            ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double]
             lib.sv_close.argtypes = [ctypes.c_void_p]
             lib.sv_close.restype = None
             lib.sv_info.argtypes = [ctypes.c_void_p, ctypes.POINTER(Info)]
@@ -128,21 +148,41 @@ def version():
     return lib.sv_version().decode() if lib is not None else None
 
 
+def pixels(image):
+    """A QImage's pixels as ctypes sees them (what `blend` and
+    `Decoder.frame_at` take): made on the thread that owns the picture,
+    and good for as long as the picture is kept and not changed."""
+    memory = image.bits()
+    return (ctypes.c_ubyte * memory.nbytes).from_buffer(memory)
+
+
+def blend(onto, width, height, stride, picture, picture_width, picture_height, picture_stride, x, y, w, h):
+    """`picture` (premultiplied BGRA) over `onto` (BGRA, opaque), stretched
+    into the rectangle x, y, w, h of it, in pixels, fractions allowed. Both
+    are `pixels()` or writable buffers. The other threads run meanwhile."""
+    load().sv_blend_scaled(onto, width, height, stride, picture, picture_width, picture_height, picture_stride,
+                           float(x), float(y), float(w), float(h))
+
+
 class Decoder:
     """One video file's frames."""
 
-    def __init__(self, path, size=None, threads=0, scaler=BILINEAR, ahead=12, behind=8):
+    def __init__(self, path, size=None, threads=0, scaler=BILINEAR, ahead=12, behind=8, decoder=None,
+                 colors=COLORS_PREVIEW):
         lib = load()
         if lib is None:
             raise RuntimeError(error())
         self.lib = lib
         self.path = str(path)
         message = ctypes.create_string_buffer(256)
-        self.handle = lib.sv_open(os.fsencode(self.path), threads, message, 256)
+        self.handle = lib.sv_open_with(os.fsencode(self.path), threads, decoder.encode() if decoder else None,
+                                       colors, message, 256)
         if not self.handle:
             text = message.value.decode(errors='replace')
             if text == 'no video stream':
                 raise NoVideo(self.path)
+            if text.startswith('no decoder '):
+                raise NoDecoder(text)
             raise RuntimeError(f'{self.path}: {text}')
         info = Info()
         lib.sv_info(self.handle, ctypes.byref(info))
@@ -154,6 +194,8 @@ class Decoder:
         # frame is rarely at 0, and the player's 0 is that frame.
         self.start = info.file_start_us / 1_000_000
         self.codec = info.codec.decode(errors='replace')
+        self.alpha = bool(info.alpha)
+        self.rotation = info.rotation
         self.size = (info.width, info.height)
         self.scaler, self.ahead, self.behind = scaler, ahead, behind
         if size:
@@ -183,9 +225,9 @@ class Decoder:
 
     def frame_at(self, seconds, into, stride, wait_ms=0):
         """The frame showing at `seconds` copied into `into` (a writable
-        buffer of size[1] rows of `stride` bytes, BGRA): its time, or None
-        while it is not decoded."""
-        pointer = (ctypes.c_char * len(into)).from_buffer(into)
+        buffer of size[1] rows of `stride` bytes, BGRA, or `pixels()` of a
+        QImage that size): its time, or None while it is not decoded."""
+        pointer = into if isinstance(into, ctypes.Array) else (ctypes.c_char * len(into)).from_buffer(into)
         return self._ask(seconds, pointer, stride, wait_ms)
 
     def _ask(self, seconds, pointer, stride, wait_ms):

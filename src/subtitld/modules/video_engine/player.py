@@ -9,21 +9,27 @@ asked for the position while playing; when it has none to give (no sound
 device), time itself is the clock, at the playback rate.
 
 The picture comes as `Frame`s in `frameChanged`, already the size the
-preview draws them (`set_size`). Paused, the frame is the one under the
-position, exactly; until it is decoded the one before stays.
+preview draws them (`set_size`), and whole: the video's frame with every
+video layer showing at it laid over (compositor.py). `layers` is asked
+what is laid over each frame, a little ahead of its time; a frame one of
+whose layers has not come is not shown. Paused, the frame out is the one
+under the position, exactly and whole; until it is, the one before stays.
+Playing, the picture holds the last whole frame while a later one waits
+for a layer, and the sound goes on: `late` counts the frames that were not
+there at their time, `held` how long the picture stood for them.
 
-Not here yet (VIDEO_ENGINE_PLAN.md, M2 and M3): the layers composed into
-the frame, rotated video turned, the file's own sound before the sound
-engine has it, most of the metadata.
+Not here yet (VIDEO_ENGINE_PLAN.md, M3): rotated video turned, the file's
+own sound before the sound engine has it, most of the metadata.
 """
 
 import threading
 import time
 
 from PySide6.QtCore import QObject, QSize, QSizeF, QTimer, Qt, Signal
-from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer
 
+from subtitld.modules import video_layers
+from subtitld.modules.video_engine import compositor as composing
 from subtitld.modules.video_engine import library
 
 # The presenter's period, in ms: a frame is shown at most this long after
@@ -36,15 +42,27 @@ POSITION_EVERY = 0.04
 RESIZE_REST_MS = 120
 # The box frames are made to fit until the preview says its own.
 FIRST_BOX = (1280, 720)
+# Layers still on their way are asked about again this often, in seconds,
+# when nothing has said one came.
+ASK_AGAIN = 0.05
+# While playing, the layers about to start are made ready this often.
+PREPARE_EVERY = 0.25
+# A frame waits this long for a layer, in seconds. Then it is shown without
+# it and counted (`gave_up`): a file that cannot be read must not stop the
+# picture for good.
+HOLD_LIMIT = 3.0
 
 
 class Frame:
-    """A frame of the picture, as far as the preview asks a QVideoFrame."""
+    """A frame of the picture, as far as the preview asks a QVideoFrame:
+    the video's, with the video layers showing at it laid over. `number`
+    is the frame its layers are of, `key` what they were."""
 
-    def __init__(self, image, seconds, memory):
+    def __init__(self, image, seconds, number=0, key=()):
         self.image = image
         self.seconds = seconds
-        self._memory = memory           # what the image is drawn from
+        self.number = number
+        self.key = key
 
     def isValid(self):
         return True
@@ -57,9 +75,22 @@ class Frame:
         return self.image.size()
 
     def toImage(self):
-        """A picture of its own: this one's memory is used again two
-        frames on."""
+        """A picture of its own."""
         return self.image.copy()
+
+
+class _Nothing:
+    """No layers over a frame."""
+    items, pending, key = (), False, ()
+
+
+class _Known:
+    """What was last heard of a frame's layers: their key, whether one was
+    on its way, since when, and whether the frame was let go without it."""
+    __slots__ = ('key', 'pending', 'since', 'forced')
+
+    def __init__(self, key, pending, since, forced):
+        self.key, self.pending, self.since, self.forced = key, pending, since, forced
 
 
 class MetaData:
@@ -81,6 +112,8 @@ class Player(QObject):
     # The file has a picture and it cannot be decoded.
     pictureFailed = Signal()
     _opened = Signal(int, object, str)
+    # A whole frame was made (said from the compositor's thread).
+    _made = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -88,7 +121,32 @@ class Player(QObject):
         self.clock = None
         # () -> seconds: the length of a file with no picture.
         self.length = None
+        # (frame number, playing, (width, height)) -> what is laid over that
+        # frame of the picture, drawn `width` × `height`: an object with
+        # `items` ((x, y, w, h in 0..1, QImage), lowest first), `pending`
+        # (one is still on its way) and `key` (the same for the same
+        # pictures in the same places); None for nothing. Asked ahead.
+        self.layers = None
+        # () -> the frames a second the layers are counted at.
+        self.frame_rate = None
+        # (frame number) -> None: the layers about to start after that
+        # frame are made ready.
+        self.prepare = None
+        # () -> seconds, or None: where playback is about to go back to (a
+        # stretch being repeated).
+        self.loop_start = None
         self._decoder = None
+        self._compositor = None
+        self._known = {}                # frame number -> _Known
+        self._stale = False             # every frame's layers are to be asked again
+        self._came = False              # something a frame waited for has come
+        self._asked_at = 0.0
+        self._prepared_at = 0.0
+        self._whole = None              # the compositor's frame that is out
+        self._jumped = True             # the place changed since the frame out
+        self._settling = True           # no frame on time yet since a start, a jump or a new size
+        self._late_mark = None
+        self._held_since = None
         self._has_video = False
         self._status = QMediaPlayer.NoMedia
         self._state = QMediaPlayer.StoppedState
@@ -97,12 +155,11 @@ class Player(QObject):
         self._anchor = (0.0, time.perf_counter())
         self._said = None               # the position last said, and when
         self._token = 0
-        self._shown = None              # the time and size of the frame out
         self._frame = None
-        self._memory = [None, None]     # two pictures' worth, used in turn
-        self._turn = 0
         self._box = None                # the size the preview draws at
-        self.late = 0                   # ticks while playing with no frame ready
+        self.late = 0                   # frames that were not whole at their time, while playing
+        self.held = 0.0                 # seconds the picture stood for them
+        self.gave_up = 0                # frames shown without a layer that never came
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.setInterval(TICK_MS)
@@ -111,6 +168,7 @@ class Player(QObject):
         self._resize_timer.setSingleShot(True)
         self._resize_timer.timeout.connect(self._apply_box)
         self._opened.connect(self._on_opened)
+        self._made.connect(self._on_made)
 
     # -- the file ----------------------------------------------------------
 
@@ -122,7 +180,8 @@ class Player(QObject):
         self._drop_decoder()
         self._timer.stop()
         self._has_video = False
-        self._shown = None
+        self._whole = None
+        self._jumped = self._settling = True
         self._position = 0.0
         if self._state != QMediaPlayer.StoppedState:
             self._state = QMediaPlayer.StoppedState
@@ -161,24 +220,49 @@ class Player(QObject):
             # paint says this one's.
             self._fit(self._box or FIRST_BOX)
             self._box = None
+            self._compositor = composing.Compositor(decoder, came=lambda: self._say_made(token))
+            self._known = {}
+            self._stale = self._jumped = self._settling = True
         self._set_status(QMediaPlayer.LoadedMedia)
         if problem:
             self.pictureFailed.emit()
         self._timer.start()
 
+    def _say_made(self, token):
+        """From the compositor's thread: a whole frame was made."""
+        try:
+            self._made.emit(token)
+        except RuntimeError:            # this player is gone
+            pass
+
+    def _on_made(self, token):
+        if token == self._token and self._compositor is not None:
+            self._timer.start()
+            self._tick()
+
+    @staticmethod
+    def _close(compositor, decoder):
+        # The compositor first: it asks the decoder.
+        if compositor is not None:
+            compositor.close()
+        if decoder is not None:
+            decoder.close()
+
     def _drop_decoder(self):
         decoder, self._decoder = self._decoder, None
-        if decoder is not None:
-            # Closing waits for its thread: not on this one.
-            threading.Thread(target=decoder.close, daemon=True).start()
+        compositor, self._compositor = self._compositor, None
+        self._known = {}
+        if decoder is not None or compositor is not None:
+            # Closing waits for their threads: not on this one.
+            threading.Thread(target=self._close, args=(compositor, decoder), daemon=True).start()
 
     def close(self):
         """The end of the app: the decoder closed before this returns."""
         self._token += 1
         self._timer.stop()
         decoder, self._decoder = self._decoder, None
-        if decoder is not None:
-            decoder.close()
+        compositor, self._compositor = self._compositor, None
+        self._close(compositor, decoder)
 
     def _set_status(self, status):
         if status != self._status:
@@ -233,7 +317,7 @@ class Player(QObject):
         self._box = box
         if self._decoder is None:
             return
-        if self._shown is None:
+        if self._whole is None:
             self._apply_box()
         else:
             self._resize_timer.start(RESIZE_REST_MS)
@@ -243,6 +327,9 @@ class Player(QObject):
         if self._decoder is None or self._box is None or self._box == self._decoder.size:
             return
         self._decoder.set_output(self._box)
+        self._compositor.resize(self._decoder.size)
+        # The layers drawn at the picture's size are drawn again.
+        self._stale = self._settling = True
         self._timer.start()
 
     def _fit(self, box):
@@ -273,6 +360,8 @@ class Player(QObject):
             self._position = 0.0
         self._anchor = (self._position, time.perf_counter())
         self._said = None
+        self._settling = True
+        self._prepared_at = 0.0
         self._state = QMediaPlayer.PlayingState
         if self._status == QMediaPlayer.EndOfMedia:
             self._set_status(QMediaPlayer.LoadedMedia)
@@ -284,6 +373,9 @@ class Player(QObject):
             self._position = self._now()
         if self._state == QMediaPlayer.PausedState:
             return
+        if self._held_since is not None:
+            self.held += time.perf_counter() - self._held_since
+            self._held_since = None
         self._state = QMediaPlayer.PausedState
         self.playbackStateChanged.emit(self._state)
         # The frame of where it stopped, should the one out be another.
@@ -301,6 +393,7 @@ class Player(QObject):
     def setPosition(self, milliseconds):
         self._position = max(0.0, milliseconds / 1000)
         self._anchor = (self._position, time.perf_counter())
+        self._jumped = self._settling = True
         if self._status == QMediaPlayer.EndOfMedia:
             self._set_status(QMediaPlayer.LoadedMedia)
         self._timer.start()
@@ -322,6 +415,102 @@ class Player(QObject):
             self._anchor = (at, now)    # should the clock go, time goes on from here
         return max(0.0, at)
 
+    # -- the layers --------------------------------------------------------
+
+    def nudge(self):
+        """Something a frame may wait for has come (a patch read, a file's
+        frame decoded): the frames waiting are asked about again."""
+        self._came = True
+        self._wake()
+
+    def changed(self):
+        """What is laid over the picture may have changed: every frame's
+        layers are asked again, and the frames whose have are made again."""
+        self._stale = True
+        self._wake()
+
+    def check(self):
+        """As the preview paints: the frame out's layers asked once more.
+        Whatever has the preview painted again without saying what changed
+        (a layer dragged, a setting tried) is seen here."""
+        frame = self._frame
+        if frame is None or self.layers is None or self._compositor is None:
+            return
+        plan = self._ask(frame.number, False)
+        known = self._known.get(frame.number)
+        if plan.key != (known.key if known is not None else frame.key) \
+                or (known is not None and plan.pending != known.pending):
+            self.changed()
+
+    def _wake(self):
+        if self._compositor is not None and not self._timer.isActive():
+            self._timer.start()
+
+    def _layers_rate(self):
+        rate = 0.0
+        if self.frame_rate is not None:
+            try:
+                rate = float(self.frame_rate() or 0.0)
+            except (TypeError, ValueError):
+                rate = 0.0
+        if rate <= 0 and self._decoder is not None:
+            rate = self._decoder.rate
+        return rate if rate > 0 else video_layers.DEFAULT_FPS
+
+    def _ask(self, number, playing):
+        if self.layers is None:
+            return _Nothing
+        return self.layers(number, playing, self._decoder.size) or _Nothing
+
+    def _offer(self, number, playing, now):
+        """The compositor is told what is laid over the frames it is about
+        to make: those from `number` on, as they stand now."""
+        compositor = self._compositor
+        ahead = composing.AHEAD + 2 if playing else 1
+        first, last = max(0, number - 1), number + ahead
+        again = self._came or now - self._asked_at >= ASK_AGAIN
+        stale, self._stale, self._came = self._stale, False, False
+        numbers = list(range(first, last + 1))
+        numbers += [wanted for wanted in compositor.wants() if not first <= wanted <= last]
+        waited = False
+        for wanted in numbers:
+            known = self._known.get(wanted)
+            if known is not None and not stale and not known.pending:
+                continue
+            waited = waited or (known is not None and known.pending)
+            if known is not None and not stale and not again:
+                continue
+            # The frames playback comes to last say how far ahead to read.
+            plan = self._ask(wanted, playing and wanted == last)
+            since = None
+            if plan.pending:
+                since = known.since if known is not None and known.since is not None else now
+            forced = plan.pending and now - since > HOLD_LIMIT
+            if forced and not (known is not None and known.forced):
+                self.gave_up += 1
+            if known is None or known.key != plan.key or known.pending != plan.pending or known.forced != forced:
+                compositor.offer(wanted, composing.Layers(
+                    plan.key, plan.pending and not forced,
+                    tuple(composing.Layer(*item) for item in plan.items)))
+            self._known[wanted] = _Known(plan.key, plan.pending, since, forced)
+        if again and (waited or stale):
+            self._asked_at = now
+        # The frames gone by are let go soon: what is laid over each is kept
+        # with it, and a layer's picture can be as large as the frame.
+        if len(self._known) > 2 * (ahead + 2):
+            keep = range(first - 2, last + 3)
+            self._known = {wanted: known for wanted, known in self._known.items() if wanted in keep}
+            compositor.forget(keep)
+        if playing and self.prepare is not None and now - self._prepared_at >= PREPARE_EVERY:
+            self._prepared_at = now
+            self.prepare(number)
+            back = self.loop_start() if self.loop_start is not None else None
+            if back is not None:
+                # Where a repeated stretch starts again: its layers read now.
+                start = video_layers.frame_of(back, self._layers_rate())
+                for wanted in range(start, start + 3):
+                    self._ask(wanted, False)
+
     # -- the presenter -----------------------------------------------------
 
     def _tick(self):
@@ -335,46 +524,62 @@ class Player(QObject):
             if self._said is None or abs(at - self._said) >= POSITION_EVERY:
                 self._said = at
                 self.positionChanged.emit(int(round(at * 1000)))
-        if self._decoder is None:
+        compositor = self._compositor
+        if compositor is None:
             if not playing:
                 self._timer.stop()
             return
-        shown = self._present(at)
-        if playing:
-            if not shown:
-                self.late += 1
-        elif shown:
+        if compositor.failed:
+            self._failed()
+            return
+        if self._present(at, playing) and not playing:
             self._timer.stop()
 
-    def _present(self, at):
-        """Put out the frame showing at `at`. True when the frame out is
-        that one; False while it is not decoded yet."""
-        decoder = self._decoder
-        try:
-            pts = decoder.showing(at)
-            if pts is None:
-                return False
-            mark = (pts, decoder.size)
-            if mark == self._shown:
-                return True
-            width, height = decoder.size
-            stride = width * 4
-            memory = self._memory[self._turn]
-            if memory is None or len(memory) != stride * height:
-                memory = self._memory[self._turn] = bytearray(stride * height)
-            pts = decoder.frame_at(at, memory, stride)
-            if pts is None:
-                return False
-        except RuntimeError:
-            self._failed()
-            return False
-        self._turn = 1 - self._turn
-        # Opaque: the fourth byte is not looked at, the quickest to draw.
-        image = QImage(memory, width, height, stride, QImage.Format_RGB32)
-        self._shown = (pts, decoder.size)
-        self._frame = Frame(image, pts, memory)
+    def _present(self, at, playing):
+        """Put out the whole frame showing at `at`. True when the frame out
+        is that one; False while it is not made yet (the one out stays)."""
+        compositor = self._compositor
+        rate = self._layers_rate()
+        number = video_layers.frame_of(at, rate)
+        now = time.perf_counter()
+        self._offer(number, playing, now)
+        compositor.aim(at, playing, rate)
+        whole, looked_at, due = compositor.take(at)
+        if not playing:
+            # The frame of this very place, and nothing else.
+            exact = whole is not None and looked_at == at and due is not None and whole.seconds == due
+            if exact and whole is not self._whole:
+                self._put_out(whole)
+            return exact
+        # Whether the newest whole frame is the one due, as far as the
+        # compositor has looked (a few ms behind this).
+        on_time = (whole is not None and due is not None and looked_at is not None
+                   and 0.0 <= at - looked_at < 0.25 and whole.seconds >= due - 1e-6)
+        out = self._whole
+        if whole is not None and whole is not out:
+            # A jump is followed by the frame of where it landed; else the
+            # picture goes on, to the newest frame that is whole.
+            if on_time if (self._jumped or out is None) else whole.seconds >= out.seconds:
+                self._put_out(whole)
+        if on_time:
+            self._settling = False
+            if self._held_since is not None:
+                self.held += now - self._held_since
+                self._held_since = None
+        elif not self._settling:
+            mark = due if due is not None and looked_at is not None and 0.0 <= at - looked_at < 0.25 else -1 - number
+            if mark != self._late_mark:
+                self._late_mark = mark
+                self.late += 1
+            if self._held_since is None:
+                self._held_since = now
+        return on_time
+
+    def _put_out(self, whole):
+        self._whole = whole
+        self._jumped = False
+        self._frame = Frame(whole.image, whole.seconds, whole.number, whole.key)
         self.frameChanged.emit(self._frame)
-        return True
 
     def frame(self):
         """The frame out, or None."""
@@ -386,19 +591,23 @@ class Player(QObject):
 
     def _ended(self, length):
         self._position = length
-        if self._decoder is not None:
-            try:
-                self._present(length)
-            except Exception:
-                pass
-        self._timer.stop()
+        if self._held_since is not None:
+            self.held += time.perf_counter() - self._held_since
+            self._held_since = None
         self._state = QMediaPlayer.PausedState
         self.playbackStateChanged.emit(self._state)
         self.positionChanged.emit(int(round(length * 1000)))
         self._set_status(QMediaPlayer.EndOfMedia)
+        # The last frame, should the one out be another: the timer goes on
+        # until it is out.
+        if self._compositor is None:
+            self._timer.stop()
 
     def stats(self):
-        """The decoder's counts and the late ticks, for a look at how it does."""
+        """The decoder's counts and the presenter's, for a look at how it does."""
         counts = self._decoder.stats() if self._decoder is not None else {}
         counts['late'] = self.late
+        counts['held_ms'] = round(self.held * 1000, 1)
+        counts['gave_up'] = self.gave_up
+        counts['made'] = self._compositor.made if self._compositor is not None else 0
         return counts
