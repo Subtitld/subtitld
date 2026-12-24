@@ -336,15 +336,23 @@ jobs:
         shell: bash
         run: |
           python packaging/video-engine/ffmpeg_headers.py packaging/video-engine/dist/ffmpeg-headers
-          ffmpeg_dlls=$(dirname "$(find dist/Subtitld/_internal -name 'avcodec-*.dll' | head -1)")
-          library=dist/Subtitld/_internal/subtitld/modules/video_engine/subtitldvideo.dll
+          # Where the bundle keeps Subtitld's own files (its top: the spec has no _internal folder), found by
+          # one of them, and PySide6's FFmpeg wherever PyInstaller put it.
+          theme=$(find dist/Subtitld -path '*/subtitld/themes/classic.html' | head -1)
+          contents=${theme%/subtitld/themes/classic.html}
+          ffmpeg_dll=$(find dist/Subtitld -name 'avcodec-*.dll' | head -1)
+          [ -n "$theme" ] && [ -n "$ffmpeg_dll" ] ||
+            { echo "::error::the bundle is not laid out as expected: no theme or no avcodec DLL in it"; exit 1; }
+          ffmpeg_dlls=$(dirname "$ffmpeg_dll")
+          library=$contents/subtitld/modules/video_engine/subtitldvideo.dll
+          echo "FFmpeg in $ffmpeg_dlls, the library to $library"
           gcc --version | head -1
           CC=gcc FFMPEG_INCLUDE=packaging/video-engine/dist/ffmpeg-headers FFMPEG_LIBDIR="$ffmpeg_dlls" \
             sh packaging/video-engine/build.sh "$library"
           # It needs FFmpeg's DLLs and Windows' own, and none of MinGW's.
           objdump -p "$library" | grep 'DLL Name'
           if objdump -p "$library" | grep 'DLL Name' |
-              grep -Eiv 'kernel32|msvcrt|ucrtbase|api-ms-win-|avcodec-|avformat-|avutil-|swscale-|swresample-'; then
+              grep -Eiv 'kernel32|msvcrt|ucrtbase|api-ms-win-|ntdll|user32|advapi32|bcrypt|ws2_32|avcodec-|avformat-|avutil-|swscale-|swresample-'; then
             echo "::error::the video engine's library needs DLLs the bundle does not have"
             exit 1
           fi
