@@ -461,6 +461,7 @@
     "picture_ocr.title": "Ondertitels in afbeeldingen lezen",
     "picture_ocr.message": "De ondertitels in {filepath} zijn afbeeldingen. {engine} leest hun tekst, die je daarna kunt bewerken zoals elke andere ondertitel. In welke taal zijn ze?",
     "picture_ocr.language": "Taal",
+    "picture_ocr.engine": "Lezen met",
     "picture_ocr.read": "Lezen",
     "picture_ocr.reading": "Ondertitels lezen…",
     "picture_ocr.failed": "De ondertitels konden niet worden gelezen: {error}",

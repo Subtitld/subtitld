@@ -461,6 +461,7 @@
     "picture_ocr.title": "Baca subtitle dalam gambar",
     "picture_ocr.message": "Subtitle di {filepath} berupa gambar. {engine} membaca teksnya, yang kemudian bisa Anda sunting seperti subtitle lainnya. Dalam bahasa apa subtitle itu?",
     "picture_ocr.language": "Bahasa",
+    "picture_ocr.engine": "Baca dengan",
     "picture_ocr.read": "Baca",
     "picture_ocr.reading": "Membaca subtitle…",
     "picture_ocr.failed": "Subtitle tidak dapat dibaca: {error}",

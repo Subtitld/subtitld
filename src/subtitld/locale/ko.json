@@ -461,6 +461,7 @@
     "picture_ocr.title": "이미지 자막 읽기",
     "picture_ocr.message": "{filepath}의 자막은 이미지입니다. {engine}이(가) 글자를 읽어 다른 자막처럼 편집할 수 있게 합니다. 자막은 어떤 언어인가요?",
     "picture_ocr.language": "언어",
+    "picture_ocr.engine": "읽기에 쓸 애드온",
     "picture_ocr.read": "읽기",
     "picture_ocr.reading": "자막을 읽는 중…",
     "picture_ocr.failed": "자막을 읽을 수 없습니다: {error}",

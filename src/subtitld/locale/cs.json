@@ -461,6 +461,7 @@
     "picture_ocr.title": "Číst titulky v obrázcích",
     "picture_ocr.message": "Titulky v {filepath} jsou obrázky. {engine} přečte jejich text, který pak můžete upravovat jako jakékoli jiné titulky. V jakém jsou jazyce?",
     "picture_ocr.language": "Jazyk",
+    "picture_ocr.engine": "Číst pomocí",
     "picture_ocr.read": "Číst",
     "picture_ocr.reading": "Čtení titulků…",
     "picture_ocr.failed": "Titulky se nepodařilo přečíst: {error}",

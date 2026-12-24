@@ -461,6 +461,7 @@
     "picture_ocr.title": "Untertitel in Bildern lesen",
     "picture_ocr.message": "Die Untertitel in {filepath} sind Bilder. {engine} liest ihren Text, den Sie danach wie alle anderen Untertitel bearbeiten können. In welcher Sprache sind sie?",
     "picture_ocr.language": "Sprache",
+    "picture_ocr.engine": "Lesen mit",
     "picture_ocr.read": "Lesen",
     "picture_ocr.reading": "Untertitel werden gelesen…",
     "picture_ocr.failed": "Die Untertitel konnten nicht gelesen werden: {error}",

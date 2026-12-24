@@ -472,6 +472,7 @@
     "picture_ocr.title": "Read subtitles in pictures",
     "picture_ocr.message": "The subtitles in {filepath} are pictures. {engine} reads their text, which you can then edit like any other subtitles. Which language are they in?",
     "picture_ocr.language": "Language",
+    "picture_ocr.engine": "Read with",
     "picture_ocr.read": "Read",
     "picture_ocr.reading": "Reading the subtitles…",
     "picture_ocr.failed": "The subtitles could not be read: {error}",

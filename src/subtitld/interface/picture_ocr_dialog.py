@@ -4,8 +4,9 @@ Opening such a file, Subtitld asks for the subtitles' language, which an
 OCR engine needs to know (a VobSub's .idx, a BDN, a TTML file and a DCP's
 XML name it; a .sup never does),
 then reads them with a progress bar the user can stop
-(modules.picture_ocr.OCRJob). Without an OCR add-on installed, the dialog
-says which one to install instead.
+(modules.picture_ocr.OCRJob). With more than one OCR add-on installed it
+also asks which one reads (EngineComboBox, which the import panel shows
+too). Without one, the dialog says which to install instead.
 """
 
 import os
@@ -17,6 +18,33 @@ from subtitld.interface import utils
 from subtitld.interface import translation
 from subtitld.interface.translation import _
 from subtitld.modules import picture_ocr, session
+
+
+class EngineComboBox(utils.LabeledComboBox):
+    """Which OCR add-on reads pictures: one choice for the whole app, kept
+    in the settings. Hidden while there are fewer than two to choose from."""
+
+    def __init__(widget, parent=None):
+        super().__init__(parent=parent)
+        widget.activated.connect(widget._choose)
+        widget.refresh()
+
+    def refresh(widget):
+        """List the engines there are now, the one in use chosen."""
+        providers, used = picture_ocr.ocr_providers(), picture_ocr.ocr_provider()
+        widget.setLabel(_('picture_ocr.engine'))
+        widget.combobox.blockSignals(True)
+        widget.combobox.clear()
+        for provider in providers:
+            widget.combobox.addItem(provider.display_name, provider.id)
+        widget.combobox.setCurrentIndex(widget.combobox.findData(used.id) if used is not None else -1)
+        widget.combobox.blockSignals(False)
+        widget.setVisible(len(providers) > 1)
+
+    def _choose(widget):
+        chosen = widget.combobox.currentData()
+        if chosen:
+            picture_ocr.set_ocr_provider(chosen)
 
 
 def _language_guess(path):
@@ -76,17 +104,28 @@ def read_file(window, path):
         dialog.reject_button.hide()
         dialog.exec()
         return None
-    return run(window, lambda language: picture_ocr.OCRJob.for_file(path, provider, language),
-               os.path.basename(path), _language_guess(path), provider.display_name)
+    return run(window, lambda engine, language: picture_ocr.OCRJob.for_file(path, engine, language),
+               os.path.basename(path), _language_guess(path))
 
 
-def run(window, make_job, name, language, engine):
-    """The dialog: the language, then the reading. `make_job(language)` gives
-    the OCRJob. (segments, info), or None when the user stops."""
+def run(window, make_job, name, language):
+    """The dialog: the engine and the language, then the reading.
+    `make_job(engine, language)` gives the OCRJob. (segments, info), or None
+    when the user stops."""
     dialog = utils.SimpleDialog(window, title=_('picture_ocr.title'))
-    message = QLabel(_('picture_ocr.message').format(filepath=name, engine=engine))
+    message = QLabel()
     message.setWordWrap(True)
     dialog.content.layout().addWidget(message)
+
+    engines = EngineComboBox(dialog)
+    dialog.content.layout().addWidget(engines)
+
+    def name_engine():
+        message.setText(_('picture_ocr.message').format(filepath=name,
+                                                        engine=picture_ocr.ocr_provider().display_name))
+
+    engines.activated.connect(name_engine)
+    name_engine()
 
     languages = utils.LabeledComboBox()
     languages.setLabel(_('picture_ocr.language'))
@@ -129,16 +168,18 @@ def run(window, make_job, name, language, engine):
         status.setText(_('picture_ocr.failed').format(error=error))
         status.show()
         languages.setEnabled(True)
+        engines.setEnabled(True)
         dialog.accept_button.setEnabled(True)
 
     def start():
         languages.setEnabled(False)
+        engines.setEnabled(False)
         dialog.accept_button.setEnabled(False)
         status.setText(_('picture_ocr.reading'))
         status.show()
         bar.setValue(0)
         bar.show()
-        job = make_job(languages.combobox.currentData() or '')
+        job = make_job(picture_ocr.ocr_provider(), languages.combobox.currentData() or '')
         job.progress.connect(moved)
         job.finished.connect(finished)
         job.failed.connect(failed)

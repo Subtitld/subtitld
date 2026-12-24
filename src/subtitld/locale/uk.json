@@ -461,6 +461,7 @@
     "picture_ocr.title": "Розпізнати субтитри-зображення",
     "picture_ocr.message": "Субтитри у {filepath} — це зображення. {engine} розпізнає їхній текст, і ви зможете редагувати його, як будь-які інші субтитри. Якою вони мовою?",
     "picture_ocr.language": "Мова",
+    "picture_ocr.engine": "Читати за допомогою",
     "picture_ocr.read": "Розпізнати",
     "picture_ocr.reading": "Розпізнавання субтитрів…",
     "picture_ocr.failed": "Не вдалося розпізнати субтитри: {error}",

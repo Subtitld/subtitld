@@ -461,6 +461,7 @@
     "picture_ocr.title": "Leggi sottotitoli in immagini",
     "picture_ocr.message": "I sottotitoli in {filepath} sono immagini. {engine} ne legge il testo, che potrai poi modificare come qualsiasi altro sottotitolo. In che lingua sono?",
     "picture_ocr.language": "Lingua",
+    "picture_ocr.engine": "Leggi con",
     "picture_ocr.read": "Leggi",
     "picture_ocr.reading": "Lettura dei sottotitoli…",
     "picture_ocr.failed": "Impossibile leggere i sottotitoli: {error}",
