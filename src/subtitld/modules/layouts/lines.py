@@ -300,8 +300,11 @@ def _read_ms_pipes(text, _fps):
 
 
 def _write_ms_pipes(segments, _fps):
+    # Named outside the f-string: Python before 3.12 (the snap's is 3.10)
+    # takes no backslash inside one.
+    line_break = '\\~'
     return '\n'.join(f'{_millis(segment["start"])}||{_millis(segment["end"])}||'
-                     f'{_tagged(segment).replace("|", "¦").replace(chr(10), "\\~")}||'
+                     f'{_tagged(segment).replace("|", "¦").replace(chr(10), line_break)}||'
                      for segment in _written(segments))
 
 
@@ -952,8 +955,9 @@ def _write_inqscribe(segments, _fps):
         # InqScribe's files here are at 30 frames a second, as they say.
         return _hmsf(seconds, 30.0, '.', carry=True)
     body = []
+    line_break = '\\r'   # outside the f-string, for Python before 3.12
     for index, segment in enumerate(segments):
-        body.append(f'[{time(segment["start"])}]\\r{_tagged(segment).replace(chr(10), "\\r")}\\r')
+        body.append(f'[{time(segment["start"])}]\\r{_tagged(segment).replace(chr(10), line_break)}\\r')
         if index + 1 == len(segments):
             body.append(f'[{time(segment["end"])}]\\r')
         elif float(segments[index + 1]['start']) > float(segment['end']) + 0.2:
