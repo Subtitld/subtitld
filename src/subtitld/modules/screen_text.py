@@ -43,6 +43,12 @@ like any other track. With `fades`, a line's
 contrast with what is around it gives keys on the opacity where it fades
 in or out.
 
+With `remove` (the id of a video.patch effect that works on a selection,
+modules.video_layer_effects: the removal add-ons), each cue also gets a
+video layer over its time with that effect, its region the text's box and
+a little around it (REMOVE_PAD), tracked like the cue when the text moves:
+the text is taken out of the picture where the cue now says it.
+
 The detector is PP-OCRv3's (DB, `cv2.dnn_TextDetectionModel_DB`, the model
 in subtitld/models); where OpenCV cannot run it, `ClassicDetector` finds
 lines as rows of stroke-like blobs (MSER) with sharp edges. Without OpenCV
@@ -135,7 +141,10 @@ READ_HEIGHT = (48, 120)
 RETRY_BELOW = 0.6
 
 DEFAULT_OPTIONS = {'min_duration': 0.3, 'min_confidence': 0.4, 'follow_motion': True, 'fades': False,
-                   'places_only': False}
+                   'places_only': False, 'remove': ''}
+# Around the text a removal layer takes out, a share of the text's height
+# each side: its outline, its shadow, a little of its box.
+REMOVE_PAD = 0.35
 
 
 class Unavailable(Exception):
@@ -1213,12 +1222,74 @@ def cues(scan_result, texts, confidences, options=None):
             previous['_lines'] = previous['_lines'] + cue['_lines']
             continue
         joined.append(cue)
-    out = []
+    out, layers = [], []
     for cue in joined:
-        cue.pop('_lines', None)
+        lines = cue.pop('_lines', None)
         if cue['end'] - cue['start'] >= options['min_duration'] - 1e-6:
             out.append(cue)
-    return out
+            if options.get('remove') and lines:
+                layers.append(removal_of(lines, cue, scan_result.size, rate, options['remove']))
+    return out + stacked(layers)
+
+
+def removal_of(lines, cue, size, rate, effect_id):
+    """A video layer that takes the cue's text out of the picture with
+    `effect_id`: over the cue's time, on the text's box padded REMOVE_PAD
+    of its height each side; when the cue is tracked, tracked the same way
+    (the region moving, and growing when the text does)."""
+    from subtitld.modules import cue_kinds
+    width, height = size
+    start, end = int(round(cue['start'] * rate)), int(round(cue['end'] * rate))
+    samples = _samples(lines, start, end, size)
+    tall = float(np.median([look[4] for line in lines for look in line.looks]))
+    pad_x, pad_y = REMOVE_PAD * tall / width, REMOVE_PAD * tall / height
+    moving = tracking.tracked(cue)
+    if moving:
+        # The box of its first frame, as wide and tall as the text ever is.
+        first = samples[0]
+        w = max(sample[3] for sample in samples) + 2 * pad_x
+        h = max(sample[4] for sample in samples) + 2 * pad_y
+        region = {'x': first[1] - w / 2, 'y': first[2] - h / 2, 'w': w, 'h': h}
+    else:
+        x0 = min(sample[1] - sample[3] / 2 for sample in samples) - pad_x
+        y0 = min(sample[2] - sample[4] / 2 for sample in samples) - pad_y
+        x1 = max(sample[1] + sample[3] / 2 for sample in samples) + pad_x
+        y1 = max(sample[2] + sample[4] / 2 for sample in samples) + pad_y
+        region = {'x': x0, 'y': y0, 'w': x1 - x0, 'h': y1 - y0}
+    # The effect's own settings: the removal add-ons take out all of the
+    # selection unless told to take only light or dark letters, which
+    # would leave a box behind boxed text, or the outline of outlined text
+    # read the wrong way.
+    layer = cue_kinds.new_video_layer(cue['start'], cue['end'], effect=effect_id, region=region,
+                                      text=' '.join(markup.split_lead(cue['text'])[1].split()))
+    if moving:
+        made_by = tracking.of(cue) or {}
+        links = list(tracking.REGION_LINKS)
+        if any(link.get('property') == 'scale' for link in made_by.get('links') or ()):
+            links += [{'channel': 'w', 'property': 'region.w'}, {'channel': 'h', 'property': 'region.h'}]
+        box = [region['x'], region['y'], region['w'], region['h']]
+        made = tracking.make(TRACKER, 0.0, box, rate, tracking.from_frames(samples, start / rate, rate),
+                             cue=layer, links=links)
+        if made is not None:
+            tracking.apply(layer, made)
+    return layer
+
+
+def stacked(layers, segments=()):
+    """`layers` each put on the lowest layer number where neither another of
+    them nor a video layer of `segments` is at the same time (video layers
+    on one layer never overlap)."""
+    from subtitld.modules import cue_kinds
+    taken = {}
+    for other in cue_kinds.of_kind(list(segments), cue_kinds.VIDEO):
+        taken.setdefault(cue_kinds.layer_of(other), []).append((float(other['start']), float(other['end'])))
+    for layer in sorted(layers, key=lambda cue: cue['start']):
+        number = 1
+        while any(layer['start'] < last and first < layer['end'] for first, last in taken.get(number, ())):
+            number += 1
+        layer['layer'] = number
+        taken.setdefault(number, []).append((layer['start'], layer['end']))
+    return layers
 
 
 def _best_confidence(cue, confidences):

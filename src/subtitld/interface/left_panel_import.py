@@ -397,7 +397,32 @@ class _CaptionsPanel(_GenericASRPanel):
             dialog.exec()
             widget.transcript_finished.emit()
             return
-        _GenericASRPanel._on_finished(widget, segments)
+        layers = [segment for segment in segments if cue_kinds.kind_of(segment) == cue_kinds.VIDEO]
+        _GenericASRPanel._on_finished(widget, [segment for segment in segments if segment not in layers])
+        if layers:
+            widget._add_removal_layers(layers)
+
+    def _add_removal_layers(widget, layers):
+        """The layers that take the text out added to the project, each on
+        the lowest layer free at its time, and the video layers shown."""
+        from subtitld.modules import cue_ids, screen_text
+        screen_text.stacked(layers, session.SUBTITLE.segments)
+        segments = list(session.SUBTITLE.segments) + layers
+        segments.sort(key=lambda s: float(s.get('start', 0.0)))
+        session.SUBTITLE.segments = segments
+        cue_ids.ensure_ids(session.SUBTITLE.segments)
+        window = widget.window()
+        if not cue_kinds.shown(cue_kinds.VIDEO):
+            cue_kinds.set_shown(cue_kinds.VIDEO, True)
+            button = getattr(window, 'timeline_show_videos_button', None)
+            if button is not None:
+                button.setChecked(True)
+        try:
+            window.timeline_widget._apply_geometry()
+            window.timeline_widget.update()
+        except Exception:
+            pass
+        session.set_unsaved()
 
     def translate(widget):
         widget.info_label.setText(_('import_panel.captions_info'))
@@ -683,8 +708,12 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget.places_check = QCheckBox()
         widget.places_check.setChecked(bool(held['places_only']))
         widget.places_check.toggled.connect(lambda on: widget._remember('places_only', on))
+        # Take the text out of the picture too: a removal add-on's effect
+        # (one that works on a selection) on a video layer over each cue.
+        widget.remove_combobox = utils.LabeledComboBox()
+        widget.remove_combobox.activated.connect(widget._remember_remove)
         for number, field in enumerate((widget.min_duration_spin, widget.min_confidence_spin, widget.follow_check,
-                                        widget.fades_check, widget.places_check), 1):
+                                        widget.fades_check, widget.places_check, widget.remove_combobox), 1):
             widget.layout().insertWidget(number, field)
         widget.translate()
 
@@ -697,6 +726,41 @@ class _ScreenTextPanel(_GenericASRPanel):
 
     def _remember(widget, key, value):
         session.CONFIG.setdefault('transcription', {}).setdefault('screen_text', {})[key] = value
+
+    @staticmethod
+    def _removal_effects():
+        """The installed effects that take a selection out of the picture."""
+        from subtitld.modules import video_layer_effects
+        try:
+            return [effect for effect in video_layer_effects.available() if effect.selection and not effect.builtin]
+        except Exception:
+            return []
+
+    def _fill_remove(widget):
+        """The removal choice: keep the text, or each installed removal
+        effect (by its add-on's name and its own); hidden when there is none."""
+        from subtitld.modules.addons.manager import get_manager
+        effects = widget._removal_effects()
+        combobox = widget.remove_combobox.combobox
+        held = widget._options().get('remove') or ''
+        combobox.blockSignals(True)
+        combobox.clear()
+        combobox.addItem(_('import_panel.screen_text_remove_keep'), '')
+        for effect in effects:
+            provider = get_manager().get(effect.addon)
+            name = getattr(provider, 'display_name', '') or effect.addon
+            combobox.addItem(f'{name}: {effect.name}', effect.id)
+        found = combobox.findData(held)
+        combobox.setCurrentIndex(found if found >= 0 else 0)
+        combobox.blockSignals(False)
+        widget.remove_combobox.setVisible(bool(effects))
+
+    def _remember_remove(widget):
+        widget._remember('remove', widget.remove_combobox.combobox.currentData() or '')
+
+    def update(widget):
+        super().update()
+        widget._fill_remove()
 
     def can_start(widget):
         """Whether there is a video to scan; when there is none, say so,
@@ -723,6 +787,8 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget._scope_target_parts = []
         widget.transcript_started.emit()
         options = widget._options()
+        if options.get('remove') and options['remove'] not in {effect.id for effect in widget._removal_effects()}:
+            options['remove'] = ''                   # its add-on was taken away
         options['span'] = list(scope_range) if scope_range is not None else None
         options['language'] = session.SUBTITLE.language or 'en-us'
         widget.provider.transcribe(video, options['language'], options)
@@ -741,7 +807,32 @@ class _ScreenTextPanel(_GenericASRPanel):
             dialog.exec()
             widget.transcript_finished.emit()
             return
-        _GenericASRPanel._on_finished(widget, segments)
+        layers = [segment for segment in segments if cue_kinds.kind_of(segment) == cue_kinds.VIDEO]
+        _GenericASRPanel._on_finished(widget, [segment for segment in segments if segment not in layers])
+        if layers:
+            widget._add_removal_layers(layers)
+
+    def _add_removal_layers(widget, layers):
+        """The layers that take the text out added to the project, each on
+        the lowest layer free at its time, and the video layers shown."""
+        from subtitld.modules import cue_ids, screen_text
+        screen_text.stacked(layers, session.SUBTITLE.segments)
+        segments = list(session.SUBTITLE.segments) + layers
+        segments.sort(key=lambda s: float(s.get('start', 0.0)))
+        session.SUBTITLE.segments = segments
+        cue_ids.ensure_ids(session.SUBTITLE.segments)
+        window = widget.window()
+        if not cue_kinds.shown(cue_kinds.VIDEO):
+            cue_kinds.set_shown(cue_kinds.VIDEO, True)
+            button = getattr(window, 'timeline_show_videos_button', None)
+            if button is not None:
+                button.setChecked(True)
+        try:
+            window.timeline_widget._apply_geometry()
+            window.timeline_widget.update()
+        except Exception:
+            pass
+        session.set_unsaved()
 
     def translate(widget):
         if not hasattr(widget, 'places_check'):
@@ -758,6 +849,9 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget.fades_check.setToolTip(_('import_panel.screen_text_fades_tip'))
         widget.places_check.setText(_('import_panel.screen_text_places_only'))
         widget.places_check.setToolTip(_('import_panel.screen_text_places_only_tip'))
+        widget.remove_combobox.setLabel(_('import_panel.screen_text_remove'))
+        widget.remove_combobox.setToolTip(_('import_panel.screen_text_remove_tip'))
+        widget._fill_remove()
 
 
 def _screen_text_readable():

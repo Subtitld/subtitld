@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal  # noqa: E402
 
-from subtitld.modules import appearance, keyframes, markup, position, session, tracking  # noqa: E402
+from subtitld.modules import appearance, cue_kinds, keyframes, markup, position, session, tracking  # noqa: E402
+from subtitld.modules import video_layer_place  # noqa: E402
 from subtitld.modules import screen_text  # noqa: E402
 
 fails = []
@@ -148,6 +149,26 @@ def offset_at(cue, axis, into):
     return float(keyframes.value_at(cue, OFFSET_PATHS[axis], into) or 0.0)
 
 
+DRAWN = {}
+
+
+def measure_drawn(folder):
+    """Where FFmpeg drew each line at its first second (x0, y0, x1, y1,
+    fractions of the picture): its letters' box, drawn alone on black."""
+    import cv2
+    import numpy as np
+    target = os.path.join(folder, 'one.png')
+    for text, _keypad, first, _last, place in LINES:
+        at = 9.6 if text == 'Fading in' else first      # the fade at full, a little later
+        place = place.replace(":alpha='min(1,(t-9))'", '')
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', f'color=black:s={W}x{H}:r=25',
+                        '-t', f'{at + 0.2}', '-vf', f"drawtext=fontfile={FONT}:text='{text}':{place},select='gte(t,{at})'",
+                        '-frames:v', '1', target], check=True)
+        picture = cv2.imread(target, cv2.IMREAD_GRAYSCALE)
+        ys, xs = np.nonzero(picture > 40)
+        DRAWN[text] = (xs.min() / W, ys.min() / H, (xs.max() + 1) / W, (ys.max() + 1) / H)
+
+
 def main():
     if not shutil.which('ffmpeg') or not os.path.isfile(FONT) or not screen_text.available():
         print('SKIP: needs ffmpeg with drawtext, DejaVu Sans Bold and OpenCV')
@@ -157,6 +178,7 @@ def main():
     session.PATH_TEMP = tempfile.mkdtemp()
     folder = tempfile.mkdtemp()
     video = make_video(folder)
+    measure_drawn(folder)
 
     print('Scan with the network (PP-OCRv3 DB), OCR stand-in')
     ocr = FakeOCR()
@@ -231,6 +253,43 @@ def main():
         near('fading line: half way at 9.5 s', opacity(9.5), 0.5, 0.15)
     static = cue_for(cues, 1.0, 2)
     check('a line that does not fade: no opacity keys', bool(static) and keyframes.animates(static, 'opacity'), False)
+
+    print('Removal layers')
+    result = run_job(app, video, FakeOCR(), {'remove': 'fake-removal/remove'})
+    found = result.get('cues') or []
+    layers = [cue for cue in found if cue_kinds.kind_of(cue) == cue_kinds.VIDEO]
+    subtitles = [cue for cue in found if cue_kinds.is_subtitle(cue)]
+    check('a layer for each cue', len(layers), len(subtitles))
+    check('the removal effect on each', sorted({layer['effects'][0]['id'] for layer in layers if layer['effects']}),
+          ['fake-removal/remove'])
+    for layer in layers:
+        overlapping = [other for other in layers if other is not layer and other['layer'] == layer['layer']
+                       and other['start'] < layer['end'] and layer['start'] < other['end']]
+        if overlapping:
+            check(f'{layer["text"]}: alone on its layer at its time', len(overlapping), 0)
+    for text, keypad, first, last, place in LINES:
+        cue = cue_for(subtitles, first, keypad)
+        layer = next((found for found in layers if cue and found['start'] == cue['start'] and found['end'] == cue['end']),
+                     None)
+        if layer is None:
+            check(f'{text}: a removal layer over its cue', None, 'layer')
+            continue
+        moving = text in ('Sliding title', 'Directed by Someone')
+        check(f'{text}: layer tracked', tracking.tracked(layer), moving)
+        # The drawn text's box at the cue's first frame, inside the region.
+        region = video_layer_place.region_at(layer, 0.0)
+        drawn = DRAWN[text]
+        inside = (region['x'] <= drawn[0] and region['y'] <= drawn[1] and region['x'] + region['w'] >= drawn[2]
+                  and region['y'] + region['h'] >= drawn[3])
+        check(f'{text}: its region holds the text', bool(inside), True)
+        if moving:
+            axis, speed, size = ('x', SLIDE_SPEED, W) if text == 'Sliding title' else ('y', -SCROLL_SPEED, H)
+            worst = 0.0
+            for step in range(int((layer['end'] - layer['start']) * RATE)):
+                into = step / RATE
+                moved = video_layer_place.region_at(layer, into)[axis] - region[axis]
+                worst = max(worst, abs(moved - speed * into / size))
+            near(f'{text}: region follows the drawn path (% of the picture)', round(worst * 100, 3), 0.0, 1.0)
 
     print('Places only')
     result = run_job(app, video, FakeOCR(), {'places_only': True, 'follow_motion': False})
