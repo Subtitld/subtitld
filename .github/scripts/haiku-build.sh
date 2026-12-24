@@ -50,6 +50,14 @@ done
 rm -rf "$TREE" 2>/dev/null || mv "$TREE" "$TREE.stale.$(date +%s)"
 mkdir -p "$TREE/licenses" "$TREE/files"
 cp -r "$SRC"/packaging/haiku/dev-python "$SRC"/packaging/haiku/media-video "$TREE/"
+# OpenCV takes long to build: when hpkg.subtitld.org already serves this very
+# version and revision, it is installed from there instead.
+opencv=$(basename "$TREE"/dev-python/opencv_python_headless/*.recipe .recipe)
+opencv=${opencv#opencv_python_headless-}-$(sed -n 's/^REVISION="\(.*\)"$/\1/p' "$TREE"/dev-python/opencv_python_headless/*.recipe)
+if curl -sfIL -o /dev/null "https://hpkg.subtitld.org/packages/opencv_python_headless_python3.14-$opencv-x86_64.hpkg"; then
+    echo "OpenCV $opencv: from hpkg.subtitld.org"
+    rm -r "$TREE/dev-python/opencv_python_headless"
+fi
 # libdatachannel's patches, kept with its other builds (packaging/libdatachannel).
 cp "$SRC"/packaging/libdatachannel/*.patch "$TREE/media-video/subtitld/additional-files/"
 printf 'RecipeFormatVersion=1\nRepositoryFormatVersion=2\n' > "$TREE/FormatVersions"
@@ -76,7 +84,7 @@ haikuporter --config=haikuports.conf --lint
 # Everything in the tree: the Python packages Haiku lacks, then the app. What
 # the repositories do have is installed as needed.
 haikuporter --config=haikuports.conf -y --no-source-packages --get-dependencies \
-    $(ls "$SRC/packaging/haiku/dev-python") subtitld
+    $(ls "$TREE/dev-python") subtitld
 
 # Install the lot as a user would, check the app's modules import with what
 # the packages bring, and start it (headless: no screen or sound card here).
@@ -93,6 +101,17 @@ QT_QPA_PLATFORM=offscreen python3.14 -c "
 from subtitld.interface import startscreen, productionscreen, top_bar
 from subtitld.modules import audioengine, file_io
 print('subtitld imports OK')
+"
+# OpenCV with all Subtitld asks of it: the bundled face model runs, and the
+# classes the text detectors need are there.
+QT_QPA_PLATFORM=offscreen python3.14 -c "
+import cv2, numpy
+from subtitld.modules.face_detection import FaceDetector
+with FaceDetector() as detector:
+    detector.detect(numpy.zeros((64, 64, 3), numpy.uint8))
+assert cv2.dnn_TextDetectionModel_DB and cv2.MSER_create
+assert cv2.CAP_FFMPEG in cv2.videoio_registry.getBackends()
+print('OpenCV', cv2.__version__, 'OK')
 "
 # Live co-editing's libraries: Qt's websockets, and the bundled libdatachannel
 # carrying data across a link.

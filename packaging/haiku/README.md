@@ -9,8 +9,9 @@ repository, [hpkg.subtitld.org](https://hpkg.subtitld.org):
 
     media-video/subtitld/subtitld-26.10.recipe   the application
     media-video/subtitld/additional-files/       its attributes, file type and icon
-    dev-python/<name>/<name>-<version>.recipe    8 dependencies
+    dev-python/<name>/<name>-<version>.recipe    9 dependencies
     gen_recipes.py                               regenerates the dev-python recipes
+                                                 (but OpenCV's, written by hand)
 
 ## A native application
 
@@ -38,7 +39,7 @@ project from any other zip. Opened from Tracker, a project opens in Subtitld.
 
 The Build workflow (`.github/workflows/build.yml`, job `haiku`) runs
 `.github/scripts/haiku-build.sh` in a Haiku R1/beta6 VM: it lints the tree,
-builds all 8 recipes with haikuporter, installs the packages with `pkgman`
+builds the recipes with haikuporter, installs the packages with `pkgman`
 and checks the app's modules import. No release is needed: the app's recipe
 is renamed to the build's version and pointed at a tarball of the checkout,
 shaped like GitHub's tag archive and served from localhost.
@@ -55,14 +56,38 @@ keeps every package.
 ## Dependencies
 
 For Python 3.14, from HaikuPorts: pyside6, numpy, lxml, requests, certifi,
-chardet, typing_extensions, click, pycparser and cffi. From hpkg.subtitld.org only: QtWebEngine and PySide6's
-modules for it (pyside6_webengine), which haikuports does not carry; the
-preview draws the subtitles with them, and the CI build adds that repository
-before it builds. Left out on Haiku,
-as Subtitld runs without them: OpenCV (no 3.14 build there, so no speaker
-portraits) and edge-tts (aiohttp and
-its own dependencies have none either), so Edge's voices are not offered
-there.
+chardet, typing_extensions, click, pycparser and cffi. From hpkg.subtitld.org
+only: QtWebEngine and PySide6's modules for it (pyside6_webengine), which
+haikuports does not carry; the preview draws the subtitles with them, and the
+CI build adds that repository before it builds. Left out on Haiku, as Subtitld
+runs without it: edge-tts (aiohttp and its own dependencies have no 3.14 build
+there), so Edge's voices are not offered.
+
+### OpenCV
+
+HaikuPorts has OpenCV (`opencv`, `opencv4.13`), but builds its Python bindings
+for Python 3.10 only, and PySide6 there is 3.14 only. So
+`dev-python/opencv_python_headless` builds `cv2` for Python 3.14: the modules
+Subtitld and its add-ons use (dnn and objdetect for faces and text on screen,
+features2d for the text detector's fallback, videoio on HaikuPorts' FFmpeg),
+linked statically into the module, so nothing clashes with HaikuPorts'
+OpenCV libraries.
+
+Subtitld requires 4.14.0 or newer. hpkg.subtitld.org first had a 4.13.0 made
+for the Wav2Lip add-on, without objdetect and features2d. The app looks only
+at the names of the packages an add-on needs, so it never replaces an old
+one: the app's own requirement is what makes pkgman do it.
+
+It also requires GCC 14's libstdc++ or newer. The 4.13.0 did not say so, and
+does not import on an R1/beta6 whose `gcc_syslibs` was never updated.
+
+It is built without OpenCV's thread pool, which makes networks slower on
+Haiku, not faster: in a virtual machine with 4 cores, finding faces took 672 ms
+a picture with it and 67 ms without.
+
+It is the one long build of the tree. `haiku-build.sh` leaves it out when
+hpkg.subtitld.org already serves the version and revision of the recipe, and
+installs that one.
 
 Also required at runtime: **`cmd:ffmpeg`**, which comes from the `ffmpeg_tools`
 package — *not* `ffmpeg`, which ships libraries only. Subtitld shells out to the
@@ -83,7 +108,7 @@ build backend is needed. Each recipe makes the Python 3.14 package alone, with
 no empty base package; the commands a wheel installs (`gtts-cli`, `pysubs2`) go
 with it.
 
-`gen_recipes.py` writes them: each archive's checksum comes from PyPI and is
+`gen_recipes.py` writes them (all but OpenCV's, which is compiled): each archive's checksum comes from PyPI and is
 checked against the download, and each recipe's copyright and license lines
 come from the project's own LICENSE file. Check those again on a version bump.
 

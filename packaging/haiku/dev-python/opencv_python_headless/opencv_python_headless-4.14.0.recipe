@@ -1,0 +1,170 @@
+SUMMARY="OpenCV's cv2 module for Python, without GUI"
+DESCRIPTION="OpenCV as a self-contained cv2 module, like PyPI's \
+opencv-python-headless: core, imgproc, imgcodecs, videoio (with FFmpeg), dnn, \
+objdetect, features2d, calib3d, flann and video, linked into the module, so \
+it does not clash with the opencv packages' libraries. No GUI.
+
+Subtitld finds faces and text on screen with it, and some of its add-ons use \
+it too."
+HOMEPAGE="https://opencv.org/"
+COPYRIGHT="2000-2022 Intel Corporation
+	2009-2011 Willow Garage Inc.
+	2009-2016 NVIDIA Corporation
+	2010-2013 Advanced Micro Devices, Inc.
+	2015-2025 OpenCV Foundation
+	2008-2016 Itseez Inc.
+	2019-2023 Xperience AI
+	2008 Google Inc. (protobuf)"
+LICENSE="Apache v2
+	BSD (3-clause)"
+REVISION="1"
+SOURCE_URI="https://github.com/opencv/opencv/archive/$portVersion.tar.gz"
+CHECKSUM_SHA256="ee8fb9b30eb60850431b4656447080e3737b56e45719c92b67f245950609f86e"
+SOURCE_FILENAME="opencv-$portVersion.tar.gz"
+SOURCE_DIR="opencv-$portVersion"
+
+ARCHITECTURES="x86_64"
+
+pythonVersion=3.14
+pythonPackage=python${pythonVersion//.}
+
+# The Python 3.14 package alone, with no empty base package, as this tree's
+# other recipes. HaikuPorts' own opencv recipes make their bindings for
+# Python 3.10 only; if they come to 3.14, both would install cv2.
+PACKAGE_NAME_python314="${portName}_python$pythonVersion"
+PROVIDES_python314="
+	${portName}_python$pythonVersion = $portVersion
+	${portName}_$pythonPackage = $portVersion
+	"
+REQUIRES_python314="
+	haiku
+	numpy_$pythonPackage
+	cmd:python$pythonVersion
+	# FFmpeg 6, as Qt Multimedia's: HaikuPorts has 4.2 and 8 as well.
+	lib:libavcodec >= 60
+	lib:libavdevice >= 60
+	lib:libavformat >= 60
+	lib:libavutil >= 58
+	lib:libjpeg
+	lib:libpng16
+	# GCC 14's or newer, which the compiler that builds it links to: R1/beta6
+	# comes with GCC 13's, where the module does not load.
+	lib:libstdc++ >= 6.0.33
+	lib:libswscale >= 7
+	lib:libz
+	"
+CONFLICTS_python314="
+	opencv_python$pythonVersion
+	opencv4.13_python$pythonVersion
+	"
+
+BUILD_REQUIRES="
+	haiku_devel
+	numpy_$pythonPackage
+	devel:libavcodec >= 60
+	devel:libavdevice >= 60
+	devel:libavformat >= 60
+	devel:libavutil >= 58
+	devel:libjpeg
+	devel:libpng16
+	devel:libswscale >= 7
+	devel:libz
+	"
+BUILD_PREREQUIRES="
+	cmd:cmake
+	cmd:g++
+	cmd:gcc
+	cmd:ninja
+	cmd:pkg_config
+	cmd:python$pythonVersion
+	"
+
+BUILD()
+{
+	local off= name
+	for name in GSTREAMER V4L 1394 GTK QT OPENGL OPENCL IPP ITT EIGEN \
+			LAPACK TIFF WEBP OPENJPEG JASPER OPENEXR AVIF JPEGXL QUIRC ADE VA VA_INTEL \
+			TBB OPENMP CUDA SPNG VULKAN WAYLAND FREETYPE HARFBUZZ OPENVINO HPX \
+			OBSENSOR GDAL GDCM VTK; do
+		off+=" -DWITH_$name=OFF"
+	done
+
+	# Only what Subtitld and its add-ons use, linked statically into cv2.
+	# calib3d, features2d and flann come with objdetect, and the binding's
+	# type stubs fail without them.
+	# -fPIC by hand and ENABLE_PIC=OFF, as in HaikuPorts' opencv: CMake's PIE
+	# flags make executables Haiku cannot link.
+	# protobuf (dnn's ONNX reader) is OpenCV's own copy.
+	# No thread pool: a network's layers map and unmap their buffers all the
+	# time, which several threads make far slower on Haiku (YuNet on 4 cores:
+	# 672 ms a picture with threads, 67 ms without). FFmpeg has its own threads.
+	cmake -S . -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=$prefix \
+		-DBUILD_SHARED_LIBS=OFF \
+		-DENABLE_PIC=OFF -DCMAKE_C_FLAGS=-fPIC -DCMAKE_CXX_FLAGS=-fPIC \
+		-DBUILD_LIST=core,imgproc,imgcodecs,videoio,dnn,objdetect,features2d,calib3d,flann,video,python3 \
+		$off \
+		-DWITH_FFMPEG=ON \
+		-DWITH_PTHREADS_PF=OFF \
+		-DWITH_JPEG=ON -DBUILD_JPEG=OFF -DWITH_PNG=ON -DBUILD_PNG=OFF -DBUILD_ZLIB=OFF \
+		-DWITH_PROTOBUF=ON -DBUILD_PROTOBUF=ON \
+		-DCPU_BASELINE=SSE3 -DCPU_DISPATCH=SSE4_1,SSE4_2,AVX,FP16,AVX2 \
+		-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+		-DBUILD_opencv_apps=OFF -DBUILD_DOCS=OFF -DBUILD_JAVA=OFF \
+		-DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=ON \
+		-DPYTHON3_EXECUTABLE=/boot/system/bin/python$pythonVersion \
+		-DPYTHON3_NUMPY_INCLUDE_DIRS=$(python$pythonVersion -c "import numpy; print(numpy.get_include())") \
+		-DOPENCV_PYTHON3_INSTALL_PATH=$prefix/lib/python$pythonVersion/vendor-packages \
+		-DOPENCV_GENERATE_PKGCONFIG=OFF
+
+	# A build without video or images would still succeed: stop here instead.
+	grep -q -- "-DHAVE_FFMPEG" build/build.ninja
+	grep -q "define HAVE_JPEG" build/cvconfig.h
+	grep -q "define HAVE_PNG" build/cvconfig.h
+
+	ninja -C build $jobArgs
+}
+
+INSTALL()
+{
+	local python=$prefix/lib/python$pythonVersion
+
+	# cv2 alone, not the static libraries and headers behind it.
+	DESTDIR=$PWD/stage cmake --install build --component python
+	mkdir -p $python/vendor-packages
+	cp -r stage$python/vendor-packages/cv2 $python/vendor-packages/
+
+	# Its loader looks for the module in the folder it was installed to, which
+	# here is haikuporter's, not the package's: beside itself instead, as in
+	# PyPI's wheels. There are no libraries of its own to find.
+	local cv2=$python/vendor-packages/cv2
+	cat > $cv2/config-$pythonVersion.py <<- EOF
+		PYTHON_EXTENSIONS_PATHS = [
+		    os.path.join(LOADER_DIR, 'python-$pythonVersion')
+		] + PYTHON_EXTENSIONS_PATHS
+	EOF
+	echo "BINARIES_PATHS = [] + BINARIES_PATHS" > $cv2/config.py
+
+	# It has to import from anywhere, with all Subtitld asks of it.
+	mkdir moved
+	cp -r $cv2 moved/
+	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD/moved python$pythonVersion -c "
+import cv2
+assert cv2.__file__.startswith('$PWD/moved'), cv2.__file__
+assert cv2.FaceDetectorYN and cv2.dnn_TextDetectionModel_DB and cv2.MSER_create
+assert cv2.CAP_FFMPEG in cv2.videoio_registry.getBackends()
+assert cv2.getNumThreads() == 1
+print('cv2', cv2.__version__, 'imports from', cv2.__file__)
+"
+
+	# What is linked in besides OpenCV.
+	mkdir -p $docDir
+	cp LICENSE $docDir/LICENSE.opencv
+	cp COPYRIGHT $docDir/COPYRIGHT.opencv
+	cp 3rdparty/protobuf/LICENSE $docDir/LICENSE.protobuf
+
+	packageEntries $pythonPackage \
+		$prefix/lib/python* \
+		$docDir
+}
