@@ -11,10 +11,13 @@
 # its ffmpeg (several words are fine). Where that ffmpeg writes no H.264
 # (Haiku's), VP9 or MPEG-4 stands in for it. AV1=required fails where that ffmpeg
 # cannot write AV1; otherwise the check goes on with H.264 alone, as it does
-# with AV1=skip: where the FFmpeg is PySide6's own (Windows, macOS), AV1 is
-# decoded only with a GPU's help, which a build machine has not.
+# with AV1=skip: where the FFmpeg is PySide6's own (Windows, macOS), Qt's
+# player decodes AV1 only with a GPU's help, which a build machine has not
+# (the engine's library has dav1d inside there, and needs none).
 # Off-screen, unless QT_QPA_PLATFORM says another. PLAYERS=qt or
-# PLAYERS=engine checks the one player alone.
+# PLAYERS=engine checks the one player alone. DEFAULT=engine or DEFAULT=qt
+# says which of the two the preview is expected to have in this package
+# when nothing is asked (modules/video_engine), and fails on the other.
 set -euo pipefail
 
 dir=$1
@@ -63,4 +66,12 @@ esac
 
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
 # shellcheck disable=SC2086
-"$@" --video-check ${PLAYERS:-} "${clips[@]}"
+"$@" --video-check ${PLAYERS:-} "${clips[@]}" 2>&1 | tee "$dir/video-check.log"
+
+case ${DEFAULT:-} in
+    engine) expected="the preview's player here: the video engine" ;;
+    qt) expected="the preview's player here: Qt's" ;;
+    *) exit 0 ;;
+esac
+grep -q "^$expected" "$dir/video-check.log" ||
+    { echo "::error::this package's preview was expected to say: $expected"; exit 1; }

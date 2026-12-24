@@ -14,7 +14,13 @@ frame is put out only when every one of them is on it. M3 done
 2026-12-24: on the engine the preview does the rest of what it did on
 QMediaPlayer (a dragged playhead, a sound file's canvas, the file's own
 sound, video held upright, what the file says of itself, the frame for
-others). Not pushed.
+others). M4 done 2026-12-24: the library is in every package. M5 begun
+2026-12-24: the engine is the preview's player by default wherever its
+library decodes AV1 without a GPU, and QMediaPlayer stays behind the
+switch. That is the Linux packages and Haiku, by their FFmpeg, and
+Windows and macOS, by the dav1d built into the library there (written and
+tried on Linux and under Wine, not yet run on either system: see M5). A
+pip install stays on QMediaPlayer.
 
 It follows PERFORMANCE.md ("Should we replace the video engine?") and the
 "Later: proxies and our own playback" section of VIDEO_LAYERS_PLAN.md.
@@ -484,9 +490,11 @@ What M4 leaves:
   and MSIX were made from the folder that was checked, not installed.
   (Windows failed its first run: the step assumed an `_internal` folder,
   which the Windows spec does not make. Fixed in the step.)
-- **AV1 on Windows and macOS** still needs a GPU, on both players:
-  PySide6's FFmpeg there has no software AV1 decoder. The checks there
-  play H.264 only. Ours to change once the FFmpeg is ours to choose (M5).
+- **AV1 on Windows and macOS**: PySide6's FFmpeg there has no software
+  AV1 decoder, so QMediaPlayer plays AV1 only with a GPU that decodes it.
+  ~~It needs a GPU on both players.~~ Wrong for the engine, found at M5:
+  the engine uses no GPU at all, so with that FFmpeg it plays no AV1 on
+  any machine. The checks there play H.264 only. See M5.
 - **pip** has no library. For M5: a wheel per system, or pip stays on
   QMediaPlayer.
 - **AUR**: when Arch moves to an FFmpeg with other file names, the
@@ -501,6 +509,188 @@ What M4 leaves:
 **M5. On by default.** One release with the old player still behind the
 switch. Then QMediaPlayer, `video_frames.py` and the workarounds go; if
 nothing else uses it by then, QtMultimedia leaves the packages.
+
+The first half is done, 2026-12-24 (not committed when this was written):
+the engine is the default, QMediaPlayer is behind the switch, nothing is
+removed.
+
+- **The rule** (`modules/video_engine/__init__.py`). With nothing asked,
+  the preview's player is the engine where its library loads and its
+  FFmpeg decodes AV1 by itself (`library.decodes('av1')`; `sv_decodes` in
+  the library asks FFmpeg for a decoder of the format that is neither a
+  GPU's nor FFmpeg's own `av1`, which only hands the work to a GPU).
+  Otherwise it is QMediaPlayer, as before.
+- **Why not everywhere.** AV1 is what most downloaded videos are. With
+  PySide6's own FFmpeg (Windows, macOS, a pip install's wheel) the engine
+  plays none of it: tried here with the library built for that FFmpeg, 0
+  frames and "the picture cannot be decoded", where QMediaPlayer plays it
+  on a machine whose GPU decodes AV1. Turning the engine on there would
+  take AV1 away from those machines. The rule turns it on by itself where
+  that FFmpeg, or the library, decodes AV1 in software: on Windows and
+  macOS the library now does (dav1d inside it, below).
+- **The switch.** `CONFIG['video_engine']`: `'off'` for QMediaPlayer,
+  `'on'` for the engine where it is not the default (it then plays no AV1
+  there). `SUBTITLD_VIDEO_ENGINE=0` or `1` for one run, before the
+  setting. A `true` or `false` kept in a config file by builds from this
+  branch says nothing and is passed over. Still no setting in the
+  interface: the key is written by hand in `subtitld.config`.
+- **Said.** `subtitld --video-check` prints first which player the preview
+  has here and why (`video_engine.said()`), and the preview writes it to
+  the debug log. Each package's test names the one it expects
+  (`DEFAULT=engine` or `DEFAULT=qt` for `video-check.sh`) and fails on
+  the other.
+
+| Where | The preview's player by default | How it is known |
+|---|---|---|
+| AppImage, .deb, .rpm, snap | the engine | the library built against the FFmpeg taken out of the released 26.12 AppImage (7.1.5 with dav1d): `decodes('av1')` true, `video-check.sh` with `AV1=required DEFAULT=engine` passes on both players, the four engine suites pass. No package was rebuilt. |
+| Flatpak | the engine | the library built inside the Flatpak's sandbox with its SDK, against the runtime's FFmpeg (codecs-extra): `sv_decodes("av1")` is 1. The Flatpak was not rebuilt. |
+| AUR, run from source | the engine | this system's FFmpeg 8.0: the whole test suite and the app in a real window (below). Arch's own was not tried again. |
+| Haiku | the engine | a throwaway R1/beta6 VM, the released 26.12 package installed for its dependencies and this branch's source run over it: see below. |
+| Windows, macOS | the engine, with dav1d inside its library (below) | without dav1d, the library built for PySide6's FFmpeg 7.1 (the Linux wheel's, the same build) has `decodes('av1')` false and the default is QMediaPlayer; with it, true and the engine. Not run on Windows or macOS themselves. |
+| pip | QMediaPlayer | no library in a pip install. |
+
+**dav1d inside the library, for Windows and macOS** (decision 6, taken
+2026-12-24; not committed when this was written). PySide6's FFmpeg stays
+as it is, and so does the old player on it.
+
+- **How.** `build.sh` takes `DAV1D=` and builds the library with
+  `-DSV_DAV1D`. FFmpeg still opens the file and gives the packets; for an
+  AV1 picture, where FFmpeg has no decoder of its own for it (or when
+  `dav1d` is asked for by name, which the tests do), the library feeds
+  them to dav1d itself and wraps each picture dav1d returns as one of
+  FFmpeg's frames, without copying it. Everything after that (colour
+  conversion, the frames kept ahead and behind, the layers) is the same
+  code as for any other format. `sv_decodes("av1")` is then true whatever
+  the FFmpeg, so the rule above turns the engine on by itself, and
+  `sv_version()` names the dav1d inside. A Linux package is built without
+  it: its FFmpeg has dav1d already.
+- **dav1d itself.** `packaging/video-engine/build_dav1d.py` fetches
+  dav1d 1.5.5 from VideoLAN's server, checks its SHA256, and builds it as
+  a static library with Meson and Ninja (nasm for its assembly on x86),
+  with all its names hidden, so the library shows none of them. Its
+  licence (BSD 2-clause) goes into both packages as
+  `licenses/dav1d/COPYING`. The library grows from 50 KB to about 3 MB.
+- **In the packages.** `build.yml` builds dav1d (cached on the script) and
+  passes it to `build.sh` on Windows and macOS, expects the engine by
+  default there (`DEFAULT=engine`) and plays AV1 through it
+  (`AV1=required`); Qt's player is still looked at with H.264 alone.
+  `ci.yml` builds the test machine's library with the distribution's
+  dav1d (`DAV1D=pkg-config`), so that `tests/test_video_engine.py` holds
+  dav1d's pictures against FFmpeg's own decoder on every push.
+
+What was run:
+- **The same pictures.** Eleven AV1 clips (8, 10 and 12 bits; 4:2:0,
+  4:2:2, 4:4:4; grey; RGB; full range; BT.601; film grain; an odd size;
+  MKV and MP4), every frame and then ten jumps, the last frames among
+  them: the hash of each picture is the same through dav1d called by the
+  library as through FFmpeg's libdav1d decoder, on the same FFmpeg 8.0;
+  and the same through PySide6's FFmpeg 7.1 with dav1d inside the library
+  (the system's 1.5.3, then the static 1.5.5 from `build_dav1d.py`) as
+  through the Linux packages' FFmpeg 7.1.5 with its own.
+- **On PySide6's FFmpeg (the Linux wheel's), with the static dav1d:**
+  `decodes('av1')` true and the default the engine; `video-check.sh` with
+  `AV1=required DEFAULT=engine` passes (74 to 79 frames of AV1 in 4 s);
+  the four engine suites pass; the library shows `sv_*` and nothing of
+  dav1d. The whole app in a real window with nothing asked, a 720p AV1
+  video: the engine's player, 115 frames shown in 4 s of playing and none
+  passed over, a dragged playhead drawing 92 and 116 pictures for 105 and
+  120 seeks, the video's own frame 224 to 264 ms after the hand rests.
+- **The Windows library, under Wine** (cross-compiled with MinGW,
+  dav1d too, against the DLLs of PySide6's Windows wheel, run by
+  python.org's Windows Python): it needs FFmpeg's five DLLs, KERNEL32 and
+  msvcrt, and shows `sv_*` alone; M4's library check passes; the eleven
+  clips decode, the nine of 8 bits to the same pictures as on Linux. The
+  10- and 12-bit ones differ from Linux by at most 3 in 255 on a channel
+  (0.3 on average), and so do 10-bit H.264 and HEVC, which never reach
+  dav1d: FFmpeg's colour conversion on Windows, as it was in M4.
+- **An Ubuntu 24.04 container, as the test machine is** (FFmpeg 6.1,
+  dav1d 1.4.1): the library builds with `DAV1D=pkg-config`, and the
+  eleven clips give the same pictures by both decoders there too.
+- **As fast as FFmpeg's own.** Every frame in order, the best of three
+  runs, on this machine (24 threads, other work going on):
+
+  | | FFmpeg's libdav1d | dav1d called by the library |
+  |---|---|---|
+  | 720p, a real video's 30 s | 821 frames a second | 772 |
+  | 1080p, 44 Mbit/s of noise | 56 | 58 |
+  | 2160p, 119 Mbit/s of noise | 17 | 17 |
+
+  The first version asked dav1d for a picture before sending each packet.
+  Asked twice with nothing sent in between, dav1d takes the file to be
+  at its end and waits for every frame it has in hand: the pictures were
+  right and the speed about half (430, 33 and 11). A packet is now sent
+  first, each time, and the checks above were all repeated after that.
+
+Not run: anything on Windows or macOS themselves (the Wine run is the
+library alone, with no Qt); the macOS build of dav1d and of the library
+with it (no Mac here); `build_dav1d.py` on Windows itself (it was run on
+Linux, for Linux and as a cross-build); the workflows.
+
+What was run:
+- **Every test script, twice** (283 of them, four at a time, scratch
+  config folders): on the default, which is the engine here, and with
+  `SUBTITLD_VIDEO_ENGINE=0`. On the default six failed at first: five look
+  inside QMediaPlayer or the reader it brings (`test_picture_unavailable`,
+  `test_preview_first_frame`, `test_scrubbing`, `test_sound_handover_hang`,
+  `test_video_layer_video`) and now ask for the old player in their first
+  lines; `test_video_check` took a line of the new output for the
+  engine's. With the old player asked for, all pass. Two unrelated ones
+  failed while the machine was busy with other work (load 40 to 80 on 24
+  cores): `test_collab_state` once, passing alone, and
+  `test_timeline_style`'s paint-speed check, which fails the same on the
+  commit before M5 under that load.
+- **The engine's suites on three FFmpegs**: the system's 8.0, PySide6's
+  7.1 (where the default is QMediaPlayer and the tests of the rule say
+  so), the bundles' 7.1.5. All pass; on 7.1 the player's suite tripped
+  one real-time check in each of two runs while the machine was at load
+  30 to 57 (a slow drag's pictures; a picture that went back), and
+  passed the three runs after.
+- **The app in a real window on Wayland, nothing asked**, sound at no
+  volume: the preview's player is the engine's. A 30 s AV1 720p video:
+  115 frames in 4 s of playing, none passed over, in a dragged playhead
+  75 to 91 pictures for 99 to 117 seeks from the scrub copy and the
+  video's own frame 233 ms after the hand rests. The 1080p H.264 of M3:
+  95 frames, none passed over. (A first run, with the machine at load 45
+  to 60, passed over 16 frames and drew none in a drag: the load, not the
+  engine; the same run was repeated later.)
+- **Haiku, in a real window, both players** (720p H.264, 30 frames a
+  second, the VM draws in software):
+
+  | | QMediaPlayer | the engine |
+  |---|---|---|
+  | the interface's 5 ms timer in 8 s of playing | 60 ticks, 113 ms late at the median, 430 ms at p95 | 1289 to 1507 ticks, 0.3 ms late at the median, 2 to 8 ms at p95 |
+  | picture against the sound heard | 873 ms behind at the median | 16 ms behind |
+  | a paused seek | 357 to 726 ms | 29 to 264 ms |
+  | frames drawn in 8 s | not counted (236 reached the sink) | 88 to 96 |
+
+  The engine draws about 12 of the 30 frames a second there and stays
+  with the sound; QMediaPlayer all but stops the interface and runs most
+  of a second late. The whole app on Haiku with nothing asked: the
+  engine's, AV1 playing, sound playing. The engine's suites on Haiku: 233
+  checks pass; three real-time ones are past their bounds in the VM
+  (40.2 ms for 40; 706 ms for 470 ± 200; one picture in a slow drag
+  where two are wanted), and the three of the scrub copy fail, for the
+  reason below. `test_video_check` and the end of
+  `test_video_engine_player` make their clips with libx264, which Haiku's
+  ffmpeg does not have, and stop there.
+
+What it leaves:
+- **Windows and macOS have not run the engine with AV1.** The dav1d work
+  above is tried on Linux and under Wine; the Build workflow for those two
+  targets is what shows it on the systems themselves.
+- **CI has not run any of this.** `build.yml` asserts the default in
+  every package (`DEFAULT=`), `ci.yml` now builds the library, so the
+  tests run on the engine and the engine's own suites run there for the
+  first time (a slow runner may trip their real-time checks), then runs
+  the 55 scripts that build the preview once more on QMediaPlayer (about
+  30% more test time).
+- **No scrub copy on Haiku**, on either player: it is written with
+  libx264 (`modules/scrub_copy.py`), which Haiku's ffmpeg does not have.
+  A dragged playhead there shows the video's own frames only (7 for 80
+  seeks in the VM). Older than the engine; its own work.
+- **The second half**: after one release, QMediaPlayer, `video_frames.py`
+  and the workarounds go. Until then every preview change still has to
+  work on both players, and pip has QMediaPlayer only.
 
 Not in this plan: hardware decoding, the UI for cutting and joining,
 a Video element's sound, effects computed live from the picture, HDR tone
@@ -522,6 +712,15 @@ mapping.
 5. **Sound before the audio engine has it.** Recommended: the engine
    decodes the file's sound and feeds the audio engine as a stream until
    the extracted one is ready. Otherwise: silence until then.
+6. **AV1 in software on Windows and macOS** (from M5; decided
+   2026-12-24: dav1d in the library). dav1d is built into the engine's
+   library there, which then decodes AV1 itself and leaves PySide6's
+   FFmpeg, and so the old player, as they are (see M5). Not taken: an
+   FFmpeg of ours with dav1d in those packages, as `packaging/qt-ffmpeg`
+   is for Linux (both players gain AV1, and it is where the packages end
+   up if QtMultimedia leaves, but it is two more FFmpeg builds in CI and
+   changes what the old player runs on), or those two staying on
+   QMediaPlayer for the release.
 
 ## Risks and unknowns
 

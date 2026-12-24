@@ -32,6 +32,7 @@ if library.load() is None or not shutil.which('ffmpeg'):
 
 work = Path(tempfile.mkdtemp())
 environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', PYTHONPATH=str(SRC))
+environment.pop('SUBTITLD_VIDEO_ENGINE', None)
 for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     environment[key] = str(work / key.lower())
 
@@ -43,11 +44,12 @@ def clip(name, source, *codec):
     return str(path)
 
 
-def run(*arguments, code=None):
+def run(*arguments, code=None, **more):
     """`subtitld --video-check` with these arguments; `code` runs that
-    Python in its place (the same environment)."""
+    Python in its place (the same environment, and `more` in it)."""
     command = [sys.executable, '-c', code] if code else [sys.executable, '-m', 'subtitld', '--video-check']
-    done = subprocess.run(command + list(arguments), env=environment, capture_output=True, text=True, timeout=120)
+    done = subprocess.run(command + list(arguments), env=dict(environment, **more), capture_output=True, text=True,
+                          timeout=120)
     return done.returncode, done.stdout + done.stderr
 
 
@@ -66,11 +68,19 @@ check("Qt's player is asked", 'Qt showed' in said)
 check('the video engine is asked', 'the video engine showed' in said)
 check('the library is named', 'video engine: ' in said and 'running on libavcodec' in said)
 
+print('Which player the preview has here')
+# The engine, where its FFmpeg decodes AV1 by itself (PySide6's own does not).
+HERE = "the preview's player here: "
+by_default = 'the video engine' if library.decodes('av1') else "Qt's: the video engine's FFmpeg decodes no AV1 by itself"
+check('said first, as it is when nothing is asked', (HERE + by_default + '\n') in said, by_default)
+code, said = run('engine', picture, SUBTITLD_VIDEO_ENGINE='0')
+check('and when the old player is asked for', (HERE + "Qt's, as asked\n") in said and code == 0, code)
+
 print('One player')
 code, said = run('engine', picture)
 check('the engine alone passes', code == 0 and 'Qt showed' not in said and 'the video engine showed' in said, code)
 code, said = run('qt', picture)
-check("Qt's alone passes", code == 0 and 'Qt showed' in said and 'the video engine' not in said, code)
+check("Qt's alone passes", code == 0 and 'Qt showed' in said and 'the video engine showed' not in said, code)
 
 print('What fails')
 code, said = run('engine', black)
@@ -87,7 +97,8 @@ from subtitld.modules import video_check
 sys.exit(video_check.main(sys.argv[1:]))
 '''
 code, said = run(picture, code=WITHOUT)
-check('a package without the library', code == 1 and 'has no library here' in said, code)
+check('a package without the library', code == 1 and '::error::the video engine has no library here' in said, code)
+check("its preview is Qt's", (HERE + "Qt's: the video engine has no library here") in said)
 code, said = run('qt', picture, code=WITHOUT)
 check("Qt's player alone does not ask for it", code == 0, code)
 

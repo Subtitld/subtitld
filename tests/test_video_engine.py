@@ -11,7 +11,7 @@ Skipped without the library (packaging/video-engine/build.sh) or FFmpeg.
 Standalone script, like the other suites here. It puts this checkout's src/
 on the path itself.
 """
-import os, shutil, subprocess, sys, tempfile, time
+import hashlib, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['SUBTITLD_VIDEO_ENGINE'] = '1'
@@ -118,20 +118,99 @@ try:
 except library.NoVideo:
     check('a file with no picture', 'NoVideo', 'NoVideo')
 
+# Windows and macOS: PySide6's FFmpeg decodes AV1 only with a GPU's help, so
+# the library carries dav1d there (build.sh's DAV1D) and feeds it itself.
+# Asked for by name here, and held against FFmpeg's own decoder where this
+# FFmpeg has one: the same pictures at the same times.
+print('dav1d inside the library')
+try:
+    library.Decoder(str(clip), decoder='dav1d')
+    check('not for a picture that is not AV1', 'opened', 'NoDecoder')
+except library.NoDecoder:
+    check('not for a picture that is not AV1', 'NoDecoder', 'NoDecoder')
+encoders = subprocess.run([ffmpeg, '-hide_banner', '-encoders'], capture_output=True, text=True).stdout
+writes_av1 = next((options for name, options in (
+    ('libsvtav1', ['-c:v', 'libsvtav1', '-preset', '10', '-svtav1-params', 'film-grain=8']),
+    ('libaom-av1', ['-c:v', 'libaom-av1', '-cpu-used', '8', '-row-mt', '1'])) if name in encoders), None)
+
+
+def pictures(path, name):
+    """(time, picture) of every frame of an AV1 clip, then of a few jumps,
+    with the decoder of that name; and what it says of the picture."""
+    opened = library.Decoder(str(path), decoder=name)
+    width, height = opened.size
+    frame = bytearray(width * height * 4)
+    count = int(round(opened.duration * opened.rate))
+    seen = []
+    for place in list(range(count)) + [count - 1, 0, count // 2, 3, count - 2]:
+        at = opened.frame_at((place + 0.5) / opened.rate, frame, width * 4, wait_ms=10000)
+        seen.append((place, None if at is None else round(at * opened.rate), hashlib.sha1(frame).hexdigest()))
+    said = (opened.codec, opened.info.pix_fmt.decode(), opened.info.bits, count)
+    opened.close()
+    return said, seen
+
+
+if 'dav1d' not in library.version():
+    print('  [SKIP] this library has none: its FFmpeg has a decoder of its own')
+elif writes_av1 is None:
+    print('  [SKIP] this ffmpeg writes no AV1 to try it with')
+else:
+    check('AV1 is decoded here whatever the FFmpeg', library.decodes('av1'), True)
+    for bits, pix_fmt in ((8, 'yuv420p'), (10, 'yuv420p10le')):
+        av1 = folder / f'av1-{bits}.mkv'
+        subprocess.run([ffmpeg, '-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=2',
+                        *writes_av1, '-pix_fmt', pix_fmt, '-g', '30', str(av1)], check=True)
+        said, own = pictures(av1, 'dav1d')
+        check(f'{bits} bits: what it says of the picture', said, ('av1', pix_fmt, bits, 60))
+        check(f'{bits} bits: each frame at its time, jumps and the last frames too',
+              [at for _place, at, _picture in own] == [place for place, _at, _picture in own], True)
+        check(f'{bits} bits: a picture for each frame', len(set(picture for _place, _at, picture in own)), 60)
+        theirs = None
+        for name in ('libdav1d', 'libaom'):
+            try:
+                theirs = pictures(av1, name)
+                break
+            except library.NoDecoder:
+                pass
+        if theirs is None:
+            print("  [SKIP] this FFmpeg has no AV1 decoder of its own to hold dav1d's pictures against")
+        else:
+            check(f"{bits} bits: FFmpeg's {name} says the same of the picture", theirs[0], said)
+            check(f"{bits} bits: the pictures FFmpeg's {name} gives, jumps and the last frames too",
+                  theirs[1] == own, True)
+
 print('the switch')
 check('on by the environment', video_engine.enabled(), True)
 os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 check('off by the environment', video_engine.enabled(), False)
 del os.environ['SUBTITLD_VIDEO_ENGINE']
 session.CONFIG = {}
-check('off unless set', video_engine.enabled(), False)
-session.CONFIG = {'video_engine': True}
+# Nothing asked: the engine where its FFmpeg decodes AV1 by itself, which
+# PySide6's own does not (the engine decodes with no GPU's help).
+by_default = library.decodes('av1')
+check('by default, where its FFmpeg decodes AV1 by itself', video_engine.enabled(), by_default)
+check('H.264 is decoded by any', library.decodes('h264'), True)
+check('a format FFmpeg has no name for', library.decodes('no-such-format'), None)
+check('said in a line', video_engine.said(),
+      'the video engine' if by_default else "Qt's: the video engine's FFmpeg decodes no AV1 by itself")
+session.CONFIG = {'video_engine': 'off'}
+check('off by the setting', video_engine.enabled(), False)
+check('and said so', video_engine.said(), "Qt's, as asked")
+session.CONFIG = {'video_engine': 'on'}
 check('on by the setting', video_engine.enabled(), True)
+check('and said so', video_engine.said(), 'the video engine, as asked')
+for kept in (True, False):
+    session.CONFIG = {'video_engine': kept}
+    check(f'a {kept} kept from before it was the default says nothing', video_engine.enabled(), by_default)
+os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
+session.CONFIG = {'video_engine': 'on'}
+check('the environment before the setting', video_engine.enabled(), False)
+del os.environ['SUBTITLD_VIDEO_ENGINE']
 
 print('the preview on the engine')
 from subtitld.interface import preview_panel
 from subtitld.modules.video_engine import player as engine_player
-session.CONFIG = {'video_engine': True, 'playback_speed': 1.0, 'videoplayer': {}}
+session.CONFIG = {'video_engine': 'on', 'playback_speed': 1.0, 'videoplayer': {}}
 player = preview_panel.PlayerWidget()
 player.resize(320, 180)
 player.show()

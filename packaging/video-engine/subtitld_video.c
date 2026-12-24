@@ -22,6 +22,7 @@
  *   void       sv_stats(decoder, int64_t[4])   seeks, decoded, converted, retries
  *   void       sv_close(decoder)
  *   unsigned   sv_linked(void)                 the libavcodec running, as avcodec_version() has it
+ *   int        sv_decodes(name)                whether a format ("av1") is decoded here with no GPU's help
  *   void       sv_set_log_level(level)         FFmpeg's own messages (AV_LOG_*)
  *   void       sv_blend(...)                   a premultiplied BGRA picture over another
  *   void       sv_blend_scaled(...)            the same, stretched into a rectangle
@@ -48,10 +49,21 @@
  * Only FFmpeg's stable calls, so the same source builds against FFmpeg 6,
  * 7 and 8. POSIX threads: on Windows MinGW's, linked into the library
  * (build.sh).
+ *
+ * SV_DAV1D: dav1d, VideoLAN's AV1 decoder, built into the library (build.sh,
+ * DAV1D=). It decodes AV1 where the FFmpeg the library runs on does not by
+ * itself: PySide6's own (Windows, macOS) has only FFmpeg's `av1`, which
+ * hands the work to a GPU, and the engine uses none. FFmpeg still reads
+ * the file and gives the stream's packets, dav1d makes the pictures, and
+ * from there on a frame is a frame. Where FFmpeg has a decoder of its own
+ * (libdav1d, in the Linux packages), that one is used. Asked for by name,
+ * "dav1d" as sv_open_with's decoder, it is used whatever FFmpeg has.
  */
 #include <errno.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -65,6 +77,13 @@
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
+
+#ifdef SV_DAV1D
+#include <dav1d/dav1d.h>
+#if DAV1D_API_VERSION_MAJOR < 6
+#error "dav1d 1.0 or later"
+#endif
+#endif
 
 #ifdef _WIN32
 #define SV_API __declspec(dllexport)
@@ -106,6 +125,11 @@ typedef struct SvDecoder {
     AVCodecContext *codec;
     AVStream *stream;
     AVPacket *packet;
+#ifdef SV_DAV1D
+    /* dav1d in FFmpeg's decoder's place, and a packet it has not taken yet. */
+    Dav1dContext *dav1d;
+    Dav1dData dav1d_data;
+#endif
     int index, draining, sws_threads, colors;
     int64_t start_us, frame_us;
     /* How the picture is turned to be shown: a point x, y of the file's
@@ -428,9 +452,193 @@ fail:
 }
 
 /* ------------------------------------------------------------ decoding */
+/* Whether FFmpeg has a decoder of a format that decodes by itself: not a
+ * GPU's, and not its own `av1`, which only hands the work to one. */
+static int ffmpeg_decodes(enum AVCodecID id)
+{
+    const AVCodec *codec;
+    void *state = NULL;
+
+    while ((codec = av_codec_iterate(&state))) {
+        if (codec->id != id || !av_codec_is_decoder(codec))
+            continue;
+        if (codec->capabilities & (AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_HYBRID))
+            continue;
+        if (codec->id == AV_CODEC_ID_AV1 && !strcmp(codec->name, "av1"))
+            continue;
+        return 1;
+    }
+    return 0;
+}
+
+#ifdef SV_DAV1D
+static void own_log(void *cookie, const char *format, va_list arguments)
+{
+    (void)cookie;
+    av_vlog(NULL, AV_LOG_ERROR, format, arguments);
+}
+
+/* FFmpeg's name for a picture as dav1d lays it out, as FFmpeg's own
+ * libdav1d decoder names it: `deep` is 0, 1 or 2 for 8, 10 or 12 bits. */
+static enum AVPixelFormat own_format(int layout, int deep, int matrix, int primaries, int transfer)
+{
+    static const enum AVPixelFormat formats[4][3] = {
+        [DAV1D_PIXEL_LAYOUT_I400] = {AV_PIX_FMT_GRAY8, AV_PIX_FMT_GRAY10, AV_PIX_FMT_GRAY12},
+        [DAV1D_PIXEL_LAYOUT_I420] = {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV420P10, AV_PIX_FMT_YUV420P12},
+        [DAV1D_PIXEL_LAYOUT_I422] = {AV_PIX_FMT_YUV422P, AV_PIX_FMT_YUV422P10, AV_PIX_FMT_YUV422P12},
+        [DAV1D_PIXEL_LAYOUT_I444] = {AV_PIX_FMT_YUV444P, AV_PIX_FMT_YUV444P10, AV_PIX_FMT_YUV444P12},
+    };
+    static const enum AVPixelFormat rgb[3] = {AV_PIX_FMT_GBRP, AV_PIX_FMT_GBRP10, AV_PIX_FMT_GBRP12};
+
+    if (layout < 0 || layout > 3 || deep < 0 || deep > 2)
+        return AV_PIX_FMT_NONE;
+    if (layout == DAV1D_PIXEL_LAYOUT_I444 && matrix == DAV1D_MC_IDENTITY && primaries == DAV1D_COLOR_PRI_BT709
+        && transfer == DAV1D_TRC_SRGB)
+        return rgb[deep];
+    return formats[layout][deep];
+}
+
+static void own_release(void *opaque, uint8_t *data)
+{
+    Dav1dPicture *picture = opaque;
+    (void)data;
+    dav1d_picture_unref(picture);
+    free(picture);
+}
+
+/* dav1d's picture as a frame, which then holds it: nothing is copied. */
+static int own_frame(Dav1dPicture *picture, AVFrame *frame)
+{
+    const Dav1dSequenceHeader *sequence = picture->seq_hdr;
+    Dav1dPicture *kept = malloc(sizeof(*kept));
+
+    if (kept) {
+        *kept = *picture;
+        frame->buf[0] = av_buffer_create(NULL, 0, own_release, kept, AV_BUFFER_FLAG_READONLY);
+    }
+    if (!kept || !frame->buf[0]) {
+        dav1d_picture_unref(picture);
+        free(kept);
+        return AVERROR(ENOMEM);
+    }
+    frame->data[0] = kept->data[0];
+    frame->data[1] = kept->data[1];
+    frame->data[2] = kept->data[2];
+    frame->linesize[0] = (int)kept->stride[0];
+    frame->linesize[1] = frame->linesize[2] = (int)kept->stride[1];
+    frame->width = kept->p.w;
+    frame->height = kept->p.h;
+    frame->format = own_format(kept->p.layout, kept->p.bpc > 10 ? 2 : kept->p.bpc > 8 ? 1 : 0,
+                               sequence ? (int)sequence->mtrx : -1, sequence ? (int)sequence->pri : -1,
+                               sequence ? (int)sequence->trc : -1);
+    if (sequence) {
+        /* dav1d's numbers for these are the standard's, as FFmpeg's are. */
+        frame->colorspace = (enum AVColorSpace)sequence->mtrx;
+        frame->color_primaries = (enum AVColorPrimaries)sequence->pri;
+        frame->color_trc = (enum AVColorTransferCharacteristic)sequence->trc;
+        frame->color_range = sequence->color_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+        frame->chroma_location = sequence->chr == DAV1D_CHR_VERTICAL ? AVCHROMA_LOC_LEFT
+            : sequence->chr == DAV1D_CHR_COLOCATED ? AVCHROMA_LOC_TOPLEFT : AVCHROMA_LOC_UNSPECIFIED;
+    }
+    frame->pts = frame->best_effort_timestamp = kept->m.timestamp;
+    return frame->format == AV_PIX_FMT_NONE ? AVERROR_INVALIDDATA : 0;
+}
+
+static int own_open(SvDecoder *d, int threads)
+{
+    Dav1dSettings settings;
+
+    dav1d_default_settings(&settings);
+    settings.n_threads = threads > 0 ? (threads > 64 ? 64 : threads) : 0;
+    settings.all_layers = 0;        /* the picture to show, as FFmpeg has it */
+    settings.logger.cookie = NULL;
+    settings.logger.callback = own_log;
+    if (dav1d_open(&d->dav1d, &settings) < 0) {
+        d->dav1d = NULL;
+        return AVERROR(ENOMEM);
+    }
+    /* What the file's header says of the picture, where FFmpeg did not
+     * read it (the four bytes of an MP4's or a Matroska's come first). */
+    if (d->codec->pix_fmt == AV_PIX_FMT_NONE && d->codec->extradata_size > 4) {
+        Dav1dSequenceHeader sequence;
+        const int skip = (d->codec->extradata[0] & 0x80) ? 4 : 0;
+        if (!dav1d_parse_sequence_header(&sequence, d->codec->extradata + skip,
+                                         (size_t)(d->codec->extradata_size - skip)))
+            d->codec->pix_fmt = own_format(sequence.layout, sequence.hbd, sequence.mtrx, sequence.pri, sequence.trc);
+    }
+    return 0;
+}
+
+/* next_frame, with dav1d. A packet is sent before a picture is asked for,
+ * each time: asked twice with nothing sent in between, dav1d takes the
+ * file to be at its end and waits for every frame it has in hand, one
+ * thread's worth of work at a time. That is how its last pictures are got
+ * at the file's end, and only there. */
+static int own_next(SvDecoder *d, AVFrame *frame)
+{
+    int errors = 0, emptied = 0;
+
+    for (;;) {
+        Dav1dPicture picture;
+        int ret, sent = 0;
+
+        /* The picture's next packet, when dav1d has taken the one before. */
+        while (!d->dav1d_data.sz && !d->draining) {
+            if (av_read_frame(d->format, d->packet) < 0) {
+                d->draining = 1;
+                break;
+            }
+            if (d->packet->stream_index == d->index && d->packet->size > 0) {
+                uint8_t *room = dav1d_data_create(&d->dav1d_data, (size_t)d->packet->size);
+                if (room) {
+                    memcpy(room, d->packet->data, (size_t)d->packet->size);
+                    d->dav1d_data.m.timestamp = d->packet->pts != AV_NOPTS_VALUE ? d->packet->pts : d->packet->dts;
+                    d->dav1d_data.m.duration = d->packet->duration;
+                    d->dav1d_data.m.offset = d->packet->pos;
+                }
+            }
+            av_packet_unref(d->packet);
+        }
+        if (d->dav1d_data.sz) {
+            /* EAGAIN: it wants a picture taken first, and keeps the packet. */
+            ret = dav1d_send_data(d->dav1d, &d->dav1d_data);
+            sent = ret >= 0;
+            if (ret < 0 && ret != DAV1D_ERR(EAGAIN)) {
+                dav1d_data_unref(&d->dav1d_data);
+                if (++errors > 64)
+                    return AVERROR_INVALIDDATA;
+            }
+        }
+        memset(&picture, 0, sizeof(picture));
+        ret = dav1d_get_picture(d->dav1d, &picture);
+        if (ret == 0)
+            return own_frame(&picture, frame);
+        if (ret != DAV1D_ERR(EAGAIN)) {
+            if (++errors > 64)
+                return AVERROR_INVALIDDATA;
+            continue;
+        }
+        if (d->draining && !d->dav1d_data.sz) {
+            /* The file's end: what dav1d still holds comes from the second
+             * time it is asked, and it has no more when that gives none. */
+            if (emptied)
+                return AVERROR_EOF;
+            emptied = 1;
+        } else if (!sent && ++errors > 64) {
+            /* Neither a packet taken nor a picture given: not for ever. */
+            return AVERROR_INVALIDDATA;
+        }
+    }
+}
+#endif
+
 static int next_frame(SvDecoder *d, AVFrame *frame)
 {
     int errors = 0;
+#ifdef SV_DAV1D
+    if (d->dav1d)
+        return own_next(d, frame);
+#endif
     for (;;) {
         int ret = avcodec_receive_frame(d->codec, frame);
         if (ret == 0 || ret == AVERROR_EOF)
@@ -465,7 +673,13 @@ static void do_seek(SvDecoder *d, int64_t goal, int64_t limit)
     if (avformat_seek_file(d->format, d->index, INT64_MIN, ts, ts, 0) < 0
         && av_seek_frame(d->format, d->index, ts, AVSEEK_FLAG_BACKWARD) < 0)
         av_seek_frame(d->format, -1, 0, AVSEEK_FLAG_BACKWARD);
-    avcodec_flush_buffers(d->codec);
+#ifdef SV_DAV1D
+    if (d->dav1d) {
+        dav1d_data_unref(&d->dav1d_data);
+        dav1d_flush(d->dav1d);
+    } else
+#endif
+        avcodec_flush_buffers(d->codec);
     d->draining = 0;
     d->pos = NONE;
     d->after_seek = 1;
@@ -653,7 +867,15 @@ static void *run(void *arg)
 /* ----------------------------------------------------------------- API */
 SV_API const char *sv_version(void)
 {
+#ifdef SV_DAV1D
+    /* (Written once; whoever reads it meanwhile reads the same letters.) */
+    static char said[96];
+    if (!said[0])
+        snprintf(said, sizeof(said), "c " LIBAVCODEC_IDENT " dav1d %s", dav1d_version());
+    return said;
+#else
     return "c " LIBAVCODEC_IDENT;
+#endif
 }
 
 /* The libavcodec found when the library was loaded: the one above is the
@@ -661,6 +883,26 @@ SV_API const char *sv_version(void)
 SV_API unsigned sv_linked(void)
 {
     return avcodec_version();
+}
+
+/* Whether a format, named as FFmpeg names it ("av1", "h264"), is decoded
+ * here with no GPU's help: 1, 0 when FFmpeg's only decoders of it hand the
+ * work to a GPU, which the engine does not, and -1 for a name it does not
+ * know. FFmpeg's own AV1 decoder is of that kind (the ones that decode are
+ * libdav1d and libaom), and PySide6's FFmpeg has no other: there an AV1
+ * video opens and then shows nothing, unless dav1d is in this library
+ * (SV_DAV1D). */
+SV_API int sv_decodes(const char *name)
+{
+    const AVCodecDescriptor *format = name ? avcodec_descriptor_get_by_name(name) : NULL;
+
+    if (!format)
+        return -1;
+#ifdef SV_DAV1D
+    if (format->id == AV_CODEC_ID_AV1)
+        return 1;
+#endif
+    return ffmpeg_decodes(format->id);
 }
 
 SV_API void sv_close(SvDecoder *d)
@@ -684,6 +926,12 @@ SV_API void sv_close(SvDecoder *d)
     sws_freeContext(d->sws);
     av_buffer_pool_uninit(&d->pool);
     av_packet_free(&d->packet);
+#ifdef SV_DAV1D
+    /* Its pictures were let go with the frames above. */
+    dav1d_data_unref(&d->dav1d_data);
+    if (d->dav1d)
+        dav1d_close(&d->dav1d);
+#endif
     avcodec_free_context(&d->codec);
     avformat_close_input(&d->format);
     free(d);
@@ -695,7 +943,7 @@ SV_API SvDecoder *sv_open_with(const char *path, int threads, const char *decode
     SvDecoder *d = calloc(1, sizeof(*d));
     const AVCodec *codec = NULL;
     AVRational rate;
-    int ret;
+    int ret, own = 0;
 
     if (!d)
         return NULL;
@@ -705,7 +953,13 @@ SV_API SvDecoder *sv_open_with(const char *path, int threads, const char *decode
         ret = avformat_find_stream_info(d->format, NULL);
     if (ret >= 0)
         ret = d->index = av_find_best_stream(d->format, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
-    if (ret >= 0 && decoder_name && *decoder_name) {
+#ifdef SV_DAV1D
+    /* AV1 with dav1d: where FFmpeg has no decoder of its own for it, or
+     * asked for by name. */
+    if (ret >= 0 && d->format->streams[d->index]->codecpar->codec_id == AV_CODEC_ID_AV1)
+        own = decoder_name && *decoder_name ? !strcmp(decoder_name, "dav1d") : !ffmpeg_decodes(AV_CODEC_ID_AV1);
+#endif
+    if (ret >= 0 && decoder_name && *decoder_name && !own) {
         /* The decoder asked for by name, when it is one for this picture. */
         const AVCodec *named = avcodec_find_decoder_by_name(decoder_name);
         if (!named || named->id != d->format->streams[d->index]->codecpar->codec_id) {
@@ -718,10 +972,16 @@ SV_API SvDecoder *sv_open_with(const char *path, int threads, const char *decode
     }
     if (ret >= 0) {
         d->stream = d->format->streams[d->index];
-        d->codec = avcodec_alloc_context3(codec);
+        d->codec = avcodec_alloc_context3(own ? NULL : codec);
         ret = d->codec ? avcodec_parameters_to_context(d->codec, d->stream->codecpar) : AVERROR(ENOMEM);
     }
-    if (ret >= 0) {
+#ifdef SV_DAV1D
+    /* (FFmpeg's decoder is then not opened: its context only holds what
+     * the file says of the picture.) */
+    if (ret >= 0 && own)
+        ret = own_open(d, threads);
+#endif
+    if (ret >= 0 && !own) {
         d->codec->thread_count = threads;
         d->codec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
         d->codec->pkt_timebase = d->stream->time_base;

@@ -77,7 +77,8 @@ WAYLAND_DISPLAY=wayland-1 SMOKE_LOG=/tmp/smoke-wayland.log \
     bash "$here/smoke.sh" 25 subtitld
 
 # The preview's picture, AV1 and H.264, with both of its players (video-check.sh).
-FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required \
+# The engine is the preview's player here by default (DEFAULT).
+FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required DEFAULT=engine \
     bash "$here/video-check.sh" /tmp/clips subtitld
 
 template=/opt/subtitld/_internal/subtitld/themes/classic.html

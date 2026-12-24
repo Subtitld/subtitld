@@ -7,7 +7,9 @@ Twice, as the preview has two players for now (VIDEO_ENGINE_PLAN.md): with
 Qt's, and with Subtitld's own video engine, whose library every package
 has to have built for the FFmpeg it carries and put where the engine
 finds it (packaging/video-engine/build.sh). `--video-check qt` or
-`--video-check engine` before the videos asks for the one alone.
+`--video-check engine` before the videos asks for the one alone. It says
+first which of the two the preview has here when nothing is asked
+(modules.video_engine).
 
 PySide6's own FFmpeg decodes AV1, the format of most YouTube downloads, only
 with a GPU's help; the AppImage and the snap replace it with one built with
@@ -116,6 +118,10 @@ def main(arguments):
         players, arguments = (arguments[0],), arguments[1:]
     app = QGuiApplication(sys.argv[:1])
     failed = []
+    # Which of the two the preview has here when nothing is asked: a
+    # package's test says which it expects (video-check.sh).
+    from subtitld.modules import video_engine
+    print(f"the preview's player here: {video_engine.said()}", flush=True)
     library = _library() if 'engine' in players else None
     for path in arguments:
         if 'qt' in players and not _qt(path):

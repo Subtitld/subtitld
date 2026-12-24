@@ -37,8 +37,13 @@ else:
 # put it): beside the engine's modules, where modules/video_engine/library.py looks. PyInstaller points it at the
 # FFmpeg in the app, as it does every library it takes in. Without it the preview stays on Qt's player.
 video_engine = os.path.join('packaging', 'video-engine', 'dist', 'macos-arm64', 'libsubtitldvideo.dylib')
+# dav1d, which that library has inside for AV1 (packaging/video-engine/build_dav1d.py): its licence.
+dav1d_licence = os.path.join('packaging', 'video-engine', 'dist', 'dav1d', 'COPYING')
+video_engine_datas = []
 if os.path.isfile(video_engine):
     binaries_list.append((video_engine, 'subtitld/modules/video_engine'))
+    if os.path.isfile(dav1d_licence):
+        video_engine_datas.append((dav1d_licence, 'licenses/dav1d'))
 else:
     print('WARNING: no', video_engine, '- the preview will not have the video engine')
 
@@ -58,7 +63,7 @@ a = Analysis(
         ('src/subtitld/models', 'subtitld/models'),
         # Contents/Resources/usfx.icns: the .usfx document type's icon.
         ('packaging/macos/usfx.icns', '.'),
-    ] + libdatachannel_datas,
+    ] + libdatachannel_datas + video_engine_datas,
     hiddenimports=[
         'PySide6.QtCore',
         'PySide6.QtGui',

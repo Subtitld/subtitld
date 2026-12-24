@@ -25,12 +25,18 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
-        # pulseaudio: see the tests.
+        # pulseaudio: see the tests. FFmpeg's headers: for the video engine's
+        # library (packaging/video-engine), which the preview plays with by
+        # default; the tests run it from src/, where build.sh puts it. With
+        # dav1d inside, as on Windows and macOS, for the tests to hold it
+        # against this FFmpeg's own AV1 decoder (which stays the one used).
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libportaudio2 libpulse0 libsndfile1 libegl1 libgl1 libgles2 libopengl0 \
-            libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-dejavu-core fonts-liberation pulseaudio
+            libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-dejavu-core fonts-liberation pulseaudio \
+            pkg-config libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libdav1d-dev
           pip install .
+          DAV1D=pkg-config sh packaging/video-engine/build.sh
       - name: Tests
         # Each test is a script that sets up its own off-screen Qt and scratch
         # config directories.
@@ -48,4 +54,15 @@ jobs:
             timeout 300 python "$t" || { echo "::error file=$t::$t failed"; failed=1; }
             echo "::endgroup::"
           done
+          # The preview has two players for one release (modules/video_engine):
+          # the video engine, which the tests above ran with, and QMediaPlayer,
+          # which stays behind the switch and is all a pip install has. The
+          # tests that build the preview, once more with the old one asked for.
+          grep -lE 'preview_panel|PlayerWidget|productionscreen' tests/test_*.py | grep -v test_video_engine > "$RUNNER_TEMP/preview-tests"
+          while read -r t; do
+            echo "::group::$t, with QMediaPlayer"
+            SUBTITLD_VIDEO_ENGINE=0 timeout 300 python "$t" ||
+              { echo "::error file=$t::$t failed with QMediaPlayer"; failed=1; }
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/preview-tests"
           [ -z "$failed" ]

@@ -107,9 +107,10 @@ catattr -d BEOS:ICON "$app" > /dev/null
 # And start it as Deskbar would: it should still be running after 25 s.
 QT_QPA_PLATFORM=offscreen bash "$SRC/.github/scripts/smoke.sh" 25 "$app"
 # The preview's picture, by the video engine (video-check.sh): Haiku's FFmpeg,
-# and the library the package built against it. Qt's player is looked at as
-# well, and only reported: it was never checked on this runner.
-PLAYERS=engine bash "$SRC/.github/scripts/video-check.sh" /tmp/subtitld-clips subtitld
+# and the library the package built against it; the engine is the preview's
+# player here by default (DEFAULT). Qt's player is looked at as well, and
+# only reported: it was never checked on this runner.
+PLAYERS=engine DEFAULT=engine bash "$SRC/.github/scripts/video-check.sh" /tmp/subtitld-clips subtitld
 PLAYERS=qt bash "$SRC/.github/scripts/video-check.sh" /tmp/subtitld-clips subtitld ||
     echo "::warning::Qt's player showed no picture on this runner"
 

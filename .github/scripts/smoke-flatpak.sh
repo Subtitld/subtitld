@@ -31,7 +31,8 @@ dbus-run-session -- flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QPA_PLA
 # The preview's picture, with both of its players (video-check.sh): the
 # runtime's FFmpeg, and the video engine's library built against it. The
 # clips go in the home, which the Flatpak reads.
-FFMPEG='flatpak run --command=ffmpeg org.subtitld.Subtitld' \
+# The engine is the preview's player here by default (DEFAULT).
+FFMPEG='flatpak run --command=ffmpeg org.subtitld.Subtitld' DEFAULT=engine \
     bash "$here/video-check.sh" "$HOME/clips" \
     dbus-run-session -- flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QPA_PLATFORMTHEME= \
     org.subtitld.Subtitld

@@ -141,6 +141,8 @@ def load():
             lib = _open(path)
             lib.sv_version.restype = ctypes.c_char_p
             lib.sv_linked.restype = ctypes.c_uint
+            lib.sv_decodes.restype = ctypes.c_int
+            lib.sv_decodes.argtypes = [ctypes.c_char_p]
             lib.sv_open.restype = ctypes.c_void_p
             lib.sv_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
             lib.sv_open_with.restype = ctypes.c_void_p
@@ -211,6 +213,18 @@ def linked():
         return None
     number = lib.sv_linked()
     return number >> 16, (number >> 8) & 255, number & 255
+
+
+def decodes(name):
+    """Whether the library's FFmpeg decodes a format, named as FFmpeg names
+    it ('av1'), with no GPU's help, which is the only way the engine
+    decodes: True or False, None without the library or for a name FFmpeg
+    does not know. PySide6's own FFmpeg does not decode AV1 so."""
+    lib = load()
+    if lib is None:
+        return None
+    answer = lib.sv_decodes(name.encode())
+    return None if answer < 0 else bool(answer)
 
 
 def where():

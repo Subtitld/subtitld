@@ -180,7 +180,7 @@ subprocess.run([ffmpeg, '-nostdin', '-y', '-v', 'error', '-f', 'lavfi', '-i',
                 str(slower)], check=True)
 
 print('a Video element\'s frames: the engine\'s decoder gives the ffmpeg program\'s')
-session.CONFIG = {'video_engine': True}
+session.CONFIG = {'video_engine': 'on'}
 for name, path in (('at the project\'s rate', element), ('at another rate', slower)):
     settings, _why = video_layer_media.probe(str(path))
     count = int(settings['duration'] * RATE)
@@ -241,7 +241,7 @@ else:
 
 # --------------------------------------------------------------------------- #
 print('three layers over a playing video')
-session.CONFIG = {'video_engine': True, 'playback_speed': 1.0, 'videoplayer': {}}
+session.CONFIG = {'video_engine': 'on', 'playback_speed': 1.0, 'videoplayer': {}}
 session.VIDEO = {'filepath': str(clip), 'framerate': RATE, 'duration': 7.0, 'width': 320, 'height': 180}
 # 1: drawn from its render, 1 s to 3 s, a box right of the middle.
 stored = dict(cue_kinds.new_video_layer(1.0, 3.0, layer=1, effect='a/b'), id='stored')

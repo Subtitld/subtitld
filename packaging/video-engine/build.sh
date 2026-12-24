@@ -24,6 +24,15 @@
 #
 #   RPATH='$ORIGIN/../../../PySide6/Qt/lib'
 #
+# DAV1D: dav1d, VideoLAN's AV1 decoder, built into the library, for an
+# FFmpeg that decodes AV1 only with a GPU's help (PySide6's own, on Windows
+# and macOS: SV_DAV1D in subtitld_video.c). The folder build_dav1d.py put it
+# in (include/ and lib/libdav1d.a, which goes inside and shows none of its
+# names outside the library: build_dav1d.py sees to that), or `pkg-config`
+# for the system's own, to try it where FFmpeg has a decoder already:
+#
+#   DAV1D=packaging/video-engine/dist/dav1d
+#
 # CC picks the compiler (a cross compiler too: x86_64-w64-mingw32-gcc);
 # CFLAGS and LDFLAGS are a distribution's own, as makepkg sets them.
 set -eu
@@ -95,6 +104,22 @@ case $target in
         # which the app has loaded by then (library.py): not looked for here.
         [ -z "${FFMPEG_LIBDIR:-}" ] || libs="$libs -Wl,--allow-shlib-undefined" ;;
 esac
+
+dav1d=${DAV1D:-}
+if [ "$dav1d" = pkg-config ]; then
+    cflags="$cflags -DSV_DAV1D $(pkg-config --cflags dav1d)"
+    libs="$libs $(pkg-config --libs dav1d)"
+elif [ -n "$dav1d" ]; then
+    [ -e "$dav1d/lib/libdav1d.a" ] || { echo "no lib/libdav1d.a in $dav1d (build_dav1d.py makes it)" >&2; exit 1; }
+    cflags="$cflags -DSV_DAV1D -I$dav1d/include"
+    libs="$libs $dav1d/lib/libdav1d.a"
+    case $target in
+        windows|macos|haiku) ;;
+        # What dav1d itself needs of the system; and its names kept inside
+        # whoever built the archive (build_dav1d.py's has none to show).
+        *) libs="$libs -Wl,--exclude-libs,libdav1d.a -lm -ldl" ;;
+    esac
+fi
 
 mkdir -p "$(dirname "$out")"
 # shellcheck disable=SC2086

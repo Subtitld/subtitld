@@ -307,7 +307,7 @@ def close(a, b, by=12):
 clip = folder / 'clip.mkv'
 run('-f', 'lavfi', '-i', 'color=c=0x202020:s=640x360:r=30:d=10', '-c:v', 'mpeg4', '-g', '150', '-q:v', '5', clip)
 GREY = (32, 32, 32)
-session.CONFIG = {'video_engine': True, 'playback_speed': 1.0, 'videoplayer': {}}
+session.CONFIG = {'video_engine': 'on', 'playback_speed': 1.0, 'videoplayer': {}}
 session.VIDEO = {'filepath': str(clip), 'framerate': RATE, 'duration': 10.0, 'width': 640, 'height': 360}
 # A layer drawn from its render, 1 s to 3 s: each frame's patch says which
 # frame it is, in its green.

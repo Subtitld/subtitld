@@ -88,7 +88,9 @@ done < <(ldd "$engine")
 # downloads, which PySide6's own FFmpeg shows only with a GPU's help (none
 # here), and of H.264, made with the AppImage's ffmpeg and played with both
 # of the preview's players, Qt's and the video engine.
-FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required \
+# The engine is the preview's player here by default (DEFAULT): this FFmpeg
+# decodes AV1 by itself.
+FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required DEFAULT=engine \
     bash "$here/video-check.sh" /tmp/clips /tmp/squashfs-root/AppRun
 
 # And on Wayland, with weston as a headless desktop. A window Qt cannot make

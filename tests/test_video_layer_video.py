@@ -20,6 +20,10 @@ import time
 from pathlib import Path
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+# The reader that goes through the ffmpeg program, which the video engine's
+# own decoder takes the place of where the engine is the preview's player
+# (modules.video_engine; test_video_engine_layers.py has that one).
+os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())

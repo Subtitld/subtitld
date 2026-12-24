@@ -15,6 +15,9 @@ instead silently tests stale code.
 import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+# QMediaPlayer's preview, which the video engine has taken the place of by
+# default (modules.video_engine): the old player is what this looks inside.
+os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())

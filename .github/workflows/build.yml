@@ -329,10 +329,31 @@ jobs:
           & dist\Subtitld\ffmpeg.exe -hide_banner -version | Select-Object -First 1
           # The timeline's shot changes grid reads cuts with this filter (modules/shot_changes.py).
           if (-not (& dist\Subtitld\ffmpeg.exe -hide_banner -filters | Select-String -Quiet '\bscdet\b')) { throw 'the bundled ffmpeg has no scdet filter' }
+      - uses: actions/cache@v6
+        id: dav1d
+        with:
+          path: packaging/video-engine/dist/dav1d
+          key: dav1d-windows-${{ hashFiles('packaging/video-engine/build_dav1d.py') }}
+      - name: Build dav1d
+        # AV1 for the video engine: PySide6's FFmpeg decodes it only with a GPU's help, which the engine does not
+        # use, so its library takes VideoLAN's decoder in (build_dav1d.py). nasm is for dav1d's assembly.
+        if: steps.dav1d.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          choco install nasm -y --no-progress
+          # Its installer puts it on no PATH.
+          nasm=$(find "/c/Program Files/NASM" /c/ProgramData/chocolatey/lib/nasm -name nasm.exe 2> /dev/null | head -1)
+          [ -n "$nasm" ] || { echo "::error::nasm was installed and is nowhere to be found"; exit 1; }
+          PATH="$PATH:$(dirname "$nasm")"
+          export PATH
+          nasm -v
+          pip install meson ninja
+          CC=gcc python packaging/video-engine/build_dav1d.py packaging/video-engine/dist/dav1d
       - name: Video engine library
         # Subtitld's own video engine (VIDEO_ENGINE_PLAN.md): its library, built against the FFmpeg in the bundle
         # (PySide6's, which brings no headers: ffmpeg_headers.py fetches them) and put beside the engine's
-        # modules, where it is looked for. MinGW's gcc, which links to the DLLs themselves.
+        # modules, where it is looked for. MinGW's gcc, which links to the DLLs themselves. dav1d goes inside
+        # it, and dav1d's licence into the bundle.
         shell: bash
         run: |
           python packaging/video-engine/ffmpeg_headers.py packaging/video-engine/dist/ffmpeg-headers
@@ -348,7 +369,9 @@ jobs:
           echo "FFmpeg in $ffmpeg_dlls, the library to $library"
           gcc --version | head -1
           CC=gcc FFMPEG_INCLUDE=packaging/video-engine/dist/ffmpeg-headers FFMPEG_LIBDIR="$ffmpeg_dlls" \
-            sh packaging/video-engine/build.sh "$library"
+            DAV1D=packaging/video-engine/dist/dav1d sh packaging/video-engine/build.sh "$library"
+          mkdir -p "$contents/licenses/dav1d"
+          cp packaging/video-engine/dist/dav1d/COPYING "$contents/licenses/dav1d/"
           # It needs FFmpeg's DLLs and Windows' own, and none of MinGW's.
           objdump -p "$library" | grep 'DLL Name'
           if objdump -p "$library" | grep 'DLL Name' |
@@ -407,14 +430,18 @@ jobs:
           template=$(cygpath -m "$(find "$PWD/dist/Subtitld" -path '*/subtitld/themes/classic.html' | head -1)")
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld/Subtitld.exe
       - name: The preview's picture
-        # A few seconds of H.264, made with the bundled ffmpeg and played by the video engine, through the
-        # console twin, which says what it finds (video-check.sh). Qt's player is looked at as well, and only
-        # reported: it was never checked on this runner, which may not show its frames.
+        # A few seconds of AV1 and of H.264, made with the bundled ffmpeg and played by the video engine, through
+        # the console twin, which says what it finds (video-check.sh). Qt's player is looked at as well, and
+        # only reported: it was never checked on this runner, which may not show its frames.
         shell: bash
         run: |
-          export FFMPEG=dist/Subtitld/ffmpeg.exe AV1=skip QT_QPA_PLATFORM=windows
-          PLAYERS=engine bash .github/scripts/video-check.sh build/clips dist/Subtitld/subtitld-cli.exe
-          PLAYERS=qt bash .github/scripts/video-check.sh build/clips dist/Subtitld/subtitld-cli.exe ||
+          export FFMPEG=dist/Subtitld/ffmpeg.exe QT_QPA_PLATFORM=windows
+          # DEFAULT: the engine is the preview's player here when nothing is asked, as its library decodes
+          # AV1 by itself, with the dav1d inside it (modules/video_engine). AV1 has to play, then.
+          AV1=required PLAYERS=engine DEFAULT=engine \
+            bash .github/scripts/video-check.sh build/clips dist/Subtitld/subtitld-cli.exe
+          # Qt's player with H.264 alone: for AV1 it needs a GPU's help, which this machine has not.
+          AV1=skip PLAYERS=qt bash .github/scripts/video-check.sh build/clips-qt dist/Subtitld/subtitld-cli.exe ||
             echo "::warning::Qt's player showed no picture on this runner"
       - name: Portable (zip)
         run: Compress-Archive dist\Subtitld "Subtitld-$env:VERSION-portable.zip"
@@ -478,16 +505,30 @@ jobs:
         run: |
           brew install ninja
           bash packaging/libdatachannel/build-macos.sh
+      - uses: actions/cache@v6
+        id: dav1d
+        with:
+          path: packaging/video-engine/dist/dav1d
+          key: dav1d-macos-${{ hashFiles('packaging/video-engine/build_dav1d.py') }}
+      - name: Build dav1d
+        # AV1 for the video engine: PySide6's FFmpeg decodes it only with a GPU's help, which the engine does not
+        # use, so its library takes VideoLAN's decoder in (build_dav1d.py).
+        if: steps.dav1d.outputs.cache-hit != 'true'
+        run: |
+          pip install meson ninja
+          python packaging/video-engine/build_dav1d.py packaging/video-engine/dist/dav1d
       - name: Build with PyInstaller
         run: |
           python -m pip install --upgrade pip
           # Pillow: PyInstaller makes the app's .icns from the PNG with it.
           pip install pyinstaller pillow .
           # Subtitld's own video engine (VIDEO_ENGINE_PLAN.md): its library, built against PySide6's own FFmpeg
-          # (which brings no headers: ffmpeg_headers.py fetches them), for the spec to take into the app.
+          # (which brings no headers: ffmpeg_headers.py fetches them) and with dav1d inside, for the spec to
+          # take into the app with dav1d's licence.
           python packaging/video-engine/ffmpeg_headers.py packaging/video-engine/dist/ffmpeg-headers
           qt=$(python -c 'import os, PySide6; print(os.path.join(os.path.dirname(PySide6.__file__), "Qt", "lib"))')
           FFMPEG_INCLUDE=packaging/video-engine/dist/ffmpeg-headers FFMPEG_LIBDIR="$qt" RPATH="$qt" \
+            DAV1D=packaging/video-engine/dist/dav1d \
             sh packaging/video-engine/build.sh packaging/video-engine/dist/macos-arm64/libsubtitldvideo.dylib
           pyinstaller subtitld-macos.spec --clean --noconfirm
       - name: The voice call's codec works through ctypes
@@ -536,6 +577,12 @@ jobs:
             echo "::error::the video engine's library looks for FFmpeg outside the app"
             exit 1
           fi
+          # dav1d is inside it, none of its names showing, and its licence is in the app.
+          if nm -gU "$ve" | grep -i dav1d; then
+            echo "::warning::the video engine's library shows dav1d's names"
+          fi
+          [ -n "$(find "$app" -path '*/licenses/dav1d/COPYING')" ] ||
+            { echo "::error::dav1d's licence is not in the bundle"; exit 1; }
       - name: Start it
         run: bash .github/scripts/smoke.sh 40 dist/Subtitld.app/Contents/MacOS/Subtitld
       - name: Render a subtitle
@@ -544,15 +591,18 @@ jobs:
           template=$(find "$PWD/dist/Subtitld.app" -path '*/subtitld/themes/classic.html' | head -1)
           bash .github/scripts/smoke-render.sh "$template" dist/Subtitld.app/Contents/MacOS/Subtitld
       - name: The preview's picture
-        # A few seconds of H.264, made with the bundled ffmpeg and played by the video engine (video-check.sh).
-        # Qt's player is looked at as well, and only reported: it was never checked on this runner, which may
-        # not show its frames.
+        # A few seconds of AV1 and of H.264, made with the bundled ffmpeg and played by the video engine
+        # (video-check.sh). Qt's player is looked at as well, and only reported: it was never checked on this
+        # runner, which may not show its frames.
         run: |
           FFMPEG=$(find dist/Subtitld.app -name ffmpeg -type f -perm -u+x | head -1)
-          export FFMPEG AV1=skip QT_QPA_PLATFORM=cocoa
+          export FFMPEG QT_QPA_PLATFORM=cocoa
           app=dist/Subtitld.app/Contents/MacOS/Subtitld
-          PLAYERS=engine bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips" "$app"
-          PLAYERS=qt bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips" "$app" ||
+          # DEFAULT: the engine is the preview's player here when nothing is asked, as its library decodes
+          # AV1 by itself, with the dav1d inside it (modules/video_engine). AV1 has to play, then.
+          AV1=required PLAYERS=engine DEFAULT=engine bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips" "$app"
+          # Qt's player with H.264 alone: for AV1 it needs a GPU's help, which this machine may not give.
+          AV1=skip PLAYERS=qt bash .github/scripts/video-check.sh "$RUNNER_TEMP/clips-qt" "$app" ||
             echo "::warning::Qt's player showed no picture on this runner"
       - name: Create the DMG
         run: |

@@ -1,3 +1,4 @@
+import logging
 import math
 import os
 import threading
@@ -71,10 +72,12 @@ class PlayerWidget(QWidget):
         widget.setLayout(QVBoxLayout())
         widget.layout().setContentsMargins(0, 0, 0, 0)
 
-        # The picture's player: QMediaPlayer, or our own engine when it is
-        # switched on (modules.video_engine), which answers the same calls.
+        # The picture's player: our own engine, which is the default where it
+        # plays all QMediaPlayer does, or QMediaPlayer, which answers the same
+        # calls and stays behind a switch for a release (modules.video_engine).
         # The engine plays no sound: it follows the sound engine's clock.
         widget._engine = video_engine.enabled()
+        logging.getLogger(__name__).debug("The preview's player: %s", video_engine.said())
         if widget._engine:
             from subtitld.modules.video_engine import player as engine_player
             widget._media_player = engine_player.Player(widget)
