@@ -95,10 +95,13 @@ class Engine:
 
 class Player(QObject):
     position_changed_signal = Signal()
+    playing_changed = Signal(bool)
 
     def __init__(self):
         super().__init__()
         self._media_player = MediaPlayer()
+        self._media_player.playbackStateChanged.connect(
+            lambda state: self.playing_changed.emit(state == QMediaPlayer.PlayingState))
         # The audio engine, as far as the cursor asks it: its playhead, which
         # each callback moves on by a block, and the position heard, the
         # same here, with no output latency.
@@ -109,6 +112,15 @@ class Player(QObject):
 
     def is_paused(self):
         return self._media_player.state != QMediaPlayer.PlayingState
+
+    def is_playing(self):
+        return self._media_player.state == QMediaPlayer.PlayingState
+
+    def picture_position(self):
+        return self._media_player.position() / 1000.0
+
+    def set_picture_position(self, seconds):
+        self._media_player.setPosition(int(seconds * 1000))
 
 
 class Host(QWidget):

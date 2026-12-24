@@ -234,7 +234,7 @@ class Scrubber(QObject):
     def _send(self, seconds):
         self.in_flight = self.sent_at = time.perf_counter()
         self.player_at = seconds
-        self.preview._media_player.setPosition(int(seconds * 1000))
+        self.preview.set_picture_position(seconds)
 
     def settle(self):
         """The hand rests (or the video is to play): the player and the

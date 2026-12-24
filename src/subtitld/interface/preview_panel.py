@@ -29,6 +29,7 @@ from subtitld.modules import subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules import appearance
+from subtitld.modules import video_engine
 from subtitld.modules.segment import text_of
     
 
@@ -58,22 +59,35 @@ class PlayerWidget(QWidget):
     # it cannot decode the picture here (AV1 with no GPU to decode it, say).
     # Once per video loaded.
     picture_unavailable_signal = Signal()
+    # The picture started or stopped playing: True or False.
+    playing_changed = Signal(bool)
     def __init__(widget, parent=None):
         super().__init__(parent)
         widget.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
         widget.setLayout(QVBoxLayout())
         widget.layout().setContentsMargins(0, 0, 0, 0)
 
-        widget._media_player = QMediaPlayer()
-        console.quiet_video_player()
+        # The picture's player: QMediaPlayer, or our own engine when it is
+        # switched on (modules.video_engine), which answers the same calls.
+        # The engine plays no sound: it follows the sound engine's clock.
+        widget._engine = video_engine.enabled()
+        if widget._engine:
+            from subtitld.modules.video_engine import player as engine_player
+            widget._media_player = engine_player.Player(widget)
+            widget._media_player.clock = widget._sound_clock
+            widget._media_player.length = lambda: (session.VIDEO or {}).get('duration')
+            widget._audio_output = None
+            QApplication.instance().aboutToQuit.connect(widget._media_player.close)
+        else:
+            widget._media_player = QMediaPlayer()
+            console.quiet_video_player()
 
-        # Parented, so that Qt deletes it (see `hand_sound_to_engine`).
-        widget._audio_output = QAudioOutput(widget)
-        widget._media_player.setAudioOutput(widget._audio_output)
-        # Direct: the seek must come before the new pipeline shows a frame.
-        widget._media_player.audioOutputChanged.connect(widget._sound_handed_over, Qt.DirectConnection)
-        # widget._media_player.setAudioOutput(QAudioOutput())
-        
+            # Parented, so that Qt deletes it (see `hand_sound_to_engine`).
+            widget._audio_output = QAudioOutput(widget)
+            widget._media_player.setAudioOutput(widget._audio_output)
+            # Direct: the seek must come before the new pipeline shows a frame.
+            widget._media_player.audioOutputChanged.connect(widget._sound_handed_over, Qt.DirectConnection)
+
         widget._audio_device = audioengine.SoundDeviceAudioEngine()
 
         # play() starts the picture when the sound starts being heard; this
@@ -89,8 +103,8 @@ class PlayerWidget(QWidget):
         widget._scrubber = scrub_frames.Scrubber(widget)
         widget._prefetched = None
         # The player's frames, made ready to draw off this thread
-        # (interface.video_frames).
-        widget._frames = video_frames.Scaler(widget)
+        # (interface.video_frames). The engine's come ready.
+        widget._frames = None if widget._engine else video_frames.Scaler(widget)
 
         # Bridge USFX Phase 2 per-member completion to the engine: when a
         # deferred dub WAV lands on disk, ask the engine to preload it
@@ -128,6 +142,11 @@ class PlayerWidget(QWidget):
             def __init__(self):
                 super().__init__()
 
+            def nativeSize(self):
+                if outer._engine:
+                    return outer._media_player.native_size()
+                return super().nativeSize()
+
             def paint(self, painter, option, widget):
                 # The playhead dragged, the copy's frame covers the player's
                 # (the item is the picture's rectangle, no bars): it is not
@@ -137,8 +156,8 @@ class PlayerWidget(QWidget):
                 # moment a new one takes to be made); the item draws it
                 # itself only when there is none.
                 scrub_image = outer._scrubber.image
-                made = outer._frames.image if scrub_image is None else None
-                if scrub_image is None and made is None:
+                made = outer._made_image() if scrub_image is None else None
+                if scrub_image is None and made is None and not outer._engine:
                     super().paint(painter, option, widget)
 
                 # If the QMediaPlayer has nothing in its sink right now (which
@@ -195,7 +214,7 @@ class PlayerWidget(QWidget):
                 # the player's own comes (interface.scrub_frames).
                 ratio = widget.devicePixelRatioF() if widget is not None else 1.0
                 wanted = outer._scrubber.draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
-                outer._frames.resize(video_rect.width() * ratio, video_rect.height() * ratio)
+                outer._draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
                 picture = scrub_image if scrub_image is not None else made
                 if picture is not None and not shown_canvas:
                     if picture.size().toTuple() == wanted:
@@ -213,7 +232,7 @@ class PlayerWidget(QWidget):
                 # The video layers' patches for the very frame painted, lowest
                 # layer first, under the titles and subtitles.
                 patches = outer._video_layer_patches.layers(
-                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState,
+                    outer._picture_time(), playing=outer.is_playing(),
                     shown=(video_rect.width() * ratio, video_rect.height() * ratio))
                 if patches:
                     painter.save()
@@ -271,8 +290,7 @@ class PlayerWidget(QWidget):
                     # own place and size: the picture as it is drawn on it,
                     # all around it darkened.
                     hit = outer._subtitle_hit
-                    if hit is not None and hit['segment'] is session.SUBTITLE.selected \
-                            and outer._media_player.playbackState() != QMediaPlayer.PlayingState:
+                    if hit is not None and hit['segment'] is session.SUBTITLE.selected and not outer.is_playing():
                         outer._paint_picture_frame(painter, renderer, hit, at, item_rect, video_rect)
 
                 title_safe_margin_qrect = video_rect - QMarginsF(
@@ -373,15 +391,21 @@ class PlayerWidget(QWidget):
                 session._document_change_callbacks.remove(repaint_subtitle)
         session._document_change_callbacks.append(repaint_subtitle)
         widget._graphics_scene.addItem(widget._graphics_video_item)
-        widget._media_player.setVideoOutput(widget._graphics_video_item)
         widget._media_player.positionChanged.connect(lambda position: widget.position_changed(position))
         widget._media_player.mediaStatusChanged.connect(widget._on_media_status_changed)
+        widget._media_player.playbackStateChanged.connect(
+            lambda state: widget.playing_changed.emit(state == QMediaPlayer.PlayingState))
 
         widget._last_video_frame = None
         widget._picture_seen = False
         widget._picture_unavailable_sent = False
-        widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
-        widget._frames.ready.connect(widget._graphics_video_item.update)
+        if widget._engine:
+            widget._media_player.frameChanged.connect(widget._on_engine_frame)
+            widget._media_player.pictureFailed.connect(widget._on_picture_failed)
+        else:
+            widget._media_player.setVideoOutput(widget._graphics_video_item)
+            widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
+            widget._frames.ready.connect(widget._graphics_video_item.update)
 
         widget.layout().addWidget(widget._graphics_view, 1)
 
@@ -392,6 +416,66 @@ class PlayerWidget(QWidget):
 
         QTimer.singleShot(0, widget._force_resize_update)
     
+    # -- the picture's player, for the rest of the app --------------------
+    def is_playing(widget):
+        """Whether the picture is playing (between play() and the picture
+        starting it is not yet: see `is_paused`)."""
+        return widget._media_player.playbackState() == QMediaPlayer.PlayingState
+
+    def picture_position(widget):
+        """Where the picture is, in seconds."""
+        return widget._media_player.position() / 1000.0
+
+    def set_picture_position(widget, seconds):
+        """Send the picture alone to `seconds`: the sound and the playhead
+        stay (`seek` moves all three)."""
+        widget._media_player.setPosition(int(seconds * 1000))
+
+    def metadata(widget):
+        """What the player knows of the file, asked with QMediaMetaData's keys."""
+        return widget._media_player.metaData()
+
+    def unload(widget):
+        """Let go of the file."""
+        from PySide6.QtCore import QUrl
+        widget._media_player.setSource(QUrl())
+
+    def _sound_clock(widget):
+        """The engine's clock: the position being heard, or None with no
+        sound device playing (time is the clock then)."""
+        device = widget._audio_device
+        if device.stream is None or not device.playing:
+            return None
+        return device.heard_position
+
+    def _made_image(widget):
+        """The player's frame ready to draw, or None."""
+        if widget._engine:
+            frame = widget._last_video_frame
+            return frame.image if frame is not None else None
+        return widget._frames.image
+
+    def _draw_size(widget, width, height):
+        """The picture is drawn `width` × `height` device pixels: the
+        player's frames are made that size."""
+        if widget._engine:
+            widget._media_player.set_size(width, height)
+        else:
+            widget._frames.resize(width, height)
+
+    def _on_engine_frame(widget, frame):
+        widget._last_video_frame = frame
+        widget._picture_seen = True
+        widget._scrubber.frame_shown(frame)
+        widget._graphics_video_item.update()
+
+    def _on_picture_failed(widget):
+        """The engine cannot decode the file's picture."""
+        if canvas.is_audio() or widget._picture_unavailable_sent:
+            return
+        widget._picture_unavailable_sent = True
+        widget.picture_unavailable_signal.emit()
+
     def position_changed(widget, position):
         session.SUBTITLE.position = position / 1000.0
         widget.update_subtitle_layer()
@@ -404,7 +488,7 @@ class PlayerWidget(QWidget):
         # — once it does, the QGraphicsVideoItem clears the last frame to black
         # and the picture vanishes. Pausing pre-emptively keeps the final
         # rendered frame on screen.
-        if widget._media_player.playbackState() == QMediaPlayer.PlayingState:
+        if widget.is_playing():
             duration_ms = widget._media_player.duration()
             if duration_ms > 0:
                 fps = widget._media_player.metaData().value(QMediaMetaData.VideoFrameRate) or 25
@@ -547,7 +631,8 @@ class PlayerWidget(QWidget):
             widget._picture_unavailable_sent = False
             widget._media_player.setSource(QUrl.fromLocalFile(str(filepath)))
             widget._scrubber.set_media(filepath, kind=(session.VIDEO or {}).get('kind'))
-            widget._frames.forget()
+            if widget._frames is not None:
+                widget._frames.forget()
             if widget._subtitle_renderer is not None:
                 widget._subtitle_renderer.warm_up()
             # widget._audio_device.load(filepath)
@@ -913,7 +998,7 @@ class PlayerWidget(QWidget):
         """The subtitle under `point` (item coordinates) that can be moved
         there: shown, paused, and not being typed in by someone else."""
         hit = widget._subtitle_hit
-        if hit is None or widget._media_player.playbackState() == QMediaPlayer.PlayingState:
+        if hit is None or widget.is_playing():
             return None
         if not hit['rect'].contains(point) or hit['segment'] not in (session.SUBTITLE.segments):
             return None

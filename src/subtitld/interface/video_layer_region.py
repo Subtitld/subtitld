@@ -102,9 +102,8 @@ class RegionEditor:
 
     def active(self):
         """A layer to edit, the picture painted, and the video paused."""
-        from PySide6.QtMultimedia import QMediaPlayer
-        player = getattr(self.preview, '_media_player', None)
-        if player is not None and player.playbackState() == QMediaPlayer.PlayingState:
+        playing = getattr(self.preview, 'is_playing', None)
+        if playing is not None and playing():
             return None
         if self.video is None or self.video.width() <= 0:
             return None

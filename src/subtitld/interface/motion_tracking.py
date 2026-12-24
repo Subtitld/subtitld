@@ -585,9 +585,8 @@ class TrackOverlay:
             return self.target or self.cue, self.samples
         if self.mode == self.DRAWING:
             return None, []
-        from PySide6.QtMultimedia import QMediaPlayer
-        player = getattr(self.preview, '_media_player', None)
-        if player is not None and player.playbackState() == QMediaPlayer.PlayingState:
+        playing = getattr(self.preview, 'is_playing', None)
+        if playing is not None and playing():
             return None, []
         selected = session.SUBTITLE.selected if session.SUBTITLE is not None else None
         found = tracking.of(selected) if isinstance(selected, dict) else None
