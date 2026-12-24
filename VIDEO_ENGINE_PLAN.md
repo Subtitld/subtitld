@@ -424,8 +424,9 @@ snap, Flatpak, AUR, Windows (portable, installer, MSIX), macOS, Haiku.
 Built and tried locally first (Docker, the Haiku VM), CI only for what
 needs it. `--video-check` proves it in each.
 
-*Done 2026-12-24 as far as this machine goes.* Windows, macOS and the real
-snap are built only by CI, which has not run: the branch is not pushed.
+*Done 2026-12-24.* Tried on this machine first; then CI built what only CI
+builds, Windows, macOS and the real snap (Build runs 51620425776 and
+51621455771 on the pushed branch).
 
 One script builds the library everywhere,
 `packaging/video-engine/build.sh` (the compiler says for which system:
@@ -436,11 +437,11 @@ package's Qt already uses, so there is still one copy (decision 4):
 | Package | Its FFmpeg | How the library gets in | Tried here |
 |---|---|---|---|
 | AppImage, .deb, .rpm | ours, 7.1.5 with dav1d (`packaging/qt-ffmpeg`, which keeps its headers now) | built after PyInstaller, straight into the bundle (`build-appimage.sh`) | AppImage built in an Ubuntu 22.04 container as CI does, then its smoke test on Ubuntu 22.04 and 24.04, Debian 13 and Fedora; the .deb installed on Ubuntu 22.04 and Debian 13 and the .rpm on Fedora, in clean containers: AV1 and H.264 on both players |
-| snap | the same | the same lines, in the part's build (`snap/snapcraft.yaml`) | no LXD here, so not the snap itself: the recipe's own lines in an Ubuntu 22.04 container, with core22's Python 3.10; AV1 and H.264 on both players |
+| snap | the same | the same lines, in the part's build (`snap/snapcraft.yaml`) | no LXD here, so not the snap itself: the recipe's own lines in an Ubuntu 22.04 container, with core22's Python 3.10; AV1 and H.264 on both players. **In CI:** the real snap, installed on a clean Ubuntu: AV1 and H.264 on both players |
 | Flatpak | the runtime's, 7.1 | built in the manifest, pkg-config | built with flatpak-builder; the check run inside its sandbox: AV1 and H.264 on both players |
 | AUR | Arch's | built in `build()`, pkg-config; the package is per architecture now | built by `aur-build.sh` in an Arch container (its FFmpeg is libavcodec 63 already); namcap has nothing new to say once glibc is named; AV1 and H.264 on both players |
-| Windows (portable, installer, MSIX) | PySide6's DLLs | MinGW links to the DLLs themselves, its threads linked in; built after PyInstaller, before the three are packed | cross-compiled here and run under Wine against PySide6's Windows DLLs: every call of the library answers (frames by time, sound, tags, a PNG, a name with accents). Not the app |
-| macOS | PySide6's dylibs | built before PyInstaller, which rewrites its paths and signs it | nothing: no Mac here |
+| Windows (portable, installer, MSIX) | PySide6's DLLs | MinGW links to the DLLs themselves, its threads linked in; built after PyInstaller, before the three are packed | cross-compiled here and run under Wine against PySide6's Windows DLLs: every call of the library answers (frames by time, sound, tags, a PNG, a name with accents). **In CI:** built with the runner's MinGW (gcc 15.2), needing FFmpeg's DLLs, KERNEL32 and Windows' C runtime and none of MinGW's; the frozen app plays H.264 on both players; the three packages made |
+| macOS | PySide6's dylibs | built before PyInstaller, which rewrites its paths and signs it | nothing: no Mac here. **In CI:** the library is in the app and looks for FFmpeg only inside it (`@rpath`, one path, `@loader_path`); the app plays H.264 on both players |
 | Haiku | Haiku's 6.1, the one Qt uses there | the recipe builds and installs it | package built in an R1/beta6 VM by `haiku-build.sh`; installed, it plays H.264, AV1 and VP9 on both players, off-screen and on Haiku's own screen |
 | pip | PySide6's | not at all: the wheel stays pure Python, the preview stays on QMediaPlayer | - |
 
@@ -478,9 +479,11 @@ f-string), there since November and in the 26.12 snap, where
 `--check-theme` fails. The whole of `src/` compiles on 3.10 again.
 
 What M4 leaves:
-- **CI has not run.** Windows and macOS as whole apps, the real snap, and
-  Haiku and the rest on GitHub's machines. The macOS part was written
-  without a Mac to try a line of it.
+- **Not run in CI:** Haiku and the Linux packages other than the snap,
+  which were tried here with the scripts CI runs. The Windows installer
+  and MSIX were made from the folder that was checked, not installed.
+  (Windows failed its first run: the step assumed an `_internal` folder,
+  which the Windows spec does not make. Fixed in the step.)
 - **AV1 on Windows and macOS** still needs a GPU, on both players:
   PySide6's FFmpeg there has no software AV1 decoder. The checks there
   play H.264 only. Ours to change once the FFmpeg is ours to choose (M5).
@@ -491,7 +494,7 @@ What M4 leaves:
   preview is QMediaPlayer's until then. After M5 that would be no preview.
 - **Where Qt's player is only reported** (Windows, macOS, Haiku in CI):
   it was never checked on those runners before, so a failure there is a
-  warning, not the build's.
+  warning, not the build's. It showed its frames on Windows and macOS.
 - The engine's test suites were not run on Windows or Haiku, only the
   check above and the call-by-call one.
 
