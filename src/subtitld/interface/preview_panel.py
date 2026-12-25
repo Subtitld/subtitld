@@ -139,7 +139,7 @@ class PlayerWidget(QWidget):
                 # itself only when there is none.
                 scrub_image = outer._scrubber.image
                 made = outer._frames.image if scrub_image is None else None
-                if scrub_image is None and made is None:
+                if scrub_image is None and made is None and outer._qt_may_draw():
                     super().paint(painter, option, widget)
 
                 # If the QMediaPlayer has nothing in its sink right now (which
@@ -152,7 +152,7 @@ class PlayerWidget(QWidget):
                 if (scrub_image is None and made is None and (current is None or not current.isValid())
                         and cached is not None and cached.isValid()):
                     try:
-                        image = cached.toImage()
+                        image = video_frames.image(cached)
                     except Exception:
                         image = None
                     if image is not None and not image.isNull():
@@ -448,6 +448,7 @@ class PlayerWidget(QWidget):
             pending = getattr(widget, '_pending_seek_seconds', None)
             if pending is not None:
                 widget._pending_seek_seconds = None
+                widget._hold_frame()
                 widget._media_player.setPosition(int(pending * 1000))
                 widget._audio_device.seek(pending)
                 # The player will fire `positionChanged` asynchronously
@@ -494,6 +495,7 @@ class PlayerWidget(QWidget):
                 step = max(1, int(round(1000 / float(fps))))
             except (TypeError, ValueError):
                 step = 40
+            widget._hold_frame()
             widget._media_player.setPosition(max(0, duration_ms - step))
         window = widget.window()
         if hasattr(window, 'playercontrols_playpause_button'):
@@ -619,6 +621,7 @@ class PlayerWidget(QWidget):
                 return
         else:
             widget._scrubber.drop()
+        widget._hold_frame()
         widget._media_player.setPosition(int(pos_f*1000))
         widget._audio_device.seek(pos_f)
         
@@ -717,6 +720,7 @@ class PlayerWidget(QWidget):
         if (player.playbackState() == QMediaPlayer.PausedState
                 and player.mediaStatus() in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia,
                                              QMediaPlayer.BufferingMedia)):
+            widget._hold_frame()
             player.setPosition(player.position())
 
     def update_speed(self):
@@ -771,13 +775,27 @@ class PlayerWidget(QWidget):
             widget._scrubber.frame_shown(frame)
             widget._frames.submit(frame)
 
+    def _hold_frame(widget):
+        """The player is about to be sent somewhere: the frame on screen is
+        brought into memory first. After a seek the decoder's hardware
+        context is made again, and a frame still on the GPU then may not be
+        had any more (video_frames.fetch)."""
+        video_frames.fetch(widget._last_video_frame)
+
+    def _qt_may_draw(widget):
+        """Whether the frame in the player's sink can be handed to Qt to
+        draw: not one whose planes cannot be had, which Qt crashes on
+        (video_frames.fetch). No frame there is Qt's to draw as nothing."""
+        frame = widget._graphics_video_item.videoSink().videoFrame()
+        return not frame.isValid() or video_frames.fetch(frame)
+
     def current_frame(widget):
-        """The video's frame on screen, as a QImage, or None (no video, or none decoded yet)."""
+        """The video's frame on screen, as a QImage, or None (no video, none
+        decoded yet, or one that could not be brought from the GPU)."""
         frame = widget._last_video_frame
         if frame is None or not frame.isValid():
             return None
-        image = frame.toImage()
-        return None if image.isNull() else image
+        return video_frames.image(frame)
 
     def thumbnail_png(widget):
         """The picture a .usfx carries, as PNG bytes: a card with the video's
@@ -786,7 +804,7 @@ class PlayerWidget(QWidget):
         nor subtitles."""
         from subtitld.interface import project_thumbnail
         frame = widget._last_video_frame
-        image = frame.toImage() if frame is not None and frame.isValid() else None
+        image = video_frames.image(frame) if frame is not None and frame.isValid() else None
         if canvas.is_audio() and session.SUBTITLE.canvas:
             image = canvas_picture.image(session.SUBTITLE.canvas)
         segments = cue_kinds.subtitles(session.SUBTITLE.segments)
@@ -1039,7 +1057,9 @@ class PlayerWidget(QWidget):
         fw_sel = max(1, min(fw_sel, fw - fx))
         fh_sel = max(1, min(fh_sel, fh - fy))
 
-        frame_image = frame.toImage()
+        frame_image = video_frames.image(frame)
+        if frame_image is None:
+            return
         cropped = frame_image.copy(QRect(fx, fy, fw_sel, fh_sel))
         if cropped.isNull():
             return

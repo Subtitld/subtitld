@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QWidget
 from subtitld.interface import theme
 from subtitld.interface import shapes
 from subtitld.interface import utils
+from subtitld.interface import video_frames
 from subtitld.modules import cue_kinds
 from subtitld.modules import session
 
@@ -113,8 +114,7 @@ def _frame_image(player):
     frame = getattr(player, '_last_video_frame', None)
     if frame is None or not frame.isValid():
         return None
-    image = frame.toImage()
-    return None if image.isNull() else image
+    return video_frames.image(frame)
 
 
 def _with_subtitle(player, image, segment, at):

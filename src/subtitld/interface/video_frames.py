@@ -18,6 +18,11 @@ Qt turns frames on the GPU where it can, by their tags; without one (no
 RHI backend) it turns them on the CPU by BT.601, limited range, whatever
 they say. Which it does here is asked once, of a frame made for it
 (`qt_reads_tags`), and followed.
+
+A frame decoded on the GPU stays there until its planes are first asked
+for, and bringing them down can fail (`fetch` has when, and what Qt does
+with such a frame afterwards): a frame is asked through `fetch` or `image`
+before Qt is let near its pixels.
 """
 
 import threading
@@ -40,6 +45,67 @@ _matrix_cache = {}
 
 def available():
     return cv2 is not None
+
+
+class Unreadable(Exception):
+    """A frame whose planes cannot be had (`fetch`)."""
+
+
+# A frame is mapped here by one thread at a time, and by Qt only once it is
+# in memory. A map that fails says so through Qt's message handler, which is
+# Python's (console.qt_message): on the worker's thread it waits for the GIL
+# with the frame's own lock held. The GUI thread, mapping that frame from
+# inside Qt (a paint) with the GIL held, then waited for the frame's lock for
+# ever: the window froze (seen 2026-12-25, on Wayland). Waiting for this
+# lock instead, in Python, lets go of the GIL.
+_mapping = threading.Lock()
+
+
+def fetch(frame):
+    """Bring `frame`'s planes into system memory; whether they can be read.
+
+    A frame decoded on the GPU is brought down the first time it is mapped,
+    and that can fail. Seen on VAAPI (Intel, 2026-12-25): after every seek
+    FFmpeg's decoder lets go of its hardware context and makes another, and
+    a frame of the old one brought down at that moment is refused ("Error
+    transferring the data to system memory: -5"). Qt (6.11) then keeps the
+    empty frame it had ready for the data, so every later map of that frame
+    says yes and hands out planes that are not there. Qt's own toImage()
+    and paint() read them: without a GPU the process dies there (the tests,
+    offscreen); with one the frame comes out blank.
+
+    So: the frame on screen is fetched before the player is sent anywhere
+    (it is in memory by the time the decoder is taken down), and a frame
+    that says no here, at the first asking or any later one, is never
+    handed to Qt to draw. Once in memory a frame stays there: asking again
+    costs nothing. A frame that is not Qt's (nothing to map) is readable.
+    """
+    if frame is None:
+        return False
+    mapper = getattr(frame, 'map', None)
+    if mapper is None:
+        return True
+    try:
+        if not frame.isValid():
+            return False
+        with _mapping:
+            if not mapper(QVideoFrame.ReadOnly):
+                return False
+    except RuntimeError:
+        return False
+    try:
+        return frame.bytesPerLine(0) > 0
+    finally:
+        frame.unmap()
+
+
+def image(frame):
+    """`frame` as the image Qt makes of it; None for no frame and for one
+    whose planes cannot be had (`fetch`)."""
+    if frame is None or not fetch(frame):
+        return None
+    picture = frame.toImage()
+    return None if picture.isNull() else picture
 
 
 def matrix_of(frame_format, height):
@@ -116,7 +182,8 @@ def convert(frame, size, by_tags=True):
     """`frame` (a QVideoFrame) as (QImage, the array it is drawn from) at
     `size` (width, height), RGB32; None for a frame made otherwise than
     this can read. Turned by its tags, or (`by_tags` false) by BT.601
-    limited, as Qt without a GPU."""
+    limited, as Qt without a GPU. Unreadable is raised for a frame whose
+    planes cannot be had (`fetch`): Qt is not to draw that one either."""
     if cv2 is None or frame.handleType() != QVideoFrame.NoHandle:
         return None
     frame_format = frame.surfaceFormat()
@@ -129,9 +196,13 @@ def convert(frame, size, by_tags=True):
     matrix = matrix_of(frame_format, height) if by_tags else ('bt601', False)
     if matrix is None or width < 2 or height < 2:
         return None
-    if not frame.map(QVideoFrame.ReadOnly):
-        return None
+    with _mapping:
+        mapped = frame.map(QVideoFrame.ReadOnly)
+    if not mapped:
+        raise Unreadable()
     try:
+        if frame.bytesPerLine(0) <= 0:
+            raise Unreadable()          # mapped once already, and it failed then
         luma = numpy.frombuffer(frame.bits(0), numpy.uint8).reshape(-1, frame.bytesPerLine(0))[:height, :width]
         out_size = (int(size[0]), int(size[1]))
         y = cv2.resize(luma, out_size, interpolation=cv2.INTER_AREA)
@@ -234,7 +305,11 @@ class Scaler(QObject):
             try:
                 made = convert(frame, size, self._by_tags)
                 at = frame.startTime()
-            except (RuntimeError, ValueError, AttributeError, cv2.error):
+            except Unreadable:
+                # Nothing is said of it: the frame before stays drawn (the
+                # item would hand this one to Qt) until the next one comes.
+                continue
+            except (RuntimeError, ValueError, AttributeError, TypeError, cv2.error):
                 made, at = None, None
             try:
                 self._made.emit(made, at, size, generation)
