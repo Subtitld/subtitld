@@ -78,8 +78,8 @@ held = sliding()
 editor = QTextEdit()
 ste.set_text(editor, held['text'])
 bar = ste.FormattingBar(editor, segment=lambda: held)
-check('a key button beside each margin, the turn, the opacity and the size', sorted(bar.place_keys),
-      ['horizontal', 'opacity', 'rotation', 'scale', 'vertical'])
+check('a key button beside each margin, the offset, the turn, the opacity and the size', sorted(bar.place_keys),
+      ['horizontal', 'opacity', 'rotation', 'scale', 'vertical', 'x', 'y'])
 session.SUBTITLE.position = 12.0                     # 2 s in: risen, holding
 bar._show_place()
 check('its numbers: where it stands at the playhead', [bar.place_spins[k].value() for k in ('horizontal', 'vertical')],

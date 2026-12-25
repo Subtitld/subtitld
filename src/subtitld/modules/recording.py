@@ -1,6 +1,6 @@
 """Record: what moving something on the preview does to a value that moves.
 
-A subtitle's margins and a video layer's region are set by dragging them
+A subtitle's margins or offset and a video layer's region are set by dragging them
 on the preview. A value that does not move takes the new value as its own,
 as it always did. One that moves, by keys of its own or because it is
 linked to a guide (modules.tracking), changes as Record says:
@@ -98,3 +98,16 @@ def set_margins(segment, place, into, safe=(0.1, 0.1)):
             base = base._replace(**{axis: value})
     position.store(segment, base._replace(relative_to=place.relative_to,
                                           rotate=base.rotate if position.turns(segment) else place.rotate))
+
+
+def set_offset(segment, x, y, into, safe=(0.1, 0.1)):
+    """A subtitle moved off its place (modules.appearance) dragged to
+    (`x`, `y`) with the playhead `into` seconds from its start: an axis
+    that moves as Record says (only one that changed), its own value for
+    one that does not."""
+    from subtitld.modules import appearance
+    for path, value in ((appearance.X, x), (appearance.Y, y)):
+        if not moves(segment, path):
+            appearance.store(segment, path, value)
+        elif abs(float(value) - float(keyframes.value_at(segment, path, into) or 0.0)) > 1e-6:
+            set_value(segment, path, into, float(value), safe=safe)

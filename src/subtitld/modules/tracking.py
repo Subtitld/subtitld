@@ -40,7 +40,8 @@ Or any other registered property (modules.keyframes) that holds one
 number, an angle or a length and that the cue's kind may animate: its
 value on the reference frame plus the change times the factor, a whole
 picture's width or height of change being 1 of a number, 360 degrees of an
-angle and 100% of a length (UNITS).
+angle and 100% of a length (UNITS); a subtitle's offset (modules.appearance)
+is a number in percent of the picture, so 100 of it (PERCENT_NUMBERS).
 
 A linked value can be corrected by hand where the track is off: its
 'adjust' holds, for each property, keys of how much to add to what the
@@ -80,7 +81,7 @@ modules.keyframes.
 import copy
 import math
 
-from subtitld.modules import cue_kinds, keyframes, markup, position, video_layer_place
+from subtitld.modules import appearance, cue_kinds, keyframes, markup, position, video_layer_place
 from subtitld.modules.segment import text_of
 
 CHANNELS = ('x', 'y', 'w', 'h', 's')
@@ -93,6 +94,8 @@ TARGETS = MARGIN_TARGETS + REGION_TARGETS
 # What a whole picture's width or height of change is, in a property's own
 # units, with a factor of 1.
 UNITS = {keyframes.NUMBER: 1.0, keyframes.ANGLE: 360.0, keyframes.LENGTH: 100.0}
+# Numbers counted in percent of the picture, not in its fractions.
+PERCENT_NUMBERS = (appearance.X, appearance.Y)
 FACTOR_LIMIT = 100.0
 MIN_SIDE = 0.001                   # the smallest a region's size is made
 DEFAULT_LINKS = ({'channel': 'x', 'property': position.MARGIN_PATHS['h']},
@@ -710,7 +713,7 @@ def values(tracking, cue, safe=(0.1, 0.1)):
         start = (anchor.get('values') or {}).get(target)
         if found_property is None or start is None:
             continue
-        unit = UNITS[found_property.type]
+        unit = unit_of(target)
         made = [start + _summed(links, found, index, target) * unit for index in range(len(times))]
         if found_property.clamp:
             low, high = found_property.clamp
@@ -797,7 +800,16 @@ def _fit_handles(times, values, first, last):
     return (r1 * s22 - r2 * s12) / determinant, (s11 * r2 - s12 * r1) / determinant
 
 
-def keys_for(times, values, tolerance, free=True, kind=keyframes.LENGTH):
+def unit_of(target):
+    """What a whole picture's width or height of change is in `target`'s
+    own units (UNITS, PERCENT_NUMBERS)."""
+    if target in PERCENT_NUMBERS:
+        return 100.0
+    found = keyframes.registered(target)
+    return UNITS.get(found.type if found is not None else keyframes.LENGTH, 1.0)
+
+
+def keys_for(times, values, tolerance, free=True, kind=keyframes.LENGTH, unit=None):
     """Keys of a `kind` (a length's values in percent of the picture) that
     follow `values` within `tolerance` (a fraction of the picture, in the
     kind's UNITS): the points `reduce` keeps, with free handles fitted
@@ -805,7 +817,7 @@ def keys_for(times, values, tolerance, free=True, kind=keyframes.LENGTH):
     only a straight line."""
     if not times:
         return []
-    kept = reduce(times, values, tolerance * UNITS.get(kind, 1.0))
+    kept = reduce(times, values, tolerance * (UNITS.get(kind, 1.0) if unit is None else unit))
     keys = [{'t': round(times[index], 4), 'value': keyframes.from_scalar(kind, values[index])}
             for index in kept]
     if not free:
@@ -859,7 +871,7 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
         kept = _outside(animation.get(target, []), first, last, duration)
         found_property = keyframes.registered(target)
         made = keys_for(times, found, tracking['tolerance'], free,
-                        found_property.type if found_property else keyframes.LENGTH)
+                        found_property.type if found_property else keyframes.LENGTH, unit_of(target))
         animation = keyframes.set_track(animation, target, kept + made) or {}
     keyframes.store(cue, animation)
     return cue

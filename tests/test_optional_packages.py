@@ -1,5 +1,5 @@
 """Without OpenCV, edge-tts and aiohttp, which some platforms do not package
-(Haiku): Subtitld still starts. Edge is not offered, and asked anyway it
+(the last two, Haiku): Subtitld still starts. Edge is not offered, and asked anyway it
 answers each line with an error instead of failing; face extraction says why
 it cannot run.
 

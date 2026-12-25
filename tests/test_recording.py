@@ -131,6 +131,34 @@ check('its vertical margin corrected there', [[t, round(a, 1)] for t, a in track
       [[1.0, 5.0]])
 check('it stands there', near(position.as_percent(keyframes.value_at(cue, 'position.v', 1.0)), before + 5, 0.3), True)
 
+print('a subtitle moved off its place')
+from subtitld.modules import appearance  # noqa: E402
+
+
+def sliding():
+    cue = {'start': 0.0, 'end': 4.0, 'text': 'Hi', 'offset': {'y': 2.0}}
+    animation = keyframes.set_key(None, appearance.X, 0.0, 0.0)
+    keyframes.store(cue, keyframes.set_key(animation, appearance.X, 2.0, 20.0))
+    return cue
+
+
+def offsets(cue):
+    return [(key['t'], round(key['value'], 2)) for key in keyframes.of(cue)[appearance.X]]
+
+
+recording.set_recording(True)
+cue = sliding()
+recording.set_offset(cue, 15.0, 5.0, 1.0)
+check('recording: a key at the playhead, the axis with none its own value', (offsets(cue), cue['offset']['y']),
+      ([(0.0, 0.0), (1.0, 15.0), (2.0, 20.0)], 5.0))
+cue = sliding()
+recording.set_offset(cue, 10.0, 5.0, 1.0)
+check('no key on an axis that did not change', offsets(cue), [(0.0, 0.0), (2.0, 20.0)])
+recording.set_recording(False)
+recording.set_offset(cue, 15.0, 5.0, 1.0)
+check('not recording: moved all along', offsets(cue), [(0.0, 5.0), (2.0, 25.0)])
+recording.set_recording(True)
+
 print('cut and joined')
 layer = tracked_layer()
 tracking.add_adjustment(layer, 'region.x', 1.0, 0.05)

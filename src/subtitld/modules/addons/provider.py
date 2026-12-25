@@ -29,9 +29,10 @@ TASK_AUDIO_SEPARATE = 'audio.separate'
 TASK_OCR_RECOGNIZE = 'ocr.recognize'
 
 # Engines in the transcription picker that bring subtitles in from elsewhere
-# (a file, the video's own closed captions or subtitle tracks) rather than
-# transcribing audio: never a default engine, nor one for recording.
-SOURCE_ENGINES = frozenset({'import', 'captions', 'subtitles'})
+# (a file, the video's own closed captions or subtitle tracks, the text on
+# its picture) rather than transcribing audio: never a default engine, nor
+# one for recording.
+SOURCE_ENGINES = frozenset({'import', 'captions', 'subtitles', 'screen-text'})
 TASK_VIDEO_LIPSYNC = 'video.lipsync'
 TASK_MEDIA_DOWNLOAD = 'media.download'
 TASK_VIDEO_PATCH = 'video.patch'

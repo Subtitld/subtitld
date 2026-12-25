@@ -201,12 +201,18 @@
         // axis runs the other way, so x and z are negated.
         cue.style.transform = `perspective(1000px) rotateX(${-turnX}deg) rotateY(${turnY}deg) rotateZ(${-turnZ}deg)`;
       }
-      // How opaque and how big it is (modules.appearance): sized about its
-      // middle, before it is turned.
+      // How opaque, how big and how far moved it is (modules.appearance):
+      // sized about its middle, before it is turned; then that middle moved
+      // by a share of the picture, right and down, from where its place and
+      // margins put it.
       const drawn = job.appearance;
       if (drawn) {
         if (drawn.scale !== 1) cue.style.transform = `scale(${drawn.scale}) ${cue.style.transform || ''}`.trim();
         if (drawn.opacity !== 1) cue.style.opacity = String(drawn.opacity);
+        if (drawn.x || drawn.y) {
+          const moved = `translate(${(drawn.x || 0) / 100 * width}px, ${(drawn.y || 0) / 100 * 1080}px)`;
+          cue.style.transform = `${moved} ${cue.style.transform || ''}`.trim();
+        }
       }
       // A title's own move, turn and size (modules.title_themes), on top of
       // what its theme draws: moved by a share of the picture, turned
@@ -296,7 +302,16 @@
       rect = measure(job, scale);
       if (rect !== null || !job.html) break;
     }
-    console.log('SUBTITLD_RENDERED ' + JSON.stringify({id: job.id, rect, view: [innerWidth, innerHeight]}));
+    // The cue's own middle, unclipped: what it is sized and turned about
+    // and what its offset moved (modules.appearance), for the preview to
+    // show the picture it is drawn on.
+    const cue = stage.querySelector('.cue');
+    let middle = null;
+    if (cue && !cue.classList.contains('subtitld-free')) {
+      const box = cue.getBoundingClientRect();
+      middle = [box.left + box.width / 2, box.top + box.height / 2];
+    }
+    console.log('SUBTITLD_RENDERED ' + JSON.stringify({id: job.id, rect, middle, view: [innerWidth, innerHeight]}));
   }
 
   // A theme's slots filled for a cue: job.slots {key: html, a picture's

@@ -37,7 +37,10 @@ def summary(theme):
                      + (f', a sung word moves for {theme.timing["sung"]} ms' if theme.timing.get('sung') else ''))
     else:
         lines.append('  not animated (no "timing"): drawn once, its animations at their first frame')
-    lines.append(f'  slots: {", ".join(f"{s["key"]} ({s["type"]})" for s in theme.slots)}'
+    # (Not one f-string inside another: Python before 3.12, the snap's, has
+    # no third kind of quote for the keys.)
+    slots = ', '.join('%s (%s)' % (slot['key'], slot['type']) for slot in theme.slots)
+    lines.append(f'  slots: {slots}'
                  + ('' if theme.slotted else '  [no data-slot in the markup: the text goes on Subtitld\'s stage, '
                                              'unsliced]'))
     if theme.slotted:
