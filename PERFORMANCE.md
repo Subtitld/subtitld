@@ -66,11 +66,12 @@ render-all pass in the first minute after opening slow everything down.
   - When the hand rests for 140 ms, or the video is played or stepped, the
     player and the sound go to that place, exactly. Once that frame arrives,
     it replaces the copy's.
-  - Without the copy (still being made, turned off, or no OpenCV, as on
-    Haiku): one player seek at a time. The next place is sent when a frame
-    of the last one arrives, or after 0.3 s. That gives 7–8 frames a second
-    instead of 2. Without OpenCV no copy is made either
-    (`Scrubber._reads_copy`): nothing would read it.
+  - Without the copy (still being made, turned off, or no OpenCV): one
+    player seek at a time. The next place is sent when a frame of the last
+    one arrives, or after 0.3 s. That gives 7–8 frames a second instead
+    of 2. Without OpenCV no copy is made either (`Scrubber._reads_copy`):
+    nothing would read it. Haiku's package has OpenCV since #134, so the
+    copy has its reader there too (the MPEG-4 copy not tried there yet).
   - The copy is turned into BT.601 by the same rule the preview uses to read
     the source's colours (`video_layers.picture_colors`) and tagged so. So
     the copy's frame and the player's look the same: checked pixel by pixel

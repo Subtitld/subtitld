@@ -8,8 +8,7 @@
 - interface.scrub_frames: seeks one after another while paused are a scrub:
   the copy's frame of each place, the player sent where the hand rests and
   its exact frame then taking the copy's place; without the copy, one player
-  seek at a time. Without OpenCV (as on Haiku) nothing reads a copy, and
-  none is made.
+  seek at a time. Without OpenCV nothing reads a copy, and none is made.
 - interface.video_frames: the player's frames turned into images the size
   drawn, off the GUI thread, by the matrix Qt reads them with.
 - The subtitles ahead rendered again only half a second of playhead on.
@@ -440,9 +439,9 @@ player.pause()
 wait(0.5)
 
 print(' without OpenCV')
-# As on Haiku, whose package has none: nothing here reads a copy. What the
-# scrubber asks to have made is noted, and nothing made (no FFmpeg behind
-# the checks that follow).
+# A platform's package may leave OpenCV out (test_optional_packages.py):
+# without it nothing here reads a copy. What the scrubber asks to have made
+# is noted, and nothing made (no FFmpeg behind the checks that follow).
 _cv2, _ensure = scrub_frames.cv2, scrub_copy.ensure
 wanted = []
 scrub_copy.ensure = lambda source, **more: bool(wanted.append(source))
