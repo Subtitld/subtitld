@@ -37,13 +37,32 @@ Layers are kept on disk too (subtitle_disk_cache), so a project opened
 again, or a setting set back days later, reads them instead of rendering.
 
 Asked for a layer it does not have yet, the renderer queues it and answers
-with the last layer it drew for that subtitle, if any (stretched to the new
-size, or the text before an edit), so the subtitle does not blink while its
-new layer renders. `layer_ready` says when to paint again. A subtitle on
-screen with no layer is urgent: it goes to the helper at once, before what
-is rendered ahead, and the helper keeps a view for urgent jobs alone.
-Rendering ahead (the subtitles after the playhead, so each is ready when it
-comes) starts again from wherever the playhead goes.
+with another it has of that subtitle: the one of the moment nearest before
+(a frame of its animation a little older; the first after when there is none
+before), else the last it drew for it (stretched to the new size, or the
+text before an edit). So a subtitle shows as soon as any layer of it is
+there, and does not blink while a new one renders. `layer_ready` says when
+to paint again. A subtitle on screen with no layer is urgent: it goes to the
+helper at once, before what is rendered ahead, and the helper keeps a view
+for urgent jobs alone. Rendering ahead (the subtitles after the playhead, so
+each is ready when it comes) starts again from wherever the playhead goes.
+
+The helper may be slower than the video plays: a computer busy with
+something else, a heavy style, a big preview. A subtitle drawn a frame at a
+time then takes more layers a second than the helper makes, and what is
+asked for has to be chosen, or the helper spends itself on frames the
+playhead has left and the subtitle never shows:
+
+- Rendering ahead while playing takes each subtitle's first frame first,
+  then the frames the helper can have ready by the time they show, going by
+  how long its last layers took (`pace`): every frame when it keeps up,
+  every few when it does not. The frames between are stood in for by the one
+  before, so the animation is coarser, and on time.
+- While the playhead moves (playing, or dragged), the frame on screen is
+  asked for at once only when nothing close stands in for it, one such frame
+  of a subtitle at a time, the latest: the one asked for before, not sent
+  yet, is given up. It is the frame the playhead will be at when the layer
+  comes, going by how long the last ones took.
 
 A cue with keyframes (modules.keyframes) is drawn as it stands at the
 moment: its job is made from the cue with every animated property at its
@@ -73,8 +92,9 @@ import json
 import math
 import os
 import sys
+import statistics
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRectF, QTimer, Signal, qVersion
 from PySide6.QtGui import QImage
@@ -96,6 +116,15 @@ AHEAD = 30.0                 # seconds of subtitles rendered ahead of the playhe
 AHEAD_ANIMATED = 2.0         # an animated subtitle: a layer a frame, this far ahead
 SIZE_SETTLE_MS = 200         # a size has to hold this long before layers are rendered at it
 RESTARTS = 3                 # times the helper is started again after it stops
+PACE = 0.03                  # seconds between two layers of the helper's, until it has made some
+PACES = 8                    # layers the pace is taken over
+IN_TIME = 1.5                # a frame is rendered ahead when it is due this many paces on, or more
+SLOW = 0.05                  # a pace from which the helper is given one job a view, not two
+SOON = 1.5                   # seconds (or SOON_PACES paces): a layer that stays, due this soon, goes before any frame
+SOON_PACES = 6
+CLOSE = 2.5                  # frames: a layer this little older (or two paces) stands in, and the frame is not asked for
+SERIES = 2048                # moments of one subtitle remembered, before those gone from memory are let go
+SERIES_SEGMENTS = 128        # subtitles whose moments are remembered: those asked for latest
 POP = 0.15                   # seconds a piece popping in takes to appear
 NO_SANDBOX_EXIT = 75         # subtitle_render_worker: Chromium's sandbox cannot start here
 # How a cue's keyframes are drawn (SubtitleRenderer.keyframes): at the frame
@@ -268,6 +297,21 @@ class SubtitleRenderer(QObject):
         self.cache = OrderedDict()      # key -> (QRectF of the stage, 0..1, or None; QImage or None)
         self.bytes = 0
         self.last = {}                  # id(segment) -> key of the layer last drawn for it
+        # id(segment) -> (what it looked like, {moment in ms: key}): its
+        # layers at the moments asked for, which stand in for one another
+        # while it looks the same (`_nearest`). The segments asked for
+        # lately: the latest last.
+        self.series = OrderedDict()
+        self.passing = {}               # id(segment) -> the key asked for it at once while the playhead moves
+        self.moving = {}                # such a key -> id(segment): one of a segment's is with the helper at a time
+        # Seconds from one layer rendered ahead to the next, lately, the
+        # helper having more to do (its views work side by side: less than
+        # a layer takes), and how long a layer asked for at once takes.
+        self.pace = PACE
+        self.paces = deque(maxlen=PACES)
+        self._paced_from = None         # when the helper took, or gave back, a layer rendered ahead
+        self.wait = PACE * 2
+        self.waits = deque(maxlen=PACES)
         # key -> the cue's own middle, (x, y) fractions of the stage, for
         # the layers rendered while running (a layer read from disk has none).
         self.middles = {}
@@ -284,7 +328,8 @@ class SubtitleRenderer(QObject):
         self.size_timer = QTimer(self)
         self.size_timer.setSingleShot(True)
         self.size_timer.timeout.connect(self._settle_size)
-        self.stats = {'rendered': 0, 'from_disk': 0, 'hits': 0, 'stand_ins': 0, 'misses': 0, 'restarts': 0}
+        self.stats = {'rendered': 0, 'from_disk': 0, 'hits': 0, 'stand_ins': 0, 'misses': 0, 'restarts': 0,
+                      'given_up': 0, 'left_out': 0}
         self.urgent = set()             # keys of queued or sent jobs a subtitle on screen waits for
         self.backlog = []               # the project's cues, rendered to disk while nothing else waits
         self.backlog_at = 0             # the next of them
@@ -380,6 +425,11 @@ class SubtitleRenderer(QObject):
             self.schedule()
             return
         job = self.sent.pop(header.get('id'), None)
+        if job is not None and not job['urgent'] and not job.get('background'):
+            self._paced(time.perf_counter())
+        elif job is not None and job['urgent']:
+            self.waits.append(min(5.0, max(0.001, time.perf_counter() - job['since'])))
+            self.wait = statistics.median(self.waits)
         if job is not None and job['style'] == self._style_key and job['size'] == self.size:
             rect = header.get('rect')
             if rect is None:
@@ -402,6 +452,20 @@ class SubtitleRenderer(QObject):
                 self._store(job['key'], layer)
         self.schedule()
 
+    def _paced(self, now):
+        """A layer rendered ahead came back: how long the helper takes for
+        one, while it has more to do, is the time since the one before (or
+        since it was given this one, having had none)."""
+        if self._paced_from is not None:
+            # The mean (two views done at once are a long time and none),
+            # the longest left out: a template being loaded, the computer
+            # looking away for a moment.
+            self.paces.append(min(5.0, max(0.0, now - self._paced_from)))
+            taken = sorted(self.paces)[:-1] if len(self.paces) >= 4 else self.paces
+            self.pace = max(0.001, sum(taken) / len(taken))
+        ahead = any(not job['urgent'] and not job.get('background') for job in self.sent.values())
+        self._paced_from = now if ahead else None
+
     def _loaded(self, key, layer):
         """A layer read from disk, or None when it was not there after all."""
         self.loading.discard(key)
@@ -422,6 +486,7 @@ class SubtitleRenderer(QObject):
         self.cache[key] = layer
         self.jobs.pop(key, None)
         self.urgent.discard(key)
+        self.moving.pop(key, None)
         asked = self.waiting.pop(key, None)
         if asked is not None:
             self.gaps.append((time.perf_counter() - asked) * 1000)
@@ -485,6 +550,8 @@ class SubtitleRenderer(QObject):
             self.urgent.clear()
             self.waiting.clear()
             self.jobs.clear()
+            self.moving.clear()
+            self.passing.clear()
             if template != self._template:
                 self._template = template
                 self.sent.clear()
@@ -518,6 +585,8 @@ class SubtitleRenderer(QObject):
             self.urgent.clear()
             self.waiting.clear()
             self.jobs.clear()
+            self.moving.clear()
+            self.passing.clear()
             self.layer_ready.emit()
 
     # --- titles, and subtitles with a style of their own ---------------------
@@ -664,25 +733,51 @@ class SubtitleRenderer(QObject):
             job['template'] = str(template)
         return key, job
 
-    def layers(self, segments, at):
+    def layers(self, segments, at, moving=False, rate=0.0):
         """[(QRectF of the stage, 0..1; QImage)] to draw for `segments`
         (those showing) at `at` seconds. Layers not rendered yet are queued,
-        and stood in for by the last one drawn for that segment."""
+        and stood in for by another of that segment: the one of the moment
+        nearest before, else the last drawn for it.
+
+        `moving`: the playhead is moving (the video plays, or the playhead
+        is dragged), and `at` may not be asked for again. The frame is then
+        asked for only when nothing close stands in for it, and the frame
+        asked for before it, not sent to the helper yet, is given up: one
+        such frame is with the helper at a time, the latest. Without it
+        every layer asked for is rendered, as whoever asks for many at once
+        and waits for them all needs.
+
+        `rate`: how fast it plays (0 when it does not). The frame asked for
+        at once is then the one the playhead will be at when it comes, going
+        by how long the last ones took."""
         if self.size is None or not segments:
             return []
         style, variables, attributes = self._style()
         out = []
         for segment in segments:
             key, job = self._job(segment, at, style, variables, attributes)
+            self._note(segment, at, key)
             layer = self.cache.get(key)
             if layer is not None:
                 self.cache.move_to_end(key)
                 self.last[id(segment)] = key
                 self.stats['hits'] += 1
+                if moving:
+                    self._give_up(segment)
             else:
-                self._enqueue(key, job, first=True)
-                self.waiting.setdefault(key, time.perf_counter())
-                stand_in = self.cache.get(self.last.get(id(segment)))
+                near = self._nearest(segment, at)
+                if not moving:
+                    self._enqueue(key, job, first=True)
+                    self.waiting.setdefault(key, time.perf_counter())
+                elif near is not None and 0 <= at - near[0] / 1000 <= max(CLOSE / self.frame_rate(), 2 * self.pace):
+                    # A frame or two old, or no older than the helper's pace
+                    # leaves them: by the time this one came, it would be
+                    # older. And the view kept for what is asked at once
+                    # stays free for a subtitle that has nothing yet.
+                    self._give_up(segment)
+                else:
+                    self._ask_passing(segment, at, rate, style, variables, attributes)
+                stand_in = self.cache.get(near[1]) if near is not None else self.cache.get(self.last.get(id(segment)))
                 self.stats['stand_ins' if stand_in else 'misses'] += 1
                 layer = stand_in
             if layer is not None and layer[1] is not None:
@@ -690,31 +785,133 @@ class SubtitleRenderer(QObject):
         self.schedule()
         return out
 
-    def prefetch(self, segments, at):
+    def _look(self, segment):
+        """What the layers of `segment` at one moment and another have in
+        common, as far as is cheap to tell: the style with its settings, the
+        size and the text. Another look's layers are not this one's frames."""
+        return (self._style_key, self.size, text_of(segment))
+
+    def _note(self, segment, at, key):
+        """`key` is `segment`'s layer at `at` seconds."""
+        look = self._look(segment)
+        known = self.series.get(id(segment))
+        if known is None or known[0] != look:
+            known = self.series[id(segment)] = (look, {})
+            while len(self.series) > SERIES_SEGMENTS:
+                self.series.popitem(last=False)
+        self.series.move_to_end(id(segment))
+        series = known[1]
+        series[int(round(at * 1000))] = key
+        if len(series) > SERIES:
+            self.series[id(segment)] = (look, {moment: one for moment, one in series.items() if one in self.cache})
+
+    def _nearest(self, segment, at):
+        """(moment in ms, key) of the layer in memory of `segment`, as it
+        looks now, nearest `at` seconds: the latest not after it, else the
+        first after. None when none is in memory."""
+        known = self.series.get(id(segment))
+        if known is None or known[0] != self._look(segment):
+            return None
+        series = known[1]
+        wanted = int(round(at * 1000))
+        before = after = None
+        for moment, key in series.items():
+            if key not in self.cache:
+                continue
+            if moment <= wanted:
+                if before is None or moment > before[0]:
+                    before = (moment, key)
+            elif after is None or moment < after[0]:
+                after = (moment, key)
+        return before or after
+
+    def _ask_passing(self, segment, at, rate, style, variables, attributes):
+        """Ask at once for a frame of `segment`, which the playhead is
+        passing at `at` seconds with nothing close to stand in: the one it
+        will be at when the layer comes, and not while one asked for so is
+        with the helper (it is asked again when that one is back)."""
+        asked = self.passing.get(id(segment))
+        if asked is not None and any(job['key'] == asked for job in self.sent.values()):
+            return
+        fps = self.frame_rate()
+        start, end = float(segment['start']), float(segment['end'])
+        # No further than its last frame.
+        ahead = min(at + self.wait * rate, max(at, end - 1 / fps)) if rate > 0 else at
+        if self._animated(segment, style):
+            ahead = start + math.floor((ahead - start) * fps + 1e-6) / fps      # the frame's own moment
+        key, job = self._job(segment, ahead, style, variables, attributes)
+        self._note(segment, ahead, key)
+        if key in self.cache:
+            return                      # there already: the playhead comes to it
+        self._give_up(segment, but=key)
+        self.passing[id(segment)] = key
+        self.moving[key] = id(segment)
+        self._enqueue(key, job, first=True)
+        self.waiting.setdefault(key, time.perf_counter())
+
+    def _give_up(self, segment, but=None):
+        """Give up the frame asked for `segment` at once while the playhead
+        moved (unless it is `but`), if it is not with the helper yet: the
+        playhead has left it."""
+        key = self.passing.pop(id(segment), None)
+        if key is None or key == but:
+            if key is not None:
+                self.passing[id(segment)] = key
+            return
+        self.moving.pop(key, None)
+        if key in self.queue:
+            del self.queue[key]
+            self.jobs.pop(key, None)
+            self.urgent.discard(key)
+            self.waiting.pop(key, None)
+            self.stats['given_up'] += 1
+
+    def prefetch(self, segments, at, rate=0.0):
         """Render ahead: the subtitles from `at` on (sorted by start), so each
-        is ready when it shows."""
+        is ready when it shows.
+
+        `rate`: how fast the playhead moves (1 played as it is, 0 standing).
+        Standing, everything ahead is rendered, in order. Moving, the layers
+        that stay a while come first (a subtitle's one layer, the first
+        frame of one drawn a frame at a time), and a frame is rendered only
+        if the helper can have it ready by the time it shows, going by its
+        `pace`: what it cannot is left out, and the frame before stands in
+        for it."""
         if self.size is None or not segments:
             return
         style, variables, attributes = self._style()
-        horizon = AHEAD_ANIMATED if style.animated else AHEAD
         # From the playhead on: what was queued for elsewhere goes behind.
         for key in [k for k in self.queue if k not in self.urgent]:
             del self.queue[key]
             self.jobs.pop(key, None)
-        for segment in segments:
+        # (moment, order, segment, held): the layers that stay a while (a
+        # subtitle's one layer, a timed one's as each piece starts, the
+        # first frame of one that moves), which are always rendered, and
+        # the frames, which are when they can come in time.
+        held, frames = [], []
+        for order, segment in enumerate(segments):
             start, end = float(segment['start']), float(segment['end'])
             if end <= at:
                 continue
-            if start > at + horizon:
+            if start > at + AHEAD:
                 break
             is_title = cue_kinds.kind_of(segment) == cue_kinds.TITLE
             if self._animated(segment, style):
                 fps = self.frame_rate()
-                moment = max(start, at)
-                while moment < min(end, at + AHEAD_ANIMATED):
-                    key, job = self._job(segment, moment, style, variables, attributes)
-                    self._enqueue(key, job)
-                    moment += 1 / fps
+                # On the cue's own grid of frames, as it is asked for.
+                number = max(0, math.floor((at - start) * fps + 1e-6))
+                if number == 0:
+                    # The frame it comes in with, from as far ahead as a
+                    # subtitle that does not move: whatever the helper's
+                    # pace, the subtitle is there when its time comes.
+                    held.append((start, order, segment))
+                    number = 1
+                elif rate <= 0:
+                    held.append((start + number / fps, order, segment))     # under a playhead standing
+                    number += 1
+                while start + number / fps < min(end, at + AHEAD_ANIMATED):
+                    frames.append((start + number / fps, order, segment))
+                    number += 1
             elif timed_pieces(segment) and not is_title:
                 # A timed subtitle: a layer as each piece starts, and frames
                 # through a wipe or a pop close to the playhead.
@@ -722,19 +919,49 @@ class SubtitleRenderer(QObject):
                 pieces = timed_pieces(segment)
                 own_attributes = self._own_style(segment, style)[2] or attributes
                 effects = _effects(pieces, own_attributes.get('data-karaoke-effect'))
-                moments = self._still_moments(segment)
+                stills = {moment for moment in self._still_moments(segment) if moment < end}
+                moments = set()
                 for piece, effect, length in zip(pieces, effects, _lengths(pieces, effects)):
                     moment = max(start + piece['start'], at)
                     while effect in ('wipe', 'pop') and moment < min(start + piece['start'] + length, at + AHEAD_ANIMATED):
-                        moments.append(moment)
+                        moments.add(moment)
                         moment += 1 / fps
-                for moment in sorted(set(moments)):
-                    if moment < end:
-                        key, job = self._job(segment, moment, style, variables, attributes)
-                        self._enqueue(key, job)
+                # Playing, not the pieces the playhead has left: the one
+                # it is in, and those to come.
+                showing = max((moment for moment in stills if moment <= at), default=None)
+                held += [(moment, order, segment) for moment in stills if rate <= 0 or moment > at or moment == showing]
+                frames += [(moment, order, segment) for moment in moments - stills if moment < end]
             else:
-                key, job = self._job(segment, start, style, variables, attributes)
-                self._enqueue(key, job)
+                held.append((start, order, segment))
+        # By the moment each shows. The helper is busy with what it has, a
+        # layer every `pace` seconds: a frame is queued when it can be ready
+        # by its moment, and the held layer after it still by its own.
+        wanted = sorted([(*one, True) for one in held] + [(*one, False) for one in frames], key=lambda one: one[:2])
+        made = []                           # (key, job, held) of those not in memory, and their moments
+        for moment, _order, segment, is_held in wanted:
+            key, job = self._job(segment, moment, style, variables, attributes)
+            self._note(segment, moment, key)
+            if key not in self.cache and key not in self.loading:
+                made.append((moment, key, job, is_held))
+        ready = sum(1 for job in self.sent.values() if not job['urgent']) * self.pace
+        if rate > 0:
+            # A layer that stays, due soon, before any frame: the plan is
+            # made again only as the playhead goes on, and what the helper
+            # has taken meanwhile cannot be taken back.
+            soon = at + max(SOON, self.pace * SOON_PACES) * rate
+            made.sort(key=lambda one: (not (one[3] and one[0] <= soon), one[0]))
+        coming = [moment for moment, _key, _job, is_held in made if is_held]     # the held layers' moments, in order
+        for moment, key, job, is_held in made:
+            if is_held:
+                coming.pop(0)
+            elif rate > 0 and not (self.disk is not None and key in self.disk.index):
+                late = ready + self.pace * IN_TIME > (moment - at) / rate
+                crowds = bool(coming) and ready + self.pace * (1 + IN_TIME) > (coming[0] - at) / rate
+                if late or crowds:
+                    self.stats['left_out'] += 1
+                    continue
+            if self._enqueue(key, job):
+                ready += self.pace
         self.schedule()
 
     def _animated(self, segment, style):
@@ -792,26 +1019,30 @@ class SubtitleRenderer(QObject):
                                  for moment in sorted(set(self._still_moments(segment))) if moment < end]
 
     def _enqueue(self, key, job, first=False):
+        """Have `key` made: read from disk when it is there, else rendered.
+        True when it is queued for the helper by this."""
         if first:
             self.urgent.add(key)
         if key in self.cache or key in self.loading:
-            return
+            return False
         self.jobs[key] = job
         if self.disk is not None and key in self.disk.index and (first or len(self.loading) < DISK_LOADS):
             # On disk: read, not rendered (a millisecond, not tens).
             self.loading.add(key)
             self.disk.get(key)
-            return
-        self._enqueue_render(key, first)
+            return False
+        return self._enqueue_render(key, first)
 
     def _enqueue_render(self, key, first=False):
         job = self.jobs.get(key)
         sent = next((s for s in self.sent.values() if s['key'] == key), None)
         if job is None or key in self.cache or (sent is not None and (sent['urgent'] or not first)):
-            return
+            return False
+        new = key not in self.queue
         self.queue[key] = job
         if first:
             self.queue.move_to_end(key, last=False)
+        return new
 
     def schedule(self):
         if self.queue and self.process is None:
@@ -819,11 +1050,24 @@ class SubtitleRenderer(QObject):
         if not self.slots:
             return                      # the helper has not said hello yet
         # Urgent jobs at once; the rest while the helper has room for them.
+        # Of the frames asked for as the playhead passes a subtitle, one at
+        # a time: the next is the latest asked for when this one is back.
+        passing = {job['moving'] for job in self.sent.values() if job.get('moving')}
         for key in [k for k in self.queue if k in self.urgent]:
+            owner = self.moving.get(key)
+            if owner is not None:
+                if owner in passing:
+                    continue
+                passing.add(owner)
             self._dispatch(key, urgent=True)
+        # A slow helper is given one job a view: what it is given cannot be
+        # taken back, and what is wanted next changes with the playhead.
+        room = self.slots if self.pace < SLOW else max(1, self.slots // 2)
         ahead = sum(1 for job in self.sent.values() if not job['urgent'])
-        while self.queue and ahead < self.slots:
-            self._dispatch(next(iter(self.queue)), urgent=False)
+        for key in [k for k in self.queue if k not in self.urgent]:
+            if ahead >= room:
+                break
+            self._dispatch(key, urgent=False)
             ahead += 1
         # Then the whole project, a job at a time: the helper shares the
         # computer with the video playing.
@@ -835,8 +1079,11 @@ class SubtitleRenderer(QObject):
                 self._dispatch(key, urgent=False)
 
     def _dispatch(self, key, urgent):
-        job = dict(self.queue.pop(key), id=self.next_id, urgent=urgent)
+        job = dict(self.queue.pop(key), id=self.next_id, urgent=urgent, moving=self.moving.get(key) if urgent else None,
+                   since=time.perf_counter())
         self.next_id += 1
+        if not urgent and not job.get('background') and self._paced_from is None:
+            self._paced_from = time.perf_counter()      # the helper had none: this one's time starts here
         self.sent[job['id']] = job
         message = {'cmd': 'render', 'id': job['id'], 'size': job['size'], 'page': job['page'], 'urgent': urgent}
         if job.get('template'):
@@ -847,3 +1094,5 @@ class SubtitleRenderer(QObject):
         """Stand-ins only for these segments (the subtitles now loaded)."""
         alive = {id(segment) for segment in segments}
         self.last = {k: v for k, v in self.last.items() if k in alive}
+        self.series = OrderedDict((k, v) for k, v in self.series.items() if k in alive)
+        self.passing = {k: v for k, v in self.passing.items() if k in alive}

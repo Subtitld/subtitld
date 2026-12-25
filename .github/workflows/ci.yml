@@ -61,7 +61,7 @@ jobs:
           grep -lE 'preview_panel|PlayerWidget|productionscreen' tests/test_*.py | grep -v test_video_engine > "$RUNNER_TEMP/preview-tests"
           while read -r t; do
             echo "::group::$t, with QMediaPlayer"
-            SUBTITLD_VIDEO_ENGINE=0 timeout 300 python "$t" ||
+            SUBTITLD_VIDEO_ENGINE=0 timeout 300 python "$t" < /dev/null ||
               { echo "::error file=$t::$t failed with QMediaPlayer"; failed=1; }
             echo "::endgroup::"
           done < "$RUNNER_TEMP/preview-tests"

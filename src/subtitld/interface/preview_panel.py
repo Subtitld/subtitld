@@ -280,6 +280,11 @@ class PlayerWidget(QWidget):
                     ratio = widget.devicePixelRatioF() if widget is not None else 1.0
                     renderer.set_size(video_rect.width() * ratio, video_rect.height() * ratio)
                     at = outer._picture_time()
+                    # The playhead moving, this frame may not be painted
+                    # again: the renderer asks its helper for less, and for
+                    # the frame the playhead will be at when it comes.
+                    playing = (outer._media_player.playbackRate() or 1.0) if outer.is_playing() else 0.0
+                    moving = playing > 0 or outer._scrubber.active()
                     showing = next((item for item in cue_kinds.subtitles(session.SUBTITLE.segments)
                                     if item['start'] <= at < item['end']), None)
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -287,14 +292,14 @@ class PlayerWidget(QWidget):
                     # the subtitle (modules.cue_kinds).
                     titles = [item for item in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
                               if item['start'] <= at < item['end']]
-                    for area, image in renderer.layers(titles, at):
+                    for area, image in renderer.layers(titles, at, moving=moving, rate=playing):
                         painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),
                                                  video_rect.y() + area.y() * video_rect.height(),
                                                  area.width() * video_rect.width(),
                                                  area.height() * video_rect.height()), image)
                     outer._subtitle_hit = None
                     drag, moved = outer._subtitle_drag, outer._subtitle_moved
-                    for area, image in renderer.layers([showing] if showing else [], at):
+                    for area, image in renderer.layers([showing] if showing else [], at, moving=moving, rate=playing):
                         target = QRectF(video_rect.x() + area.x() * video_rect.width(),
                                         video_rect.y() + area.y() * video_rect.height(),
                                         area.width() * video_rect.width(),
@@ -701,16 +706,20 @@ class PlayerWidget(QWidget):
         # The subtitles and the titles ahead; not the marks or video layers,
         # which draw no text. Not while the playhead is dragged (the one on
         # screen is rendered as it is drawn), and not again until the
-        # playhead is PREFETCH_STEP on or the cues, the style or the size
-        # change: a prefetch goes through every cue in the next half minute.
+        # playhead is PREFETCH_STEP on, the video starts or stops playing, or
+        # the cues, the style or the size change: a prefetch goes through
+        # every cue in the next half minute.
         if renderer is not None and not widget._scrubber.active():
             at = session.SUBTITLE.position or 0.0
-            mark = (renderer.size, renderer._style_key)
+            # Playing, what cannot be ready by the time it shows is left
+            # out; standing, everything ahead is rendered.
+            rate = (widget._media_player.playbackRate() or 1.0) if widget.is_playing() else 0.0
+            mark = (renderer.size, renderer._style_key, rate)
             last = widget._prefetched
             if last is None or last[1] != mark or not 0.0 <= at - last[0] < PREFETCH_STEP:
                 widget._prefetched = (at, mark)
                 renderer.prefetch([item for item in session.SUBTITLE.segments
-                                   if cue_kinds.draws_text(item)], at)
+                                   if cue_kinds.draws_text(item)], at, rate=rate)
         widget.update()
 
     def _picture_time(widget):

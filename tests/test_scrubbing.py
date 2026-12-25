@@ -318,14 +318,15 @@ if video_frames.available():
 print(' the subtitles ahead')
 renderer = player._subtitle_renderer
 if renderer is not None:
-    calls = []
+    calls, rates = [], []
     _prefetch = renderer.prefetch
-    renderer.prefetch = lambda segments, at: calls.append(at)
+    renderer.prefetch = lambda segments, at, rate=0.0: (calls.append(at), rates.append(rate))
     player._prefetched = None
     for at in (1.0, 1.1, 1.3, 1.49, 1.51, 1.6, 0.9):
         session.SUBTITLE.position = at
         player.update_subtitle_layer()
     check('  rendered again only half a second on, or back', calls, [1.0, 1.51, 0.9])
+    check('  as for a playhead standing: everything ahead', set(rates), {0.0})
     for callback in list(session._document_change_callbacks):
         callback()
     session.SUBTITLE.position = 1.0
