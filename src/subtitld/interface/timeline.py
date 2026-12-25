@@ -700,6 +700,7 @@ class Timeline(QWidget):
         widget.show_tug_of_war = False
         widget.tug_of_war_pressed = False
         widget.is_cursor_pressing = False
+        widget.pan_x = None      # the pointer's screen x while the middle button drags the view
         # Wall-clock timestamp (perf_counter seconds) of the last
         # drag-induced seek + full-widget repaint emitted from
         # mouseMoveEvent. While playback is running we throttle that
@@ -2595,7 +2596,28 @@ class Timeline(QWidget):
             painter.setFont(phantom_box.font)
             painter.drawText(phantom_rect - QMarginsF(8, 4, 8, 4), Qt.AlignCenter | Qt.TextWordWrap, _('timeline.empty_state_label'))
 
+    def _start_pan(widget, event):
+        """The middle button pressed: the view follows the pointer until it is
+        released, as in design apps. True when the event is the pan's."""
+        if widget.pan_x is not None:
+            event.accept()      # another button, pressed during a pan
+            return True
+        if event.button() != Qt.MiddleButton or event.buttons() & ~Qt.MiddleButton:
+            return False
+        # Screen coordinates: the widget itself moves under the pointer as the view scrolls.
+        widget.pan_x = round(event.globalPosition().x())
+        widget._cursor_before_pan = widget.cursor()
+        widget.setCursor(Qt.ClosedHandCursor)
+        event.accept()
+        return True
+
+    def _end_pan(widget):
+        widget.pan_x = None
+        widget.setCursor(widget._cursor_before_pan)
+
     def mousePressEvent(widget, event):
+        if widget._start_pan(event):
+            return
         # Right- (and middle-) clicks must NOT initiate any drag — they're
         # for the context menu. The release event for right-click is
         # swallowed by the menu, so any drag flag set here would stay
@@ -2929,6 +2951,11 @@ class Timeline(QWidget):
         event.accept()
 
     def mouseReleaseEvent(widget, event):
+        if widget.pan_x is not None:
+            if event.button() == Qt.MiddleButton:
+                widget._end_pan()
+            event.accept()
+            return
         if timeline_pieces.release(widget, event):
             return
         if widget.dub_subclip_drag is not None:
@@ -3070,6 +3097,15 @@ class Timeline(QWidget):
         event.accept()
 
     def mouseMoveEvent(widget, event):
+        if widget.pan_x is not None:
+            if event.buttons() & Qt.MiddleButton:
+                x = round(event.globalPosition().x())
+                bar = widget.window().timeline_scroll.horizontalScrollBar()
+                bar.setValue(bar.value() - (x - widget.pan_x))
+                widget.pan_x = x
+                event.accept()
+                return
+            widget._end_pan()       # its release went elsewhere
         # The selected subtitle's pieces: an edge dragged, or the pointer over them.
         if timeline_pieces.move(widget, event):
             return
@@ -3548,6 +3584,8 @@ class Timeline(QWidget):
             widget.update(QRect(x - int(pad_left) - 1, 0, int(pad_left + pad_right) + 2, height))
 
     def mouseDoubleClickEvent(widget, event):
+        if widget._start_pan(event):    # two quick drags: the second press comes as a double click
+            return
         # A key of an animated cue: its animation, fine-tuned.
         found = keyframe_widgets.key_under(widget, event.position()) if event.button() == Qt.LeftButton else None
         if found is not None:
@@ -5113,7 +5151,7 @@ def update(self):
     """Function to update timeline"""
     apply_repeat(self)
 
-    if not self.preview_panel_player.is_paused():
+    if not self.preview_panel_player.is_paused() and self.timeline_widget.pan_x is None:
         current_position_in_timeline_widget = ((session.SUBTITLE.position or 0) * (self.timeline_widget.width() / session.VIDEO.get('duration', 0.01)))
         if session.CONFIG.get('timeline', {}).get('scrolling', 'page') == 'follow':
             update_scrollbar(self, position='middle')
