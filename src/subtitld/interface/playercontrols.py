@@ -935,19 +935,18 @@ def load(self):
     self.playercontrols_widget_right_top_line.layout().addWidget(self.gap_hbox, 0, Qt.AlignTop)
 
     # Add a mark · a title · a video layer at the playhead (modules.cue_kinds), as the M, T and V keys on
-    # the timeline do.
+    # the timeline do. The strip opens the ADD/REMOVE group: everything that adds at the playhead is one piece.
     self.add_mark_title_frame = player_widgets.ActionStrip('add_mark_title_frame', [
         ('add_mark_button', 'add_mark_icon.svg', None),
         ('add_title_button', 'add_title_icon.svg', None),
         ('add_video_layer_button', 'add_video_layer_icon.svg', None),
-    ])
+    ], joined=True)
     self.add_mark_button = self.add_mark_title_frame.key('add_mark_button')
     self.add_mark_button.clicked.connect(lambda: add_mark(self, session.SUBTITLE.position or 0))
     self.add_title_button = self.add_mark_title_frame.key('add_title_button')
     self.add_title_button.clicked.connect(lambda: add_title(self, session.SUBTITLE.position or 0))
     self.add_video_layer_button = self.add_mark_title_frame.key('add_video_layer_button')
     self.add_video_layer_button.clicked.connect(lambda: add_video_layer(self, session.SUBTITLE.position or 0))
-    self.playercontrols_widget_right_top_line.layout().addWidget(self.add_mark_title_frame, 0, Qt.AlignTop)
 
     self.add_remove_subtitle_frame = QWidget()
     self.add_remove_subtitle_frame.setLayout(QHBoxLayout())
@@ -955,6 +954,7 @@ def load(self):
     self.add_remove_subtitle_frame.layout().setSizeConstraint(QLayout.SetMinimumSize)
     self.add_remove_subtitle_frame.layout().setContentsMargins(0, 0, 0, 0)
     self.add_remove_subtitle_frame.layout().setSpacing(0)
+    self.add_remove_subtitle_frame.layout().addWidget(self.add_mark_title_frame)
 
     # ADD is one painted button: its three switches hang from its top edge as one notch, then the duration field.
     self.add_subtitle_duration = QDoubleSpinBox()
