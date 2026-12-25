@@ -2,11 +2,13 @@
 
 - modules.scrub_copy: the small all-intra copy of a video, made in the
   background, its colours turned as the preview reads the source's; kept
-  under a size, the least recently used going first.
+  under a size, the least recently used going first. Made with x264 where
+  the FFmpeg in use has it and with MPEG-4 part 2 where it has not (as
+  Haiku's): the same frames at the same times, in the same colours.
 - interface.scrub_frames: seeks one after another while paused are a scrub:
   the copy's frame of each place, the player sent where the hand rests and
   its exact frame then taking the copy's place; without the copy, one player
-  seek at a time.
+  seek at a time. Without OpenCV nothing reads a copy, and none is made.
 - interface.video_frames: the player's frames turned into images the size
   drawn, off the GUI thread, by the matrix Qt reads them with.
 - The subtitles ahead rendered again only half a second of playhead on.
@@ -70,6 +72,77 @@ odd = [NotADict(), {'kind': ['a list'], 'start': 0}, {'kind': 'mark'}]
 check('anything else: kind_of decides', len(cue_kinds.subtitles(odd)), 2)
 check('None: nothing', cue_kinds.subtitles(None), [])
 
+print()
+print('what the copy is made with')
+# What `ffmpeg -encoders` prints (lines of FFmpeg 8's), with x264 and without.
+LISTING = '''Encoders:
+ V..... = Video
+ A..... = Audio
+ S..... = Subtitle
+ .F.... = Frame-level multithreading
+ ..S... = Slice-level multithreading
+ ...X.. = Codec is experimental
+ ....B. = Supports draw_horiz_band
+ .....D = Supports direct rendering method 1
+ ------
+ V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
+ V....D libx264rgb           libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 RGB (codec h264)
+ VFS..D mjpeg                MJPEG (Motion JPEG)
+ V.S..D mpeg4                MPEG-4 part 2
+ V....D libxvid              libxvidcore MPEG-4 part 2 (codec mpeg4)
+ V....D libvpx               libvpx VP8 (codec vp8)
+ V....D libvpx-vp9           libvpx VP9 (codec vp9)
+ A....D aac                  AAC (Advanced Audio Coding)
+ S..... ass                  ASS (Advanced SubStation Alpha) subtitle (codec ass)
+'''
+WITHOUT_X264 = ''.join(line for line in LISTING.splitlines(True) if 'libx264' not in line)
+check('the video encoders FFmpeg lists, by name',
+      scrub_copy.video_encoders(LISTING), {'libx264', 'libx264rgb', 'mjpeg', 'mpeg4', 'libxvid', 'libvpx', 'libvpx-vp9'})
+check('a name, never a word said of another encoder',
+      scrub_copy.video_encoders(' V....D libxvid              libxvidcore MPEG-4 part 2 (codec mpeg4)\n'), {'libxvid'})
+check('none in nothing', scrub_copy.video_encoders(''), set())
+_ffmpeg_in_use, _listing = session.FFMPEG_EXECUTABLE, scrub_copy._listing
+asked = []
+
+
+def chosen(executable, listing):
+    """What the copy is made with by `executable`, an FFmpeg that prints `listing`."""
+    session.FFMPEG_EXECUTABLE = executable
+    scrub_copy._listing = lambda: (asked.append(executable), listing)[1]
+    return scrub_copy.encoder()
+
+
+check('x264 where FFmpeg has it', chosen('ffmpeg-with', LISTING), 'libx264')
+check('MPEG-4 part 2 where it has not', chosen('ffmpeg-without', WITHOUT_X264), 'mpeg4')
+check('each FFmpeg asked once', ([chosen('ffmpeg-with', LISTING), chosen('ffmpeg-without', WITHOUT_X264),
+                                  chosen('ffmpeg-with', LISTING)], asked), (['libx264', 'mpeg4', 'libx264'], ['ffmpeg-with', 'ffmpeg-without']))
+asked.clear()
+check('one that cannot be asked: x264, as ever', [chosen('ffmpeg-silent', None), chosen('ffmpeg-silent', '')], ['libx264', 'libx264'])
+check('  and asked again the next time', (chosen('ffmpeg-silent', WITHOUT_X264), chosen('ffmpeg-silent', None), asked),
+      ('mpeg4', 'mpeg4', ['ffmpeg-silent'] * 3))
+session.FFMPEG_EXECUTABLE, scrub_copy._listing = _ffmpeg_in_use, _listing
+colors = {'matrix': 'bt709', 'range': 'tv'}
+with_x264 = scrub_copy.command('in.mp4', 'out.mkv', colors, made_with='libx264')
+check('with x264: the command it has always been', with_x264, [
+    str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-threads', '4', '-i', 'in.mp4',
+    '-map', '0:v:0', '-an', '-sn', '-dn',
+    '-vf', "scale=-2:'min(360,trunc(ih/2)*2)':in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=tv",
+    '-pix_fmt', 'yuv420p', '-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-color_range', 'tv',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', '30', '-g', '1', '-x264-params', 'keyint=1:scenecut=0',
+    '-threads', '4', 'out.mkv'])
+with_mpeg4 = scrub_copy.command('in.mp4', 'out.mkv', colors, made_with='mpeg4')
+start = with_x264.index('-c:v')
+check('with MPEG-4: the same but for the encoder', (with_mpeg4[:start], with_mpeg4[-3:]), (with_x264[:start], with_x264[-3:]))
+encode = with_mpeg4[start:-3]
+check('  every frame a keyframe, nothing of x264\'s', (encode[:2], encode[-2:], [word for word in encode if 'x264' in word or word in ('-crf', '-preset', '-tune')]),
+      (['-c:v', 'mpeg4'], ['-g', '1'], []))
+# A quantiser of 4 at most: above it MPEG-4 rounds a block's mean, and flat
+# colours come out shifted. The detail is made coarser by the matrix.
+matrix = [int(weight) for weight in encode[encode.index('-intra_matrix') + 1].split(',')]
+check('  the mean of each block kept as it is, the detail coarser',
+      (int(encode[encode.index('-q:v') + 1]) <= 4, encode[encode.index('-mpeg_quant') + 1], len(matrix), matrix[0], min(matrix[1:]) > 17, max(matrix) <= 255),
+      (True, '1', 64, 8, True, True))
+
 ffmpeg = shutil.which('ffmpeg')
 if not ffmpeg:
     print('  [SKIP] FFmpeg is not installed: no clip to open')
@@ -100,6 +173,7 @@ check('nor a file that is not there', scrub_copy.ensure(str(folder / 'gone.mp4')
 session.CONFIG['scrub_copies'] = False
 check('nor when switched off', scrub_copy.ensure(str(clip)), False)
 session.CONFIG['scrub_copies'] = True
+check('this FFmpeg has x264', scrub_copy.encoder(), 'libx264')
 command = scrub_copy.command(str(clip), 'out.mkv', {'matrix': 'bt709', 'range': 'tv'})
 joined = ' '.join(command)
 check('every frame a keyframe', '-g 1' in joined and 'keyint=1' in joined, True)
@@ -114,12 +188,19 @@ check('it says so when made', made[:1], [(str(clip), scrub_copy.path_for(str(cli
 copy = scrub_copy.ready(str(clip))
 check('there', copy is not None and os.path.getsize(copy) > 0, True)
 import json
-probe = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-                                   'stream=height,color_space:frame=key_frame', '-of', 'json', copy],
-                                  capture_output=True, text=True).stdout)
-stream = probe['streams'][0]
-keys = [frame.get('key_frame') for frame in probe['frames']]
-check('360 lines, tagged BT.601', (stream.get('height'), stream.get('color_space')), (360, 'smpte170m'))
+
+
+def probed(path):
+    """The video of `path`: its stream, and its frames' keyframe flags and times."""
+    probe = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                       'stream=codec_name,height,color_space:frame=key_frame,pts_time', '-of', 'json', path],
+                                      capture_output=True, text=True).stdout)
+    return (probe['streams'][0], [frame.get('key_frame') for frame in probe['frames']],
+            [frame.get('pts_time') for frame in probe['frames']])
+
+
+stream, keys, times = probed(copy)
+check('360 lines, H.264, tagged BT.601', (stream.get('height'), stream.get('codec_name'), stream.get('color_space')), (360, 'h264', 'smpte170m'))
 check('every frame a keyframe', (len(keys) >= 299, set(keys)), (True, {1}))
 check('no partial file left', [p.name for p in Path(copy).parent.iterdir() if '.part' in p.name], [])
 
@@ -151,6 +232,85 @@ decoder.request(2.0)
 wait(5, lambda: got)
 check('at the size the preview draws', got[:1], [((800, 450), 2.0, 2.0)])
 decoder.stop()
+
+print()
+print('with an FFmpeg that has no x264')
+if os.name == 'posix':
+    import numpy
+    # FFmpeg as Haiku's is: x264 is not among its encoders, and asked to
+    # encode with it, it fails.
+    without = folder / 'ffmpeg-without-x264'
+    without.write_text(f'''#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        libx264|libx264rgb) echo "Unknown encoder '$arg'" >&2; exit 1 ;;
+        -encoders) "{ffmpeg}" "$@" | grep -v libx264; exit 0 ;;
+    esac
+done
+exec "{ffmpeg}" "$@"
+''')
+    without.chmod(0o755)
+    session.FFMPEG_EXECUTABLE = str(without)
+    check('asked, it has MPEG-4 part 2', scrub_copy.encoder(), 'mpeg4')
+    as_before = subprocess.run(scrub_copy.command(str(clip), str(folder / 'before.mkv'), made_with='libx264'), capture_output=True)
+    check('the copy as it was made before: not made', (as_before.returncode != 0, (folder / 'before.mkv').exists()), (True, False))
+    again = folder / 'again.mp4'            # the same video, another file: a copy of its own
+    shutil.copy(clip, again)
+    made.clear()
+    check('the copy made in the background all the same', scrub_copy.ensure(str(again), done=lambda source, path: made.append((source, path))), True)
+    wait(60, lambda: made)
+    session.FFMPEG_EXECUTABLE = _ffmpeg_in_use
+    check('  and said so', made[:1], [(str(again), scrub_copy.path_for(str(again)))])
+    fallback = scrub_copy.ready(str(again))
+    check('there, where the copies are', fallback is not None and scrub_copy.is_copy(fallback) and os.path.getsize(fallback) > 0, True)
+    check('nothing partial left behind', [p.name for p in Path(copy).parent.iterdir() if '.part' in p.name], [])
+    if fallback:
+        stream, fallback_keys, fallback_times = probed(fallback)
+        check('360 lines, MPEG-4 part 2, tagged BT.601',
+              (stream.get('height'), stream.get('codec_name'), stream.get('color_space')), (360, 'mpeg4', 'smpte170m'))
+        check('every frame a keyframe, as many as x264\'s copy has', (set(fallback_keys), len(fallback_keys)), ({1}, len(keys)))
+        check('at the same times', fallback_times == times, True)
+
+        def frames_of(path, places):
+            """The frames of `path` at `places`, as the scrubber reads them: (time, pixels) each."""
+            read = []
+
+            def take(image, at, asked):
+                lines = numpy.frombuffer(image.constBits(), numpy.uint8).reshape(image.height(), image.bytesPerLine())
+                read.append((round(at, 3), lines[:, :image.width() * 4].reshape(image.height(), image.width(), 4)[:, :, :3].astype(int)))
+
+            reader = scrub_frames.Decoder(path, take)
+            reader.size = (640, 360)
+            reader.start()
+            for index, seconds in enumerate(places):
+                reader.request(seconds)
+                wait(5, lambda: len(read) > index)
+            reader.stop()
+            return read
+
+        def apart(a, b):
+            return float(numpy.abs(a - b).mean())
+
+        places = (0.0, 2.0, 7.33, 11.96)
+        ours = frames_of(fallback, places)
+        check('read as x264\'s copy is: the frame of each place asked for', [at for at, _pixels in ours], [0.0, 2.0, 7.32, 11.96])
+        # Around each place, x264's copy: the frame before, the frame there, the frame after.
+        theirs = dict(frames_of(copy, [place + step for place in places for step in (-0.04, 0, 0.04) if 0 <= place + step < 12]))
+        check('x264\'s frames of those places and around them', sorted(theirs), [0.0, 0.04, 1.96, 2.0, 2.04, 7.28, 7.32, 7.36, 11.92, 11.96])
+        check('the same picture: nearer x264\'s frame of that time than the frames around it',
+              [all(apart(pixels, theirs[at]) < apart(pixels, theirs[other]) for other in (round(at - 0.04, 3), round(at + 0.04, 3)) if other in theirs)
+               for at, pixels in ours], [True] * len(places))
+        check('  and near it (the two encoders\' own loss: under 4 levels a pixel)', all(apart(pixels, theirs[at]) < 4 for at, pixels in ours), True)
+
+        def bars(pixels):
+            """The colours of the pattern's six bars, each the mean of a flat patch at its foot."""
+            return [tuple(pixels[335:355, x - 15:x + 15].reshape(-1, 3).mean(axis=0)) for x in (53, 160, 267, 373, 480, 587)]
+
+        check('the same colours (flat patches of the six bars, within 2)',
+              [all(max(abs(c - d) for c, d in zip(mine, yours)) <= 2 for mine, yours in zip(bars(pixels), bars(theirs[at])))
+               for at, pixels in ours if at in (0.0, 7.32)], [True, True])
+else:
+    print('  [SKIP] the stand-in for an FFmpeg with no x264 is a shell script')
 
 print()
 print('the picture turned as Qt reads it')
@@ -277,6 +437,26 @@ check('  the player goes where the playhead is before it plays', sent[-1:], [750
 check('  no scrub left', scrubber.active(), False)
 player.pause()
 wait(0.5)
+
+print(' without OpenCV')
+# A platform's package may leave OpenCV out (test_optional_packages.py):
+# without it nothing here reads a copy. What the scrubber asks to have made
+# is noted, and nothing made (no FFmpeg behind the checks that follow).
+_cv2, _ensure = scrub_frames.cv2, scrub_copy.ensure
+wanted = []
+scrub_copy.ensure = lambda source, **more: bool(wanted.append(source))
+unread = str(folder / 'unread.mp4')         # a video with no copy
+scrub_frames.cv2 = None
+scrubber.set_media(unread)
+check('  no copy is asked for', (wanted, scrubber.source), ([], None))
+scrubber.set_media(str(clip))
+check('  nor is the one made already read', (wanted, scrubber.source, scrubber.decoder), ([], None, None))
+scrub_frames.cv2 = _cv2
+scrubber.set_media(unread)
+check('  with OpenCV it is asked for', wanted, [unread])
+scrub_copy.ensure = _ensure
+scrubber.set_media(str(clip))
+check('  and the one made already is read', (scrubber.source, scrubber.decoder is not None), (copy, True))
 
 print(' without the copy')
 scrubber._stop_decoder()
