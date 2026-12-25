@@ -3,8 +3,9 @@
 While a video layer is selected and the video is paused, its region (the
 part of the picture its effect may change, modules.cue_kinds) is outlined
 over the picture with a handle at each corner and side. Dragged inside, it
-moves; by a handle, it is resized; dragged anywhere else on the picture, a
-new one is drawn. Each drag is one undo step. A layer with no region (its
+moves; by a handle, it is resized (around its middle with Alt or Ctrl held:
+the opposite side moves as much the other way); dragged anywhere else on
+the picture, a new one is drawn. Each drag is one undo step. A layer with no region (its
 effect finds its own place) shows a dashed frame around the whole picture.
 
 A mask (modules.video_layer_masks) shows its shape in its region, tinted. A
@@ -40,6 +41,7 @@ GRAB = 9            # how near a handle the pointer takes it
 MIN_SIDE = 0.01     # the smallest a region is drawn, of the picture's side
 COLOR = QColor('#ff3fa6a0')
 _HANDLES = ('tl', 't', 'tr', 'r', 'br', 'b', 'bl', 'l')
+CENTRED = Qt.AltModifier | Qt.ControlModifier     # held while a handle is dragged: resized around the middle
 _CURSORS = {'tl': Qt.SizeFDiagCursor, 'br': Qt.SizeFDiagCursor, 'tr': Qt.SizeBDiagCursor, 'bl': Qt.SizeBDiagCursor,
             't': Qt.SizeVerCursor, 'b': Qt.SizeVerCursor, 'l': Qt.SizeHorCursor, 'r': Qt.SizeHorCursor}
 
@@ -78,9 +80,31 @@ def handle_points(rect):
             'br': QPointF(x1, y1), 'b': QPointF(cx, y1), 'bl': QPointF(x0, y1), 'l': QPointF(x0, cy)}
 
 
-def resized(rect, handle, point):
-    """`rect` with the side(s) `handle` names moved to `point`."""
+def centred(event):
+    """Whether a mouse event asks for a resize around the middle (Alt, or
+    Ctrl where the desktop keeps Alt and a drag for moving windows)."""
+    return bool(event.modifiers() & CENTRED)
+
+
+def resized(rect, handle, point, centred=False, within=None):
+    """`rect` with the side(s) `handle` names moved to `point`. `centred`:
+    the opposite side(s) move as much the other way, so its middle stays
+    where it is; `within`, a rect it is to stay inside, then holds both
+    sides back alike."""
     left, top, right, bottom = rect.left(), rect.top(), rect.right(), rect.bottom()
+    if centred:
+        middle = rect.center()
+        if 'l' in handle or 'r' in handle:
+            half = abs(point.x() - middle.x())
+            if within is not None:
+                half = max(0.0, min(half, middle.x() - within.left(), within.right() - middle.x()))
+            left, right = middle.x() - half, middle.x() + half
+        if handle.startswith('t') or handle.startswith('b'):
+            half = abs(point.y() - middle.y())
+            if within is not None:
+                half = max(0.0, min(half, middle.y() - within.top(), within.bottom() - middle.y()))
+            top, bottom = middle.y() - half, middle.y() + half
+        return QRectF(QPointF(left, top), QPointF(right, bottom))
     if 'l' in handle:
         left = point.x()
     if 'r' in handle:
@@ -319,7 +343,7 @@ class RegionEditor:
                 dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
                 drag['rect'] = moved.translated(dx, dy)
             else:
-                drag['rect'] = resized(drag['start'], mode, point).intersected(self.video)
+                drag['rect'] = resized(drag['start'], mode, point, centred(event), self.video).intersected(self.video)
             self.preview._graphics_video_item.update()
             return True
         if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
@@ -493,7 +517,8 @@ class RegionEditor:
                 dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
                 drag['shape'] = self._shape_from(shape, moved.translated(dx, dy))
             else:
-                drag['shape'] = self._shape_from(shape, resized(drag['start'], mode, point))
+                drag['shape'] = self._shape_from(shape, resized(drag['start'], mode, point, centred(event),
+                                                                 self.video))
             editor.try_shape(drag['index'], drag['shape'])
             self.preview._graphics_video_item.update()
             return True

@@ -184,17 +184,18 @@ class Viewport:
 view = Viewport()
 
 
-def mouse(kind, x, y, button=Qt.LeftButton):
+def mouse(kind, x, y, button=Qt.LeftButton, held=Qt.NoModifier):
     etype = {'press': QEvent.MouseButtonPress, 'move': QEvent.MouseMove, 'release': QEvent.MouseButtonRelease}[kind]
     buttons = Qt.NoButton if kind == 'release' else button
     event = QMouseEvent(etype, QPointF(x, y), QPointF(x, y), button if kind != 'move' else Qt.NoButton, buttons,
-                        Qt.NoModifier)
+                        held)
     return editor.event(view, event)
 
 
-def drag(x0, y0, x1, y1):
-    mouse('press', x0, y0); mouse('move', (x0 + x1) / 2, (y0 + y1) / 2); mouse('move', x1, y1)
-    return mouse('release', x1, y1)
+def drag(x0, y0, x1, y1, held=Qt.NoModifier):
+    mouse('press', x0, y0, held=held); mouse('move', (x0 + x1) / 2, (y0 + y1) / 2, held=held)
+    mouse('move', x1, y1, held=held)
+    return mouse('release', x1, y1, held=held)
 
 
 check('drawn on the picture', drag(140, 70, 240, 120), True)
@@ -216,6 +217,24 @@ check('a click is no region: the old one stays', low['region'], {'x': 0.5, 'y': 
 mouse('press', 150, 60); mouse('move', 250, 160); mouse('press', 250, 160, Qt.RightButton)
 mouse('release', 250, 160)
 check('a right click lets a drag go', low['region'], {'x': 0.5, 'y': 0.1, 'w': 0.5, 'h': 0.65})
+
+print('resized around its middle, with Alt or Ctrl held')
+# It stands at (300, 70) to (500, 200) on the picture: its middle at (400, 135).
+drag(300, 135, 340, 135, held=Qt.AltModifier)       # its left side, 40 in
+check('Alt, a side: the opposite side comes in as much', low['region'], {'x': 0.6, 'y': 0.1, 'w': 0.3, 'h': 0.65})
+drag(340, 70, 320, 60, held=Qt.ControlModifier)     # its top-left corner, 20 out and 10 up
+check('Ctrl, a corner: both ways, its middle where it was', low['region'], {'x': 0.55, 'y': 0.05, 'w': 0.4, 'h': 0.75})
+drag(480, 135, 600, 135, held=Qt.AltModifier)       # its right side, past the picture's edge
+check('held at the picture\'s edge on both sides alike', low['region'], {'x': 0.5, 'y': 0.05, 'w': 0.5, 'h': 0.75})
+mouse('press', 300, 135); mouse('move', 320, 135, held=Qt.AltModifier); mouse('move', 340, 135)
+mouse('release', 340, 135)
+check('the key let go before the button: that side alone', low['region'], {'x': 0.6, 'y': 0.05, 'w': 0.4, 'h': 0.75})
+rect = QRectF(10, 20, 100, 40)
+check('a rect, its right side to 130, centred', video_layer_region.resized(rect, 'r', QPointF(130, 0), True),
+      QRectF(-10, 20, 140, 40))
+check('the same, not centred', video_layer_region.resized(rect, 'r', QPointF(130, 0)), QRectF(10, 20, 120, 40))
+check('centred, inside a rect: both sides held alike',
+      video_layer_region.resized(rect, 'br', QPointF(500, 500), True, QRectF(0, 0, 200, 70)), QRectF(0, 10, 120, 60))
 session.SUBTITLE.selected = hello
 check('a subtitle selected: nothing to edit', mouse('press', 150, 60), False)
 

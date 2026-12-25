@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QGridLayout, Q
 
 from subtitld.interface import utils
 from subtitld.interface.translation import _
-from subtitld.interface.video_layer_region import GRAB, HANDLE, handle_points, resized
+from subtitld.interface.video_layer_region import GRAB, HANDLE, centred, handle_points, resized
 from subtitld.modules import (cue_ids, cue_kinds, guides, history, keyframes, session, subtitles, tracking,
                               tracking_job, video_layers)
 
@@ -720,7 +720,7 @@ class TrackOverlay:
                 dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
                 drag['rect'] = moved.translated(dx, dy)
             else:
-                drag['rect'] = resized(drag['start'], mode, point).intersected(self.video)
+                drag['rect'] = resized(drag['start'], mode, point, centred(event), self.video).intersected(self.video)
             self._update()
             return True
         if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
