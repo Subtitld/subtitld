@@ -91,10 +91,10 @@ print('a mask follows')
 link = guides.follow(mask, guide, links=tracking.default_links(mask))
 check('through its region', link['links'], list(tracking.REGION_LINKS))
 tracking.apply(mask, link)
-check('its region keyed, its size kept',
+check('its region keyed, centred on the tracked box, its size kept',
       [{k: round(v, 2) for k, v in video_layer_place.region_at(mask, t).items()} for t in (0.5, 1.0)],
-      [{'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}, {'x': 0.25, 'y': 0.2, 'w': 0.2, 'h': 0.2}])
-check('the region\'s anchor kept on the track', tracking.of(mask)['anchor'], {'region': {'x': 0.2, 'y': 0.2, 'w': 0.2, 'h': 0.2}})
+      [{'x': 0.5, 'y': 0.3, 'w': 0.2, 'h': 0.2}, {'x': 0.55, 'y': 0.3, 'w': 0.2, 'h': 0.2}])
+check('the region\'s anchor kept on the track', tracking.of(mask)['anchor'], {'region': {'x': 0.5, 'y': 0.3, 'w': 0.2, 'h': 0.2}})
 check('both follow it', [c['id'] for c in guides.followers(guide, segments)], ['s1', 'm1'])
 
 print('moved')
