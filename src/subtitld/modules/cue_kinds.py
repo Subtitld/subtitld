@@ -228,13 +228,14 @@ def layer_numbers(segments):
     return sorted({layer_of(cue) for cue in of_kind(segments, VIDEO)})
 
 
-def layer_for_new(segments, position):
-    """The layer a new video layer starting at `position` goes on: one above
-    every video layer under `position`, so it is laid over them and none is
-    cut short; layer 1 when nothing is there. With no layer left above, the
-    lowest one free at `position`, or the top one."""
+def layer_for_new(segments, start, end):
+    """The layer a new video layer from `start` to `end` goes on: one above
+    every video layer it shares any time with, those that begin after it
+    does too, so it is laid over them and neither is cut short; layer 1 when
+    there is none. With no layer left above, the lowest one free all that
+    time, or the top one."""
     busy = {layer_of(cue) for cue in of_kind(segments, VIDEO)
-            if float(cue.get('start', 0)) <= position < float(cue.get('end', 0))}
+            if float(cue.get('start', 0)) < end and start < float(cue.get('end', 0))}
     if not busy:
         return 1
     if max(busy) < MAX_LAYER:
