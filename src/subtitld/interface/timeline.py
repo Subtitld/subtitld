@@ -1686,25 +1686,36 @@ class Timeline(QWidget):
                 # real subtitle (selectable, editable) drawn in the faded
                 # "not committed yet" palette the live cue uses.
                 rec_pending = bool(_rec_pending) and subtitle.get('_rec') in _rec_pending
-                if rec_pending:
-                    painter.save()
-                    painter.setPen(_rec_pen)
-                    if current_selected != subtitle:
-                        painter.setBrush(_rec_body)
-                    painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
-                    painter.restore()
-                elif frame is not None:
-                    # Only where it is being painted: during playback, that
-                    # is a strip around the playhead, and a frame is several
-                    # calls from Python a box.
-                    if box_rect.intersects(dirty_rect):
-                        speaker_hex = QColor(speaker_color_str).name(QColor.HexRgb) \
-                            if widget.show_speaker_color and speaker_color_str else None
-                        box_color = fill_now
-                        timeline_frames.paint(painter, frame, box_rect, box_color.name(QColor.HexRgb),
-                                              widget.devicePixelRatioF(), frame_name, speaker_hex, box_color.alphaF())
-                else:
-                    painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                # A video layer not made yet (or being made, or out of date):
+                # its box faint, opaque as far as its render has come.
+                box_passes = _video_box_passes(box_rect, subtitle) if kind == timeline_style.VIDEO \
+                    else _PLAIN_BOX_PASS
+                for box_clip, box_opacity in box_passes:
+                    if box_clip is not None:
+                        painter.save()
+                        painter.setClipRect(box_clip, Qt.IntersectClip)
+                        painter.setOpacity(painter.opacity() * box_opacity)
+                    if rec_pending:
+                        painter.save()
+                        painter.setPen(_rec_pen)
+                        if current_selected != subtitle:
+                            painter.setBrush(_rec_body)
+                        painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                        painter.restore()
+                    elif frame is not None:
+                        # Only where it is being painted: during playback, that
+                        # is a strip around the playhead, and a frame is several
+                        # calls from Python a box.
+                        if box_rect.intersects(dirty_rect):
+                            speaker_hex = QColor(speaker_color_str).name(QColor.HexRgb) \
+                                if widget.show_speaker_color and speaker_color_str else None
+                            box_color = fill_now
+                            timeline_frames.paint(painter, frame, box_rect, box_color.name(QColor.HexRgb),
+                                                  widget.devicePixelRatioF(), frame_name, speaker_hex, box_color.alphaF())
+                    else:
+                        painter.drawRoundedRect(box_rect, box_radius, box_radius, Qt.AbsoluteSize)
+                    if box_clip is not None:
+                        painter.restore()
                 if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
                     # Where the layer's render is (modules.video_layer_render).
                     _paint_video_state(painter, box_rect, subtitle)
@@ -5199,29 +5210,36 @@ def _paint_guide(painter, rect, radius, cue):
     painter.restore()
 
 
-def _paint_video_state(painter, rect, cue):
-    """A line along the bottom of a video layer's box: how far its render
-    has come while it is made, amber when it is out of date, dotted when it
-    has an effect but was never made, dashed while a co-editor sends it,
-    red when it could not be made; none once made."""
+_PLAIN_BOX_PASS = ((None, 1.0),)
+UNMADE_OPACITY = 0.35   # a video layer's box where its render is not made yet
+
+
+def _video_box_passes(rect, cue):
+    """How a video layer's box is drawn, [(clip or None, opacity)]: whole
+    once made (or with no effect); otherwise faint (UNMADE_OPACITY), and
+    opaque from its start as far as its render has come while it is made."""
     state = video_layer_render.state(cue)
-    color = _VIDEO_STATE_COLORS.get(state)
-    if color is None or rect.width() < 4:
+    if state in (video_layer_render.READY, video_layer_render.NO_EFFECT):
+        return _PLAIN_BOX_PASS
+    done = 0.0
+    if state == video_layer_render.MAKING:
+        job = video_layer_render.job_for(cue)
+        done = min(1.0, max(0.0, float(job.value))) if job is not None else 0.0
+    whole = rect.adjusted(-2, -2, 2, 2)
+    split = whole.left() + whole.width() * done if done > 0 else whole.left()
+    passes = [(QRectF(split, whole.top(), whole.right() - split, whole.height()), UNMADE_OPACITY)]
+    if done > 0:
+        passes.append((QRectF(whole.left(), whole.top(), split - whole.left(), whole.height()), 1.0))
+    return passes
+
+
+def _paint_video_state(painter, rect, cue):
+    """A red line along the bottom of a video layer's box when its render
+    could not be made (how far a render has come is the box itself:
+    _video_box_passes)."""
+    if video_layer_render.state(cue) != video_layer_render.FAILED or rect.width() < 4:
         return
     painter.save()
     bar = QRectF(rect.left() + 1, rect.bottom() - 2.5, rect.width() - 2, 2)
-    if state == video_layer_render.MAKING:
-        job = video_layer_render.job_for(cue)
-        painter.fillRect(bar, QColor('#40000000'))
-        bar.setWidth(bar.width() * (job.value if job is not None else 0))
-        painter.fillRect(bar, QColor(color))
-    elif state in (video_layer_render.OUT_OF_DATE, video_layer_render.FAILED):
-        painter.fillRect(bar, QColor(color))
-    elif state == video_layer_render.RECEIVING:
-        painter.setPen(QPen(QColor(color), 2, Qt.DashLine))
-        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
-    else:
-        pen = QPen(QColor(color), 1.5, Qt.DotLine)
-        painter.setPen(pen)
-        painter.drawLine(QPointF(bar.left(), bar.center().y()), QPointF(bar.right(), bar.center().y()))
+    painter.fillRect(bar, QColor(_VIDEO_STATE_COLORS['failed']))
     painter.restore()

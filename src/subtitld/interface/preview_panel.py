@@ -968,8 +968,9 @@ class PlayerWidget(QWidget):
                 return True
             player = session.CONFIG.get('videoplayer', {})
             safe = (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
-            # From where it stands at the playhead: a margin that moves gets
-            # a key there (modules.keyframes), one that does not its place.
+            # From where it stands at the playhead: a margin that moves is
+            # keyed there or moved all along (modules.recording), one that
+            # does not gets its place.
             from subtitld.interface import keyframe_widgets
             from subtitld.modules import keyframes
             into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
@@ -977,17 +978,19 @@ class PlayerWidget(QWidget):
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()
+            # What moves, by keys or a guide, moves as Record says (modules.recording).
+            from subtitld.modules import recording
             now = keyframes.resolved(segment, into) if keyframes.animates(segment) else segment
             x, y = appearance.offset(now)
             if (x, y) != (0.0, 0.0) or appearance.offset_moves(segment):
                 # Moved off its place already (modules.appearance): its
                 # offset follows the pointer, its margins stay.
-                appearance.set_offset(segment, x + delta.x() / video.width() * 100,
-                                      y + delta.y() / video.height() * 100, into)
+                recording.set_offset(segment, x + delta.x() / video.width() * 100,
+                                     y + delta.y() / video.height() * 100, into, safe)
             else:
                 place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
                                                   delta.x() / video.width(), delta.y() / video.height(), safe)
-                subtitle_position.set_margins(segment, place, into)
+                recording.set_margins(segment, place, into, safe)
             session.set_unsaved(True)
             return True
         return False

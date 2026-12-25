@@ -62,6 +62,10 @@ The preview draws it frame by frame at the size it shows it (`timed`,
 this computer, its render is drawn instead. Its render, for an export and
 the layers above, is its frames in its box (`video_patches`).
 
+**Blur** ('subtitld/blur') blurs or pixelates the picture under the
+layer, the video and every video layer below, over the layer's area (modules.video_layer_blur: its settings, and
+how FFmpeg makes it in one pass). It reads the picture, so it is never live.
+
 **Live**: a pile whose effects switched on are all of LIVE (they read no
 picture and are quick to draw) is drawn by the preview itself, straight
 from its settings (`live_image`), so a change shows at once; its render is
@@ -417,6 +421,11 @@ def light(effect_id, settings, key=False):
     its digest (`'image'`), not carried; for a render key (`key`), a Video's
     file by its content's fingerprint only, not where it is on this
     computer; any other effect's as they are."""
+    if key and effect_id == BLUR:
+        # As it is made: settings it no longer has are left out ('area'), and
+        # 'made' tells it from the renders made when it had them.
+        from subtitld.modules import video_layer_blur
+        return dict(video_layer_blur.blur_settings(settings), made=2)
     if effect_id == VIDEO and key and isinstance(settings, dict):
         return {name: value for name, value in settings.items() if name not in ('path', 'name')}
     if effect_id != IMAGE or not isinstance(settings, dict) or 'data' not in settings:
@@ -551,13 +560,15 @@ def with_region(effect_id, settings, region):
 
 
 def patches(effect_id, settings, width, height, first, end, region=None, rate=25.0, cancelled=lambda: False,
-            progress=lambda value: None, at=None):
+            progress=lambda value: None, at=None, frames=None):
     """[(frame, (x, y, w, h), bytes, codec)] of Subtitld's own effect
     `effect_id` for frames `first` up to `end` of a `width` x `height`
     picture; `region`, the layer's, for one drawn in it (Image, Video);
     `rate`, the frames a second a Video's file is read at. `at(frame)`,
     when given, is the settings a frame is drawn with (shapes whose keys
-    move: `shapes_at`): a picture for each different one."""
+    move: `shapes_at`): a picture for each different one. `frames`, for one
+    that reads the picture (Blur): (frames_path, mask_path, rect), the
+    frames the render wrote, their selection, and where they are cut from."""
     if effect_id in LIVE:
         if at is None:
             settings = with_region(effect_id, settings, region)
@@ -574,6 +585,11 @@ def patches(effect_id, settings, width, height, first, end, region=None, rate=25
             out.append((frame, (0, 0, int(width), int(height)), made[marker], 'png'))
             progress((number + 1) / max(1, end - first))
         return out
+    if effect_id == BLUR:
+        from subtitld.modules import video_layer_blur
+        frames_path, mask_path, rect = frames
+        return video_layer_blur.patches(settings, frames_path, mask_path, rect, height, first, end - first,
+                                        cancelled, progress)
     if effect_id == VIDEO:
         return video_patches(with_region(effect_id, settings, region), width, height, first, end, rate, cancelled,
                              progress)
@@ -666,6 +682,7 @@ def video_frames(cue, steps, into, width, height, rate):
     return out
 
 
+BLUR = 'subtitld/blur'
 LIVE = (FILL, SHAPES, IMAGE)
 _previewing = {}
 
@@ -735,6 +752,7 @@ def live_image(steps, width, height, frames=None):
 
 def effects():
     """Subtitld's own effects (video_layer_effects.Effect), in the order they are offered."""
+    from subtitld.modules import video_layer_blur
     from subtitld.modules.video_layer_effects import Effect
     from subtitld.interface.translation import _
     return [Effect(id=FILL, name=_('video_layer.effect.fill'), needs_region=False, builtin=True,
@@ -744,4 +762,6 @@ def effects():
             Effect(id=IMAGE, name=_('video_layer.effect.image'), needs_region=False, builtin=True,
                    reads_picture=False),
             Effect(id=VIDEO, name=_('video_layer.effect.video'), needs_region=False, builtin=True,
-                   reads_picture=False)]
+                   reads_picture=False),
+            Effect(id=BLUR, name=_('video_layer.effect.blur'), needs_region=True, builtin=True,
+                   reads_picture=True, selection=True, settings=video_layer_blur.fields())]

@@ -298,6 +298,9 @@ class EffectPile(QWidget):
                 length = float(settings.get('duration') or 0) or None
         elif effect_id == video_layer_builtin.FILL:
             settings = video_layer_builtin.fill_settings({})
+        elif effect_id == video_layer_builtin.BLUR:
+            from subtitld.modules import video_layer_blur
+            settings = video_layer_blur.blur_settings({})
         elif effect_id == video_layer_builtin.SHAPES:
             settings = {'shapes': [video_layer_builtin.new_shape()]}
         else:

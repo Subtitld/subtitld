@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGroupBox, 
 
 from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, session, timeline_style
+from subtitld.modules import history, keyframes, recording, session, timeline_style
 
 # Curve colours, a property each in the order the cue animates them: the
 # amber of Subtitld's update badges, then calm tints that sit by its blue-grey.
@@ -65,6 +65,27 @@ GRAB = 7.0                     # how near a key or handle the mouse takes it
 RULER = 22                     # the time ruler's height, where the timeline has it
 SCALE = 50                     # the value scale's width, along the left
 PANEL_RADIUS = 4.0             # as Subtitld's groups
+
+
+# Record's light, on (modules.recording).
+RECORD_COLOR = '#f5c518'
+
+
+def record_icon(on, ratio=1.0):
+    """A round light: filled yellow while recording, an outline when not."""
+    size = 16
+    from PySide6.QtGui import QPixmap
+    pixmap = QPixmap(int(size * ratio), int(size * ratio))
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    color = QColor(RECORD_COLOR if on else '#9fb3c4')
+    painter.setPen(QPen(color, 1.5))
+    painter.setBrush(color if on else Qt.NoBrush)
+    painter.drawEllipse(QRectF(3, 3, size - 6, size - 6))
+    painter.end()
+    return QIcon(pixmap)
 
 
 def graphable(path):
@@ -677,6 +698,15 @@ class AnimationDialog(utils.SimpleDialog):
         self.play_shortcut = QShortcut(QKeySequence(Qt.Key_Space), self)
         self.play_shortcut.activated.connect(self.play_button.toggle)
         self._show_play()
+        # Record: a drag on the preview keys what moves at the playhead, or
+        # moves it all along (modules.recording). The app's, not the cue's.
+        self.record_button = QPushButton()
+        self.record_button.setObjectName('animation_record')
+        self.record_button.setCheckable(True)
+        self.record_button.setChecked(recording.recording())
+        self.record_button.toggled.connect(self._set_recording)
+        tools.addWidget(self.record_button)
+        self._show_record()
         self.frame_button = QPushButton(_('keyframes.frame_all'))
         self.frame_button.setObjectName('animation_frame_all')
         self.frame_button.clicked.connect(self.graph.frame_all)
@@ -901,6 +931,19 @@ class AnimationDialog(utils.SimpleDialog):
         self.play_button.setIcon(theme.icon('pause_icon.svg' if on else 'play_icon.svg'))
         self.play_button.setText(_('keyframes.pause' if on else 'keyframes.play'))
         self.play_button.setToolTip(_('keyframes.play_tip'))
+
+    def _set_recording(self, on):
+        recording.set_recording(on)
+        self._show_record()
+
+    def _show_record(self):
+        on = self.record_button.isChecked()
+        self.record_button.setIcon(record_icon(on, self.devicePixelRatioF()))
+        self.record_button.setText(_('keyframes.record'))
+        self.record_button.setToolTip(_('keyframes.record_tip_on' if on else 'keyframes.record_tip_off'))
+        self.record_button.setAccessibleName(_('keyframes.record'))
+        # Yellow while on, as a recording light.
+        self.record_button.setStyleSheet(f'QPushButton#animation_record {{ color: {RECORD_COLOR}; }}' if on else '')
 
     def _host_buttons(self):
         """The main window's play button follows."""

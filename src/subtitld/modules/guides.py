@@ -151,6 +151,9 @@ def follow(cue, guide, links=None, smoothing=None, tolerance=None):
     if made is None:
         return None
     made['guide'] = str(guide.get('id') or '')
+    # Its corrections by hand stay (modules.tracking, 'adjust').
+    if previous.get('adjust'):
+        made['adjust'] = previous['adjust']
     return tracking.clean(made)
 
 

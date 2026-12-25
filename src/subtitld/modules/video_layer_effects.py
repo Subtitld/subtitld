@@ -128,6 +128,9 @@ def options(effect, settings):
             return video_layer_builtin.shapes_settings(settings)
         if effect.id == video_layer_builtin.IMAGE:
             return video_layer_builtin.image_settings(settings)
+        if effect.id == video_layer_builtin.BLUR:
+            from subtitld.modules import video_layer_blur
+            return video_layer_blur.blur_settings(settings)
         if effect.id == video_layer_builtin.VIDEO:
             from subtitld.modules import video_layer_media
             return video_layer_media.video_settings(settings)
