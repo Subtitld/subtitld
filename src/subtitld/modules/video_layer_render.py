@@ -22,6 +22,15 @@ Making one, a `Job`:
 4. Each frame's patches, the effects' in order, are one patch; they go into
    the store under the layer's render key.
 
+The frame on screen first: when the playhead is inside a layer that needs
+a render, the preview's first job is a glimpse (`Job(glimpse=frame)`): that
+frame alone, made the same way and kept as a render of its own
+(`glimpse_key`), so the preview shows it in seconds; the whole layer's
+render follows, and its glimpses go once it is made. A job whose layer
+changed while it was being made (its selection moved, a setting changed)
+is stopped at once: `Automatic` cancels it and starts on the layer as it
+is now.
+
 A layer below that has not been made stops it: the picture it would read is
 not there yet. A job can be stopped (`Job.cancel`), and nothing of a
 stopped or failed render is kept; a failed one is not tried again until
@@ -361,7 +370,13 @@ class _Hub(QObject):
 
 hub = _Hub()
 _jobs = {}       # (cue id, full) -> Job
+_drafts = {}     # cue id -> Job: a glimpse of a selection being dragged (draft())
 _failed = {}     # render key -> why it was not made: not tried again until the layer changes
+
+
+def glimpse_key(key, frame):
+    """The key a glimpse of render `key` at `frame` is kept under."""
+    return f'{key}~{int(frame)}'
 
 
 def job_for(cue, full=False):
@@ -476,7 +491,7 @@ class Job(QObject):
 
     PREPARING, EFFECT, STORING = 'preparing', 'effect', 'storing'
 
-    def __init__(self, cue, segments, video_path, fingerprint, rate, steps, full=False):
+    def __init__(self, cue, segments, video_path, fingerprint, rate, steps, full=False, glimpse=None):
         super().__init__()
         self.cue_id = str(cue.get('id') or '')
         self.cue = copy.deepcopy(dict(cue))
@@ -488,7 +503,10 @@ class Job(QObject):
         # Shapes' keys are found by its entry's uid.
         self.entries = [dict(item) for item in video_layer_chain.active(cue)]
         self.full = bool(full)
-        self.key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
+        # The render this job makes, or a glimpse of (`glimpse`, a frame: it alone).
+        self.base_key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
+        self.glimpse = None if glimpse is None or full else int(glimpse)
+        self.key = self.base_key if self.glimpse is None else glimpse_key(self.base_key, self.glimpse)
         self.store = video_layer_store.for_media(fingerprint)
         # The layers below, each where it is laid and through its mask when it
         # has one (as the preview shows them).
@@ -502,6 +520,10 @@ class Job(QObject):
         # Kept while the project still uses them; the preview render this one replaces goes.
         self.keys_in_use = set(video_layers.keys(segments, fingerprint, rate).values()) if not full else set()
         self.first, self.end = video_layers.frame_range(cue, rate)
+        if self.glimpse is not None:
+            self.glimpse = min(max(self.glimpse, self.first), max(self.first, self.end - 1))
+            self.first, self.end = self.glimpse, self.glimpse + 1
+            self.key = glimpse_key(self.base_key, self.glimpse)
         self.value, self.step = 0.0, self.PREPARING
         self.request_id = None
         self.provider = None
@@ -548,6 +570,10 @@ class Job(QObject):
             self._discard()
             self._ended.emit(False, '')
         except Exception as error:  # FFmpeg missing or failing, a full disk, an effect failing
+            if self.stopped:    # its FFmpeg killed as it was stopped
+                self._discard()
+                self._ended.emit(False, '')
+                return
             log.warning('video layers: render %s not made: %s', self.key, error)
             self._discard()
             self._ended.emit(False, str(error) or error.__class__.__name__)
@@ -612,7 +638,8 @@ class Job(QObject):
                     effect.id, options, width, height, self.first, self.first + count,
                     region=self.cue.get('region'), rate=self.rate, cancelled=lambda: self.stopped,
                     progress=lambda value, at=step_done: self._report(at + share * value, self.EFFECT),
-                    at=self._moment_of(number, effect, options))
+                    at=self._moment_of(number, effect, options),
+                    frames=(frames_path, mask_path, rect) if effect.reads_picture else None)
             else:
                 output_dir = os.path.join(self.folder, f'patches{number}')
                 os.makedirs(output_dir)
@@ -637,14 +664,21 @@ class Job(QObject):
         self._report(min(0.99, done), self.STORING)
         merged = merge(results)
         effects = '+'.join(effect.id for effect, _provider, _options in self.steps)
-        previous = None if self.full else self.store.latest(self.cue_id)
+        own = not self.full and self.glimpse is None
+        previous = self.store.latest(self.cue_id) if own else None
         self.store.begin(self.key, effects, self.rate, width, height, self.first, self.end)
         for frame, found_rect, data, codec in merged:
             self._check()
             self.store.add(self.key, frame, found_rect, data, codec)
-        self.store.finish(self.key, None if self.full else self.cue_id)
+        self.store.finish(self.key, self.cue_id if own else None)
         if previous and previous != self.key and previous not in self.keys_in_use:
             self.store.discard(previous)
+        if own:
+            # Its glimpses, and those of renders no longer in use, go.
+            for kept in self.store.keys():
+                base, glimpsed, _frame = kept.partition('~')
+                if glimpsed and (base == self.key or base not in self.keys_in_use):
+                    self.store.discard(kept)
 
     def _ask_and_wait(self, number, provider, params, done, share):
         """Ask the add-on (on the GUI thread, where its provider lives) and wait for its patches.json."""
@@ -708,6 +742,8 @@ class Job(QObject):
             shutil.rmtree(self.folder, ignore_errors=True)
         if _jobs.get((self.cue_id, self.full)) is self:
             del _jobs[(self.cue_id, self.full)]
+        if _drafts.get(self.cue_id) is self:
+            del _drafts[self.cue_id]
         _states.clear()
         if made:
             self.value = 1.0
@@ -717,6 +753,8 @@ class Job(QObject):
             _failed[self.key] = message
         self.finished.emit(made, message)
         hub.changed.emit(self.cue_id)
+        # The next render the preview needs starts now, not at the next tick.
+        automatic.poke()
 
     def cancel(self):
         """Stop it; nothing of it is kept."""
@@ -744,9 +782,10 @@ def steps_of(cue):
     return steps or 'no_effect'
 
 
-def make(cue, segments=None, full=False):
-    """Start making `cue`'s render (`full`: at the video's own size); the
-    Job, or a message saying why not."""
+def make(cue, segments=None, full=False, glimpse=None):
+    """Start making `cue`'s render (`full`: at the video's own size;
+    `glimpse`: that frame alone, see above); the Job, or a message saying
+    why not."""
     segments = segments if segments is not None else session.SUBTITLE.segments
     if job_for(cue, full) is not None:
         return job_for(cue, full)
@@ -767,7 +806,7 @@ def make(cue, segments=None, full=False):
         if mask is not None and video_layer_masks.generated(mask) \
                 and state(mask, segments, fingerprint, rate, full) != READY:
             return 'below_not_made'
-    job = Job(cue, segments, path, fingerprint, rate, steps, full=full)
+    job = Job(cue, segments, path, fingerprint, rate, steps, full=full, glimpse=glimpse)
     _jobs[(job.cue_id, job.full)] = job
     _states.clear()
     job.start()
@@ -785,7 +824,79 @@ def cancel(cue):
 def cancel_all():
     """Stop every render being made (the app is closing)."""
     automatic.stop()
-    for job in list(_jobs.values()):
+    for job in list(_jobs.values()) + list(_drafts.values()):
+        job.cancel()
+
+
+def draft_cue(cue, region, now):
+    """A copy of layer `cue` with its selection set to `region` with the
+    playhead at `now`, as letting the drag go there would set it."""
+    from subtitld.interface import video_layer_region
+    copied = copy.deepcopy(dict(cue))
+    video_layer_region.set_region(copied, region, now)
+    return copied
+
+
+def draft(cue, region, now, segments=None):
+    """While a layer's selection is dragged: a glimpse of the frame at
+    `now` with the selection at `region`, made under the key the layer will
+    have once it is let go there, so the preview shows it as it is dragged
+    and at once when let go. One at a time a layer: a draft for another
+    place is stopped. The glimpse's key, or None."""
+    segments = segments if segments is not None else session.SUBTITLE.segments
+    video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+    path = video.get('filepath')
+    fingerprint = video_layers.known_fingerprint(path)
+    if not path or not fingerprint or not video_layer_chain.has_effects(cue):
+        return None
+    rate = video_layers.fps()
+    moved = draft_cue(cue, region, now)
+    frame = video_layers.frame_of(now, rate)
+    first, end = video_layers.frame_range(moved, rate)
+    if not first <= frame < end:
+        return None
+    key = glimpse_key(video_layers.render_key(moved, segments, fingerprint, rate), frame)
+    cue_id = str(cue.get('id') or '')
+    running = _drafts.get(cue_id)
+    if running is not None:
+        if running.key == key:
+            return key
+        running.cancel()
+    store = video_layer_store.for_media(fingerprint)
+    if key in _failed or (store is not None and store.ready(key)):
+        return key
+    job = _jobs.get((cue_id, False))
+    if job is not None and job.key == key:
+        return key
+    steps = steps_of(moved)
+    if isinstance(steps, str):
+        return None
+    for other in cue_kinds.below(cue, segments):
+        if video_layer_chain.has_effects(other) and state(other, segments, fingerprint, rate) != READY:
+            return None
+    job = Job(moved, segments, path, fingerprint, rate, steps, glimpse=frame)
+    if job.key != key:
+        return None
+    _drafts[cue_id] = job
+    job.start()
+    return key
+
+
+def draft_key(cue, region, now, segments=None):
+    """The key draft() makes for these, or None."""
+    segments = segments if segments is not None else session.SUBTITLE.segments
+    video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+    fingerprint = video_layers.known_fingerprint(video.get('filepath'))
+    if not fingerprint:
+        return None
+    rate = video_layers.fps()
+    moved = draft_cue(cue, region, now)
+    return glimpse_key(video_layers.render_key(moved, segments, fingerprint, rate), video_layers.frame_of(now, rate))
+
+
+def stop_draft(cue):
+    job = _drafts.get(str(cue.get('id') or '')) if isinstance(cue, dict) else None
+    if job is not None:
         job.cancel()
 
 
@@ -797,7 +908,7 @@ class Automatic(QObject):
     being made, the lowest layer that needs one (masks first, as layers are
     laid through them). One that failed waits until the layer changes."""
 
-    INTERVAL = 700
+    INTERVAL = 300
 
     def __init__(self):
         super().__init__()
@@ -815,10 +926,16 @@ class Automatic(QObject):
         if self.timer is not None:
             self.timer.stop()
 
+    def poke(self):
+        """Look again now (a layer changed, a render ended), not at the next tick."""
+        if self.timer is not None and self.timer.isActive():
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self.tick)
+
     def tick(self):
-        """Start the next render the preview needs, if none is being made; the Job, or None."""
-        if any(not full for _cue_id, full in _jobs):
-            return None
+        """Stop a render whose layer changed since it started; start the next
+        render the preview needs, if none is being made: a glimpse of the
+        frame on screen first. The Job, or None."""
         subtitle = session.SUBTITLE
         video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
         if subtitle is None or not video.get('filepath'):
@@ -829,14 +946,54 @@ class Automatic(QObject):
             return None
         segments = subtitle.segments
         rate = video_layers.fps()
+        if self._stop_changed(segments, fingerprint, rate):
+            return None
+        if any(not full for _cue_id, full in _jobs):
+            return None
+        playhead = video_layers.frame_of(subtitle.position or 0.0, rate)
         layers = sorted(cue_kinds.video_layers(segments),
                         key=lambda cue: (not cue_kinds.is_mask(cue), cue_kinds.layer_of(cue), cue['start']))
         for cue in layers:
             if state(cue, segments, fingerprint, rate) in (NOT_MADE, OUT_OF_DATE):
-                job = make(cue, segments)
+                glimpse = self._glimpse_wanted(cue, segments, fingerprint, rate, playhead)
+                drafting = _drafts.get(str(cue.get('id') or ''))
+                if drafting is not None:
+                    if glimpse is not None and drafting.key == glimpse_key(
+                            video_layers.render_key(cue, segments, fingerprint, rate), glimpse):
+                        return None     # the glimpse wanted is being made already: it pokes when made
+                    drafting.cancel()
+                job = make(cue, segments, glimpse=glimpse)
                 if isinstance(job, Job):
                     return job
         return None
+
+    @staticmethod
+    def _stop_changed(segments, fingerprint, rate):
+        """Cancel each preview render whose layer is no longer as it was made
+        from (or is gone). Whether one is still stopping."""
+        stopping = False
+        by_id = {str(cue.get('id') or ''): cue for cue in cue_kinds.video_layers(segments)}
+        for (cue_id, full), job in list(_jobs.items()):
+            if full:
+                continue
+            cue = by_id.get(cue_id)
+            if cue is None or video_layers.render_key(cue, segments, fingerprint, rate) != job.base_key:
+                job.cancel()
+                stopping = True
+        return stopping
+
+    @staticmethod
+    def _glimpse_wanted(cue, segments, fingerprint, rate, frame):
+        """The frame to make a glimpse of first: the playhead's, when it is
+        inside `cue` and its glimpse is neither made nor failed; else None."""
+        first, end = video_layers.frame_range(cue, rate)
+        if not first <= frame < end or end - first <= 1:
+            return None
+        key = glimpse_key(video_layers.render_key(cue, segments, fingerprint, rate), frame)
+        store = video_layer_store.for_media(fingerprint)
+        if key in _failed or (store is not None and store.ready(key)):
+            return None
+        return frame
 
 
 automatic = Automatic()

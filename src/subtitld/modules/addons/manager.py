@@ -94,6 +94,13 @@ def _resolve_executable(entry, exe_rel: str):
     return None
 
 
+def _copy_stamp(manifest_path: Path) -> tuple:
+    """Tells one installed copy of an add-on from another, also of the same
+    version: an install always writes a new manifest file."""
+    stat = manifest_path.stat()
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
 class AddonManager(QObject):
     """Single source of truth for registered providers.
 
@@ -110,6 +117,8 @@ class AddonManager(QObject):
     def __init__(self):
         super().__init__()
         self._providers: dict[str, Provider] = {}
+        # Which copy of each discovered add-on is registered (`_copy_stamp`).
+        self._copies: dict[str, tuple] = {}
         self._lock = threading.Lock()
         registry.ensure_seeded()
 
@@ -122,13 +131,15 @@ class AddonManager(QObject):
         pid = provider.id
         with self._lock:
             existing = self._providers.get(pid)
-            if existing is not None and existing is not provider:
-                log.info('AddonManager: replacing provider %s', pid)
-                try:
-                    existing.shutdown()
-                except Exception:
-                    log.exception('AddonManager: shutdown of replaced provider %s failed', pid)
             self._providers[pid] = provider
+        # Outside the lock too: stopping a process fails its requests, and
+        # whoever hears that may ask the manager for a provider.
+        if existing is not None and existing is not provider:
+            log.info('AddonManager: replacing provider %s', pid)
+            try:
+                existing.shutdown()
+            except Exception:
+                log.exception('AddonManager: shutdown of replaced provider %s failed', pid)
         # Emit OUTSIDE the lock — listeners may re-enter the manager
         # (e.g. call `providers_for_task`) while handling the signal.
         self.providers_changed.emit()
@@ -141,6 +152,7 @@ class AddonManager(QObject):
     def unregister(self, provider_id: str) -> None:
         with self._lock:
             provider = self._providers.pop(provider_id, None)
+            self._copies.pop(provider_id, None)
         if provider is not None:
             try:
                 provider.shutdown()
@@ -186,7 +198,9 @@ class AddonManager(QObject):
     def discover(self, addons_dir: Path | None = None) -> list[str]:
         """Scan the addons directory and register one provider per declared
         task. Returns the list of newly-registered provider ids. Idempotent —
-        skips ids that are already registered.
+        skips ids that are already registered, unless the add-on was
+        installed again since (an update): the new copy then replaces the
+        old one, whose process would go on answering until it was idle.
         """
         addons_root = Path(addons_dir) if addons_dir else Path(session.PATH_SUBTITLD_ADDONS)
         if not addons_root.exists():
@@ -206,7 +220,8 @@ class AddonManager(QObject):
                 continue
 
             addon_id = manifest.get('id') or entry.name
-            if self.get(addon_id) is not None:
+            stamp = _copy_stamp(manifest_path)
+            if self.get(addon_id) is not None and self._copies.get(addon_id) in (None, stamp):
                 log.debug('AddonManager: %s already registered, skipping', addon_id)
                 continue
 
@@ -247,6 +262,7 @@ class AddonManager(QObject):
                 continue
             provider: Provider = provider_class(addon_id, manifest, exe_path)
 
+            self._copies[addon_id] = stamp
             self.register(provider)
             registered.append(addon_id)
             log.info('AddonManager: registered add-on %s (%s)', addon_id, primary)
@@ -260,6 +276,7 @@ class AddonManager(QObject):
         with self._lock:
             providers = list(self._providers.values())
             self._providers.clear()
+            self._copies.clear()
         for provider in providers:
             try:
                 provider.shutdown()

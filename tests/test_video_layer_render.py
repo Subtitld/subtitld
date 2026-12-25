@@ -74,6 +74,7 @@ effects = video_layer_effects.available()
 check('declared in the manifest', [(e.id, e.name, e.needs_region, e.needs_audio, e.makes_mask) for e in effects],
       [('subtitld/fill', 'Fill', False, False, False), ('subtitld/shapes', 'Shapes', False, False, False),
        ('subtitld/image', 'Image', False, False, False), ('subtitld/video', 'Video', False, False, False),
+       ('subtitld/blur', 'Blur', True, False, False),
        ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
        ('mock-patch/erase', 'Erase', True, False, False), ('mock-patch/bright', 'Bright parts', True, False, True)])
 invert = video_layer_effects.get('mock-patch/invert')
@@ -306,16 +307,213 @@ check('no effect: an empty pile, and the button that adds one',
       (panel.state_label.isVisible(), len(panel.pile.sections), panel.pile.add_button.isVisible()), (False, 0, True))
 
 print('the lane')
-image = QImage(200, 20, QImage.Format_ARGB32)
 settings(low, {'every': 3})
 video_layer_render.forget_states()
-for cue, want in ((low, '#e0a040'), (fresh, None)):
-    image.fill(QColor('#000000'))
-    painter = QPainter(image)
-    timeline._paint_video_state(painter, QRectF(0, 0, 200, 20), cue)
-    painter.end()
-    color = image.pixelColor(100, 18).name()
-    check(f'{video_layer_render.state(cue)}: its line', color if want else color == '#000000', want or True)
+box = QRectF(0, 0, 200, 20)
+check('out of date: its whole box faint', [(round(clip.width()), opacity) for clip, opacity
+                                           in timeline._video_box_passes(box, low)],
+      [(204, timeline.UNMADE_OPACITY)])
+check('made: its box as ever', timeline._video_box_passes(box, fresh), timeline._PLAIN_BOX_PASS)
+
+
+class _Making:
+    value = 0.25
+
+
+real_job_for, real_state = video_layer_render.job_for, video_layer_render.state
+video_layer_render.job_for = lambda cue, full=False: _Making()
+video_layer_render.state = lambda cue, *args, **kwargs: video_layer_render.MAKING
+passes = timeline._video_box_passes(box, low)
+video_layer_render.job_for, video_layer_render.state = real_job_for, real_state
+check('being made: opaque from its start as far as the render has come, faint after',
+      [(round(clip.left()), round(clip.right()), opacity) for clip, opacity in passes],
+      [(49, 202, timeline.UNMADE_OPACITY), (-2, 49, 1.0)])
+image = QImage(200, 20, QImage.Format_ARGB32)
+image.fill(QColor('#000000'))
+painter = QPainter(image)
+timeline._paint_video_state(painter, box, low)
+painter.end()
+check('no line along it but when it failed', image.pixelColor(100, 18).name(), '#000000')
+
+print('Blur, Subtitld\'s own')
+from subtitld.modules import video_layer_blur  # noqa: E402
+blur = video_layer_effects.get(video_layer_builtin.BLUR)
+check('offered, reads the picture, works on the selection', (blur.name, blur.builtin, blur.reads_picture,
+                                                            blur.selection, [f['key'] for f in blur.settings]),
+      ('Blur', True, True, True, ['kind', 'strength', 'feather']))
+check('its settings, clamped', video_layer_effects.options(blur, {'kind': 'odd', 'area': 'odd', 'strength': 999,
+                                                                  'feather': -1}),
+      {'kind': 'blur', 'strength': 200.0, 'feather': 0.0})
+for job in list(video_layer_render._jobs.values()):
+    job.cancel()
+wait(lambda: not video_layer_render._jobs)
+blurred = cue_kinds.new_video_layer(0.0, 2.0, layer=8, effect=video_layer_builtin.BLUR, region=region)
+session.SUBTITLE.segments = cue_ids.ensure_ids([blurred])
+blurred = session.SUBTITLE.segments[0]
+settings(blurred, {'strength': 60})
+started = time.time()
+outcome, job = made(blurred)
+took = time.time() - started
+check('made', outcome, (True, ''))
+print(f'  (50 frames at the preview\'s size in {took:.2f} s)')
+width, height = video_layers.render_size(320, 180)
+inside = region_pixels = video_layer_render.region_pixels(region, width, height)
+x, y, w, h, codec, data = store.patch(job.key, 10)
+check('a patch over the selection and a margin, a WebP where FFmpeg writes one',
+      (x <= inside[0], y <= inside[1], x + w >= inside[0] + inside[2], codec),
+      (True, True, True, 'webp' if video_layer_blur.webp_encoder() else 'png'))
+image = QImage.fromData(data, codec.upper()).convertToFormat(QImage.Format_ARGB32)
+middle = image.pixelColor(inside[0] - x + inside[2] // 2, inside[1] - y + inside[3] // 2)
+corner = image.pixelColor(0, 0)
+check('solid inside, see-through outside', (middle.alpha(), corner.alpha()), (255, 0))
+source = original(10, (x, y, w, h))
+def roughness(pixels, width_, height_):
+    """How much it changes from one pixel to the next, a slope taken out (second differences)."""
+    def at(row, col, channel):
+        return pixels[(row * width_ + col) * 4 + channel]
+    return sum(abs(at(row, col - 1, channel) - 2 * at(row, col, channel) + at(row, col + 1, channel))
+               for row in range(height_ // 3, 2 * height_ // 3) for col in range(width_ // 3, 2 * width_ // 3)
+               for channel in range(3))
+rgba = image.convertToFormat(QImage.Format_RGBA8888)
+check('smoother than the picture there', roughness(bytes(rgba.constBits())[:w * h * 4], w, h) < roughness(source, w, h) / 2,
+      True)
+settings(blurred, {'kind': 'pixelate', 'strength': 40, 'feather': 0})
+outcome, job = made(blurred)
+x, y, w, h, codec, data = store.patch(job.key, 10)
+image = QImage.fromData(data, codec.upper()).convertToFormat(QImage.Format_ARGB32)
+cx, cy = inside[0] - x + inside[2] // 2, inside[1] - y + inside[3] // 2
+check('pixelated: squares of one colour', image.pixelColor(cx, cy) == image.pixelColor(cx + 1, cy), True)
+print('Blur over the video and the layers below')
+for job in list(video_layer_render._jobs.values()):
+    job.cancel()
+wait(lambda: not video_layer_render._jobs)
+under = cue_kinds.new_video_layer(0.0, 2.0, layer=1, effect='mock-patch/invert',
+                                  region={'x': .1, 'y': .1, 'w': .2, 'h': .2})
+# A setting an earlier Blur had ('area') changes nothing.
+over = cue_kinds.new_video_layer(0.0, 2.0, layer=2, effect=video_layer_builtin.BLUR,
+                                 settings={'area': 'below', 'strength': 20, 'feather': 0})
+session.SUBTITLE.segments = cue_ids.ensure_ids([over])
+over = session.SUBTITLE.segments[0]
+
+
+def blurred_picture():
+    """(rect, its picture) of the Blur at frame 10, made now."""
+    outcome, job = made(over)
+    check('made', outcome, (True, ''))
+    x, y, w, h, codec, data = store.patch(job.key, 10)
+    return (x, y, w, h), QImage.fromData(data, codec.upper()).convertToFormat(QImage.Format_ARGB32)
+
+
+def difference(first, second, box):
+    x, y, w, h = box
+    total = 0
+    for row in range(y + h // 4, y + 3 * h // 4, 3):
+        for col in range(x + w // 4, x + 3 * w // 4, 3):
+            a, b = first.pixelColor(col, row), second.pixelColor(col, row)
+            total = max(total, abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue()))
+    return total
+
+
+rect, alone = blurred_picture()
+check('nothing below: the whole video', (rect, alone.pixelColor(width - 2, height - 2).alpha()),
+      ((0, 0, width, height), 255))
+session.SUBTITLE.segments = cue_ids.ensure_ids([under, over])
+under, over = session.SUBTITLE.segments
+video_layer_render.forget_states()
+check('the layer below made first', made(under)[0], (True, ''))
+rect, both = blurred_picture()
+inside = video_layer_render.region_pixels(under['region'], width, height)
+away = video_layer_render.region_pixels({'x': .6, 'y': .6, 'w': .2, 'h': .2}, width, height)
+check('a layer below: still the whole video', (rect, both.pixelColor(width - 2, height - 2).alpha()),
+      ((0, 0, width, height), 255))
+check('the layer below is blurred in it, the video elsewhere as it was',
+      (difference(alone, both, inside) > 40, difference(alone, both, away) < 12), (True, True))
+under['region'] = {'x': .6, 'y': .6, 'w': .2, 'h': .2}
+video_layer_render.forget_states()
+check('the layer below moved: it is out of date too', video_layer_render.state(over), video_layer_render.OUT_OF_DATE)
+made(under)
+rect, moved_picture = blurred_picture()
+check('made again: blurred where it went, not where it was',
+      (difference(alone, moved_picture, away) > 40, difference(alone, moved_picture, inside) < 12), (True, True))
+
+check('graph: pixelate scales down and back', 'flags=neighbor' in video_layer_blur.filter_graph(
+    {'kind': 'pixelate', 'strength': 20}, 100, 80, 1080), True)
+
+print('the frame on screen first, and a changed layer stopped')
+for job in list(video_layer_render._jobs.values()):
+    job.cancel()
+wait(lambda: not video_layer_render._jobs)
+quick = cue_kinds.new_video_layer(1.2, 2.0, layer=7, effect='mock-patch/invert', region=region)
+session.SUBTITLE.segments = cue_ids.ensure_ids([quick])
+quick = session.SUBTITLE.segments[0]
+session.SUBTITLE.position = 1.6
+video_layer_render.forget_states()
+auto = video_layer_render.Automatic()
+job = auto.tick()
+check('the playhead inside it: a glimpse of that frame first', (job.glimpse, job.first, job.end), (40, 40, 41))
+wait(lambda: not video_layer_render._jobs)
+glimpse = video_layer_render.glimpse_key(job.base_key, 40)
+check('the glimpse made, the layer not yet', (store.ready(glimpse), video_layer_render.state(quick)),
+      (True, video_layer_render.NOT_MADE))
+job = auto.tick()
+check('then the whole layer', (job.glimpse, job.first, job.end), (None, 30, 50))
+wait(lambda: not video_layer_render._jobs)
+check('made: its glimpses go', (store.ready(job.key), store.ready(glimpse)), (True, False))
+settings(quick, {'slow': True})
+video_layer_render.forget_states()
+slow = auto.tick()
+check('changed: a glimpse of it is being made', slow.glimpse, 40)
+quick['region'] = {'x': .3, 'y': .3, 'w': .25, 'h': .25}
+video_layer_render.forget_states()
+auto.tick()
+check('moved meanwhile: that one stopped at once', wait(lambda: slow.done, 10), True)
+settings(quick, {'slow': False})
+video_layer_render.forget_states()
+wait(lambda: not video_layer_render._jobs)
+job = auto.tick()
+check('the next one: as it is now', (job.glimpse, job.base_key == video_layers.render_key(
+    quick, session.SUBTITLE.segments, fingerprint, 25.0)), (40, True))
+wait(lambda: not video_layer_render._jobs)
+session.SUBTITLE.position = 0.0
+video_layer_render.forget_states()
+job = auto.tick()
+check('the playhead outside it: the whole layer', job.glimpse, None)
+wait(lambda: not video_layer_render._jobs)
+
+print('a selection dragged: the frame on screen made as it rests')
+from subtitld.interface import video_layer_region  # noqa: E402
+session.SUBTITLE.position = 1.6
+moved = {'x': .2, 'y': .2, 'w': .3, 'h': .3}
+key = video_layer_render.draft(quick, moved, 1.6)
+check('a draft of that frame, the layer untouched', (key.endswith('~40'), bool(video_layer_render._drafts),
+                                                    quick['region'] != moved), (True, True, True))
+check('asked again for the same place: the same one', video_layer_render.draft(quick, moved, 1.6), key)
+wait(lambda: not video_layer_render._drafts)
+check('made under the key the layer will have', store.ready(key), True)
+video_layer_region.set_region(quick, moved, 1.6)
+video_layer_render.forget_states()
+check('let go there: its glimpse is the one the layer needs', video_layer_render.glimpse_key(
+    video_layers.render_key(quick, session.SUBTITLE.segments, fingerprint, 25.0), 40), key)
+job = auto.tick()
+check('so the whole layer is made next', job.glimpse, None)
+wait(lambda: not video_layer_render._jobs)
+settings(quick, {'slow': True})
+video_layer_render.forget_states()
+first = video_layer_render.draft(quick, {'x': .1, 'y': .1, 'w': .3, 'h': .3}, 1.6)
+drafting = video_layer_render._drafts[quick['id']]
+second = video_layer_render.draft(quick, {'x': .15, 'y': .1, 'w': .3, 'h': .3}, 1.6)
+check('dragged on: the draft for the old place stopped', (first != second, wait(lambda: drafting.done, 10),
+                                                          store.ready(first)), (True, True, False))
+quick['region'] = {'x': .5, 'y': .5, 'w': .3, 'h': .3}
+video_layer_render.forget_states()
+job = auto.tick()
+check('let go somewhere else: the draft stopped, a glimpse there',
+      (wait(lambda: not video_layer_render._drafts, 10), job.glimpse if job else None), (True, 40))
+check('a stopped draft did not fail', second in video_layer_render._failed, False)
+for job in list(video_layer_render._jobs.values()):
+    job.cancel()
+wait(lambda: not video_layer_render._jobs)
+settings(quick, {'slow': False})
 
 get_manager().shutdown_all()
 print()

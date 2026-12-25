@@ -60,6 +60,7 @@ from subtitld.modules.addons.provider import (
     TASK_OCR_RECOGNIZE,
     TASK_TRANSLATE,
     TASK_TTS_SYNTHESIZE,
+    TASK_VIDEO_PATCH,
     TASK_VIDEO_TRACK,
 )
 
@@ -482,6 +483,7 @@ _TASK_LABELS: dict[str, tuple[str, str]] = {
     'ocr.recognize': ('addons_dialog.filter.task.ocr', 'addon_task_ocr.svg'),
     'media.download': ('addons_dialog.filter.task.web', 'addon_task_web.svg'),
     'video.track': ('addons_dialog.filter.task.track', 'addon_task_track.svg'),
+    'video.patch': ('addons_dialog.filter.task.effects', 'addon_task_effects.svg'),
 }
 
 
@@ -595,9 +597,9 @@ class _AddonCard(QFrame):
     6px curve at its foot), and the buttons' 1px contact line under it all.
     On the band: the name, the version (and the one an update brings) and,
     once installed, the switch. Under it the summary and a tag each for what
-    it runs on here and its licence. The footer is the dialogs' bar: remove
-    on the left, as an icon; update and open folder as icons on the right,
-    then the main action on a light slanted tab in the corner (Configure, or
+    it runs on here and its licence. The footer is the dialogs' bar: remove,
+    open folder and update as icons on the right, in that order, then the main
+    action on a light slanted tab in the corner (Configure, or
     Install for one not installed).
 
     Buttons emit signals carrying the `_Row`. The card is rebuilt from
@@ -778,16 +780,16 @@ class _AddonCard(QFrame):
             trash = self._icon_button('addon_card_remove.svg', _('addons_dialog.actions.remove'), self.remove_clicked)
             self._hover_buttons.append(trash)
             footer.layout().addWidget(trash, 0, Qt.AlignVCenter)
+            folder = self._icon_button('addon_card_folder.svg', _('addons_dialog.actions.reveal'), self.reveal_clicked)
+            self._hover_buttons.append(folder)
+            footer.layout().addWidget(folder, 0, Qt.AlignVCenter)
+        # last, so the hover buttons open to its left and it stays where it is
         if row.is_installed and row.has_update and not row.is_builtin:
             update = self._icon_button('addon_card_update.svg',
                                        f"{_('addons_dialog.actions.update')} ({row.latest_version})",
                                        self.update_clicked)
             update.setEnabled(not any_install_in_progress)
             footer.layout().addWidget(update, 0, Qt.AlignVCenter)
-        if removable:
-            folder = self._icon_button('addon_card_folder.svg', _('addons_dialog.actions.reveal'), self.reveal_clicked)
-            self._hover_buttons.append(folder)
-            footer.layout().addWidget(folder, 0, Qt.AlignVCenter)
         for button in self._hover_buttons:
             button.setVisible(False)
         tab = None
@@ -1776,7 +1778,7 @@ class AddonsPanel(QWidget):
         self._filters_popover = _FiltersPopover(self)
         self._task_combo = self._filters_popover.task.combobox
         for value in (self._TASK_ANY, TASK_TTS_SYNTHESIZE, TASK_ASR_TRANSCRIBE, TASK_AUDIO_SEPARATE, TASK_TRANSLATE,
-                      TASK_OCR_RECOGNIZE, TASK_MEDIA_DOWNLOAD, TASK_VIDEO_TRACK):
+                      TASK_OCR_RECOGNIZE, TASK_MEDIA_DOWNLOAD, TASK_VIDEO_TRACK, TASK_VIDEO_PATCH):
             self._task_combo.addItem('', value)
         self._task_combo.currentIndexChanged.connect(self._on_task_changed)
         # `userData` is the canonical lowercased tag we match against.
@@ -2430,7 +2432,7 @@ class AddonsPanel(QWidget):
 
         popover = self._filters_popover
         popover.task.setLabel(_('addons_dialog.filter.task.label'))
-        for index, key in enumerate(('any', 'tts', 'asr', 'separation', 'translate', 'ocr', 'web', 'track')):
+        for index, key in enumerate(('any', 'tts', 'asr', 'separation', 'translate', 'ocr', 'web', 'track', 'effects')):
             self._task_combo.setItemText(index, _(f'addons_dialog.filter.task.{key}'))
         # Language filter — only the "Any" entry needs translation; the rest
         # of the rows are raw BCP-47 tags. We rebuild the combobox so the
