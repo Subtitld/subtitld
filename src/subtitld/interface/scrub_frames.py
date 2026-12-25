@@ -16,6 +16,7 @@ scrub, and the scrubber takes them:
   it goes to that place, exactly, and its frame takes the copy's place.
 - Without it (being made, switched off, or no OpenCV), one player seek at
   a time: the next place is asked for once a frame of the last one comes.
+  Without OpenCV no copy is made either: nothing here would read it.
 
 The sound goes where the playhead rests, once.
 """
@@ -145,6 +146,9 @@ class Scrubber(QObject):
         if not self.media or kind == 'audio':
             self.source = None
             return
+        if not self._reads_copy():
+            self.source = None              # and none is made
+            return
         # A proxy (modules.proxy) has its copy too: its colours may be read
         # otherwise than OpenCV reads them.
         self.source = scrub_copy.ready(self.media)
@@ -152,6 +156,13 @@ class Scrubber(QObject):
             scrub_copy.ensure(self.media, done=self._made, kind=kind)
         else:
             self._decoder()             # open now: the first drag is not kept waiting
+
+    def _reads_copy(self):
+        """Whether anything here reads a scrub copy: OpenCV does (Decoder).
+        Where nothing does, none is made (set_media): it would take the
+        processor and the disk for nothing. A reader that needs no OpenCV
+        has to say so here."""
+        return cv2 is not None
 
     def _made(self, source, made):
         # On the maker's thread.
