@@ -26,6 +26,11 @@
  *   void       sv_set_log_level(level)         FFmpeg's own messages (AV_LOG_*)
  *   void       sv_blend(...)                   a premultiplied BGRA picture over another
  *   void       sv_blend_scaled(...)            the same, stretched into a rectangle
+ *   void       sv_blend_through(...)           the same, faded and through a selection
+ *   int        sv_bounds(...)                  where a selection is
+ *   int        sv_soften(...)                  a selection's edge made soft
+ *   int        sv_soften_by(...)               the same, by a Gaussian
+ *   int        sv_blur(...)                    a frame blurred or in squares, through a selection
  *   uint8_t   *sv_picture(data, size, &w, &h)  a PNG's or a WebP's pixels (sv_free)
  *   int        sv_file_tags(path, out, size)   what a file says of itself, a line each
  *   uint8_t   *sv_file_cover(path, &size)     the picture attached to it, as stored (sv_free)
@@ -1197,19 +1202,14 @@ static inline uint32_t squeeze(uint64_t v)
  * into the rectangle x, y, w, h of it, which may start and end within a
  * pixel: sampled between its four nearest pixels, and a pixel the
  * rectangle covers in part takes that part of it. */
-SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *src, int sw, int sh,
-                            int sstride, double x, double y, double w, double h)
+static void blend_through(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *src, int sw, int sh,
+                          int sstride, double x, double y, double w, double h, unsigned amount,
+                          const uint8_t *mask, int mstride)
 {
     int px0, px1, py0, py1, n;
     int32_t *left, *right;
     uint16_t *across, *cover;
 
-    if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0)
-        return;
-    if (x == (int)x && y == (int)y && w == sw && h == sh) {
-        sv_blend(dst, dw, dh, dstride, src, sw, sh, sstride, (int)x, (int)y);
-        return;
-    }
     px0 = x < 0 ? 0 : (int)x;
     py0 = y < 0 ? 0 : (int)y;
     px1 = x + w > dw ? dw : (int)(x + w) + ((x + w) > (int)(x + w));
@@ -1246,6 +1246,7 @@ SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uin
         unsigned down, tall = (unsigned)((hi > lo ? hi - lo : 0) * 256 + 0.5);
         const uint8_t *top, *bottom;
         uint8_t *o = dst + (size_t)py * dstride + (size_t)px0 * 4;
+        const uint8_t *through = mask ? mask + (size_t)py * mstride + px0 : NULL;
         int whole;
 
         if (v < 0)
@@ -1261,6 +1262,14 @@ SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uin
             uint64_t one, two, mix, keep;
             unsigned f = across[i], part = (cover[i] * tall) >> 8;
 
+            if (through) {
+                unsigned much = through[i];
+                if (!much)
+                    continue;
+                part = (part * (much + (much >> 7))) >> 8;
+            }
+            if (amount < 256)
+                part = (part * amount) >> 8;
             memcpy(&a, top + left[i], 4);
             memcpy(&b, top + right[i], 4);
             memcpy(&c, bottom + left[i], 4);
@@ -1283,6 +1292,832 @@ SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uin
     }
     free(left);
     free(across);
+}
+
+SV_API void sv_blend_scaled(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *src, int sw, int sh,
+                            int sstride, double x, double y, double w, double h)
+{
+    if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0)
+        return;
+    if (x == (int)x && y == (int)y && w == sw && h == sh) {
+        sv_blend(dst, dw, dh, dstride, src, sw, sh, sstride, (int)x, (int)y);
+        return;
+    }
+    blend_through(dst, dw, dh, dstride, src, sw, sh, sstride, x, y, w, h, 256, NULL, 0);
+}
+
+/* The same, as much of the picture as `amount` says (0 to 256: a layer
+ * that fades) and, where `mask` is given, as its selection lets through:
+ * a byte a pixel of `dst`, 0 to 255, `mstride` bytes a row (a layer laid
+ * through its mask). */
+SV_API void sv_blend_through(uint8_t *dst, int dw, int dh, int dstride, const uint8_t *src, int sw, int sh,
+                             int sstride, double x, double y, double w, double h, int amount,
+                             const uint8_t *mask, int mstride)
+{
+    if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0 || amount <= 0)
+        return;
+    if (amount >= 256 && !mask) {
+        sv_blend_scaled(dst, dw, dh, dstride, src, sw, sh, sstride, x, y, w, h);
+        return;
+    }
+    blend_through(dst, dw, dh, dstride, src, sw, sh, sstride, x, y, w, h, amount > 256 ? 256 : (unsigned)amount,
+                  mask, mstride);
+}
+
+/* -------------------------------------------------------- on the frame */
+/* Subtitld's own effects, worked out on the frame itself as it is made:
+ * a selection's soft edge, a blur, a pixelate. No picture of them is kept
+ * anywhere: a change shows on the very next frame.
+ *
+ * A blur is three box blurs, one after the other, which is a Gaussian
+ * near enough and costs the same whatever its reach. They run on 16-bit
+ * values, six bits below the byte, so that nothing is lost between them. */
+#define FINE 6
+#define MOST_REACH 4096
+#define LARGE 150000        /* pixels of a rectangle blurred: past it, speed before the last level */
+
+static int row_empty(const uint8_t *row, int n)
+{
+    int i = 0;
+    uint64_t v;
+
+    for (; i + 8 <= n; i += 8) {
+        memcpy(&v, row + i, 8);
+        if (v)
+            return 0;
+    }
+    for (; i < n; i++)
+        if (row[i])
+            return 0;
+    return 1;
+}
+
+/* Where a selection (`grey`, a byte a pixel) is other than nothing: x, y,
+ * w, h into `out`. 0 when it is nothing anywhere. */
+SV_API int sv_bounds(const uint8_t *grey, int width, int height, int stride, int *out)
+{
+    int x0 = width, x1 = -1, y0 = -1, y1 = -1;
+
+    for (int y = 0; y < height; y++) {
+        const uint8_t *row = grey + (size_t)y * stride;
+        int first = 0, last = width - 1;
+
+        if (row_empty(row, width))
+            continue;
+        while (!row[first])
+            first++;
+        while (!row[last])
+            last--;
+        if (y0 < 0)
+            y0 = y;
+        y1 = y;
+        if (first < x0)
+            x0 = first;
+        if (last > x1)
+            x1 = last;
+    }
+    if (y0 < 0) {
+        out[0] = out[1] = out[2] = out[3] = 0;
+        return 0;
+    }
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = x1 - x0 + 1;
+    out[3] = y1 - y0 + 1;
+    return 1;
+}
+
+/* A box blur along the rows of `in` (w by h, c values a pixel) into
+ * `out`: the 2r+1 values around each, and `alpha` (of 256) of the one
+ * beyond them at each end, so that its reach need not be a whole number
+ * of pixels; the edges held. The sums are whole numbers, exact; a box is
+ * weighed in floats, which lose nothing that shows (a value is 14 bits). */
+static void box_across(const uint16_t *in, uint16_t *out, int w, int h, int c, int r, unsigned alpha)
+{
+    float whole = (float)(2 * r + 1) + alpha / 128.0f, each = 1.0f / whole, ends = alpha / 256.0f / whole;
+    /* From `inner` to `outer`, nothing a pixel takes is past an edge. */
+    int inner = r + 1 < w ? r + 1 : w, outer = w - r - 1;
+
+    for (int y = 0; y < h; y++) {
+        const uint16_t *a = in + (size_t)y * w * c;
+        uint16_t *o = out + (size_t)y * w * c;
+
+        for (int k = 0; k < c; k++) {
+            uint32_t sum = 0;
+            int x = 0;
+
+            for (int i = -r; i <= r; i++)
+                sum += a[(size_t)(i < 0 ? 0 : i >= w ? w - 1 : i) * c + k];
+            while (x < w) {
+                if (x == inner && outer > x) {
+                    const uint16_t *last = a + (size_t)(x - r - 1) * c + k, *gone = last + c;
+                    const uint16_t *next = a + (size_t)(x + r + 1) * c + k;
+                    uint16_t *put = o + (size_t)x * c + k;
+
+                    for (; x < outer; x++, last += c, gone += c, next += c, put += c) {
+                        *put = (uint16_t)((float)sum * each + (float)((uint32_t)*next + *last) * ends + 0.5f);
+                        sum += *next;
+                        sum -= *gone;
+                    }
+                    continue;
+                }
+                {
+                    int after = x + r + 1, first = x - r, before = first - 1;
+                    uint32_t next = a[(size_t)(after >= w ? w - 1 : after) * c + k];
+                    uint32_t last = a[(size_t)(before < 0 ? 0 : before) * c + k];
+
+                    o[(size_t)x * c + k] = (uint16_t)((float)sum * each + (float)(next + last) * ends + 0.5f);
+                    sum += next;
+                    sum -= a[(size_t)(first < 0 ? 0 : first) * c + k];
+                    x++;
+                }
+            }
+        }
+    }
+}
+
+/* The same down the columns, a row at a time (`sums`: room for a row). */
+static void box_down(const uint16_t *in, uint16_t *out, int w, int h, int c, int r, unsigned alpha, uint32_t *sums)
+{
+    float whole = (float)(2 * r + 1) + alpha / 128.0f, each = 1.0f / whole, ends = alpha / 256.0f / whole;
+    size_t line = (size_t)w * c;
+
+    memset(sums, 0, line * sizeof(*sums));
+    for (int i = -r; i <= r; i++) {
+        const uint16_t *a = in + (size_t)(i < 0 ? 0 : i >= h ? h - 1 : i) * line;
+
+        for (size_t j = 0; j < line; j++)
+            sums[j] += a[j];
+    }
+    for (int y = 0; y < h; y++) {
+        int after = y + r + 1, first = y - r, before = first - 1;
+        const uint16_t *restrict next = in + (size_t)(after >= h ? h - 1 : after) * line;
+        const uint16_t *restrict last = in + (size_t)(before < 0 ? 0 : before) * line;
+        const uint16_t *restrict gone = in + (size_t)(first < 0 ? 0 : first) * line;
+        uint16_t *restrict o = out + (size_t)y * line;
+        uint32_t *restrict total = sums;
+
+        for (size_t j = 0; j < line; j++) {
+            o[j] = (uint16_t)((float)total[j] * each + (float)((uint32_t)next[j] + last[j]) * ends + 0.5f);
+            total[j] += next[j];
+            total[j] -= gone[j];
+        }
+    }
+}
+
+/* Three box blurs of `a` (w by h, c values a pixel), of half-widths r[]
+ * and ends alpha[] (see box_across; both 0: none), each along the rows
+ * and down the columns; `b` and `sums` are room for them. What comes of
+ * it is in `a`. */
+static void boxes(uint16_t *a, uint16_t *b, uint32_t *sums, int w, int h, int c, const int *r,
+                  const unsigned *alpha)
+{
+    for (int pass = 0; pass < 3; pass++) {
+        if (r[pass] <= 0 && !alpha[pass])
+            continue;
+        box_across(a, b, w, h, c, r[pass], alpha[pass]);
+        box_down(b, a, w, h, c, r[pass], alpha[pass], sums);
+    }
+}
+
+/* How far three such blurs reach, in pixels. */
+static int boxes_reach(const int *r, const unsigned *alpha)
+{
+    int reach = 0;
+
+    for (int pass = 0; pass < 3; pass++)
+        reach += r[pass] + (alpha[pass] ? 1 : 0);
+    return reach;
+}
+
+/* A square root, without the maths library (Haiku has none of its own
+ * to link, and nothing else here needs one). */
+static double root(double value)
+{
+    double found = value > 1 ? value : 1;
+
+    if (!(value > 0))
+        return 0;
+    for (int i = 0; i < 60; i++) {
+        double next = (found + value / found) / 2;
+
+        if (next == found)
+            break;
+        found = next;
+    }
+    return found;
+}
+
+/* The box blur which, done three times, makes a Gaussian of `sigma`: the
+ * widest whole box that does not blur more than a third of it, and as
+ * much of the next value at each end as makes up the rest. */
+static void gauss_boxes(double sigma, int *r, unsigned *alpha)
+{
+    double each = sigma * sigma / 3, rest, room, more;
+    int radius = 0;
+    unsigned end;
+
+    while (radius < MOST_REACH && (radius + 1) * (radius + 2.0) / 3 <= each)
+        radius++;
+    rest = each * (2 * radius + 1) - radius * (radius + 1.0) * (2 * radius + 1) / 3;
+    room = 2 * ((radius + 1.0) * (radius + 1.0) - each);
+    more = room > 0 && rest > 0 ? rest / room : 0;
+    end = more >= 1 ? 255 : (unsigned)(more * 256 + 0.5);
+    if (end > 255)
+        end = 255;
+    for (int i = 0; i < 3; i++) {
+        r[i] = radius;
+        alpha[i] = end;
+    }
+}
+
+/* A selection softened where it stands: see sv_soften and sv_soften_by. */
+static int soften(uint8_t *grey, int width, int height, int stride, const int *r, const unsigned *alpha)
+{
+    int box[4], reach = boxes_reach(r, alpha), x0, y0, x1, y1, w, h;
+    uint16_t *a, *b;
+    uint32_t *sums;
+
+    if (!reach || width <= 0 || height <= 0 || !sv_bounds(grey, width, height, stride, box))
+        return 0;
+    x0 = box[0] - reach - 1 < 0 ? 0 : box[0] - reach - 1;
+    y0 = box[1] - reach - 1 < 0 ? 0 : box[1] - reach - 1;
+    x1 = box[0] + box[2] + reach + 1 > width ? width : box[0] + box[2] + reach + 1;
+    y1 = box[1] + box[3] + reach + 1 > height ? height : box[1] + box[3] + reach + 1;
+    w = x1 - x0;
+    h = y1 - y0;
+    a = malloc(sizeof(*a) * w * h);
+    b = malloc(sizeof(*b) * w * h);
+    sums = malloc(sizeof(*sums) * w);
+    if (!a || !b || !sums) {
+        free(a);
+        free(b);
+        free(sums);
+        return -1;
+    }
+    for (int y = 0; y < h; y++) {
+        const uint8_t *row = grey + (size_t)(y0 + y) * stride + x0;
+        uint16_t *o = a + (size_t)y * w;
+
+        for (int x = 0; x < w; x++)
+            o[x] = (uint16_t)(row[x] << FINE);
+    }
+    boxes(a, b, sums, w, h, 1, r, alpha);
+    for (int y = 0; y < h; y++) {
+        uint8_t *row = grey + (size_t)(y0 + y) * stride + x0;
+        const uint16_t *o = a + (size_t)y * w;
+
+        for (int x = 0; x < w; x++)
+            row[x] = (uint8_t)((o[x] + (1 << (FINE - 1))) >> FINE);
+    }
+    free(a);
+    free(b);
+    free(sums);
+    return 0;
+}
+
+/* A selection (`grey`, a byte a pixel) with its edge made soft, where it
+ * stands: three box blurs of half-widths r1, r2, r3 (0: none), the edges
+ * of the picture held. Only where the selection and the blurs' reach are
+ * is worked on. 0, or -1 with no memory for it. */
+SV_API int sv_soften(uint8_t *grey, int width, int height, int stride, int r1, int r2, int r3)
+{
+    int r[3] = {r1, r2, r3};
+    unsigned alpha[3] = {0, 0, 0};
+
+    for (int i = 0; i < 3; i++) {
+        if (r[i] < 0)
+            r[i] = 0;
+        if (r[i] > MOST_REACH)
+            r[i] = MOST_REACH;
+    }
+    return soften(grey, width, height, stride, r, alpha);
+}
+
+/* The same by a Gaussian of `sigma` pixels. */
+SV_API int sv_soften_by(uint8_t *grey, int width, int height, int stride, double sigma)
+{
+    int r[3];
+    unsigned alpha[3];
+
+    if (!(sigma > 0))
+        return 0;
+    gauss_boxes(sigma > MOST_REACH ? MOST_REACH : sigma, r, alpha);
+    return soften(grey, width, height, stride, r, alpha);
+}
+
+/* A place in a selection is counted in 65536ths of a pixel, with this
+ * many pixels added so that one left of it or above it still counts up. */
+#define PLACE_ROOM (1 << 20)
+#define PLACE_FAR 32768.0       /* pixels of the selection a pixel of the picture: past it, nothing of it shows */
+
+/* A place as counted, or -1 where it is too far to count (or no number). */
+static int64_t place_of(double place)
+{
+    if (!(place > -(PLACE_ROOM / 2) && place < PLACE_ROOM * 512.0))
+        return -1;
+    return (int64_t)((place + PLACE_ROOM) * 65536.0 + 0.5);
+}
+
+/* sv_place for a selection that is moved and sized, not turned: across,
+ * every row is alike (which two of the selection's pixels each pixel is
+ * between, worked out once), and down, a row is between two of the
+ * selection's rows, made into one first. 0, or -1 with no memory for it
+ * (nothing is written then). */
+static int place_straight(const uint8_t *from, int fw, int fh, int fstride, uint8_t *into, int stride,
+                          const double *matrix, int x, int y, int w, int h, int64_t du)
+{
+    /* `row`: a row of the selection, with nothing before its first pixel
+     * and after its last (so its pixel c is row[c + 1]), 256 times over. */
+    uint16_t *row = calloc((size_t)fw + 2, sizeof(*row)), *fx = malloc(sizeof(*fx) * w);
+    int32_t *left = malloc(sizeof(*left) * w);
+    int first = w, end = 0, low = fw + 1, high = 0;
+    int64_t u = place_of(matrix[0] * (x + 0.5) + matrix[4] + 0.5);
+
+    if (!row || !fx || !left) {
+        free(row);
+        free(fx);
+        free(left);
+        return -1;
+    }
+    for (int i = 0; i < w && u >= 0; i++, u += du) {
+        int64_t right = (u >> 16) - PLACE_ROOM;
+
+        left[i] = -1;
+        if (right < 0 || right > fw)
+            continue;
+        /* Between the selection's pixels right - 1 and right: row[right] and the next. */
+        left[i] = (int32_t)right;
+        fx[i] = (uint16_t)((u >> 8) & 255);
+        if (i < first)
+            first = i;
+        end = i + 1;
+        if (right < low)
+            low = (int)right;
+        if (right + 1 > high)
+            high = (int)right + 1;
+    }
+    if (low < 1)
+        low = 1;
+    if (high > fw)
+        high = fw;
+    for (int py = y; py < y + h && first < end; py++) {
+        int64_t v = place_of(matrix[3] * (py + 0.5) + matrix[5] + 0.5), lower;
+        const uint8_t *above, *below;
+        uint8_t *o = into + (size_t)py * stride + x;
+        unsigned fv;
+
+        if (v < 0)
+            continue;
+        lower = (v >> 16) - PLACE_ROOM;
+        if (lower < 0 || lower > fh)
+            continue;
+        fv = (unsigned)(v >> 8) & 255;
+        above = lower >= 1 ? from + (size_t)(lower - 1) * fstride : NULL;
+        below = lower < fh ? from + (size_t)lower * fstride : NULL;
+        if (above && below)
+            for (int k = low; k <= high; k++)
+                row[k] = (uint16_t)(above[k - 1] * (256 - fv) + below[k - 1] * fv);
+        else if (above)
+            for (int k = low; k <= high; k++)
+                row[k] = (uint16_t)(above[k - 1] * (256 - fv));
+        else
+            for (int k = low; k <= high; k++)
+                row[k] = (uint16_t)(below[k - 1] * fv);
+        if (du == 65536) {
+            /* Each pixel a pixel on from the last: as far between two everywhere. */
+            const uint16_t *at = row + left[first] - first;
+            unsigned f = fx[first];
+
+            for (int i = first; i < end; i++)
+                o[i] = (uint8_t)(((uint32_t)at[i] * (256 - f) + (uint32_t)at[i + 1] * f + 32768) >> 16);
+        } else {
+            for (int i = first; i < end; i++) {
+                int k = left[i];
+
+                if (k >= 0)
+                    o[i] = (uint8_t)(((uint32_t)row[k] * (256 - fx[i]) + (uint32_t)row[k + 1] * fx[i] + 32768) >> 16);
+            }
+        }
+    }
+    free(row);
+    free(fx);
+    free(left);
+    return 0;
+}
+
+/* A selection (`from`, a byte a pixel, fw by fh) carried onto a picture's
+ * own (`into`, a byte a pixel, width by height: all of it is written
+ * here). A pixel of the rectangle x, y, w, h is what the selection is at
+ * the place `matrix` takes its middle to (across: m[0] X + m[2] Y + m[4],
+ * down: m[1] X + m[3] Y + m[5], for the middle X, Y of the pixel), between
+ * the four of its pixels nearest that, and nothing past its edges: moved,
+ * sized and turned in one go. Then `amount` of it (0 to 256), inside out
+ * first where `invert` says so. Around the rectangle the picture is what
+ * nothing of the selection makes it. `bounds` (when given) gets where the
+ * picture is other than nothing: x, y, w, h. 1 when it is anything, 0
+ * when nothing, -1 for sizes that cannot be. */
+SV_API int sv_place(const uint8_t *from, int fw, int fh, int fstride, uint8_t *into, int width, int height,
+                    int stride, const double *matrix, int x, int y, int w, int h, int amount, int invert,
+                    int *bounds)
+{
+    unsigned much = amount <= 0 ? 0 : amount > 256 ? 256 : (unsigned)amount;
+    uint8_t around = invert ? (uint8_t)((255 * much + 128) >> 8) : 0;
+    double across_by = matrix[0] < 0 ? -matrix[0] : matrix[0], down_by = matrix[1] < 0 ? -matrix[1] : matrix[1];
+    int box[4] = {0, 0, 0, 0}, any;
+
+    if (width <= 0 || height <= 0 || fw <= 0 || fh <= 0)
+        return -1;
+    for (int row = 0; row < height; row++)
+        memset(into + (size_t)row * stride, around, (size_t)width);
+    if (x < 0) {
+        w += x;
+        x = 0;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    if (w > width - x)
+        w = width - x;
+    if (h > height - y)
+        h = height - y;
+    if (w <= 0 || h <= 0)
+        w = h = 0;
+    if (around)
+        for (int py = y; py < y + h; py++)
+            memset(into + (size_t)py * stride + x, 0, (size_t)w);
+    /* (a selection made so small that a pixel here is thousands of its own shows nothing) */
+    if (w > 0 && across_by < PLACE_FAR && down_by < PLACE_FAR) {
+        int64_t du = (int64_t)(matrix[0] * 65536.0 + (matrix[0] < 0 ? -0.5 : 0.5));
+        int64_t dv = (int64_t)(matrix[1] * 65536.0 + (matrix[1] < 0 ? -0.5 : 0.5));
+
+        if (matrix[1] != 0 || matrix[2] != 0
+                || place_straight(from, fw, fh, fstride, into, stride, matrix, x, y, w, h, du) < 0) {
+            for (int py = y; py < y + h; py++) {
+                /* The place of the first pixel's middle, counted from the
+                 * middle of the selection's first pixel; one more, so that
+                 * the pixel left of a place is the place's whole part. */
+                double X = x + 0.5, Y = py + 0.5;
+                int64_t u = place_of(matrix[0] * X + matrix[2] * Y + matrix[4] + 0.5);
+                int64_t v = place_of(matrix[1] * X + matrix[3] * Y + matrix[5] + 0.5);
+                uint8_t *o = into + (size_t)py * stride + x;
+
+                if (u < 0 || v < 0)
+                    continue;
+                for (int i = 0; i < w; i++, u += du, v += dv) {
+                    /* The pixel right of the place, and below it: 0 to fw, 0 to fh where any of it shows. */
+                    int64_t right = (u >> 16) - PLACE_ROOM, lower = (v >> 16) - PLACE_ROOM;
+                    unsigned fu, fv;
+
+                    if (right < 0 || right > fw || lower < 0 || lower > fh)
+                        continue;
+                    fu = (unsigned)(u >> 8) & 255;
+                    fv = (unsigned)(v >> 8) & 255;
+                    if (right >= 1 && right < fw && lower >= 1 && lower < fh) {
+                        const uint8_t *above = from + (size_t)(lower - 1) * fstride + (right - 1);
+
+                        o[i] = (uint8_t)(((above[0] * (256 - fu) + above[1] * fu) * (256 - fv)
+                                          + (above[fstride] * (256 - fu) + above[fstride + 1] * fu) * fv + 32768) >> 16);
+                    } else {
+                        unsigned corner[4] = {0, 0, 0, 0};
+
+                        if (lower >= 1) {
+                            const uint8_t *above = from + (size_t)(lower - 1) * fstride;
+
+                            if (right >= 1)
+                                corner[0] = above[right - 1];
+                            if (right < fw)
+                                corner[1] = above[right];
+                        }
+                        if (lower < fh) {
+                            const uint8_t *below = from + (size_t)lower * fstride;
+
+                            if (right >= 1)
+                                corner[2] = below[right - 1];
+                            if (right < fw)
+                                corner[3] = below[right];
+                        }
+                        o[i] = (uint8_t)(((corner[0] * (256 - fu) + corner[1] * fu) * (256 - fv)
+                                          + (corner[2] * (256 - fu) + corner[3] * fu) * fv + 32768) >> 16);
+                    }
+                }
+            }
+        }
+    }
+    if (invert || much < 256)
+        for (int py = y; py < y + h; py++) {
+            uint8_t *o = into + (size_t)py * stride + x;
+
+            for (int i = 0; i < w; i++)
+                o[i] = (uint8_t)(((invert ? 255u - o[i] : o[i]) * much + 128) >> 8);
+        }
+    if (around) {
+        /* Inside out: it is something all around the rectangle. */
+        box[2] = width;
+        box[3] = height;
+        any = 1;
+    } else if (w > 0) {
+        any = sv_bounds(into + (size_t)y * stride + x, w, h, stride, box);
+        if (any) {
+            box[0] += x;
+            box[1] += y;
+        }
+    } else
+        any = 0;
+    if (bounds)
+        memcpy(bounds, box, sizeof(box));
+    return any;
+}
+
+/* How much of an effect shows at a pixel, 0 to 256: `amount` of it, and
+ * of that as much as the selection lets through there. */
+static inline unsigned shows(unsigned amount, const uint8_t *through, int at)
+{
+    unsigned much;
+
+    if (!through)
+        return amount;
+    much = through[at];
+    return (amount * (much + (much >> 7))) >> 8;
+}
+
+#define HALVES 0x0080008000800080ULL
+
+/* The picture in squares `side` pixels wide, each the mean of what it
+ * covers. The squares are counted from the picture's corner, so they
+ * stand still while the selection moves over them. */
+static void pixelate(uint8_t *pixels, int width, int height, int stride, const uint8_t *mask, int mstride,
+                     int x, int y, int w, int h, int side, unsigned amount)
+{
+    for (int by = y / side * side; by < y + h; by += side) {
+        int bottom = by + side > height ? height : by + side;
+        int py0 = by < y ? y : by, py1 = bottom > y + h ? y + h : bottom;
+
+        for (int bx = x / side * side; bx < x + w; bx += side) {
+            int right = bx + side > width ? width : bx + side;
+            int px0 = bx < x ? x : bx, px1 = right > x + w ? x + w : right;
+            uint32_t sum[3] = {0, 0, 0}, count = (uint32_t)(right - bx) * (uint32_t)(bottom - by), mean[3];
+
+            if (mask) {
+                int any = 0;
+
+                for (int py = py0; py < py1 && !any; py++)
+                    any = !row_empty(mask + (size_t)py * mstride + px0, px1 - px0);
+                if (!any)
+                    continue;
+            }
+            for (int py = by; py < bottom; py++) {
+                const uint8_t *p = pixels + (size_t)py * stride + (size_t)bx * 4;
+
+                for (int px = bx; px < right; px++, p += 4) {
+                    sum[0] += p[0];
+                    sum[1] += p[1];
+                    sum[2] += p[2];
+                }
+            }
+            for (int c = 0; c < 3; c++)
+                mean[c] = (sum[c] + count / 2) / count;
+            for (int py = py0; py < py1; py++) {
+                uint8_t *o = pixels + (size_t)py * stride + (size_t)px0 * 4;
+                const uint8_t *through = mask ? mask + (size_t)py * mstride : NULL;
+
+                for (int px = px0; px < px1; px++, o += 4) {
+                    unsigned much = shows(amount, through, px);
+
+                    if (!much)
+                        continue;
+                    for (int c = 0; c < 3; c++)
+                        o[c] = (uint8_t)((o[c] * (256 - much) + mean[c] * much + 128) >> 8);
+                }
+            }
+        }
+    }
+}
+
+/* Row `want` of the smaller picture (`small`, rw a row) spread along the
+ * `w` pixels of the rectangle, each between the two of the row nearest it
+ * (`left`, and how far between them, `fx`): one of the two rows kept in
+ * `wide` (which of the smaller picture's each holds: `held`), made if it
+ * is not there, in the room of the one that is not `other`. */
+static const uint64_t *across(uint64_t *wide, int *held, int want, int other, const uint32_t *small, int rw,
+                              const int32_t *left, const uint16_t *fx, int w)
+{
+    int slot = held[0] == want ? 0 : held[1] == want ? 1 : -1;
+
+    if (slot < 0) {
+        const uint32_t *row = small + (size_t)want * rw;
+        uint64_t *o;
+
+        slot = held[0] == other ? 1 : 0;
+        o = wide + (size_t)slot * w;
+        for (int i = 0; i < w; i++) {
+            unsigned f = fx[i];
+
+            o[i] = ((spread(row[left[i]]) * (256 - f) + spread(row[left[w + i]]) * f + HALVES) >> 8) & LANES;
+        }
+        held[slot] = want;
+    }
+    return wide + (size_t)slot * w;
+}
+
+/* The picture blurred by a Gaussian of `sigma` pixels. A wide blur is
+ * worked out on the picture made smaller (by 2, 4 or 8: nothing so fine
+ * is left in it to lose) and laid back between its pixels, so it costs
+ * less the wider it is. The smaller picture's pixels are counted from the
+ * picture's corner: they stand still while the selection moves. Past the
+ * picture's edges it goes on as it is at them. */
+static int blur(uint8_t *pixels, int width, int height, int stride, const uint8_t *mask, int mstride,
+                int x, int y, int w, int h, double sigma, unsigned amount)
+{
+    /* Smaller by so much that the blur left to do there still reaches
+     * two of its pixels: laid back, it is the Gaussian to a level or two.
+     * A large rectangle goes a step further (one of its pixels), a few
+     * levels off on fine stripes at worst and half the work or less: a
+     * frame late is seen, that is not. */
+    int large = (int64_t)w * h > LARGE;
+    int by = sigma >= (large ? 8 : 16) ? 8 : sigma >= (large ? 4 : 8) ? 4 : sigma >= (large ? 2 : 4) ? 2 : 1;
+    /* Making it smaller and laying it back blur a little themselves. */
+    double rest = sigma * sigma - (by > 1 ? by * by / 4.0 : 0.0);
+    int r[3], reach, gx0, gy0, rw, rh;
+    unsigned alpha[3];
+    uint16_t *a, *b, *fx;
+    uint32_t *sums, *small;
+    uint64_t *wide;
+    int32_t *left;
+    int held[2] = {-1, -1};
+
+    gauss_boxes(root(rest > 0.01 ? rest : 0.01) / by, r, alpha);
+    reach = boxes_reach(r, alpha) + 1;
+    gx0 = x / by - 1 - reach;
+    gy0 = y / by - 1 - reach;
+    rw = (x + w - 1) / by + 2 + reach - gx0;
+    rh = (y + h - 1) / by + 2 + reach - gy0;
+    a = malloc(sizeof(*a) * 3 * rw * rh);
+    b = malloc(sizeof(*b) * 3 * rw * rh);
+    sums = malloc(sizeof(*sums) * 3 * rw);
+    left = malloc(sizeof(*left) * 2 * w);
+    fx = malloc(sizeof(*fx) * w);
+    wide = malloc(sizeof(*wide) * 2 * w);
+    if (!a || !b || !sums || !left || !fx || !wide) {
+        free(a);
+        free(b);
+        free(sums);
+        free(left);
+        free(fx);
+        free(wide);
+        return -1;
+    }
+    /* The picture, smaller. Past its edges it is as it is at them, pixel
+     * for pixel: a square that reaches over an edge takes the edge's own
+     * pixels for what is beyond. */
+    for (int gy = 0; gy < rh; gy++) {
+        int top = (gy0 + gy) * by;
+        uint16_t *o = a + (size_t)gy * rw * 3;
+
+        for (int gx = 0; gx < rw; gx++, o += 3) {
+            int first = (gx0 + gx) * by;
+            uint64_t sum = 0;
+            uint32_t p;
+
+            if (by == 1 && first >= 0 && first < width && top >= 0 && top < height) {
+                const uint8_t *one = pixels + (size_t)top * stride + (size_t)first * 4;
+
+                o[0] = (uint16_t)(one[0] << FINE);
+                o[1] = (uint16_t)(one[1] << FINE);
+                o[2] = (uint16_t)(one[2] << FINE);
+                continue;
+            }
+            if (first >= 0 && first + by <= width && top >= 0 && top + by <= height) {
+                for (int py = top; py < top + by; py++) {
+                    const uint8_t *row = pixels + (size_t)py * stride + (size_t)first * 4;
+
+                    for (int px = first; px < first + by; px++, row += 4) {
+                        memcpy(&p, row, 4);
+                        sum += spread(p);
+                    }
+                }
+            } else {
+                for (int py = top; py < top + by; py++) {
+                    const uint8_t *row = pixels + (size_t)(py < 0 ? 0 : py >= height ? height - 1 : py) * stride;
+
+                    for (int px = first; px < first + by; px++) {
+                        memcpy(&p, row + (size_t)(px < 0 ? 0 : px >= width ? width - 1 : px) * 4, 4);
+                        sum += spread(p);
+                    }
+                }
+            }
+            /* by times by of them: 1, 4, 16 or 64. */
+            for (int c = 0; c < 3; c++)
+                o[c] = (uint16_t)(((((uint32_t)(sum >> (16 * c)) & 0xFFFF) << FINE) + by * by / 2) / (by * by));
+        }
+    }
+    boxes(a, b, sums, rw, rh, 3, r, alpha);
+    /* As pixels again, a byte a colour (in `b`'s room). */
+    small = (uint32_t *)b;
+    for (size_t i = 0; i < (size_t)rw * rh; i++) {
+        const uint16_t *o = a + i * 3;
+
+        small[i] = 0xFF000000u | (uint32_t)((o[0] + (1 << (FINE - 1))) >> FINE)
+            | (uint32_t)((o[1] + (1 << (FINE - 1))) >> FINE) << 8
+            | (uint32_t)((o[2] + (1 << (FINE - 1))) >> FINE) << 16;
+    }
+    /* Laid back: each pixel between the four of the smaller picture
+     * nearest it. A row of the smaller picture is spread along the
+     * rectangle once (`across`), and each row of the rectangle is then
+     * between two of those: the smaller the picture, the more of them
+     * share a row. */
+    for (int i = 0; i < w; i++) {
+        double u = (x + i + 0.5) / by - 0.5 - gx0;
+        int whole;
+
+        if (u < 0)
+            u = 0;
+        if (u > rw - 1)
+            u = rw - 1;
+        whole = (int)u;
+        left[i] = whole;
+        left[w + i] = whole + 1 < rw ? whole + 1 : whole;
+        fx[i] = (uint16_t)((u - whole) * 256 + 0.5);
+    }
+    for (int py = y; py < y + h; py++) {
+        double v = (py + 0.5) / by - 0.5 - gy0;
+        const uint8_t *through = mask ? mask + (size_t)py * mstride + x : NULL;
+        const uint64_t *top, *bottom;
+        uint8_t *o = pixels + (size_t)py * stride + (size_t)x * 4;
+        unsigned lower;
+        int whole, below;
+
+        if (through && row_empty(through, w))
+            continue;
+        if (v < 0)
+            v = 0;
+        if (v > rh - 1)
+            v = rh - 1;
+        whole = (int)v;
+        lower = (unsigned)((v - whole) * 256 + 0.5);
+        below = whole + 1 < rh ? whole + 1 : whole;
+        top = across(wide, held, whole, below, small, rw, left, fx, w);
+        bottom = across(wide, held, below, whole, small, rw, left, fx, w);
+        for (int i = 0; i < w; i++, o += 4) {
+            unsigned much = shows(amount, through, i);
+            uint64_t mix;
+            uint32_t under;
+
+            if (!much)
+                continue;
+            mix = ((top[i] * (256 - lower) + bottom[i] * lower + HALVES) >> 8) & LANES;
+            if (much < 256) {
+                memcpy(&under, o, 4);
+                mix = ((spread(under) * (256 - much) + mix * much + HALVES) >> 8) & LANES;
+            }
+            under = squeeze(mix) | 0xFF000000u;
+            memcpy(o, &under, 4);
+        }
+    }
+    free(a);
+    free(b);
+    free(sums);
+    free(left);
+    free(fx);
+    free(wide);
+    return 0;
+}
+
+/* The rectangle x, y, w, h of a frame (BGRA, opaque) blurred (`kind` 0:
+ * a Gaussian of `strength` pixels) or made into squares (`kind` 1, each
+ * `strength` pixels wide), where it stands: as much of it as `amount`
+ * says (0 to 256) and, where `mask` is given, as its selection lets
+ * through (a byte a pixel of the frame, 0 to 255, `mstride` a row). What
+ * is around the rectangle is read, never written. 0, or -1 with no
+ * memory for it. */
+SV_API int sv_blur(uint8_t *pixels, int width, int height, int stride, const uint8_t *mask, int mstride,
+                   int x, int y, int w, int h, int kind, double strength, int amount)
+{
+    if (x < 0) {
+        w += x;
+        x = 0;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    if (w > width - x)
+        w = width - x;
+    if (h > height - y)
+        h = height - y;
+    if (w <= 0 || h <= 0 || amount <= 0 || !(strength > 0))
+        return 0;
+    if (amount > 256)
+        amount = 256;
+    if (kind == 1) {
+        int side = strength < 2 ? 2 : strength > MOST_REACH ? MOST_REACH : (int)(strength + 0.5);
+
+        pixelate(pixels, width, height, stride, mask, mstride, x, y, w, h, side, (unsigned)amount);
+        return 0;
+    }
+    return blur(pixels, width, height, stride, mask, mstride, x, y, w, h,
+                strength > MOST_REACH ? MOST_REACH : strength, (unsigned)amount);
 }
 
 /* ------------------------------------------------------------ pictures */

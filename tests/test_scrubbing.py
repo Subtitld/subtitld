@@ -455,6 +455,13 @@ scrubber.set_media(unread)
 check('  no copy is asked for', (wanted, scrubber.source), ([], None))
 scrubber.set_media(str(clip))
 check('  nor is the one made already read', (wanted, scrubber.source, scrubber.decoder), ([], None, None))
+# The video engine reads the copy itself: there it is made all the same.
+scrubber.engine, _told = True, scrubber._tell_engine
+scrubber._tell_engine = lambda: None        # (the player here is not the engine)
+scrubber.set_media(unread)
+check('  on the video engine it is asked for, OpenCV or not', wanted, [unread])
+scrubber.engine, scrubber._tell_engine = False, _told
+del wanted[:]
 scrub_frames.cv2 = _cv2
 scrubber.set_media(unread)
 check('  with OpenCV it is asked for', wanted, [unread])

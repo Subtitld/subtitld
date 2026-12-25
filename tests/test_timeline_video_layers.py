@@ -238,6 +238,77 @@ check('centred, inside a rect: both sides held alike',
 session.SUBTITLE.selected = hello
 check('a subtitle selected: nothing to edit', mouse('press', 150, 60), False)
 
+print('what a box shows')
+from PySide6.QtGui import QColor
+from subtitld.modules import guides, tracking
+SAMPLES = [[i / 10, 0.5, 0.4, 0.1, 0.1, 1.0] for i in range(41)]
+LOST = [sample[:5] + [0.0 if 1.0 <= sample[0] <= 2.0 else 1.0] for sample in SAMPLES]
+tracked = dict(guides.new_guide(0.5, 4.5, layer=1), id='g1')
+tracking.store(tracked, tracking.make('mock/steady', 0.0, [0.45, 0.35, 0.1, 0.1], 10.0, SAMPLES, links=[]))
+gapped = dict(guides.new_guide(5.0, 9.0, layer=1), id='g2')
+tracking.store(gapped, tracking.make('mock/steady', 0.0, [0.45, 0.35, 0.1, 0.1], 10.0, LOST, links=[]))
+session.SUBTITLE = Subtitle({'segments': [{'start': 1.0, 'end': 3.5, 'text': 'Hello', 'translation': 'Olá'},
+                                          dict(cue_kinds.new_video_layer(0.5, 4.5, layer=2, text=''), id='v1'),
+                                          tracked, gapped, dict(guides.new_guide(0.5, 4.5, layer=3), id='g3')],
+                             'selected': None, 'position': 9.0})
+hello, plain, tracked, gapped, untracked = session.SUBTITLE.segments
+w._apply_geometry()
+
+
+def shown(cue):
+    """The pixels of `cue`'s box, row by row (colour names)."""
+    w.update(); QTest.qWait(120)
+    image = w.grab().toImage()
+    scale = image.devicePixelRatio()
+    box = w.box_rect(cue)
+    return [[QColor(image.pixel(int(x * scale), int(y * scale))).name()
+             for x in range(int(box.left()) + 1, int(box.right()))] for y in range(int(box.top()), int(box.bottom()) + 1)]
+
+
+def yellow(name):
+    """The guide's yellow (or near it, at a dot's soft edge), not the box's own colour."""
+    colour = QColor(name)
+    return colour.red() > 200 and 120 < colour.green() < 215 and colour.blue() < 110
+
+
+def dots(row):
+    """[(first, last)] of the runs of yellow along a row of pixels."""
+    runs, start = [], None
+    for index, name in enumerate(row + ['#000000']):
+        if yellow(name) and start is None:
+            start = index
+        elif not yellow(name) and start is not None:
+            runs.append((start, index - 1)); start = None
+    return runs
+
+
+options = session.CONFIG.setdefault('translation', {}).setdefault('engine_options', {})
+options['show_translations'] = False
+without = {cue['id'] if 'id' in cue else 'hello': shown(cue) for cue in (hello, plain, tracked)}
+options['show_translations'] = True
+check('translations shown: a line under the subtitle\'s text', shown(hello) != without['hello'], True)
+check('none across a video layer', shown(plain) == without['v1'], True)
+check('none across a guide', shown(tracked) == without['g1'], True)
+options['show_translations'] = False
+
+rows = shown(tracked)
+lined = [index for index, row in enumerate(rows) if any(yellow(name) for name in row)]
+check('a guide: yellow on a few rows next to each other, no border around it',
+      (0 < len(lined) <= 4, lined[-1] - lined[0] == len(lined) - 1, 0 not in lined, len(rows) - 1 not in lined), (True,) * 4)
+runs = dots(rows[lined[len(lined) // 2]])
+check('dotted: many short runs, evenly apart', (len(runs) > 20, max(last - first for first, last in runs) <= 3,
+                                                 len({b[0] - a[0] for a, b in zip(runs, runs[1:])}) <= 2), (True,) * 3)
+check('from end to end of the box', (runs[0][0] < 8, runs[-1][1] > len(rows[0]) - 9), (True, True))
+check('no line down its sides', [sum(yellow(row[x]) for row in rows) > len(lined) for x in (0, 1, len(rows[0]) - 1)],
+      [False] * 3)
+check('a guide with no track yet: the same line', dots(shown(untracked)[lined[len(lined) // 2]]) == runs, True)
+runs = dots(shown(gapped)[lined[len(lined) // 2]])
+gaps = [(a[1], b[0]) for a, b in zip(runs, runs[1:]) if b[0] - a[1] > 12]
+width = len(rows[0])
+first, last = (gaps or [(0, 0)])[0]
+check('left out where its track is lost (a quarter to a half of it)',
+      (len(gaps), abs(first / width - 0.25) < 0.04, abs(last / width - 0.5) < 0.04), (1, True, True))
+
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS')
 sys.exit(1 if fails else 0)

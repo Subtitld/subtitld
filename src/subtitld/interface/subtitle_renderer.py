@@ -74,6 +74,17 @@ of a video takes it as it comes (KEYFRAMES_EXACT), and one of pictures,
 which cannot move, the cue's base values (KEYFRAMES_BASE). A cue whose
 keyframes move is rendered ahead a frame at a time, as an animated style's.
 
+Not all of it is the page's to draw, though. A cue's offset (its x and y)
+and how opaque it is (modules.appearance) only move and fade the picture
+its place and style draw, so the preview has that one picture rendered and
+puts the two on it as it draws it (`_carry`): a subtitle that slides, fades
+or follows a track is one layer for all its frames, in its place at every
+frame however far the playhead jumps, with nothing to wait for and nothing
+standing in at another frame's place. An export still has the page draw
+them; so does the preview for a cue its place puts across the picture's
+edge, whose picture is cut there and has not what the offset would bring
+in.
+
 A project just opened is rendered whole (render_all), to disk only, while
 the helper has nothing else to do: every cue whose layers the disk does not
 have yet, one job at a time, so playing it later reads them from disk
@@ -96,8 +107,8 @@ import statistics
 import time
 from collections import OrderedDict, deque
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRectF, QTimer, Signal, qVersion
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRect, QRectF, QTimer, Signal, qVersion
+from PySide6.QtGui import QImage, QPainter
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
 from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
@@ -123,6 +134,10 @@ SLOW = 0.05                  # a pace from which the helper is given one job a v
 SOON = 1.5                   # seconds (or SOON_PACES paces): a layer that stays, due this soon, goes before any frame
 SOON_PACES = 6
 CLOSE = 2.5                  # frames: a layer this little older (or two paces) stands in, and the frame is not asked for
+CARRIES = 32                 # pictures cut or faded for a cue moved or faded as it is drawn, kept
+# What a cue's picture is carried by as it is drawn: all a cue may animate
+# and still be one picture.
+CARRIED = (appearance.X, appearance.Y, appearance.OPACITY)
 SERIES = 2048                # moments of one subtitle remembered, before those gone from memory are let go
 SERIES_SEGMENTS = 128        # subtitles whose moments are remembered: those asked for latest
 POP = 0.15                   # seconds a piece popping in takes to appear
@@ -297,6 +312,8 @@ class SubtitleRenderer(QObject):
         self.cache = OrderedDict()      # key -> (QRectF of the stage, 0..1, or None; QImage or None)
         self.bytes = 0
         self.last = {}                  # id(segment) -> key of the layer last drawn for it
+        self.carried = {}               # id(segment) -> (x, y) of the stage that layer was moved by as it was drawn
+        self.carries = OrderedDict()    # the pictures cut or faded for that, lately (`_carry`)
         # id(segment) -> (what it looked like, {moment in ms: key}): its
         # layers at the moments asked for, which stand in for one another
         # while it looks the same (`_nearest`). The segments asked for
@@ -502,7 +519,11 @@ class SubtitleRenderer(QObject):
     def middle(self, segment):
         """The middle of the cue last drawn for `segment`, (x, y) fractions
         of the stage, or None when it is not known."""
-        return self.middles.get(self.last.get(id(segment)))
+        found = self.middles.get(self.last.get(id(segment)))
+        moved = self.carried.get(id(segment))
+        if found is None or moved is None:
+            return found
+        return (found[0] + moved[0], found[1] + moved[1])
 
     def warm_up(self):
         """Start the helper and load the style now, before the first
@@ -675,8 +696,12 @@ class SubtitleRenderer(QObject):
             into = math.floor(into * fps + 1e-6) / fps
         return keyframes.resolved(segment, max(0.0, into))
 
-    def _job(self, segment, at, style, variables, attributes):
-        """What renders `segment` at `at` seconds, keyed."""
+    def _job(self, segment, at, style, variables, attributes, carried=True):
+        """What renders `segment` at `at` seconds, keyed. In the preview a
+        cue moved by its offset or less than opaque is rendered without
+        either, and the job says what to put on its picture as it is drawn:
+        job['carry'], (x, y, opacity). `carried` False has the page draw
+        them, as an export always does."""
         segment = self._at_moment(segment, at)
         if cue_kinds.kind_of(segment) == cue_kinds.TITLE:
             return self._title_job(segment, at)
@@ -719,6 +744,13 @@ class SubtitleRenderer(QObject):
         styling = subtitld_look.css(subtitld_look.of(segment)) or None
         # How opaque and how big it is drawn (modules.appearance).
         drawn = appearance.drawn(segment)
+        carry = None
+        if drawn and carried and self.keyframes == KEYFRAMES_FRAMES:
+            carry = (drawn['x'], drawn['y'], drawn['opacity'])
+            if carry == (0.0, 0.0, 1.0):
+                carry = None
+            else:
+                drawn = dict(drawn, x=0.0, y=0.0, opacity=1.0) if drawn['scale'] != 1.0 else None
         html = (karaoke_html(pieces, default_effect) if pieces else markup.to_html(text)) if text.strip() else None
         # The text, and for a timed one its pieces as drawn (their times and effects).
         key = _digest(self._style_key, text, html if pieces else None, self.size,
@@ -731,7 +763,84 @@ class SubtitleRenderer(QObject):
         job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key}
         if template is not None:
             job['template'] = str(template)
+        if carry is not None:
+            job['carry'] = carry
         return key, job
+
+    def _picture_job(self, segment, at, style, variables, attributes):
+        """`_job` for what the preview draws: the cue's one picture when its
+        offset and opacity can be put on it afterwards, the page's own
+        drawing of them when that picture is cut by the picture's edge."""
+        key, job = self._job(segment, at, style, variables, attributes)
+        if job.get('carry') is not None:
+            layer = self.cache.get(key)
+            if layer is not None and not self._whole(layer):
+                return self._job(segment, at, style, variables, attributes, carried=False)
+        return key, job
+
+    def _whole(self, layer):
+        """Whether a layer is all of its cue: not cut by the stage's edge
+        (the page cuts at it, and a layer that reaches it may be)."""
+        rect, image = layer
+        if image is None or rect is None:
+            return True
+        return rect.left() > 0 and rect.top() > 0 and rect.right() < 1 and rect.bottom() < 1
+
+    def _carried_only(self, segment, style, variables, attributes):
+        """Whether all that moves in `segment` is put on its picture as it
+        is drawn (`_job`), so one picture does for every frame of it."""
+        if self.keyframes != KEYFRAMES_FRAMES or cue_kinds.kind_of(segment) == cue_kinds.TITLE \
+                or self._own_style(segment, style)[0].animated:
+            return False
+        moving = [path for path in keyframes.kept(segment) or {} if keyframes.registered(path)]
+        if not moving or any(path not in CARRIED for path in moving):
+            return False
+        key = self._job(segment, float(segment['start']), style, variables, attributes)[0]
+        layer = self.cache.get(key)
+        return layer is None or self._whole(layer)
+
+    def _carry(self, layer, carry):
+        """(`layer` as the cue is drawn moved by its offset and as opaque as
+        it is, (x, y) of the stage it was moved by). `carry`: (x, y in
+        percent of the picture, opacity), a job's. Moved by whole pixels of
+        the picture as rendered, so it is as sharp as the page draws it, and
+        cut at the picture's edge, as the page cuts it."""
+        rect, image = layer
+        if image is None or rect is None or self.size is None:
+            return layer, (0.0, 0.0)
+        x, y, opacity = carry
+        width, height = self.size
+        dx, dy = int(round(x / 100 * width)), int(round(y / 100 * height))
+        moved = (dx / width, dy / height)
+        memo = (id(image), dx, dy, int(round(opacity * 255)), width, height)
+        found = self.carries.get(memo)
+        if found is not None and found[0] is image:
+            self.carries.move_to_end(memo)
+            return found[1], moved
+        w, h = int(round(rect.width() * width)), int(round(rect.height() * height))
+        left, top = int(round(rect.x() * width)) + dx, int(round(rect.y() * height)) + dy
+        seen = QRect(left, top, w, h).intersected(QRect(0, 0, width, height))
+        if seen.isEmpty() or opacity <= 0 or w <= 0 or h <= 0:
+            out = (None, None)
+        else:
+            picture = image
+            if (seen.width(), seen.height()) != (w, h):
+                across, down = image.width() / w, image.height() / h
+                picture = image.copy(int(round((seen.x() - left) * across)), int(round((seen.y() - top) * down)),
+                                     max(1, int(round(seen.width() * across))), max(1, int(round(seen.height() * down))))
+            if opacity < 1:
+                faded = QImage(picture.size(), QImage.Format_ARGB32_Premultiplied)
+                faded.fill(0)
+                painter = QPainter(faded)
+                painter.setOpacity(opacity)
+                painter.drawImage(0, 0, picture)
+                painter.end()
+                picture = faded
+            out = (QRectF(seen.x() / width, seen.y() / height, seen.width() / width, seen.height() / height), picture)
+        self.carries[memo] = (image, out)
+        while len(self.carries) > CARRIES:
+            self.carries.popitem(last=False)
+        return out, moved
 
     def layers(self, segments, at, moving=False, rate=0.0):
         """[(QRectF of the stage, 0..1; QImage)] to draw for `segments`
@@ -755,7 +864,7 @@ class SubtitleRenderer(QObject):
         style, variables, attributes = self._style()
         out = []
         for segment in segments:
-            key, job = self._job(segment, at, style, variables, attributes)
+            key, job = self._picture_job(segment, at, style, variables, attributes)
             self._note(segment, at, key)
             layer = self.cache.get(key)
             if layer is not None:
@@ -780,6 +889,15 @@ class SubtitleRenderer(QObject):
                 stand_in = self.cache.get(near[1]) if near is not None else self.cache.get(self.last.get(id(segment)))
                 self.stats['stand_ins' if stand_in else 'misses'] += 1
                 layer = stand_in
+            # Where its offset has it at this moment, and as opaque: the
+            # one standing in too, which is then in its place all the same.
+            moved = None
+            if layer is not None and job.get('carry') is not None:
+                layer, moved = self._carry(layer, job['carry'])
+            if moved is None:
+                self.carried.pop(id(segment), None)
+            else:
+                self.carried[id(segment)] = moved
             if layer is not None and layer[1] is not None:
                 out.append(layer)
         self.schedule()
@@ -839,7 +957,7 @@ class SubtitleRenderer(QObject):
         ahead = min(at + self.wait * rate, max(at, end - 1 / fps)) if rate > 0 else at
         if self._animated(segment, style):
             ahead = start + math.floor((ahead - start) * fps + 1e-6) / fps      # the frame's own moment
-        key, job = self._job(segment, ahead, style, variables, attributes)
+        key, job = self._picture_job(segment, ahead, style, variables, attributes)
         self._note(segment, ahead, key)
         if key in self.cache:
             return                      # there already: the playhead comes to it
@@ -896,7 +1014,7 @@ class SubtitleRenderer(QObject):
             if start > at + AHEAD:
                 break
             is_title = cue_kinds.kind_of(segment) == cue_kinds.TITLE
-            if self._animated(segment, style):
+            if self._animated(segment, style) and not self._carried_only(segment, style, variables, attributes):
                 fps = self.frame_rate()
                 # On the cue's own grid of frames, as it is asked for.
                 number = max(0, math.floor((at - start) * fps + 1e-6))
@@ -939,7 +1057,7 @@ class SubtitleRenderer(QObject):
         wanted = sorted([(*one, True) for one in held] + [(*one, False) for one in frames], key=lambda one: one[:2])
         made = []                           # (key, job, held) of those not in memory, and their moments
         for moment, _order, segment, is_held in wanted:
-            key, job = self._job(segment, moment, style, variables, attributes)
+            key, job = self._picture_job(segment, moment, style, variables, attributes)
             self._note(segment, moment, key)
             if key not in self.cache and key not in self.loading:
                 made.append((moment, key, job, is_held))
@@ -1012,10 +1130,11 @@ class SubtitleRenderer(QObject):
                 return None
             segment = self.backlog[self.backlog_at]
             self.backlog_at += 1
-            if not cue_kinds.draws_text(segment) or self._animated(segment, style):
+            if not cue_kinds.draws_text(segment) or (self._animated(segment, style) and not self._carried_only(
+                    segment, style, variables, attributes)):
                 continue
             end = float(segment['end'])
-            self.backlog_jobs = [self._job(segment, moment, style, variables, attributes)
+            self.backlog_jobs = [self._picture_job(segment, moment, style, variables, attributes)
                                  for moment in sorted(set(self._still_moments(segment))) if moment < end]
 
     def _enqueue(self, key, job, first=False):
@@ -1094,5 +1213,6 @@ class SubtitleRenderer(QObject):
         """Stand-ins only for these segments (the subtitles now loaded)."""
         alive = {id(segment) for segment in segments}
         self.last = {k: v for k, v in self.last.items() if k in alive}
+        self.carried = {k: v for k, v in self.carried.items() if k in alive}
         self.series = OrderedDict((k, v) for k, v in self.series.items() if k in alive)
         self.passing = {k: v for k, v in self.passing.items() if k in alive}

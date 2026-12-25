@@ -271,7 +271,7 @@ def shape_tracks(cue, uid=None):
     """{(uid, index, what): path} of the shape keys `cue` holds (of pile
     entry `uid` only, when given)."""
     out = {}
-    for path in keyframes.of(cue) or {}:
+    for path in keyframes.kept(cue) or {}:
         parts = path.split('.')
         if len(parts) == 4 and parts[0] == SHAPE_KEY_ROOT and parts[2].isdigit() and parts[3] in SHAPE_KEYED \
                 and (uid is None or parts[1] == str(uid)):
@@ -322,7 +322,7 @@ def shape_key_part(cue):
     effects switched on; None when none moves."""
     from subtitld.modules import video_layer_chain
     uids = {str(item.get('uid')) for item in video_layer_chain.active(cue) if item.get('id') == SHAPES}
-    animation = keyframes.of(cue) or {}
+    animation = keyframes.kept(cue) or {}     # read, never changed
     found = {path: animation[path] for (uid, _index, _what), path in shape_tracks(cue).items() if uid in uids}
     return found or None
 
@@ -684,7 +684,37 @@ def video_frames(cue, steps, into, width, height, rate):
 
 BLUR = 'subtitld/blur'
 LIVE = (FILL, SHAPES, IMAGE)
+# Worked out by the video engine on the frame itself, as it makes it
+# (modules.video_engine.compositor.Effect): nothing is read from a render
+# and nothing kept, so a change shows on the next frame. A pile of these
+# alone is one the engine's preview needs no render for.
+ON_FRAME = (BLUR,)
 _previewing = {}
+_engine_draws = False
+
+
+def engine_draws(yes):
+    """The preview's player is the video engine and its library has the
+    frame's effects (interface.video_layer_patches.PatchPainter.for_engine
+    says so): the piles of ON_FRAME are drawn by it."""
+    global _engine_draws
+    _engine_draws = bool(yes)
+
+
+def frame_drawn(cue):
+    """Whether `cue`'s pile is one the video engine works out on the frame
+    itself: effects of ON_FRAME alone, on a layer that changes the
+    picture."""
+    from subtitld.modules import cue_kinds, video_layer_chain
+    items = video_layer_chain.active(cue)
+    return bool(items) and all(item['id'] in ON_FRAME for item in items) \
+        and not cue_kinds.is_mask(cue) and not cue_kinds.is_guide(cue)
+
+
+def on_frame(cue):
+    """Whether the preview draws `cue`'s pile on the frame itself, with no
+    render of it: one that can be (`frame_drawn`), on the video engine."""
+    return _engine_draws and frame_drawn(cue)
 
 
 def preview(uid, settings):
@@ -715,8 +745,11 @@ def live_settings(cue, previews=True, into=None):
     shapes' keys)."""
     from subtitld.modules import video_layer_chain
     out = []
+    # (`previews` may be the ones to draw with: those of a moment kept, for
+    # a thread that draws while they change.)
+    tried = previews if isinstance(previews, dict) else _previewing if previews else {}
     for item in video_layer_chain.active(cue):
-        settings = (_previewing if previews else {}).get(str(item.get('uid')), item.get('settings'))
+        settings = tried.get(str(item.get('uid')), item.get('settings'))
         settings = with_region(item['id'], light(item['id'], settings), cue.get('region'))
         out.append((item['id'], settings))
     return out if into is None else steps_at(cue, out, into)

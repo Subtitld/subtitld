@@ -20,7 +20,9 @@ library decodes AV1 without a GPU, and QMediaPlayer stays behind the
 switch. That is the Linux packages and Haiku, by their FFmpeg, and
 Windows and macOS, by the dav1d built into the library there (written and
 tried on Linux and under Wine, not yet run on either system: see M5). A
-pip install stays on QMediaPlayer.
+pip install stays on QMediaPlayer. After M5, 2026-12-25: the preview
+hands the engine a scene, and Subtitld's own effects are worked out on
+the frame (see "After M5"; not committed when this was written).
 
 It follows PERFORMANCE.md ("Should we replace the video engine?") and the
 "Later: proxies and our own playback" section of VIDEO_LAYERS_PLAN.md.
@@ -100,7 +102,9 @@ What the engine gives that patching does not:
    one the preview uses now. A frame goes to the queue only when whole.
    (As built in M2: what a frame's layers are is asked on the GUI thread,
    where they are drawn and kept as before; the pixels are put together
-   on the compositor's thread, in C.)
+   on the compositor's thread, in C. Since 2026-12-25 the preview hands
+   the engine a scene and the engine's own threads ask it: see "After
+   M5" below.)
 4. **Presenter, on the GUI thread.** A precise timer picks the queued frame
    the clock has reached and paints it. Subtitles and titles are still
    painted over it as now; they have their own renderer and cache.
@@ -692,9 +696,87 @@ What it leaves:
   and the workarounds go. Until then every preview change still has to
   work on both players, and pip has QMediaPlayer only.
 
+**After M5: the scene inside the engine, Subtitld's own effects on the
+frame.** 2026-12-25, not committed when this was written. Asked for after
+a project with a guide, a removal and a Blur through a mask that follows
+the guide played slowly and took over a second to show a change: the
+engine is to be first class, as in a video editor, on a low-end machine
+too.
+
+What was wrong was not the decoder: 25 to 33 ms a frame was Python on the
+window's thread, working out again what had not changed, and a mask or a
+setting changed had the Blur made again by FFmpeg (1.1 to 2.1 s).
+
+- **The scene.** The preview hands the engine a scene when something
+  changes (`Player.scene`, `Compositor.set_scene`); the engine asks it
+  what is on each frame (`scene.plan(number, playing, size)`) on its own
+  threads. The window's thread only shows frames. `PatchPainter.scene()`
+  makes the scene from copies of the video elements, their keys and
+  masks, and makes it again only when one of them changes.
+- **Subtitld's own effects on the frame.** Blur, pixelate, fades and soft
+  masks are worked out on the frame in C (`sv_blur`, `sv_soften`,
+  `sv_soften_by`, `sv_blend_through`, `sv_bounds`): no stored render and
+  no FFmpeg process for them in the preview. Add-ons' effects are still
+  stored renders. Exports still make their full renders with FFmpeg.
+- **Masks placed in C.** A mask that moves is drawn once as it was made
+  and softened once; each frame the library lays it where it is
+  (`sv_place`, between pixels, turned or not). One stretched more one way
+  than the other by over 8% is drawn by Qt as before. A selection with no
+  mask (the element's own rectangle) is a block softened once.
+- **A thread that plans.** `video-engine-planner` asks the scene for the
+  frames ahead; the compositor's thread only makes frames. A frame is
+  asked about by one of them, never both.
+- **The library is built with `-O3`** (the blur and the placing are loops
+  the compiler does much better with).
+- **Seen in passing.** With master's scrub copy (made only where OpenCV
+  reads it), the engine asks for the copy itself, OpenCV or not. A scrub
+  copy changed or taken away: the frames kept from the old one are not
+  shown again.
+
+That project, in the real preview (offscreen), playing 6 s and a mask
+dragged, with the machine at load 6 to 19. "Before" is the scene and the
+effects on the frame as first built that day; "now" adds the masks placed
+in C, the planner and `-O3`.
+
+| Two efficiency cores | before | now |
+|---|---|---|
+| frames shown of 180 | 180 | 180 |
+| the engine's processor time for a frame: asking the scene | 5.9 ms | 1.5 ms, on the planner |
+| the same: the Blur through its mask | 4.6 ms | 2.1 ms |
+| between frames, 95% and worst | 40 and 79 ms | 38 and 43 ms |
+| a mask dragged: on the picture in (median) | 59 ms | 42 ms |
+
+On two fast cores that other work was also using: 149 frames with 31
+passed over before, 180 and none passed over now. With the machine at
+load 57 to 82, two efficiency cores: 5 frames a second and stops of
+870 ms before, 24 a second and 95% of frames within 79 ms now. In the
+quiet runs the window's thread is never kept more than 22 to 39 ms.
+
+Checked: `tests/test_video_engine_scene.py` (95 checks; it runs itself
+again on QMediaPlayer), `tests/test_video_engine_frame_effects.py` (212,
+the library's placing against numpy's and against Qt's drawing),
+`tests/test_subtitle_carried.py`, and the 55 suites that build the
+preview. `test_video_engine_player` has two real-time checks (a slow
+drag's pictures) that trip while the machine is at load 40 and over, on
+the build before as well, and pass when it is quiet.
+
+What it leaves:
+- **A mask now moves by parts of a pixel**, where Qt put a mask that only
+  moved on whole pixels; and a soft edge at the picture's border is the
+  mask's own, not held at the border. An export still has Qt draw the
+  mask, so on a mask that moves the two differ by under a pixel.
+- **Not compiled or run on Windows, macOS or Haiku** since the new C and
+  `-O3`. No maths library is used (Haiku has none to link).
+- **Still Python a frame**: reading the keys of each element (about 1 ms
+  on an efficiency core). A subtitle's scale, rotation and margin keys
+  are still a page render a frame.
+- **Not started, to be asked first**: those subtitle keys as transforms;
+  late frames dropped, decoding at the preview's size and on the GPU;
+  exports through this compositor.
+
 Not in this plan: hardware decoding, the UI for cutting and joining,
-a Video element's sound, effects computed live from the picture, HDR tone
-mapping.
+a Video element's sound, add-ons' effects computed live from the picture
+(Subtitld's own are: see "After M5"), HDR tone mapping.
 
 ## Decisions to make
 

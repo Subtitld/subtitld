@@ -22,7 +22,9 @@ the region: each rectangle, ellipse, polygon and drawing brought in
 outlined, the selected one with handles (and a polygon's points), moved,
 resized or drawn again the same way; a press on another selects it. What
 else its SVG has is drawn, not edited. A drag is shown on the preview as it goes and kept when
-let go, one undo step.
+let go, one undo step. They are shown where they are drawn at the frame on
+screen: a layer whose placement moves (its keys, a guide it follows)
+carries its shapes with it, and they are edited there.
 
 The preview calls `paint()` from its video item's paint and `event()` from
 its viewport's event filter, before its own subtitle drag. Positions are in
@@ -124,6 +126,9 @@ class RegionEditor:
         self.video = None       # the picture's rect at the last paint
         self.drag = None        # {'mode': 'move'|'draw'|<handle>, 'origin', 'start', 'rect', 'layer'}
         self.rest = None        # QTimer: the pointer resting while a selection is dragged
+        self.frame = None       # the rect the edited shapes' picture stands at, and its turn (`_frame`)
+        self.frame_turn = 0.0
+        self.frame_pivot = QPointF()
 
     # A selection dragged: once the pointer rests this long, the frame on
     # screen is made with it there (video_layer_render.draft).
@@ -147,6 +152,32 @@ class RegionEditor:
                 if key else None
             self.preview._graphics_video_item.update()
 
+    def _carry(self):
+        """A layer drawn from what it is, not from a render (a mask that
+        is a shape or a live pile, a live pile, a pile the engine works out
+        on the frame), shows where its selection is dragged at once, on
+        every move of the pointer: the preview's painter is told
+        (`moving`). False for any other layer, which waits for a glimpse
+        (`_rested`)."""
+        from subtitld.modules import video_layer_builtin, video_layer_render
+        drag = self.drag
+        painter = getattr(self.preview, '_video_layer_patches', None)
+        if drag is None or painter is None or drag['rect'] is None or drag['layer'] not in session.SUBTITLE.segments:
+            return False
+        layer = drag['layer']
+        if cue_kinds.is_guide(layer):
+            return False
+        if cue_kinds.is_mask(layer):
+            as_it_is = not video_layer_masks.generated(layer) or video_layer_builtin.live(layer)
+        else:
+            as_it_is = video_layer_builtin.live(layer) or video_layer_builtin.on_frame(layer)
+        region = to_region(drag['rect'], self.video) if as_it_is else None
+        if region is None:
+            return False
+        painter.moving = (layer.get('id'), video_layer_render.draft_cue(layer, region, self._now()))
+        painter.changed.emit()
+        return True
+
     def _rest_later(self):
         from PySide6.QtCore import QTimer
         if self.rest is None:
@@ -164,6 +195,9 @@ class RegionEditor:
         painter = getattr(self.preview, '_video_layer_patches', None)
         if painter is not None:
             painter.draft = None
+            if getattr(painter, 'moving', None) is not None:
+                painter.moving = None
+                painter.changed.emit()
         if not keep and layer is not None:
             video_layer_render.stop_draft(layer)
 
@@ -251,7 +285,7 @@ class RegionEditor:
             return
         shapes = self._shapes_editor(layer)
         if shapes is not None:
-            self._paint_shapes(painter, shapes)
+            self._paint_shapes(painter, shapes, layer)
             return
         painter.save()
         painter.setRenderHint(painter.RenderHint.Antialiasing, False)
@@ -334,7 +368,7 @@ class RegionEditor:
         point = self.preview._point_on_item(event.position().toPoint())
         shapes = self._shapes_editor(layer)
         if shapes is not None:
-            return self._shapes_event(viewport, event, shapes, point)
+            return self._shapes_event(viewport, event, shapes, point, layer)
         drag = self.drag
         # Handles and points are found, and dragged, in the layer's own
         # unturned frame; a move goes as the pointer does.
@@ -388,7 +422,7 @@ class RegionEditor:
                 drag['rect'] = moved.translated(dx, dy)
             else:
                 drag['rect'] = resized(drag['start'], mode, point, centred(event), self.video).intersected(self.video)
-            if not mode.startswith('point'):
+            if not mode.startswith('point') and not self._carry():
                 self._rest_later()
             self.preview._graphics_video_item.update()
             return True
@@ -425,8 +459,36 @@ class RegionEditor:
         from subtitld.interface import video_layer_shapes
         return video_layer_shapes.editing(layer)
 
+    def _frame(self, layer):
+        """Where `layer`'s shapes stand at the frame on screen: they are
+        drawn on the picture, and the layer's picture is carried where the
+        layer is laid (modules.video_layer_place.transform: moved, sized
+        and turned by its keys or the guide it follows). `self.frame` is
+        the rect the whole picture stands at over the video (the video's
+        own for a layer laid where it was made), turned `self.frame_turn`
+        degrees about `self.frame_pivot`."""
+        self.frame, self.frame_turn, self.frame_pivot = QRectF(self.video), 0.0, self.video.center()
+        placed = video_layer_place.placement_at(layer, self._into(layer)) if isinstance(layer, dict) else None
+        if placed is None:
+            return
+        made, laid, turn = placed
+        across, down = laid['w'] / made['w'], laid['h'] / made['h']
+        self.frame = to_rect({'x': laid['x'] + laid['w'] / 2 - across * (made['x'] + made['w'] / 2),
+                              'y': laid['y'] + laid['h'] / 2 - down * (made['y'] + made['h'] / 2),
+                              'w': across, 'h': down}, self.video)
+        self.frame_turn, self.frame_pivot = turn, to_rect(laid, self.video).center()
+
+    def _unturned(self, point):
+        """`point` over the video in the shapes' own unturned frame."""
+        if abs(self.frame_turn) < 1e-9:
+            return point
+        angle = math.radians(-self.frame_turn)
+        dx, dy = point.x() - self.frame_pivot.x(), point.y() - self.frame_pivot.y()
+        return QPointF(self.frame_pivot.x() + dx * math.cos(angle) - dy * math.sin(angle),
+                       self.frame_pivot.y() + dx * math.sin(angle) + dy * math.cos(angle))
+
     def _box(self, shape):
-        return to_rect(shape, self.video)
+        return to_rect(shape, self.frame if self.frame is not None else self.video)
 
     def _points(self, shape, box=None):
         box = box if box is not None else self._box(shape)
@@ -452,8 +514,14 @@ class RegionEditor:
             shapes[drag['index']] = drag['shape']
         return shapes
 
-    def _paint_shapes(self, painter, editor):
+    def _paint_shapes(self, painter, editor, layer=None):
+        self._frame(layer)
         painter.save()
+        if abs(self.frame_turn) > 1e-9:
+            # Turned about the layer's middle, as its picture is laid.
+            painter.translate(self.frame_pivot)
+            painter.rotate(self.frame_turn)
+            painter.translate(-self.frame_pivot)
         painter.setRenderHint(painter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.NoBrush)
         selected = editor.selected if editor.editable(editor.selected) else -1
@@ -502,20 +570,23 @@ class RegionEditor:
         for index in reversed(range(len(shapes))):
             if index != selected and editor.editable(index) and self._path(shapes[index]).contains(point):
                 return index, 'move'
-        if self.video.contains(point):
+        if self.frame.contains(point) and (abs(self.frame_turn) > 1e-9 or self.video.contains(point)):
             return (selected if selected >= 0 else None), 'draw'
         return None, None
 
     def _shape_from(self, shape, rect):
-        """`shape` with its box at `rect` (over the picture)."""
-        width, height = self.video.width(), self.video.height()
-        rect = rect.normalized().intersected(self.video)
-        return dict(shape, x=(rect.x() - self.video.x()) / width, y=(rect.y() - self.video.y()) / height,
-                    w=max(rect.width() / width, 0.01), h=max(rect.height() / height, 0.01))
+        """`shape` with its box at `rect` (over the video, in the shapes'
+        frame: inside the picture they are drawn on)."""
+        frame = self.frame
+        rect = rect.normalized().intersected(frame)
+        return dict(shape, x=(rect.x() - frame.x()) / frame.width(), y=(rect.y() - frame.y()) / frame.height(),
+                    w=max(rect.width() / frame.width(), 0.01), h=max(rect.height() / frame.height(), 0.01))
 
-    def _shapes_event(self, viewport, event, editor, point):
+    def _shapes_event(self, viewport, event, editor, point, layer=None):
         etype = event.type()
         drag = self.drag
+        self._frame(drag['layer'] if drag is not None and drag.get('editor') is not None else layer)
+        point = self._unturned(point)
         if etype == QEvent.MouseButtonDblClick:
             return event.button() == Qt.LeftButton and self._edit_shape_point(editor, point)
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
@@ -564,20 +635,20 @@ class RegionEditor:
                 drag['shape'] = self._shape_from(shape, QRectF(drag['origin'], point))
             elif mode == 'move':
                 moved = drag['start'].translated(point - drag['origin'])
-                dx = max(self.video.left() - moved.left(), 0) - max(moved.right() - self.video.right(), 0)
-                dy = max(self.video.top() - moved.top(), 0) - max(moved.bottom() - self.video.bottom(), 0)
+                frame = self.frame
+                dx = max(frame.left() - moved.left(), 0) - max(moved.right() - frame.right(), 0)
+                dy = max(frame.top() - moved.top(), 0) - max(moved.bottom() - frame.bottom(), 0)
                 drag['shape'] = self._shape_from(shape, moved.translated(dx, dy))
             else:
                 drag['shape'] = self._shape_from(shape, resized(drag['start'], mode, point, centred(event),
-                                                                 self.video))
+                                                                 self.frame))
             editor.try_shape(drag['index'], drag['shape'])
             self.preview._graphics_video_item.update()
             return True
         if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
             self.drag = None
             shape = drag['shape']
-            small = drag['mode'] == 'draw' and (shape['w'] * self.video.width() < MIN_SIDE * self.video.width() * 2
-                                                 or shape['h'] * self.video.height() < MIN_SIDE * self.video.height() * 2)
+            small = drag['mode'] == 'draw' and (shape['w'] < MIN_SIDE * 2 or shape['h'] < MIN_SIDE * 2)
             if small or drag['layer'] not in session.SUBTITLE.segments:
                 editor.end_try()
             else:

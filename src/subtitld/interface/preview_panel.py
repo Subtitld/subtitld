@@ -83,11 +83,11 @@ class PlayerWidget(QWidget):
             widget._media_player = engine_player.Player(widget)
             widget._media_player.clock = widget._sound_clock
             widget._media_player.length = lambda: (session.VIDEO or {}).get('duration')
-            # Its frames come whole, the video layers on them: it asks what
-            # is laid over each, ahead of its time.
-            widget._media_player.layers = widget._layers_over
+            # Its frames come whole, the video layers on them. What is laid
+            # over each is worked out on the engine's own thread, from the
+            # scene asked for here when something may have changed.
+            widget._media_player.scene = widget._scene_over
             widget._media_player.frame_rate = video_layers.fps
-            widget._media_player.prepare = lambda number: widget._video_layer_patches.prepare(number)
             widget._media_player.loop_start = widget._repeat_start
             widget._audio_output = None
             QApplication.instance().aboutToQuit.connect(widget._media_player.close)
@@ -309,14 +309,19 @@ class PlayerWidget(QWidget):
                         shift = QPointF()
                         if drag is not None and drag['segment'] is showing:
                             shift = drag['delta']
-                        elif moved is not None and moved['segment'] is showing and moved['image'] is image:
+                        elif moved is not None and moved['segment'] is showing and moved['image'] is image \
+                                and moved.get('area') in (None, area):
+                            # The picture it was dropped with, where it was
+                            # then: not drawn at its new place yet. (One
+                            # moved by its offset is the same picture
+                            # somewhere else, at once.)
                             shift = moved['delta']
                         elif moved is not None:
                             outer._subtitle_moved = moved = None
                         target.translate(shift)
                         painter.drawImage(target, image)
                         outer._subtitle_hit = {'segment': showing, 'rect': target, 'video': QRectF(video_rect), 'image': image,
-                                               'shift': QPointF(shift)}
+                                               'area': QRectF(area), 'shift': QPointF(shift)}
                         if drag is not None:
                             painter.setPen(QPen(QColor('#b8cee0'), 1, Qt.DashLine))
                             painter.setBrush(Qt.NoBrush)
@@ -398,6 +403,7 @@ class PlayerWidget(QWidget):
             # The engine waits for a frame's layers: it is told when one
             # comes, and when what they are may have changed.
             widget._video_layer_patches.for_engine()
+            widget._video_layer_patches.wake = widget._media_player.poke
             widget._video_layer_patches.ready.connect(widget._media_player.nudge)
             widget._video_layer_patches.came.connect(widget._media_player.nudge)
             widget._video_layer_patches.changed.connect(widget._media_player.changed)
@@ -555,6 +561,12 @@ class PlayerWidget(QWidget):
         if device.stream is None or not device.playing:
             return None
         return device.heard_position
+
+    def _scene_over(widget):
+        """What the video layers lay over the picture, as they stand: the
+        engine's question (`Player.scene`), asked when they may have
+        changed. The engine's own thread asks it for each frame."""
+        return widget._video_layer_patches.scene()
 
     def _layers_over(widget, number, playing, size):
         """What the video layers lay over frame `number` of the picture,
@@ -1165,7 +1177,7 @@ class PlayerWidget(QWidget):
             if hit is None:
                 return False
             widget._subtitle_drag = {'segment': hit['segment'], 'origin': point, 'delta': QPointF(),
-                                     'video': hit['video'], 'image': hit['image']}
+                                     'video': hit['video'], 'image': hit['image'], 'area': hit.get('area')}
             viewport.setCursor(Qt.ClosedHandCursor)
             return True
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
@@ -1204,7 +1216,8 @@ class PlayerWidget(QWidget):
             from subtitld.interface import keyframe_widgets
             from subtitld.modules import keyframes
             into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
-            widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'delta': delta}
+            widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'area': drag.get('area'),
+                                      'delta': delta}
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()

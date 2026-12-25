@@ -6,11 +6,30 @@ into one image. It is made only once all of its layers are known and here,
 so what the preview gets is never a frame with a layer missing: until a
 frame is whole, the one before it is what there is to show.
 
-The player (player.py) says where playback is (`aim`) and what is laid
-over each frame (`offer`: a frame number's layers, or that they are still
-on their way), and takes the newest whole frame that is due (`take`).
-While playing, the frames a little ahead are made too, so each is there
-before its time.
+The player (player.py) says where playback is (`aim`) and takes the newest
+whole frame that is due (`take`). While playing, the frames a little ahead
+are made too, so each is there before its time.
+
+What is laid over a frame is asked here, not on the player's thread, of
+the scene the player hands over (`set_scene`): an object that stands for
+the video layers as they were when it was made, whose `plan(number,
+playing, size)` gives a frame's layers, or says that one is still on its
+way. The player's thread works nothing out for a frame: it hands over
+another scene when something changed, and shows what is made. The layers
+of the frames ahead are asked for on a second thread (the planner's,
+`_plan_ahead`), while this one makes frames: the two halves of a frame's
+work, what is laid on it and the laying, run side by side, each frame's
+layers there before the frame is made. A frame waiting for a layer is
+asked about again when told one came (`nudge`) and every so often; one
+that never comes is given up on after `hold_limit` seconds, and the frame
+made without it. (Without a scene the player says each frame's layers
+itself, `offer`: how it was before, kept for those who ask that way.)
+
+A layer is a picture laid on the frame (`Layer`: stretched, faded, through
+a selection) or something worked out on the frame where it stands in the
+pile (`Effect`: a blur, squares), by the library, with the other threads
+running. Nothing of an effect is kept anywhere: what it is laid with is in
+the scene, so a change to it shows on the very next frame made.
 
 A frame is known by its time in the file; its layers by its number, the
 time counted in the project's frames (modules.video_layers.frame_of), as
@@ -32,8 +51,10 @@ Two more sources of the picture under the layers (M3):
 """
 
 import ctypes
+import logging
 import math
 import threading
+import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
@@ -49,32 +70,126 @@ KEPT = AHEAD + 6
 WAIT_MS = 30
 # Frames of the scrub copy kept whole: the hand has moved on from them.
 ROUGH_KEPT = 4
+# A scene's layers still on their way are asked about again this often, in
+# seconds, when nothing has said one came.
+ASK_AGAIN = 0.05
+# While playing, the layers about to start are made ready this often.
+PREPARE_EVERY = 0.25
+# A frame waits this long for a layer, in seconds (the player's HOLD_LIMIT
+# says another: `hold_limit`).
+HOLD_LIMIT = 3.0
+# A scene's layers for a frame are asked for again once they are this old,
+# in seconds, though nothing says they changed, and the frame shown looked
+# at again as often: whatever was not told is put right within it.
+LOOK_AGAIN = 1.0
+
+log = logging.getLogger(__name__)
 FIRST_BY = 0.0005       # a frame this much after the place asked is the file's first, not the place's own
                         # (a place is rounded to the microsecond: its own frame may be a hair after it)
 
 
+class Mask:
+    """A selection the size of the frame, a byte a pixel (an Alpha8 or a
+    Grayscale8 QImage): what a layer shows through, or an effect works in.
+    Read, never written; the picture is kept with it."""
+    __slots__ = ('image', 'pixels', 'width', 'height', 'stride')
+
+    def __init__(self, image):
+        if image.format() not in (QImage.Format_Alpha8, QImage.Format_Grayscale8):
+            image = image.convertToFormat(QImage.Format_Alpha8)
+        self.image = image
+        self.pixels = library.pixels(image)
+        self.width, self.height, self.stride = image.width(), image.height(), image.bytesPerLine()
+
+
 class Layer:
     """A layer's picture as the compositor lays it: where, in 0..1 of the
-    picture, and its pixels (premultiplied). Made on the thread that owns
-    the picture; the picture is kept with it."""
-    __slots__ = ('x', 'y', 'w', 'h', 'image', 'pixels', 'width', 'height', 'stride')
+    picture, and its pixels (premultiplied); `amount` of it, 0 to 1 (a
+    layer that fades), and through `mask` (a Mask the frame's size) where
+    it has one. Made on the thread that owns the picture; the picture is
+    kept with it."""
+    __slots__ = ('x', 'y', 'w', 'h', 'image', 'pixels', 'width', 'height', 'stride', 'amount', 'mask')
 
-    def __init__(self, x, y, w, h, image):
+    def __init__(self, x, y, w, h, image, amount=1.0, mask=None):
         if image.format() != QImage.Format_ARGB32_Premultiplied:
             image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
         self.x, self.y, self.w, self.h = x, y, w, h
         self.image = image
         self.pixels = library.pixels(image)
         self.width, self.height, self.stride = image.width(), image.height(), image.bytesPerLine()
+        self.amount, self.mask = amount, mask
+
+    def lay(self, pixels, width, height, stride):
+        """Onto a frame's `pixels`; False when it was laid out for a frame
+        of another size (its mask is that frame's)."""
+        mask = self.mask
+        if mask is not None and (mask.width != width or mask.height != height):
+            return False
+        library.blend(pixels, width, height, stride, self.pixels, self.width, self.height, self.stride,
+                      self.x * width, self.y * height, self.w * width, self.h * height, self.amount,
+                      mask.pixels if mask is not None else None, mask.stride if mask is not None else 0)
+        return True
+
+
+class Effect:
+    """Something worked out on the frame itself, where it stands among the
+    layers: the frame as it is by then (the video and what is laid under)
+    blurred or made into squares (`kind`: library.BLUR or PIXELATE, of
+    `strength` pixels) inside `rect` (x, y, w, h in pixels of a frame
+    `size`), `amount` of it, through `mask` (a Mask that size) where it
+    has one."""
+    __slots__ = ('kind', 'strength', 'rect', 'size', 'amount', 'mask')
+
+    def __init__(self, kind, strength, rect, size, amount=1.0, mask=None):
+        self.kind, self.strength, self.rect, self.size = kind, strength, rect, size
+        self.amount, self.mask = amount, mask
+
+    def lay(self, pixels, width, height, stride):
+        """On a frame's `pixels`; False when it was worked out for a frame
+        of another size, or could not be done."""
+        if (width, height) != tuple(self.size):
+            return False
+        mask = self.mask
+        return library.blur(pixels, width, height, stride, self.rect, self.kind, self.strength, self.amount,
+                            mask.pixels if mask is not None else None, mask.stride if mask is not None else 0)
+
+
+def as_layer(item):
+    """What a plan has for a layer, as the compositor lays it: a Layer or
+    an Effect as it is, a Layer of (x, y, w, h, QImage)."""
+    return item if isinstance(item, (Layer, Effect)) else Layer(*item)
 
 
 class Layers:
     """What is laid over one frame: `key`, the same for the same pictures
-    in the same places; `pending` while one is still on its way."""
-    __slots__ = ('key', 'pending', 'layers')
+    in the same places; `pending` while one is still on its way. Asked of
+    a scene, also what it was asked of and when (see Compositor._planned)."""
+    __slots__ = ('key', 'pending', 'layers', 'scene', 'size', 'waits', 'since', 'forced', 'nudged', 'at')
 
     def __init__(self, key=(), pending=False, layers=()):
         self.key, self.pending, self.layers = key, pending, layers
+        self.scene = self.size = self.since = None
+        self.waits = self.forced = False
+        self.nudged, self.at = 0, 0.0
+
+
+class Bare:
+    """A scene with nothing laid over the picture."""
+    items, pending, key = (), False, ()
+
+    def plan(self, number, playing=False, size=None):
+        return self
+
+    def prepare(self, number):
+        pass
+
+
+BARE = Bare()
+
+
+class _Unread:
+    """A frame's layers that could not be asked for: on their way, as far as is known."""
+    items, pending, key = (), True, ('unread',)
 
 
 class Whole:
@@ -145,7 +260,15 @@ class Compositor:
         self.decoder = decoder
         # Called from the compositor's thread when a whole frame is made.
         self.came = came
-        self.cond = threading.Condition()
+        lock = threading.RLock()
+        self.cond = threading.Condition(lock)
+        # The planner's thread waits on this for where to ask ahead from
+        # (`ahead`), and whoever needs a frame's layers that the other
+        # thread is asking for just now waits on `planned` for them.
+        self.asking = threading.Condition(lock)
+        self.planned = threading.Condition(lock)
+        self.ahead = None               # (scene, where playback is, rate, playing): to ask ahead from
+        self.planning = set()           # frame numbers whose layers are being asked for
         self.closed = False
         self.stirred = False
         self.serial = 0
@@ -162,6 +285,15 @@ class Compositor:
         self.quick_failed = None        # the copy that could not be opened
         self.rough = {}                 # time -> Whole, the copy's
         self.missing = set()            # frame numbers whose layers were not offered
+        # What is laid over the picture, asked on this thread (`set_scene`);
+        # None: the player offers each frame's layers itself.
+        self.scene = None
+        self.nudged = 0                 # how many times something waited for was said to have come
+        self.waiting = False            # a frame waits for a layer of the scene's
+        self.hold_limit = HOLD_LIMIT
+        self.gave_up = 0                # frames made without a layer that never came
+        self.back = None                # the frame a repeated stretch starts again on
+        self.prepared_at = 0.0
         # (the place last looked at, the time of the frame showing there or
         # None while it is not decoded)
         self.due = (None, None)
@@ -172,6 +304,8 @@ class Compositor:
         self.made = 0
         self.thread = threading.Thread(target=self._run, name='video-engine-compositor', daemon=True)
         self.thread.start()
+        self.planner = threading.Thread(target=self._plan_ahead, name='video-engine-planner', daemon=True)
+        self.planner.start()
 
     # -- from the player's thread ------------------------------------------
 
@@ -190,13 +324,48 @@ class Compositor:
     def set_quick(self, path):
         """The video's scrub copy is at `path` (None: there is none)."""
         with self.cond:
-            self.quick_path = str(path) if path else None
+            path = str(path) if path else None
+            if path != self.quick_path:
+                # The frames kept from the copy before are not this one's
+                # (or there is none now): not shown for a place again.
+                self.rough.clear()
+            self.quick_path = path
             self._stir()
 
     def has_copy(self):
         """Whether quick looks are taken from a scrub copy."""
         with self.cond:
             return self.quick_path is not None and self.quick_path != self.quick_failed
+
+    def set_scene(self, scene):
+        """What is laid over the picture is `scene` from now on: asked on
+        this thread for each frame it makes (`scene.plan(number, playing,
+        size)`: an object with `items`, `pending` and `key`, or None for
+        nothing; `scene.prepare(number)` now and then while playing). The
+        same one again is nothing; another has every frame's layers asked
+        again, and the frames whose are other than they were made again."""
+        with self.cond:
+            if scene is self.scene:
+                return
+            self.scene = scene
+            self._stir()
+
+    def nudge(self):
+        """Something a frame's layers may wait for has come (a patch read,
+        a file's frame decoded): those waiting are asked about again. From
+        any thread."""
+        with self.cond:
+            self.nudged += 1
+            # Nothing is made again for it while no frame waits: playing,
+            # something comes for every frame. (One that is found to wait
+            # only after this is seen to by `_run`, which counts these.)
+            if self.scene is not None and self.waiting:
+                self._stir()
+
+    def look_back(self, number):
+        """Playback is about to go back to frame `number` (a stretch being
+        repeated; None: it is not): its layers are read ahead."""
+        self.back = number
 
     def offer(self, number, layers):
         """Frame `number`'s layers (a Layers), as they stand."""
@@ -253,17 +422,25 @@ class Compositor:
             return best, self.due[0], self.due[1]
 
     def _current(self, whole):
-        """`whole` if its layers are those now offered, else None."""
+        """`whole` if its layers are those now offered, or those the scene
+        has for it now, else None."""
         if whole is None:
             return None
         plan = self.plans.get(whole.number)
-        return whole if plan is not None and plan.key == whole.key else None
+        if plan is None or plan.key != whole.key:
+            return None
+        if self.scene is not None and (plan.scene is not self.scene or plan.size != self.size):
+            return None                 # not asked of this scene yet: it may be otherwise now
+        return whole
 
     def close(self):
         with self.cond:
             self.closed = True
             self.cond.notify_all()
+            self.asking.notify_all()
+            self.planned.notify_all()
         self.thread.join()
+        self.planner.join()
         if self.quick_decoder is not None:
             self.quick_decoder.close()
             self.quick_decoder = None
@@ -275,18 +452,38 @@ class Compositor:
     # -- on its own thread -------------------------------------------------
 
     def _run(self):
+        nudged = 0
         while True:
             with self.cond:
                 while not self.closed and not self.stirred:
-                    self.cond.wait(0.5)
+                    # A frame found to wait, when something has come since
+                    # it was last looked at (while it was being asked
+                    # about, perhaps): asked about again now.
+                    if self.waiting and self.nudged != nudged:
+                        break
+                    # A frame waiting for a layer of the scene's is asked
+                    # about again without being told to; and the frame
+                    # shown is looked at again now and then.
+                    if not self.cond.wait(ASK_AGAIN if self.waiting else LOOK_AGAIN) and self.scene is not None:
+                        break
                 if self.closed:
                     return
                 self.stirred = False
+                self.waiting = False
+                nudged = self.nudged
                 at, playing, rate, serial = self.at, self.playing, self.rate, self.serial
                 quick = self.quick and not playing
+                scene = self.scene
             if at is None or self.failed:
                 continue
             try:
+                if scene is not None:
+                    # The layers of the frames about to be made: asked for
+                    # on the planner's thread, from now, while this one
+                    # makes the frame due.
+                    with self.cond:
+                        self.ahead = (scene, at, rate, playing)
+                        self.asking.notify()
                 seconds, again = self._make(at, rate, serial, WAIT_MS, due=True, quick=quick)
                 if seconds is not None and playing:
                     step = 1.0 / self.decoder.rate if self.decoder.rate > 0 else 1.0 / rate
@@ -307,6 +504,130 @@ class Compositor:
                 self.failed = True
                 if self.came is not None:
                     self.came()
+
+    def _plan_ahead(self):
+        """The planner's thread: the layers of the frames about to be made
+        are asked for here, from where the compositor's thread last said
+        playback is, and while playing the layers about to start are made
+        ready. A scene works a frame's layers out one thread at a time,
+        so this one being ahead is what lets the other only lay them."""
+        while True:
+            with self.cond:
+                while not self.closed and self.ahead is None:
+                    self.asking.wait()
+                if self.closed:
+                    return
+                scene, at, rate, playing = self.ahead
+                self.ahead = None
+            try:
+                self._ask_ahead(scene, at, rate, playing)
+                if playing:
+                    self._prepare(scene, at, rate)
+            except Exception:               # (a scene's own failures are caught where it is asked)
+                log.exception('video engine: asking for the layers ahead')
+
+    def _prepare(self, scene, at, rate):
+        """Now and then while playing: the layers about to start, and those
+        where a repeated stretch starts again, are made ready."""
+        now = time.perf_counter()
+        if now - self.prepared_at < PREPARE_EVERY:
+            return
+        self.prepared_at = now
+        try:
+            scene.prepare(video_layers.frame_of(at, rate))
+            back = self.back
+            if back is not None:
+                with self.cond:
+                    size = self.size
+                for wanted in range(back, back + 3):
+                    scene.plan(wanted, False, size)
+        except Exception:               # what it reads went away under it: the next time
+            log.exception('video engine: making layers ready')
+
+    def _ask_ahead(self, scene, at, rate, playing):
+        """The layers of the frames about to be made are asked for now,
+        whether or not the frame due could be made: what they need (a
+        patch read, a file's frame decoded) is on its way before their
+        time, not from it. On the planner's thread; left for the next
+        place as soon as the compositor's thread says one."""
+        number = video_layers.frame_of(at, rate)
+        with self.cond:
+            size, serial = self.size, self.serial
+        last = number + (AHEAD + 2 if playing else 1)
+        for wanted in range(max(0, number - 1), last + 1):
+            with self.cond:
+                if self.closed or self.serial != serial or self.scene is not scene or self.ahead is not None:
+                    return
+            # The frame playback comes to last says how far ahead to read.
+            # (One the compositor's thread is asking for itself is left to it.)
+            found = self._planned(scene, wanted, playing and wanted == last, size, wait=False)
+            if found is not None and found.waits:
+                with self.cond:
+                    if not self.waiting:
+                        # The compositor's thread asks again soon, not when it next looks.
+                        self.waiting = True
+                        self.cond.notify_all()
+
+    def _planned(self, scene, number, ahead, size, wait=True):
+        """Frame `number`'s layers as `scene` has them for a frame `size`
+        (a Layers): asked of it, unless they were already; and again while
+        one is on its way, when told one came or every ASK_AGAIN. One that
+        does not come within `hold_limit` is given up on: the frame is made
+        without it, and with it once it comes after all. From either
+        thread: while the other is asking for this frame's, they are
+        waited for (`wait`), or None is given (the other has them soon)."""
+        with self.cond:
+            while True:
+                now = time.perf_counter()
+                held = self.plans.get(number)
+                nudged = self.nudged
+                if held is not None and held.scene is scene and held.size == size and (
+                        now - held.at < LOOK_AGAIN if not held.waits else
+                        # (one given up on is looked for less often)
+                        held.nudged == nudged and now - held.at < (1.0 if held.forced else ASK_AGAIN)):
+                    return held
+                if number not in self.planning or self.closed:
+                    break
+                if not wait:
+                    return None
+                self.planned.wait(0.1)
+            self.planning.add(number)
+        try:
+            return self._ask(scene, number, ahead, size, held, nudged, now)
+        finally:
+            with self.cond:
+                self.planning.discard(number)
+                self.planned.notify_all()
+
+    def _ask(self, scene, number, ahead, size, held, nudged, now):
+        """`_planned`, once the layers have to be asked for: with no lock
+        held, it may take a moment."""
+        try:
+            plan = scene.plan(number, ahead, size) or BARE
+        except Exception:               # what it reads went away under it: nothing, and asked again
+            log.exception('video engine: a frame\'s layers')
+            plan = _Unread
+        since = None
+        if plan.pending:
+            # How long it has waited, while it was asked about all along:
+            # a wait of some time ago is not this one.
+            going = held is not None and held.since is not None and now - held.at < (1.5 if held.forced else 0.5)
+            since = held.since if going else now
+        forced = plan.pending and now - since > self.hold_limit
+        layers = Layers(plan.key, plan.pending and not forced, tuple(as_layer(item) for item in plan.items))
+        layers.scene, layers.size, layers.waits = scene, size, plan.pending
+        layers.since, layers.forced, layers.nudged, layers.at = since, forced, nudged, now
+        with self.cond:
+            if forced and not (held is not None and held.forced):
+                self.gave_up += 1
+            self.plans[number] = layers
+            if len(self.plans) > 6 * (AHEAD + 4):
+                # Those furthest from this one are let go: what is laid over
+                # each frame is kept with it, and can be as large as the frame.
+                for old in sorted(self.plans, key=lambda value: abs(value - number), reverse=True)[
+                        :len(self.plans) - 3 * (AHEAD + 4)]:
+                    del self.plans[old]
+        return layers
 
     def _copy(self, at):
         """The scrub copy's decoder for a quick look at `at`, or None: when
@@ -337,7 +658,7 @@ class Compositor:
         """The frame showing at `at`, whole: (its time, False) once it is
         among the frames, (None, whether to ask again) when it cannot be
         made yet: not decoded (again), or its layers not all here (the
-        player says when they are)."""
+        player says when they are; a scene's are asked about again)."""
         decoder, frames = self.decoder, self.frames
         if quick:
             copy = self._copy(at)
@@ -366,24 +687,38 @@ class Compositor:
         with self.cond:
             if serial != self.serial:
                 return None, False
-            plan = self.plans.get(number)
-            if plan is None:
-                self.missing.add(number)
+            scene, size = self.scene, self.size
+        # A scene is asked here, with no lock held: it may take a moment.
+        plan = self._planned(scene, number, False, size) if scene is not None else None
+        with self.cond:
+            if serial != self.serial:
                 return None, False
+            if scene is None:
+                plan = self.plans.get(number)
+                if plan is None:
+                    self.missing.add(number)
+                    return None, False
             have = frames.get(seconds)
             if have is not None and have.key == plan.key:
+                if plan.waits:
+                    self.waiting = True     # made without a layer given up on: with it, should it come
                 return seconds, False
+            if plan.waits:
+                self.waiting = True
             if plan.pending:
                 return None, False
-            width, height = self.size
+            width, height = size
         image = QImage(width, height, QImage.Format_RGB32)
         stride = image.bytesPerLine()
         pixels = library.pixels(image)
         if decoder.frame_at(at, pixels, stride) != seconds:
             return None, True       # another size or place meanwhile
         for layer in plan.layers:
-            library.blend(pixels, width, height, stride, layer.pixels, layer.width, layer.height, layer.stride,
-                          layer.x * width, layer.y * height, layer.w * width, layer.h * height)
+            if not layer.lay(pixels, width, height, stride):
+                # Laid out for a frame of another size (or it could not be
+                # done): not a frame with something missing.
+                del pixels
+                return None, False
         del pixels
         whole = Whole(image, seconds, number, plan.key, rough)
         with self.cond:

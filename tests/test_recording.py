@@ -200,6 +200,118 @@ guides.refresh(session.SUBTITLE.segments[0], session.SUBTITLE.segments)
 check('its corrections stay', [[t, round(a, 3)] for t, a in tracking.of(follower, 'g1')['adjust']['region.x']],
       [[1.0, 0.05]])
 
+print('followed again after its size changed')
+
+
+def middles(layer, times=(0.0, 1.0, 2.0)):
+    """[(how far its middle is from the guide's across, down, its width, its height)] at `times`."""
+    out = []
+    for at in times:
+        rect = video_layer_place.region_at(layer, at)
+        out.append((round(rect['x'] + rect['w'] / 2 - (0.3 + 0.1 * at), 3), round(rect['y'] + rect['h'] / 2 - 0.5, 3),
+                    round(rect['w'], 3), round(rect['h'], 3)))
+    return out
+
+
+def follower_of(guide, region):
+    layer = cue_kinds.new_video_layer(10.0, 14.0, region=region)
+    layer['id'] = 'f2'
+    tracking.apply(layer, guides.follow(layer, guide, links=tracking.REGION_LINKS))
+    session.SUBTITLE = Subtitle(segments=[guide, layer])
+    return session.SUBTITLE.segments[1]
+
+
+guide = guides.new_guide(10.0, 14.0, layer=2)
+guide['id'] = 'g2'
+guide['tracking'] = tracking.make('test/point', 0.0, [0.25, 0.45, 0.1, 0.1], 10.0,
+                                  [[t / 10, 0.3 + 0.01 * t, 0.5, 0.1, 0.1, 1.0] for t in range(21)], links=[])
+# No selection yet (the whole picture), then one made about its middle, as a handle dragged with Alt makes it.
+whole = follower_of(guide, None)
+check('no selection: the whole picture, its middle on the guide', middles(whole), [(0.0, 0.0, 1.0, 1.0)] * 3)
+now = video_layer_place.region_at(whole, 1.0)
+video_layer_region.set_region(whole, {'x': now['x'] + 0.38, 'y': now['y'] + 0.42, 'w': 0.24, 'h': 0.16}, 11.0)
+check('a selection made about its middle: on the guide all along', middles(whole), [(0.0, 0.0, 0.24, 0.16)] * 3)
+guides.refresh_moved([whole], session.SUBTITLE.segments)
+check('followed again (the layer moved or trimmed): where it was', middles(whole), [(0.0, 0.0, 0.24, 0.16)] * 3)
+check('its corrections no longer hold what its size took: nothing left of them',
+      tracking.of(whole, 'g2').get('adjust'), {'region.x': [[1.0, 0.0]], 'region.y': [[1.0, 0.0]]})
+guides.refresh(session.SUBTITLE.segments[0], session.SUBTITLE.segments)
+check('and again: still', middles(whole), [(0.0, 0.0, 0.24, 0.16)] * 3)
+# A side dragged out: the other side stays where it is, before and after.
+sided = follower_of(guide, {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2})
+now = video_layer_place.region_at(sided, 1.0)
+video_layer_region.set_region(sided, dict(now, w=0.3), 11.0)
+check('its right side dragged out: its left side stays', middles(sided), [(0.05, 0.0, 0.3, 0.2)] * 3)
+guides.refresh_moved([sided], session.SUBTITLE.segments)
+check('followed again: its left side still', middles(sided), [(0.05, 0.0, 0.3, 0.2)] * 3)
+check('held by a correction all along', [[t, round(a, 3)] for t, a in tracking.of(sided, 'g2')['adjust']['region.x']],
+      [[0.0, 0.05]])
+# Moved off the guide by hand, then made smaller about its middle.
+moved = follower_of(guide, {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2})
+now = video_layer_place.region_at(moved, 1.0)
+video_layer_region.set_region(moved, dict(now, x=now['x'] + 0.1), 11.0)
+now = video_layer_place.region_at(moved, 2.0)
+video_layer_region.set_region(moved, {'x': now['x'] + 0.05, 'y': now['y'] + 0.05, 'w': 0.1, 'h': 0.1}, 12.0)
+before = middles(moved)
+guides.refresh_moved([moved], session.SUBTITLE.segments)
+check('two corrections at two moments, then followed again: where it was', middles(moved), before)
+check('both still at their moments', [t for t, _a in tracking.of(moved, 'g2')['adjust']['region.x']], [1.0, 2.0])
+# Nothing changed: nothing made.
+plain = follower_of(guide, {'x': 0.1, 'y': 0.1, 'w': 0.2, 'h': 0.2})
+guides.refresh_moved([plain], session.SUBTITLE.segments)
+check('its size as it was: no correction made', tracking.of(plain, 'g2').get('adjust'), None)
+
+print('a layer that draws shapes follows by its shapes')
+from subtitld.modules import video_layer_builtin, video_layer_chain  # noqa: E402
+
+
+def shapes_layer(*boxes):
+    layer = cue_kinds.new_video_layer(10.0, 14.0, effect=video_layer_builtin.SHAPES)
+    layer['id'] = 'f3'
+    entries = video_layer_chain.effects_of(layer)
+    entries[0]['settings'] = video_layer_builtin.with_shapes(
+        entries[0].get('settings') or {}, [dict(video_layer_builtin.new_shape(), x=x, y=y, w=w, h=h) for x, y, w, h in boxes])
+    video_layer_chain.set_effects(layer, entries)
+    return layer
+
+
+def shapes_middle(layer, at):
+    """Where the middle of its shapes stands on the picture `at` seconds in, less the guide's box's."""
+    rect = video_layer_place.region_at(layer, at)
+    across, down = tracking._shown_middle(layer)
+    return round(rect['x'] + across * rect['w'] - (0.3 + 0.1 * at), 3), round(rect['y'] + down * rect['h'] - 0.5, 3)
+
+
+# One shape, drawn away from the picture's middle (its own at 0.2, 0.25).
+drawn = shapes_layer((0.1, 0.2, 0.2, 0.1))
+tracking.apply(drawn, guides.follow(drawn, guide, links=tracking.REGION_LINKS))
+session.SUBTITLE = Subtitle(segments=[guide, drawn])
+drawn = session.SUBTITLE.segments[1]
+check('its shape on the guide\'s box all along, wherever it was drawn', [shapes_middle(drawn, at) for at in (0.0, 1.0, 2.0)],
+      [(0.0, 0.0)] * 3)
+check('the whole picture it is drawn on moved for that, its size kept',
+      [round(video_layer_place.region_at(drawn, 1.0)[key], 3) for key in ('x', 'y', 'w', 'h')], [0.2, 0.25, 1.0, 1.0])
+# The shape moved by hand on its own picture, then the layer made again from the guide.
+entries = video_layer_chain.effects_of(drawn)
+entries[0]['settings'] = video_layer_builtin.with_shapes(
+    entries[0]['settings'], [dict(video_layer_builtin.shapes_of(entries[0]['settings'])[0], x=0.3)])
+video_layer_chain.set_effects(drawn, entries)
+check('the shape moved by hand: that far from the box', shapes_middle(drawn, 1.0), (0.2, 0.0))
+guides.refresh_moved([drawn], session.SUBTITLE.segments)
+check('followed again: still where it was put', [shapes_middle(drawn, at) for at in (0.0, 1.0, 2.0)], [(0.2, 0.0)] * 3)
+# Two shapes: the middle of both.
+both = shapes_layer((0.0, 0.0, 0.2, 0.2), (0.4, 0.2, 0.2, 0.2))
+tracking.apply(both, guides.follow(both, guide, links=tracking.REGION_LINKS))
+check('two shapes: the middle of the two on the box', shapes_middle(both, 1.0), (0.0, 0.0))
+# A shape in the picture's middle, as a new one is: the picture's middle on the box, as before.
+new = cue_kinds.new_video_layer(10.0, 14.0, effect=video_layer_builtin.SHAPES)
+tracking.apply(new, guides.follow(new, guide, links=tracking.REGION_LINKS))
+rect = video_layer_place.region_at(new, 1.0)
+check('a new shape, in the picture\'s middle: the picture\'s middle on the box',
+      (round(rect['x'] + 0.5, 3), round(rect['y'] + 0.5, 3)), (0.4, 0.5))
+# Only a selection (no shapes): its own middle, as it was.
+check('a selection with no shapes: its own middle', tracking._shown_middle(follower), None)
+
 print('the animation dialog\'s Record')
 from subtitld.interface import animation_dialog
 recording.set_recording(True)

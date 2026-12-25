@@ -169,11 +169,11 @@ class Scrubber(QObject):
             self._decoder()             # open now: the first drag is not kept waiting
 
     def _reads_copy(self):
-        """Whether anything here reads a scrub copy: OpenCV does (Decoder).
-        Where nothing does, none is made (set_media): it would take the
-        processor and the disk for nothing. A reader that needs no OpenCV
-        has to say so here."""
-        return cv2 is not None
+        """Whether anything here reads a scrub copy: the video engine does,
+        itself (with no OpenCV), and OpenCV does (Decoder). Where nothing
+        does, none is made (set_media): it would take the processor and the
+        disk for nothing."""
+        return self.engine or cv2 is not None
 
     def _made(self, source, made):
         # On the maker's thread.

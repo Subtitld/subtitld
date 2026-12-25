@@ -182,6 +182,28 @@ def load():
         except (OSError, AttributeError) as problem:
             _state['error'] = f'{path}: {problem}'
             continue
+        try:
+            # Subtitld's own effects on the frame (a library built before
+            # them has none: `on_frame`).
+            lib.sv_blend_through.restype = None
+            lib.sv_blend_through.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                             ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                             ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                                             ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+            lib.sv_bounds.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.POINTER(ctypes.c_int)]
+            lib.sv_soften.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 6
+            lib.sv_soften_by.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_double]
+            lib.sv_blur.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_double, ctypes.c_int]
+            lib.sv_place.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.POINTER(ctypes.c_double), ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
+            _state['on_frame'] = True
+        except AttributeError:
+            _state['on_frame'] = False
         # FFmpeg's own messages stay out of the console unless debugging.
         try:
             from subtitld.modules import console
@@ -240,12 +262,89 @@ def pixels(image):
     return (ctypes.c_ubyte * memory.nbytes).from_buffer(memory)
 
 
-def blend(onto, width, height, stride, picture, picture_width, picture_height, picture_stride, x, y, w, h):
+def blend(onto, width, height, stride, picture, picture_width, picture_height, picture_stride, x, y, w, h,
+          amount=1.0, mask=None, mask_stride=0):
     """`picture` (premultiplied BGRA) over `onto` (BGRA, opaque), stretched
     into the rectangle x, y, w, h of it, in pixels, fractions allowed. Both
-    are `pixels()` or writable buffers. The other threads run meanwhile."""
-    load().sv_blend_scaled(onto, width, height, stride, picture, picture_width, picture_height, picture_stride,
-                           float(x), float(y), float(w), float(h))
+    are `pixels()` or writable buffers. `amount`, 0 to 1: how much of it
+    shows (a layer that fades); `mask`: a selection it shows through, a
+    byte a pixel of `onto`, `mask_stride` a row (a layer laid through its
+    mask). Both need a library that has the frame's effects (`on_frame`).
+    The other threads run meanwhile."""
+    if amount >= 1.0 and mask is None:
+        load().sv_blend_scaled(onto, width, height, stride, picture, picture_width, picture_height, picture_stride,
+                               float(x), float(y), float(w), float(h))
+    else:
+        load().sv_blend_through(onto, width, height, stride, picture, picture_width, picture_height,
+                                picture_stride, float(x), float(y), float(w), float(h),
+                                int(round(max(0.0, min(1.0, amount)) * 256)), mask, int(mask_stride))
+
+
+def on_frame():
+    """Whether the library works Subtitld's own effects out on the frame
+    (`blur`, `soften`, `bounds`, `place`, a `blend` faded or through a
+    mask): one built before them does not."""
+    return load() is not None and bool(_state.get('on_frame'))
+
+
+BLUR, PIXELATE = 0, 1
+
+
+def blur(onto, width, height, stride, rect, kind, strength, amount=1.0, mask=None, mask_stride=0):
+    """The rectangle `rect` (x, y, w, h, in pixels) of `onto` (BGRA,
+    opaque) blurred (BLUR: a Gaussian of `strength` pixels) or made into
+    squares (PIXELATE: `strength` pixels wide), where it stands: `amount`
+    of it, 0 to 1, and through `mask` where one is given (a byte a pixel of
+    `onto`, `mask_stride` a row). False when there was no memory for it.
+    The other threads run meanwhile."""
+    x, y, w, h = (int(value) for value in rect)
+    return load().sv_blur(onto, width, height, stride, mask, int(mask_stride), x, y, w, h, int(kind),
+                          float(strength), int(round(max(0.0, min(1.0, amount)) * 256))) == 0
+
+
+def bounds(grey, width, height, stride):
+    """(x, y, w, h) of where a selection is other than nothing (`grey`: a
+    byte a pixel, `pixels()` of a Grayscale8 or Alpha8 picture); None when
+    it is nothing anywhere."""
+    out = (ctypes.c_int * 4)()
+    if not load().sv_bounds(grey, width, height, stride, out):
+        return None
+    return out[0], out[1], out[2], out[3]
+
+
+def place(selection, selection_width, selection_height, selection_stride, into, width, height, stride, matrix,
+          rect, amount=1.0, invert=False):
+    """A selection (a byte a pixel) carried onto a picture's own (`into`,
+    a byte a pixel, `width` x `height`: all of it written), moved, sized
+    and turned in one go: a pixel of `rect` (x, y, w, h) is what the
+    selection is where `matrix` takes its middle to (six numbers: across
+    m0 X + m2 Y + m4, down m1 X + m3 Y + m5), nothing past the selection's
+    edges and around `rect`; then `amount` of it, 0 to 1, inside out first
+    where `invert`. Both are `pixels()` or writable buffers. Gives where
+    the picture is anything, (x, y, w, h), None when nowhere; False for
+    sizes that cannot be. The other threads run meanwhile."""
+    out = (ctypes.c_int * 4)()
+    x, y, w, h = (int(value) for value in rect)
+    found = load().sv_place(selection, int(selection_width), int(selection_height), int(selection_stride), into,
+                            int(width), int(height), int(stride), (ctypes.c_double * 6)(*matrix), x, y, w, h,
+                            int(round(max(0.0, min(1.0, amount)) * 256)), 1 if invert else 0, out)
+    if found < 0:
+        return False
+    return (out[0], out[1], out[2], out[3]) if found else None
+
+
+def soften(grey, width, height, stride, radii):
+    """A selection's edge made soft, where it stands (`grey`: a byte a
+    pixel, writable): three box blurs of half-widths `radii`, the
+    picture's edges held. False when there was no memory for it."""
+    first, second, third = (int(value) for value in radii)
+    return load().sv_soften(grey, width, height, stride, first, second, third) == 0
+
+
+def soften_by(grey, width, height, stride, sigma):
+    """The same by a Gaussian of `sigma` pixels (three box blurs that make
+    one, whatever its reach)."""
+    return load().sv_soften_by(grey, width, height, stride, float(sigma)) == 0
 
 
 def picture(data, make):

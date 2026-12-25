@@ -10,9 +10,13 @@ device), time itself is the clock, at the playback rate.
 
 The picture comes as `Frame`s in `frameChanged`, already the size the
 preview draws them (`set_size`), and whole: the video's frame with every
-video layer showing at it laid over (compositor.py). `layers` is asked
-what is laid over each frame, a little ahead of its time; a frame one of
-whose layers has not come is not shown. Paused, the frame out is the one
+video layer showing at it laid over (compositor.py). What is laid over a
+frame is worked out on the compositor's thread, from the `scene` this
+player hands it: this thread, the window's, only asks for the scene when
+it may have changed (`changed`, `check`) and shows the frames that come.
+(`layers`, asked on this thread for each frame a little ahead of its
+time, is how it was before, and still how it is without a `scene`.) A
+frame one of whose layers has not come is not shown. Paused, the frame out is the one
 under the position, exactly and whole; until it is, the one before stays.
 Playing, the picture holds the last whole frame while a later one waits
 for a layer, and the sound goes on: `late` counts the frames that were not
@@ -55,6 +59,9 @@ FIRST_BOX = (1280, 720)
 ASK_AGAIN = 0.05
 # While playing, the layers about to start are made ready this often.
 PREPARE_EVERY = 0.25
+# The scene is asked for again this often, in seconds, when nothing has
+# said it may have changed.
+SCENE_EVERY = 0.5
 # A frame waits this long for a layer, in seconds. Then it is shown without
 # it and counted (`gave_up`): a file that cannot be read must not stop the
 # picture for good.
@@ -187,6 +194,14 @@ class Player(QObject):
         # (one is still on its way) and `key` (the same for the same
         # pictures in the same places); None for nothing. Asked ahead.
         self.layers = None
+        # () -> what is laid over the picture, as it stands now: an object
+        # the compositor's thread asks for each frame's layers
+        # (`plan(frame number, playing, (width, height))`, which gives what
+        # `layers` does, and `prepare(frame number)`), the same object for
+        # as long as nothing changed; None for nothing. Asked on this
+        # thread when something may have changed, so it must be quick when
+        # nothing has. With it, `layers` and `prepare` are not asked.
+        self.scene = None
         # () -> the frames a second the layers are counted at.
         self.frame_rate = None
         # (frame number) -> None: the layers about to start after that
@@ -207,6 +222,8 @@ class Player(QObject):
         self._chasing = False           # a dragged playhead's frame is on its way and not out yet
         self._next = None               # where the hand went meanwhile, with no copy to look at
         self._known = {}                # frame number -> _Known
+        self._scene = None              # the scene the compositor has
+        self._scene_at = 0.0            # when it was last asked for
         self._stale = False             # every frame's layers are to be asked again
         self._came = False              # something a frame waited for has come
         self._asked_at = 0.0
@@ -633,6 +650,14 @@ class Player(QObject):
         self._came = True
         self._wake()
 
+    def poke(self):
+        """The same as `nudge`, from any thread (the one that read a
+        patch): the compositor is told straight away, not once this
+        thread gets to it."""
+        compositor = self._compositor
+        if compositor is not None:
+            compositor.nudge()
+
     def changed(self):
         """What is laid over the picture may have changed: every frame's
         layers are asked again, and the frames whose have are made again."""
@@ -642,7 +667,12 @@ class Player(QObject):
     def check(self):
         """As the preview paints: the frame out's layers asked once more.
         Whatever has the preview painted again without saying what changed
-        (a layer dragged, a setting tried) is seen here."""
+        (a layer dragged, a setting tried) is seen here. With a scene, the
+        scene is asked for again: the same one when nothing changed."""
+        if self.scene is not None:
+            if self._compositor is not None and not self._stale:
+                self.changed()
+            return
         frame = self._frame
         if frame is None or self.layers is None or self._compositor is None:
             return
@@ -671,6 +701,24 @@ class Player(QObject):
         if self.layers is None:
             return _Nothing
         return self.layers(number, playing, self._decoder.size) or _Nothing
+
+    def _hand_over(self, playing, now):
+        """The compositor is given the scene, asked for again when it may
+        have changed: it asks the scene for each frame's layers itself."""
+        compositor = self._compositor
+        if self._stale or self._scene is None or now - self._scene_at >= SCENE_EVERY:
+            self._stale = False
+            self._scene_at = now
+            self._scene = self.scene() or composing.BARE
+        compositor.hold_limit = HOLD_LIMIT
+        compositor.set_scene(self._scene)
+        if self._came:
+            self._came = False
+            compositor.nudge()
+        if playing and now - self._prepared_at >= PREPARE_EVERY:
+            self._prepared_at = now
+            back = self.loop_start() if self.loop_start is not None else None
+            compositor.look_back(None if back is None else video_layers.frame_of(back, self._layers_rate()))
 
     def _offer(self, number, playing, now):
         """The compositor is told what is laid over the frames it is about
@@ -701,7 +749,7 @@ class Player(QObject):
             if known is None or known.key != plan.key or known.pending != plan.pending or known.forced != forced:
                 compositor.offer(wanted, composing.Layers(
                     plan.key, plan.pending and not forced,
-                    tuple(composing.Layer(*item) for item in plan.items)))
+                    tuple(composing.as_layer(item) for item in plan.items)))
             self._known[wanted] = _Known(plan.key, plan.pending, since, forced)
         if again and (waited or stale):
             self._asked_at = now
@@ -758,7 +806,10 @@ class Player(QObject):
         now = time.perf_counter()
         if isinstance(self._decoder, composing.Still):
             self._decoder.rate = rate   # a canvas's frames are the project's
-        self._offer(number, playing, now)
+        if self.scene is not None:
+            self._hand_over(playing, now)
+        else:
+            self._offer(number, playing, now)
         compositor.aim(at, playing, rate, quick=self._quick)
         whole, looked_at, due = compositor.take(at)
         if not playing:
@@ -824,6 +875,6 @@ class Player(QObject):
         counts = self._decoder.stats() if self._decoder is not None else {}
         counts['late'] = self.late
         counts['held_ms'] = round(self.held * 1000, 1)
-        counts['gave_up'] = self.gave_up
+        counts['gave_up'] = self.gave_up + (self._compositor.gave_up if self._compositor is not None else 0)
         counts['made'] = self._compositor.made if self._compositor is not None else 0
         return counts

@@ -140,7 +140,7 @@ def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
 
 def keyframes_of(cue):
     from subtitld.modules import keyframes
-    return keyframes.of(cue) or {}
+    return keyframes.kept(cue) or {}      # read, never changed
 
 
 def _below_entry(other, segments, fingerprint, rate, seen, full=False):

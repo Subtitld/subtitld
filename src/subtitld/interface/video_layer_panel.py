@@ -435,7 +435,7 @@ class VideoLayerPanel(QWidget):
         if cue_kinds.is_guide(cue):
             self.state_label.setVisible(False)
             return
-        state = video_layer_render.state(cue)
+        state = video_layer_render.shown_state(cue)
         job = video_layer_render.job_for(cue)
         text, tip = '', ''
         if job is not None:
