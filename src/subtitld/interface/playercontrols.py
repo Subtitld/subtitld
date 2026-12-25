@@ -1857,6 +1857,8 @@ def _apply_timeline_scrolling(self, cursor_x):
     scroll = getattr(self, 'timeline_scroll', None)
     if scroll is None:
         return
+    if self.timeline_widget.pan_x is not None:
+        return      # the view is in the user's hand (middle-button drag)
     bar = scroll.horizontalScrollBar()
     viewport = scroll.width()
     if viewport <= 0:
