@@ -150,6 +150,54 @@ def drop_keys(segment, paths=PATHS):
     return segment
 
 
+# -- Fades ------------------------------------------------------------------------
+#
+# A fade is opacity keys: from nothing at the cue's start up to how opaque it
+# is (fade in), and down to nothing at its end (fade out), the fade-out's
+# keys counted back from the end so it stays at the end when the cue is made
+# longer or shorter. Keys of the cue's own inside a fade's span give way to it.
+
+FADE_IN, FADE_OUT, FADE_BOTH = 'in', 'out', 'both'
+FADE_SECONDS = 0.5
+
+
+def fade(cue, which, seconds=FADE_SECONDS, base=None):
+    """`cue` (a subtitle or a video element) fading in, out or both
+    (`which`) over `seconds`, at most half the cue each for both, all of it
+    for one; `base`, how opaque it is between (what the opacity is there
+    now when not given). Returns the cue."""
+    duration = keyframes._duration(cue)
+    if duration <= 0:
+        return cue
+    ins, outs = which in (FADE_IN, FADE_BOTH), which in (FADE_OUT, FADE_BOTH)
+    seconds = max(0.0, min(float(seconds), duration / 2.0 if ins and outs else duration))
+    if seconds <= 0:
+        return cue
+
+    def held(at):
+        if base is not None:
+            return _number(base, 1.0, OPACITY_RANGE)
+        found = keyframes.value_at(cue, OPACITY, at)
+        found = _number(found if found is not None else opacity(cue), 1.0, OPACITY_RANGE)
+        # Already faded out there: fade to fully opaque instead.
+        return found if found > 0.01 else 1.0
+
+    level_in, level_out = held(seconds), held(duration - seconds)
+    animation = keyframes.of(cue)
+    for key in list((animation or {}).get(OPACITY, [])):
+        at = keyframes.key_time(key, duration)
+        if (ins and at < seconds - keyframes.EPSILON) or (outs and at > duration - seconds + keyframes.EPSILON):
+            animation = keyframes.remove_key(animation, OPACITY, key['t'], from_end=key.get('from') == keyframes.FROM_END)
+    if ins:
+        animation = keyframes.set_key(animation, OPACITY, 0.0, 0.0)
+        animation = keyframes.set_key(animation, OPACITY, seconds, level_in)
+    if outs:
+        animation = keyframes.set_key(animation, OPACITY, seconds, level_out, from_end=True)
+        animation = keyframes.set_key(animation, OPACITY, 0.0, 0.0, from_end=True)
+    keyframes.store(cue, animation)
+    return cue
+
+
 def offset_moves(segment):
     """Whether its offset has keys."""
     return any(keyframes.animates(segment, path) for path in (X, Y))

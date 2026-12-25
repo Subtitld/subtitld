@@ -221,7 +221,8 @@ dialog = motion_tracking.PropertyLinkDialog(shown_layer, place.X, offered, None)
 dialog.accept()
 check('x too, from the same guide', [link['property'] for link in tracking.of(shown_layer, 'g1')['links']],
       ['rotation', 'region.x'])
-near('it moves across with it', place.region_at(shown_layer, 3.0)['x'], 0.3 + 0.005 * 50 - 0.005 * 25, 0.003)
+rect = place.region_at(shown_layer, 3.0)
+near('it moves across with it, centred on the tracked box', rect['x'] + rect['w'] / 2, 0.5 + 75 / 400, 0.003)
 
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)

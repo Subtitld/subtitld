@@ -123,6 +123,49 @@ class RegionEditor:
         self.preview = preview
         self.video = None       # the picture's rect at the last paint
         self.drag = None        # {'mode': 'move'|'draw'|<handle>, 'origin', 'start', 'rect', 'layer'}
+        self.rest = None        # QTimer: the pointer resting while a selection is dragged
+
+    # A selection dragged: once the pointer rests this long, the frame on
+    # screen is made with it there (video_layer_render.draft).
+    REST_MS = 80
+
+    def _rested(self):
+        """The pointer rests in a drag: a glimpse of the frame on screen with the selection where it is now."""
+        from subtitld.modules import video_layer_render
+        drag = self.drag
+        if drag is None or drag['rect'] is None or drag['mode'].startswith('point') \
+                or drag['layer'] not in session.SUBTITLE.segments:
+            return
+        region = to_region(drag['rect'], self.video)
+        if region is None:
+            return
+        now = self._now()
+        key = video_layer_render.draft(drag['layer'], region, now)
+        painter = getattr(self.preview, '_video_layer_patches', None)
+        if painter is not None:
+            painter.draft = (drag['layer'].get('id'), video_layer_render.draft_cue(drag['layer'], region, now), key) \
+                if key else None
+            self.preview._graphics_video_item.update()
+
+    def _rest_later(self):
+        from PySide6.QtCore import QTimer
+        if self.rest is None:
+            self.rest = QTimer()
+            self.rest.setSingleShot(True)
+            self.rest.setInterval(self.REST_MS)
+            self.rest.timeout.connect(self._rested)
+        self.rest.start()
+
+    def _drag_ended(self, layer, keep=False):
+        """The drag is over: its draft stops unless let go where it was made (`keep`)."""
+        from subtitld.modules import video_layer_render
+        if self.rest is not None:
+            self.rest.stop()
+        painter = getattr(self.preview, '_video_layer_patches', None)
+        if painter is not None:
+            painter.draft = None
+        if not keep and layer is not None:
+            video_layer_render.stop_draft(layer)
 
     def active(self):
         """A layer to edit, the picture painted, and the video paused."""
@@ -301,6 +344,7 @@ class RegionEditor:
             return event.button() == Qt.LeftButton and self._edit_point(layer, point)
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
             self.drag = None
+            self._drag_ended(drag['layer'])
             viewport.unsetCursor()
             self.preview._graphics_video_item.update()
             return True
@@ -344,6 +388,8 @@ class RegionEditor:
                 drag['rect'] = moved.translated(dx, dy)
             else:
                 drag['rect'] = resized(drag['start'], mode, point, centred(event), self.video).intersected(self.video)
+            if not mode.startswith('point'):
+                self._rest_later()
             self.preview._graphics_video_item.update()
             return True
         if etype == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and drag is not None:
@@ -358,12 +404,17 @@ class RegionEditor:
             rect = drag['rect']
             small = rect is None or rect.width() < MIN_SIDE * self.video.width() \
                 or rect.height() < MIN_SIDE * self.video.height()
+            # A draft let go where it was made is the glimpse the layer
+            # needs now; the render's next steps start at once.
+            self._drag_ended(drag['layer'], keep=True)
             if not small and drag['layer'] in session.SUBTITLE.segments:
                 region = to_region(rect, self.video)
                 if region is not None and region != self.region_of(drag['layer']):
                     history.history_append()
                     set_region(drag['layer'], region, self._now())
                     self._changed()
+                    from subtitld.modules import video_layer_render
+                    video_layer_render.automatic.poke()
             self.preview._graphics_video_item.update()
             return True
         return False
@@ -610,13 +661,17 @@ class RegionEditor:
 
 def set_region(layer, region, now):
     """Set a layer's region with the playhead at `now` (seconds of the
-    video): a key there of each of its x, y, width and height that moves
-    (modules.video_layer_place), the region itself for the others."""
+    video): each of its x, y, width and height that moves (by keys, or a
+    guide it is linked to) keyed there or moved all along, as Record says
+    (modules.recording); the region itself for the others."""
+    from subtitld.modules import recording
     at = keyframes.time_in(layer, now, video_layers.fps())
     base = video_layer_place.base_region(layer) if layer.get('region') else dict(region)
+    current = video_layer_place.region_at(layer, at)
     for path, axis in zip(video_layer_place.REGION_PATHS, ('x', 'y', 'w', 'h')):
-        if keyframes.animates(layer, path):
-            keyframes.edit_value(layer, path, at, round(region[axis], 6))
+        if recording.moves(layer, path):
+            if abs(region[axis] - current[axis]) > 1e-7:
+                recording.set_value(layer, path, at, round(region[axis], 6))
         else:
             base[axis] = region[axis]
     layer['region'] = cue_kinds.clean_region(base) or layer.get('region')

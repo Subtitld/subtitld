@@ -14,7 +14,9 @@ It is made once per video in the background, at a low priority and with a
 few threads, beside the proxies (modules.proxy), keyed by the video's path,
 size and time (a changed video makes it again), and the copies kept are
 held under LIMIT_BYTES, the least recently used going first. Video only,
-H.264 all-intra, as the proxies are.
+all-intra: H.264 as the proxies are where the FFmpeg in use has x264, and
+MPEG-4 part 2, which FFmpeg makes and reads with code of its own, where it
+has not (Haiku's has no H.264 encoder at all): `encoder`.
 
 Qt-free: the maker is a thread of its own, its end said by a callback (on
 its thread).
@@ -31,8 +33,30 @@ CRF = 30
 THREADS = 4
 LIMIT_BYTES = 3 * 1024 ** 3
 SUFFIX = '_scrub.mkv'
+# What the copy is made with: the first of these the FFmpeg in use has.
+# MPEG-4 part 2 is FFmpeg's own encoder, there unless a build leaves it out
+# on purpose.
+ENCODERS = ('libx264', 'mpeg4')
+# MPEG-4's quantiser. Up to 4 it keeps each block's mean as it is; above,
+# the mean is rounded more and more coarsely and a flat colour comes out
+# up to 4 levels off, which shows when the player's frame takes the copy's
+# place. So the quantiser stays at 4 and the detail is made coarser
+# instead: MPEG-4's own matrix (how finely each of a block's 64
+# frequencies is kept), COARSER times over. The copy is then no worse than
+# x264's at CRF, at about 1.75 times its size, and read as quickly.
+QUANTISER = 4
+COARSER = 3
+MATRIX = (8, 17, 18, 19, 21, 23, 25, 27,
+          17, 18, 19, 21, 23, 25, 27, 28,
+          20, 21, 22, 23, 24, 26, 28, 30,
+          21, 22, 23, 24, 26, 28, 30, 32,
+          22, 23, 24, 26, 28, 30, 32, 35,
+          23, 24, 26, 28, 30, 32, 35, 38,
+          25, 26, 28, 30, 32, 35, 38, 41,
+          27, 28, 30, 32, 35, 38, 41, 45)
 
 _makers = {}
+_encoders = {}          # the encoder chosen, by FFmpeg executable
 _lock = threading.Lock()
 
 
@@ -71,13 +95,63 @@ def making(source):
         return maker is not None and maker.is_alive()
 
 
-def command(source, output, colors=None):
+def video_encoders(listing):
+    """The names of the video encoders in `listing`, what `ffmpeg -encoders`
+    prints: a line each, " V....D libx264    libx264 H.264 / AVC …"."""
+    names = set()
+    for line in listing.splitlines():
+        fields = line.split()
+        # Six flags, the first the kind; the key above the list has "=" for a name.
+        if len(fields) >= 2 and len(fields[0]) == 6 and fields[0][0] == 'V' and fields[1] != '=':
+            names.add(fields[1])
+    return names
+
+
+def _listing():
+    """What the FFmpeg in use says of its encoders; None when it cannot be
+    asked."""
+    try:
+        asked = subprocess.run([str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-encoders'],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               startupinfo=session.STARTUPINFO, timeout=30)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return asked.stdout.decode('utf-8', 'replace') if asked.returncode == 0 else None
+
+
+def encoder():
+    """What the copies are made with: the first of ENCODERS the FFmpeg in
+    use has. It is asked once, and the answer kept."""
+    ffmpeg = str(session.FFMPEG_EXECUTABLE)
+    with _lock:
+        chosen = _encoders.get(ffmpeg)
+    if chosen is None:
+        names = video_encoders(_listing() or '')
+        if not names:
+            # It could not be asked: x264 as ever, and asked again next time.
+            return ENCODERS[0]
+        chosen = next((name for name in ENCODERS if name in names), ENCODERS[-1])
+        with _lock:
+            _encoders[ffmpeg] = chosen
+    return chosen
+
+
+def command(source, output, colors=None, made_with=None):
     """The FFmpeg command that makes the copy of `source` at `output`.
     `colors` ({'matrix', 'range'}, modules.video_layers.picture_colors) are
     how the preview reads the source's colours: the copy is turned from
     them into BT.601, limited range, and tagged so, which is how OpenCV
-    reads it (interface.scrub_frames): its frames look as the player's."""
+    reads it (interface.scrub_frames): its frames look as the player's.
+    `made_with` is one of ENCODERS; not given, the one the FFmpeg in use
+    has (`encoder`)."""
     colors = colors or {'matrix': 'bt709', 'range': 'tv'}
+    if (made_with or encoder()) == 'libx264':
+        encode = ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', str(CRF),
+                  '-g', '1', '-x264-params', 'keyint=1:scenecut=0']
+    else:
+        # The first of the 64 is the mean's, which the quantiser alone decides.
+        matrix = ','.join(str(weight if index == 0 else weight * COARSER) for index, weight in enumerate(MATRIX))
+        encode = ['-c:v', 'mpeg4', '-q:v', str(QUANTISER), '-mpeg_quant', '1', '-intra_matrix', matrix, '-g', '1']
     # No taller than HEIGHT (never made bigger), even sides.
     scale = (f"scale=-2:'min({HEIGHT},trunc(ih/2)*2)':in_color_matrix={colors['matrix']}:"
              f"in_range={colors['range']}:out_color_matrix=bt601:out_range=tv")
@@ -85,8 +159,7 @@ def command(source, output, colors=None):
             '-threads', str(THREADS), '-i', str(source), '-map', '0:v:0', '-an', '-sn', '-dn',
             '-vf', scale, '-pix_fmt', 'yuv420p',
             '-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-color_range', 'tv',
-            '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', str(CRF),
-            '-g', '1', '-x264-params', 'keyint=1:scenecut=0', '-threads', str(THREADS), str(output)]
+            *encode, '-threads', str(THREADS), str(output)]
 
 
 def _low_priority():

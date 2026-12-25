@@ -150,6 +150,9 @@ class PatchPainter(QObject):
         self.live_images = OrderedDict()  # repr(steps) -> QImage
         self.latest_keys = {}           # cue id -> the render last made for it (store.latest)
         self.shown = {}                 # cue id -> (frame, patch, key) last drawn for it
+        # (cue id, the layer as dragged, glimpse key): a selection being
+        # dragged, drawn as made there once it is (video_layer_render.draft).
+        self.draft = None
 
     def close(self):
         self.closed = True
@@ -340,6 +343,22 @@ class PatchPainter(QObject):
             elif video_layer_builtin.timed(cue):
                 found, key, exact = self._timed(cue, frame, rate, firsts[id(cue)] if firsts is not None else None)
                 pending = pending or not exact
+            elif self.draft is not None and self.draft[0] == cue.get('id') \
+                    and self._drafted(store, frame) is not None:
+                # A selection being dragged: the frame as made with it there.
+                key = self.draft[2]
+                found = self._laid(self.draft[1], key, frame, self._drafted(store, frame))
+                if found:
+                    what = [(key, frame, 'draft')]
+                    matte = self.mattes.get(id(cue))
+                    if matte is not None:
+                        what.append(id(matte))
+                        found = self._through(matte, key, frame, found)
+                    if found:
+                        area = found[0]
+                        what.append((area.x(), area.y(), area.width(), area.height()))
+                        out.append((tuple(what), found))
+                continue
             else:
                 key = keys.get(id(cue))
                 if not key:
@@ -352,9 +371,16 @@ class PatchPainter(QObject):
                 if found is None and ready and not read:
                     pending = True
                 if found is None and not ready:
+                    # Being made: its glimpse of this frame, if one was made
+                    # first (video_layer_render: the frame on screen first).
+                    glimpse = video_layer_render.glimpse_key(key, frame)
+                    found = self._get(store, glimpse, frame)
+                    if found:
+                        key = glimpse
+                if found is None and not ready:
                     # Being made again: the one made before meanwhile.
                     previous = self._latest(store, cue.get('id'))
-                    if previous and previous != key:
+                    if previous and previous != key and '~' not in key:
                         found, read = self._look(store, previous, frame)
                         if found or not read:
                             key = previous
@@ -391,6 +417,13 @@ class PatchPainter(QObject):
                 for ahead in range(frame + 1, last):
                     self._get(store, key, ahead)
         return out, pending
+
+    def _drafted(self, store, frame):
+        """The dragged selection's glimpse, when it is of `frame` and read; else None (asked for)."""
+        key = self.draft[2]
+        if not key.endswith(f'~{frame}'):
+            return None
+        return self._get(store, key, frame)
 
     def _latest(self, store, cue_id):
         """The render last made for a layer (kept until a render is made or read again)."""

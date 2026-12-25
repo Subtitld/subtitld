@@ -42,6 +42,20 @@ render-all pass in the first minute after opening slow everything down.
   3 GB, least recently used going first. On the test pattern the copy is
   17 MB for 120 s; real footage will differ. `CONFIG['scrub_copies'] = False`
   turns it off (no UI).
+
+  Where the FFmpeg in use has no x264 (2026-12-24: Haiku's has no H.264
+  encoder at all, and the copy was never made there), the copy is MPEG-4
+  part 2 instead, every frame a keyframe as well. `scrub_copy.encoder`
+  asks FFmpeg once which it has. The quantiser is 4, the highest at which
+  MPEG-4 keeps a block's mean exact: above it a flat colour comes out up
+  to 4 levels off, which would show when the player's frame takes the
+  copy's place. The detail is made three times coarser through the
+  quantiser matrix instead. Against x264's copy, on 60 s of film footage:
+  SSIM 0.947 against 0.921, 17.1 MB against 9.8 MB, the same frames at the
+  same times, flat colours the same, and read as quickly (2 to 3 ms a
+  frame at random with OpenCV, both). MJPEG was the other candidate: three
+  to four times slower to read, and it needs a non-standard flag to keep
+  limited range.
 - **Scrubber** (`interface/scrub_frames.py`). Seeks while paused that come
   less than 0.25 s apart are a scrub. The scrubber takes them off the player.
   - With the copy: a thread reads the newest place asked for with OpenCV
@@ -52,10 +66,12 @@ render-all pass in the first minute after opening slow everything down.
   - When the hand rests for 140 ms, or the video is played or stepped, the
     player and the sound go to that place, exactly. Once that frame arrives,
     it replaces the copy's.
-  - Without the copy (still being made, turned off, or no OpenCV, as on
-    Haiku): one player seek at a time. The next place is sent when a frame
-    of the last one arrives, or after 0.3 s. That gives 7–8 frames a second
-    instead of 2.
+  - Without the copy (still being made, turned off, or no OpenCV): one
+    player seek at a time. The next place is sent when a frame of the last
+    one arrives, or after 0.3 s. That gives 7–8 frames a second instead
+    of 2. Without OpenCV no copy is made either (`Scrubber._reads_copy`):
+    nothing would read it. Haiku's package has OpenCV since #134, so the
+    copy has its reader there too (the MPEG-4 copy not tried there yet).
   - The copy is turned into BT.601 by the same rule the preview uses to read
     the source's colours (`video_layers.picture_colors`) and tagged so. So
     the copy's frame and the player's look the same: checked pixel by pixel

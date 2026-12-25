@@ -1134,7 +1134,10 @@ def update(self):
         self.left_panel_subtitleslist_timed_text.refresh()
         show_text_or_pieces(self)
 
-        self.left_panel_subtitleslist_translation_textedit.setVisible(session.CONFIG['translation'].get('engine_options', {}).get('show_translations', False))
+        # A video layer has no translation: its panel has the box's room.
+        self.left_panel_subtitleslist_translation_textedit.setVisible(
+            session.CONFIG['translation'].get('engine_options', {}).get('show_translations', False)
+            and cue_kinds.kind_of(session.SUBTITLE.selected) != cue_kinds.VIDEO)
         self.left_panel_subtitleslist_translation_textedit.blockSignals(True)
         self.left_panel_subtitleslist_translation_textedit.setPlainText(session.SUBTITLE.selected.get('translations', {}).get(session.CONFIG['translation'].get('engine_options', {}).get('target_language', 'en-us'), ''))
         self.left_panel_subtitleslist_translation_textedit.blockSignals(False)

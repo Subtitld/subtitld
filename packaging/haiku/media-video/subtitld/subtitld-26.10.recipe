@@ -60,6 +60,9 @@ REQUIRES="
 	gtts_python314
 	lxml_python314
 	numpy_python314
+	# Speakers' portraits, text on screen, scrubbing. Not 4.13.0, which
+	# hpkg.subtitld.org had first: it finds no faces (built without objdetect).
+	opencv_python_headless_python314 >= 4.14.0
 	pyside6_python314
 	# Timing by syllable; without it, by word.
 	pyphen_python314

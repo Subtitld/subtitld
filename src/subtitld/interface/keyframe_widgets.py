@@ -197,8 +197,37 @@ class KeyframeButton(QToolButton):
         action = menu.addAction(_('keyframes.remove_animation'))
         action.setEnabled(self.state != OFF)
         action.triggered.connect(self.remove_animation)
+        self.add_fade_actions(menu)
         self.add_link_actions(menu)
         menu.exec(self.mapToGlobal(point))
+
+    def add_fade_actions(self, menu):
+        """Fade in, Fade out, Fade in and out: opacity's alone
+        (modules.appearance.fade)."""
+        from subtitld.modules import appearance
+        if self.path != appearance.OPACITY:
+            return []
+        menu.addSeparator()
+        actions = []
+        for which, text in ((appearance.FADE_IN, 'keyframes.fade_in'), (appearance.FADE_OUT, 'keyframes.fade_out'),
+                            (appearance.FADE_BOTH, 'keyframes.fade_both')):
+            action = menu.addAction(_(text))
+            action.setEnabled(self.cue() is not None)
+            action.triggered.connect(lambda _checked=False, which=which: self.fade(which))
+            actions.append(action)
+        return actions
+
+    def fade(self, which):
+        """Opacity keys making the cue fade in, out or both, one step to undo."""
+        from subtitld.modules import appearance
+        cue = self.cue()
+        if cue is None:
+            return
+        history.history_append()
+        appearance.fade(cue, which, base=self._value() if self._value is not None and
+                        not keyframes.animates(cue, self.path) else None)
+        self.refresh()
+        self.changed.emit()
 
     def add_link_actions(self, menu):
         """Link to a guide… (under the playhead), and Unlink from the guide

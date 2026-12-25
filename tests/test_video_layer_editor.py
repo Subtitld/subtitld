@@ -127,6 +127,23 @@ select(subtitle)
 check('its text box back, the video layer\'s choices gone',
       (shows(text_box), shows(panel), shows(panel.strip), shows(panel.mask_box)), (True, False, False, False))
 
+print('with translations shown')
+translation_box = window.left_panel_subtitleslist_translation_textedit
+options = session.CONFIG.setdefault('translation', {}).setdefault('engine_options', {})
+options['show_translations'] = True
+select(video)
+check('a video layer has no translation box, which would leave a gap under its panel', shows(translation_box), False)
+for role in ('mask', 'guide'):
+    other = cue_kinds.new_video_layer(2.0, 3.0, layer=5)
+    other['role'] = role
+    check(f'(a {role})', (cue_kinds.is_mask(other), cue_kinds.is_guide(other)), (role == 'mask', role == 'guide'))
+    session.SUBTITLE.segments = cue_ids.ensure_ids([subtitle, video, other])
+    select(next(cue for cue in session.SUBTITLE.segments if cue.get('role') == role))
+    check(f'nor has a {role}', shows(translation_box), False)
+select(next(cue for cue in session.SUBTITLE.segments if cue_kinds.is_subtitle(cue)))
+check('a subtitle has it', shows(translation_box), True)
+options['show_translations'] = False
+
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
 sys.exit(1 if fails else 0)

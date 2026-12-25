@@ -96,14 +96,17 @@ class ActionStrip(QWidget):
     each stands on the bottom edge to 3px under the top, flush with its end
     of the strip, a step darker, its inner side a 75° slant leaning in as it
     rises, centred on the old split; the keys between take the rest.
+    joined: True squares the bottom-right corner and keeps the last icon from
+    fading, for a strip whose piece the next widget continues.
     """
 
     KEY_W = 32
     TOP, BOTTOM = 11, 11              # around the 20px icons: as tall as the other 42px pieces
     FADE = 7                          # the ends fade in over this many pixels
 
-    def __init__(self, name, keys, picture=None, nested=False, parent=None):
+    def __init__(self, name, keys, picture=None, nested=False, joined=False, parent=None):
         super().__init__(parent)
+        self.joined = joined
         self.setObjectName(name)
         self.setAttribute(Qt.WA_Hover)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
@@ -153,7 +156,11 @@ class ActionStrip(QWidget):
         return next(k for k in self.keys if k.objectName() == name)
 
     def shape(self):
-        return shapes.hanging_rect(0, 0, self.width(), self.height())
+        w, h = self.width(), self.height()
+        shape = shapes.hanging_rect(0, 0, w, h)
+        if self.joined:
+            shape = shape.united(shapes.rect_path(QRectF(w - shapes.RADIUS - 1, 0, shapes.RADIUS + 1, h)))
+        return shape
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -212,7 +219,7 @@ class ActionStrip(QWidget):
                                        extend_left=x0 if side == 'left' else None,
                                        extend_right=x0 + self.KEY_W if side == 'right' else None,
                                        fade_left=self.FADE if i == 0 else 0,
-                                       fade_right=self.FADE if i == n - 1 else 0)
+                                       fade_right=self.FADE if i == n - 1 and not self.joined else 0)
 
     def sizeHint(self):
         return QSize(self.width(), self.height())
@@ -643,10 +650,9 @@ class AddSubtitleButton(QAbstractButton):
                                    self.NOTCH_H).intersected(self.shape())
 
     def shape(self):
-        """Its bottom-right corner is square: REMOVE continues the piece there, as one group."""
-        w = self.width()
-        return shapes.hanging_rect(0, 0, w, self.H).united(
-            shapes.rect_path(QRectF(w - shapes.RADIUS - 1, 0, shapes.RADIUS + 1, self.H)))
+        """Square all round: the mark/title/video strip runs into it on the left and REMOVE continues the piece on
+        the right, as one group."""
+        return shapes.rect_path(QRectF(0, 0, self.width(), self.H))
 
     def hitButton(self, pos):
         return self.rect().contains(pos)

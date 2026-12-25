@@ -25,7 +25,8 @@ height; confidence 0 to 1, 0 when the tracker lost it there.
 The channels are 'x' and 'y', the box's centre, 'w' and 'h', its size,
 and 's', how many times bigger it is (the square root of its area's ratio)
 less 1, so linked to a scale it grows as the box does. A link is relative: on the reference frame the cue stands where the
-user placed it (its 'anchor'), and only how much the channel changed since
+user placed it (its 'anchor'; a video layer's region linked across or down
+is centred there on the tracked box instead, its size kept), and only how much the channel changed since
 that frame is added, times the link's 'factor' (1 when it says none; -1
 the other way, 0.5 half as far). A channel may drive several properties
 and a property be driven by several channels (their changes add up); one
@@ -41,6 +42,17 @@ value on the reference frame plus the change times the factor, a whole
 picture's width or height of change being 1 of a number, 360 degrees of an
 angle and 100% of a length (UNITS); a subtitle's offset (modules.appearance)
 is a number in percent of the picture, so 100 of it (PERCENT_NUMBERS).
+
+A linked value can be corrected by hand where the track is off: its
+'adjust' holds, for each property, keys of how much to add to what the
+track gives, [[t, amount], ...] in seconds from the cue's start and in the
+property's own units (a margin's percent of the picture, a region's
+fraction of it, a number's own), a straight line between two and held
+before the first and after the last. They are kept with the track, so
+making the keys again (new links, smoothing, the guide tracked again)
+keeps them; modules.recording puts them there from a drag on the preview.
+
+    'adjust': {'region.x': [[0.8, 0.0], [1.6, 0.04]]}
 
 The track is kept so the links, the smoothing and the tolerance can change
 without tracking again, and so the keys it made can be told from keys made
@@ -221,6 +233,34 @@ def _clean_anchor(anchor):
     return held or None
 
 
+def _clean_adjust(adjust):
+    """{path: [[t, amount], ...]} in time order, one key a time; None for none."""
+    if not isinstance(adjust, dict):
+        return None
+    held = {}
+    for path, keys in adjust.items():
+        if not isinstance(path, str) or not path or not isinstance(keys, (list, tuple)):
+            continue
+        found = {}
+        for key in keys:
+            if not isinstance(key, (list, tuple)) or len(key) != 2:
+                continue
+            t, amount = _number(key[0], low=0.0), _number(key[1])
+            if t is not None and amount is not None:
+                found[round(t, 4)] = round(amount, 6)
+        if found:
+            held[path] = [[t, found[t]] for t in sorted(found)]
+    return held or None
+
+
+def adjust_at(keys, at):
+    """The amount `keys` (an 'adjust' track) add `at` seconds in: a
+    straight line between two keys, held outside them; 0 with none."""
+    if not keys:
+        return 0.0
+    return _at([key[0] for key in keys], [key[1] for key in keys], at)
+
+
 def clean(tracking):
     """A 'tracking' dict as a cue holds it, or None when it is not one (no
     samples, no reference)."""
@@ -250,6 +290,9 @@ def clean(tracking):
     anchor = _clean_anchor(tracking.get('anchor'))
     if anchor:
         held['anchor'] = anchor
+    adjust = _clean_adjust(tracking.get('adjust'))
+    if adjust:
+        held['adjust'] = adjust
     held['smoothing'] = round(_number(tracking.get('smoothing'), 0.0, 1.0) if 'smoothing' in tracking
                               and _number(tracking.get('smoothing')) is not None else DEFAULT_SMOOTHING, 3)
     tolerance = _number(tracking.get('tolerance'), 0.0001, 0.05)
@@ -326,6 +369,48 @@ def linked(cue, target):
     return None, None
 
 
+def driving(cue, target):
+    """The track whose links drive `target` on `cue` (a link to a region's
+    size drives its x or y too), or None."""
+    for entry in entries(cue):
+        for link in entry['links']:
+            if target in properties_of(link['property']):
+                return entry
+    return None
+
+
+def add_adjustment(cue, target, at, amount, safe=(0.1, 0.1)):
+    """`amount` more of the correction by hand of `target` `at` seconds
+    into `cue` (a key there of the correction, or the one there changed),
+    and the cue's keys made again from its track. False when no track
+    drives `target`."""
+    entry = driving(cue, target)
+    if entry is None:
+        return False
+    adjust = copy.deepcopy(entry.get('adjust') or {})
+    keys = adjust.get(target, [])
+    now = adjust_at(keys, at) + amount
+    keys = [key for key in keys if abs(key[0] - at) > 1e-4] + [[round(at, 4), now]]
+    adjust[target] = sorted(keys)
+    apply(cue, dict(entry, adjust=adjust), safe)
+    return True
+
+
+def shift_adjustment(cue, target, amount, safe=(0.1, 0.1)):
+    """`target` moved by `amount` all along the track that drives it on
+    `cue`: every key of its correction by hand moved by as much (one made,
+    holding it, when it has none), and the keys made again. False when no
+    track drives `target`."""
+    entry = driving(cue, target)
+    if entry is None:
+        return False
+    adjust = copy.deepcopy(entry.get('adjust') or {})
+    keys = adjust.get(target) or [[span(entry)[0], 0.0]]
+    adjust[target] = [[key[0], key[1] + amount] for key in keys]
+    apply(cue, dict(entry, adjust=adjust), safe)
+    return True
+
+
 def span(tracking):
     """(first, last) seconds from the cue's start the track covers."""
     samples = tracking['samples']
@@ -392,10 +477,24 @@ def split(cue, at):
     return first or None, second or None
 
 
+def _split_adjust(adjust, at):
+    """(the first half's 'adjust', the second's) of one cut `at` seconds in:
+    each half holds what it held at the cut, the second counting from it."""
+    first, second = {}, {}
+    for path, keys in (adjust or {}).items():
+        there = adjust_at(keys, at)
+        before = [key for key in keys if key[0] < at]
+        after = [[round(key[0] - at, 4), key[1]] for key in keys if key[0] > at]
+        first[path] = before + ([[at, there]] if len(before) < len(keys) else [])
+        second[path] = [[0.0, there]] + after
+    return first or None, second or None
+
+
 def _split_one(cue, found, at):
-    first = dict(found, samples=[sample for sample in found['samples'] if sample[0] < at])
+    first_adjust, second_adjust = _split_adjust(found.get('adjust'), at)
+    first = dict(found, samples=[sample for sample in found['samples'] if sample[0] < at], adjust=first_adjust)
     second = dict(found, samples=[[round(sample[0] - at, 4)] + sample[1:] for sample in found['samples']
-                                  if sample[0] >= at])
+                                  if sample[0] >= at], adjust=second_adjust)
     if first['samples'] and found['reference'] >= at:
         first['reference'] = first['samples'][-1][0]
         if 'anchor' in found:
@@ -430,12 +529,21 @@ def join(first_cue, second_cue):
 def _join_one(first, second, offset):
     if second and not first:
         moved = dict(second, reference=second['reference'] + offset,
-                     samples=[[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']])
+                     samples=[[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']],
+                     adjust=_moved_adjust(second.get('adjust'), offset))
         return clean(moved)
     if first and second and first['tracker'] == second['tracker'] and first['links'] == second['links']:
         samples = first['samples'] + [[round(sample[0] + offset, 4)] + sample[1:] for sample in second['samples']]
-        return clean(dict(first, samples=samples))
+        adjust = {path: list(keys) for path, keys in (first.get('adjust') or {}).items()}
+        for path, keys in (_moved_adjust(second.get('adjust'), offset) or {}).items():
+            adjust[path] = adjust.get(path, []) + keys
+        return clean(dict(first, samples=samples, adjust=adjust))
     return first
+
+
+def _moved_adjust(adjust, offset):
+    return {path: [[round(key[0] + offset, 4), key[1]] for key in keys]
+            for path, keys in (adjust or {}).items()} or None
 
 
 # -- From a track to values --------------------------------------------------
@@ -611,6 +719,16 @@ def values(tracking, cue, safe=(0.1, 0.1)):
             low, high = found_property.clamp
             made = [min(max(value, low), high) for value in made]
         out[target] = (times, made)
+    # The corrections by hand, on top of what the track gives.
+    for target, keys in (tracking.get('adjust') or {}).items():
+        if target in out:
+            times_, made = out[target]
+            made = [value + adjust_at(keys, at) for at, value in zip(times_, made)]
+            found_property = scalar_target(target)
+            if found_property is not None and found_property.clamp:
+                low, high = found_property.clamp
+                made = [min(max(value, low), high) for value in made]
+            out[target] = (times_, made)
     return out
 
 
@@ -743,6 +861,7 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
         return remove(cue, key_of(tracking))
     if 'anchor' not in tracking:
         tracking['anchor'] = anchor_of(cue, tracking['reference'], safe)
+        _centre_on_box(tracking)
     _anchor_values(cue, tracking)
     _put(cue, tracking)
     first, last = span(tracking)
@@ -756,6 +875,29 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
         animation = keyframes.set_track(animation, target, kept + made) or {}
     keyframes.store(cue, animation)
     return cue
+
+
+def _centre_on_box(tracking):
+    """A video layer's region on the reference frame centred on the tracked
+    box there, across when its x is linked and down when its y is, its size
+    kept: so it follows the thing where the tracker shows it, whatever
+    frame it was placed on. Its corrections by hand ('adjust') still move
+    it from there."""
+    anchor = tracking.get('anchor') or {}
+    region = anchor.get('region')
+    linked_paths = {link['property'] for link in tracking['links']}
+    if not region or not linked_paths & {'region.x', 'region.y'}:
+        return
+    samples = [sample for sample in tracking['samples'] if sample[5] > 0] or tracking['samples']
+    times = [sample[0] for sample in samples]
+    reference = tracking['reference']
+    centre_x, centre_y = _at(times, [s[1] for s in samples], reference), _at(times, [s[2] for s in samples], reference)
+    region = dict(region)
+    if 'region.x' in linked_paths:
+        region['x'] = round(centre_x - region['w'] / 2.0, 5)
+    if 'region.y' in linked_paths:
+        region['y'] = round(centre_y - region['h'] / 2.0, 5)
+    anchor['region'] = region
 
 
 def _anchor_values(cue, tracking):
