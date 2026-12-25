@@ -38,10 +38,12 @@ def shifted(segments, start, length, clip=True):
     their times counted from its start: cut to the clip, or (not `clip`)
     whole, running from before it or past it, so a cue whose theme is
     animated (modules.themes) is at the moment of its animation the clip
-    shows, not at its start again."""
+    shows, not at its start again. Then those before the clip are kept too,
+    not drawn in it: one in it may be stacked on one of them
+    (modules.stacking)."""
     out = []
     for segment in segments or []:
-        if float(segment['end']) <= start or float(segment['start']) >= start + length:
+        if (clip and float(segment['end']) <= start) or float(segment['start']) >= start + length:
             continue
         begin, end = float(segment['start']) - start, float(segment['end']) - start
         if clip:
