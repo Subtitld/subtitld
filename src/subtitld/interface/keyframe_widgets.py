@@ -353,7 +353,7 @@ def paint_keys(painter, rect, cue, box, selected=False, scale=1.0):
         image = timeline_svg.image(box['key_svg'], width, size, color.name(QColor.HexRgb), scale)
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
-    painter.setClipRect(rect)
+    painter.setClipRect(rect, Qt.IntersectClip)
     line = QPen(color, 1.6)
     line.setJoinStyle(Qt.MiterJoin)
     inset = (image.width() / image.devicePixelRatio() if image is not None else size) / 2.0 + 2

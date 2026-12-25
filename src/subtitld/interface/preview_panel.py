@@ -25,6 +25,7 @@ from subtitld.modules import history
 from subtitld.modules import markup
 from subtitld.modules import position as subtitle_position
 from subtitld.modules import session
+from subtitld.modules import stacking
 from subtitld.modules import subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
@@ -225,17 +226,17 @@ class PlayerWidget(QWidget):
                                                  area.height() * video_rect.height()), image)
                     painter.restore()
 
-                # The subtitle of the very frame painted, as its style renders it.
+                # The subtitles of the very frame painted, as their styles render them.
                 renderer = outer._subtitle_renderer
                 if renderer is not None:
                     ratio = widget.devicePixelRatioF() if widget is not None else 1.0
                     renderer.set_size(video_rect.width() * ratio, video_rect.height() * ratio)
                     at = outer._picture_time()
-                    showing = next((item for item in cue_kinds.subtitles(session.SUBTITLE.segments)
-                                    if item['start'] <= at < item['end']), None)
+                    every = cue_kinds.subtitles(session.SUBTITLE.segments)
+                    showing = stacking.showing(every, at)
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
                     # The titles showing, each as its theme draws it, under
-                    # the subtitle (modules.cue_kinds).
+                    # the subtitles (modules.cue_kinds).
                     titles = [item for item in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
                               if item['start'] <= at < item['end']]
                     for area, image in renderer.layers(titles, at):
@@ -243,36 +244,44 @@ class PlayerWidget(QWidget):
                                                  video_rect.y() + area.y() * video_rect.height(),
                                                  area.width() * video_rect.width(),
                                                  area.height() * video_rect.height()), image)
-                    outer._subtitle_hit = None
+                    hits = []
                     drag, moved = outer._subtitle_drag, outer._subtitle_moved
-                    for area, image in renderer.layers([showing] if showing else [], at):
+                    # Those on screen at once, one that would cover another
+                    # moved clear of it (modules.stacking).
+                    stacked = renderer.shifts(showing, every) if showing else {}
+                    for segment, area, image in [(segment, *layer) for segment in showing
+                                                 for layer in renderer.layers([segment], at)]:
+                        if stacked[id(segment)] is None:
+                            continue            # where it goes is not known yet: drawn once it is
+                        stack = QPointF(stacked[id(segment)][0] * video_rect.width(),
+                                        stacked[id(segment)][1] * video_rect.height())
                         target = QRectF(video_rect.x() + area.x() * video_rect.width(),
                                         video_rect.y() + area.y() * video_rect.height(),
                                         area.width() * video_rect.width(),
                                         area.height() * video_rect.height())
                         # Dragged, it follows the pointer; dropped, it stays
                         # where it was let go until it is drawn there.
-                        shift = QPointF()
-                        if drag is not None and drag['segment'] is showing:
-                            shift = drag['delta']
-                        elif moved is not None and moved['segment'] is showing and moved['image'] is image:
+                        shift = QPointF(stack)
+                        if drag is not None and drag['segment'] is segment:
+                            shift = drag['stack'] + drag['delta']
+                        elif moved is not None and moved['segment'] is segment and moved['image'] is image:
                             shift = moved['delta']
-                        elif moved is not None:
+                        elif moved is not None and moved['segment'] is segment:
                             outer._subtitle_moved = moved = None
                         target.translate(shift)
                         painter.drawImage(target, image)
-                        outer._subtitle_hit = {'segment': showing, 'rect': target, 'video': QRectF(video_rect), 'image': image,
-                                               'shift': QPointF(shift)}
-                        if drag is not None:
+                        hits.append({'segment': segment, 'rect': target, 'video': QRectF(video_rect), 'image': image,
+                                     'shift': QPointF(shift), 'stack': stack})
+                        if drag is not None and drag['segment'] is segment:
                             painter.setPen(QPen(QColor('#b8cee0'), 1, Qt.DashLine))
                             painter.setBrush(Qt.NoBrush)
                             painter.drawRect(target)
                     # The selected subtitle moved or sized off the picture's
                     # own place and size: the picture as it is drawn on it,
                     # all around it darkened.
-                    hit = outer._subtitle_hit
-                    if hit is not None and hit['segment'] is session.SUBTITLE.selected \
-                            and outer._media_player.playbackState() != QMediaPlayer.PlayingState:
+                    outer._subtitle_hits = hits
+                    hit = next((hit for hit in hits if hit['segment'] is session.SUBTITLE.selected), None)
+                    if hit is not None and outer._media_player.playbackState() != QMediaPlayer.PlayingState:
                         outer._paint_picture_frame(painter, renderer, hit, at, item_rect, video_rect)
 
                 title_safe_margin_qrect = video_rect - QMarginsF(
@@ -331,9 +340,9 @@ class PlayerWidget(QWidget):
                 outer._track_overlay.paint(painter, video_rect)
 
         widget._graphics_video_item = graphicsvideoitem()
-        # The subtitle on screen, where it was drawn (for the pointer to take
-        # it), and one being dragged to a place of its own or just dropped.
-        widget._subtitle_hit = None
+        # The subtitles on screen, where they were drawn (for the pointer to
+        # take them), and one being dragged to a place of its own or just dropped.
+        widget._subtitle_hits = []
         widget._subtitle_drag = None
         widget._subtitle_moved = None
         widget._region_editor = video_layer_region.RegionEditor(widget)
@@ -911,11 +920,13 @@ class PlayerWidget(QWidget):
 
     def _draggable(widget, point):
         """The subtitle under `point` (item coordinates) that can be moved
-        there: shown, paused, and not being typed in by someone else."""
-        hit = widget._subtitle_hit
-        if hit is None or widget._media_player.playbackState() == QMediaPlayer.PlayingState:
+        there: shown, paused, and not being typed in by someone else. Of two
+        there, the selected one, else the one drawn on top."""
+        if widget._media_player.playbackState() == QMediaPlayer.PlayingState:
             return None
-        if not hit['rect'].contains(point) or hit['segment'] not in (session.SUBTITLE.segments):
+        under = [hit for hit in widget._subtitle_hits if hit['rect'].contains(point)]
+        hit = next((hit for hit in under if hit['segment'] is session.SUBTITLE.selected), under[-1] if under else None)
+        if hit is None or hit['segment'] not in (session.SUBTITLE.segments):
             return None
         from subtitld.modules import collab_service
         if collab_service.locked_by(hit['segment'].get('id')):
@@ -935,7 +946,7 @@ class PlayerWidget(QWidget):
             if hit is None:
                 return False
             widget._subtitle_drag = {'segment': hit['segment'], 'origin': point, 'delta': QPointF(),
-                                     'video': hit['video'], 'image': hit['image']}
+                                     'video': hit['video'], 'image': hit['image'], 'stack': hit['stack']}
             viewport.setCursor(Qt.ClosedHandCursor)
             return True
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
@@ -966,6 +977,9 @@ class PlayerWidget(QWidget):
                     or segment not in (session.SUBTITLE.segments):
                 widget._graphics_video_item.update()
                 return True
+            # Placed from where it was seen: placed, it is no longer moved
+            # clear of the others (modules.stacking).
+            delta = delta + drag['stack']
             player = session.CONFIG.get('videoplayer', {})
             safe = (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
             # From where it stands at the playhead: a margin that moves is

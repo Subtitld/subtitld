@@ -80,7 +80,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRectF, QTime
 from PySide6.QtGui import QImage
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
-from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
+from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, stacking, subtitle_styles, themes, title_themes
 from subtitld.modules.segment import EFFECTS, text_of, timed_pieces
 
 log = logging.getLogger(__name__)
@@ -271,6 +271,8 @@ class SubtitleRenderer(QObject):
         # key -> the cue's own middle, (x, y) fractions of the stage, for
         # the layers rendered while running (a layer read from disk has none).
         self.middles = {}
+        self.places = {}                # key -> where a layer measured is (measure()), kept when its picture is not
+        self.measured = {}              # id(segment) -> the key it was last measured by
         self.queue = OrderedDict()      # key -> job, waiting
         self.jobs = {}                  # key -> job, of the keys asked for lately (a read from disk may fail)
         self.sent = {}                  # job id -> job, with the helper
@@ -420,6 +422,8 @@ class SubtitleRenderer(QObject):
         if layer[1] is not None:
             self.bytes += layer[1].sizeInBytes()
         self.cache[key] = layer
+        if key in self.places:
+            self.places[key] = self._place_of(layer)
         self.jobs.pop(key, None)
         self.urgent.discard(key)
         asked = self.waiting.pop(key, None)
@@ -664,6 +668,57 @@ class SubtitleRenderer(QObject):
             job['template'] = str(template)
         return key, job
 
+    # --- subtitles on screen at once ----------------------------------------
+    def _place_of(self, layer):
+        """(left, top, right, bottom), fractions of the stage, of the cue
+        in a layer, without most of the room left around it for shadows
+        (what stays keeps two stacked apart); None for an empty one."""
+        rect = layer[0]
+        if rect is None:
+            return None
+        y = PAD * 0.75
+        x = y * self.size[1] / self.size[0]
+        return rect.left() + x, rect.top() + y, rect.right() - x, rect.bottom() - y
+
+    def _measure_job(self, segment, style):
+        """The layer a cue is measured by: as it stands once its intro is
+        over and its words are sung, without its keyframes."""
+        start, end = float(segment['start']), float(segment['end'])
+        timing = themes.animation(segment, self.style_id if self.one_style else None) or (0, 0)
+        at = max(min(end, start + timing[0]), end - timing[1] - 0.001)
+        return self._job(keyframes.base(segment) if keyframes.animates(segment) else segment, at, *style)
+
+    def measure(self, segment, style=None):
+        """Where `segment` is drawn, for stacking.shifts(): its place, None
+        when nothing of it is drawn, False while that is not rendered (it
+        is asked for). One being edited is where it was until it is."""
+        if not markup.plain(text_of(segment)).strip():
+            return None
+        key, job = self._measure_job(segment, style or self._style())
+        place = self.places.get(key, False)
+        if place is False and key in self.cache:
+            place = self.places[key] = self._place_of(self.cache[key])
+        if place is False:
+            self.places[key] = False
+            self._enqueue(key, job, first=True)
+            self.schedule()
+            return self.places.get(self.measured.get(id(segment)), False)
+        self.measured[id(segment)] = key
+        return place
+
+    def shifts(self, showing, cues):
+        """How far each subtitle of `showing` is moved clear of those of
+        `cues` that began before it (modules.stacking)."""
+        if self.size is None:
+            return {id(cue): None for cue in showing}
+        style = []                      # worked out once, and only when one overlaps another
+
+        def measure(cue):
+            if not style:
+                style.append(self._style())
+            return self.measure(cue, style[0])
+        return stacking.shifts(showing, cues, measure)
+
     def layers(self, segments, at):
         """[(QRectF of the stage, 0..1; QImage)] to draw for `segments`
         (those showing) at `at` seconds. Layers not rendered yet are queued,
@@ -701,6 +756,7 @@ class SubtitleRenderer(QObject):
         for key in [k for k in self.queue if k not in self.urgent]:
             del self.queue[key]
             self.jobs.pop(key, None)
+        before = None                   # the subtitle before that ends last: one that overlaps it is measured
         for segment in segments:
             start, end = float(segment['start']), float(segment['end'])
             if end <= at:
@@ -708,6 +764,14 @@ class SubtitleRenderer(QObject):
             if start > at + horizon:
                 break
             is_title = cue_kinds.kind_of(segment) == cue_kinds.TITLE
+            if not is_title:
+                if before is not None and start < float(before['end']):
+                    for cue in (before, segment):
+                        key, job = self._measure_job(cue, (style, variables, attributes))
+                        self.places.setdefault(key, False)
+                        self._enqueue(key, job)
+                if before is None or end > float(before['end']):
+                    before = segment
             if self._animated(segment, style):
                 fps = self.frame_rate()
                 moment = max(start, at)
@@ -847,3 +911,4 @@ class SubtitleRenderer(QObject):
         """Stand-ins only for these segments (the subtitles now loaded)."""
         alive = {id(segment) for segment in segments}
         self.last = {k: v for k, v in self.last.items() if k in alive}
+        self.measured = {k: v for k, v in self.measured.items() if k in alive}

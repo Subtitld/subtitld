@@ -40,8 +40,8 @@ listed = burned_video.concat_list([{'start': 1.0, 'end': 2.0, 'path': str(drawn)
                                   (64, 48), 5.0, str(folder))
 lines = Path(listed).read_text().splitlines()
 durations = [round(float(line.split()[1]), 3) for line in lines if line.startswith('duration')]
-check('nothing, each subtitle for its time (one after another when they overlap), nothing to the end',
-      durations, [1.0, 1.0, 1.0, 2.0])
+check('nothing, each subtitle for its time, both while they overlap, nothing to the end',
+      durations, [1.0, 0.5, 0.5, 1.0, 2.0])
 check('the last file named again, as the concat demuxer asks', lines[-1], lines[-3])
 frame = QImage(str(folder / 'frame00001.png'))
 check('each drawing at its place on a clear frame', (frame.size().toTuple(), frame.pixelColor(10, 35).alpha(),

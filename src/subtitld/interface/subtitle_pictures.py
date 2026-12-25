@@ -35,7 +35,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
 from subtitld.interface import subtitle_renderer
-from subtitld.modules import cue_kinds, keyframes, markup, subtitle_styles, themes
+from subtitld.modules import cue_kinds, keyframes, markup, stacking, subtitle_styles, themes
 from subtitld.modules.segment import text_of, timed_pieces
 
 BATCH = 8                    # subtitles sent to the helper at once
@@ -162,7 +162,9 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
     'height', 'alt'[, 'forced']}], in the order of the subtitles, leaving
     out those with nothing to draw. An animated cue is a picture a frame of
     its intro and outro at `fps` (moments()); with `span` (from, until),
-    only the pictures shown within it are drawn. `stem` begins each file's name; the
+    only the pictures shown within it are drawn. Subtitles on screen at once
+    are kept clear of each other as the preview keeps them (modules.stacking):
+    `segments` holds all of them, so that those before the `span` count. `stem` begins each file's name; the
     files a drawing before left there by the same names are removed.
 
     Raises RuntimeError when this build cannot draw (no QtWebEngine) or the
@@ -190,11 +192,29 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
         drawable = [(segment, moment) for segment in segments if markup.plain(text_of(segment)).strip()
                     for moment in moments(segment, fps, style_id)
                     if span is None or (moment[2] > span[0] and moment[1] < span[1])]
+        cues = [segment for segment in segments if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE
+                and markup.plain(text_of(segment)).strip()]
+        # A video shows one that follows another a little early once that one is gone.
+        waits = stacking.waits(cues) if fps else {}
+        places, shifts = {}, {}
+
+        def measure(segment):
+            if places.get(id(segment), False) is False:
+                places[id(segment)] = renderer.measure(segment, style)
+            return places[id(segment)]
         for first in range(0, len(drawable), BATCH):
             batch = drawable[first:first + BATCH]
+            unplaced = {id(segment): segment for segment, _moment in batch
+                        if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE and id(segment) not in shifts}
             keys = [renderer._job(segment, at, *style)[0] for segment, (at, _from, _until) in batch]
             deadline = time.monotonic() + wait
-            while not all(key in renderer.cache for key in keys):
+            while True:
+                if unplaced:
+                    found = stacking.shifts(list(unplaced.values()), cues, measure)
+                    shifts.update({cue: shift for cue, shift in found.items() if shift is not None})
+                    unplaced = {cue: segment for cue, segment in unplaced.items() if cue not in shifts}
+                if not unplaced and all(key in renderer.cache for key in keys):
+                    break
                 if time.monotonic() > deadline:
                     raise RuntimeError('The renderer did not draw the subtitles in time')
                 for segment, (at, _from, _until) in batch:
@@ -208,15 +228,23 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
                 rect, image = renderer.cache[key]
                 if rect is None or image is None:
                     continue
+                begin = max(begin, waits.get(id(segment), begin))
+                if until <= begin:
+                    continue
+                shift = shifts.get(id(segment), (0.0, 0.0))
                 path = os.path.join(folder, f'{stem}{number:05d}.png')
                 if not image.save(path, 'PNG'):
                     raise OSError(f'Could not write {path}')
                 picture = {'start': begin, 'end': until, 'path': path,
-                           'x': int(round(rect.x() * renderer.size[0])), 'y': int(round(rect.y() * renderer.size[1])),
+                           'x': int(round((rect.x() + shift[0]) * renderer.size[0])),
+                           'y': int(round((rect.y() + shift[1]) * renderer.size[1])),
                            'width': image.width(), 'height': image.height(),
                            # The words it shows, which a player may speak or
                            # show in place of the picture.
                            'alt': markup.plain(markup.split_lead(text_of(segment))[1]).strip()}
+                if fps:
+                    # One of its cue's many: which cue is over which goes by when they start.
+                    picture['cue_start'] = float(segment['start'])
                 if segment.get('forced'):
                     picture['forced'] = True
                 if segment.get('kind') == 'title':
