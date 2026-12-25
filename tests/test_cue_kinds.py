@@ -135,23 +135,29 @@ check('Matroska', ('<ChapterTimeStart>00:01:05.000000000</ChapterTimeStart>' in 
       (True, True))
 check('the marks keep no end', project[0]['end'], 0.0)
 
-print('a new video layer goes above what is under the playhead')
+print('a new video layer goes above what it overlaps')
 from subtitld.modules import subtitles
 lanes = [cue_kinds.new_video_layer(0, 10, layer=1), cue_kinds.new_video_layer(4, 6, layer=3),
          cue_kinds.new_video_layer(20, 30, layer=2)]
-check('nothing there: layer 1', cue_kinds.layer_for_new(lanes, 15), 1)
-check('over layer 1: layer 2', cue_kinds.layer_for_new(lanes, 2), 2)
-check('over layers 1 and 3: layer 4', cue_kinds.layer_for_new(lanes, 5), 4)
-check('at an end: free', cue_kinds.layer_for_new(lanes, 10), 1)
-check('subtitles are not layers', cue_kinds.layer_for_new([{'start': 0, 'end': 9, 'text': 'a'}], 3), 1)
+check('nothing there: layer 1', cue_kinds.layer_for_new(lanes, 15, 18), 1)
+check('over layer 1: layer 2', cue_kinds.layer_for_new(lanes, 2, 3), 2)
+check('over layers 1 and 3: layer 4', cue_kinds.layer_for_new(lanes, 5, 8), 4)
+check('over one that begins later: above it', cue_kinds.layer_for_new(lanes, 18, 21), 3)
+check('up to where one begins: free', cue_kinds.layer_for_new(lanes, 17, 20), 1)
+check('at an end: free', cue_kinds.layer_for_new(lanes, 10, 13), 1)
+check('subtitles are not layers', cue_kinds.layer_for_new([{'start': 0, 'end': 9, 'text': 'a'}], 3, 6), 1)
 top = [cue_kinds.new_video_layer(0, 10, layer=cue_kinds.MAX_LAYER), cue_kinds.new_video_layer(0, 10, layer=1)]
-check('no layer above: the lowest free', cue_kinds.layer_for_new(top, 5), 2)
+check('no layer above: the lowest free', cue_kinds.layer_for_new(top, 5, 8), 2)
 session.SUBTITLE = Subtitle(segments=[])
 first = subtitles.add_video_layer(position=1.0, duration=5.0)
 second = subtitles.add_video_layer(position=3.0, duration=3.0,
-                                   layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, 3.0))
+                                   layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, 3.0, 6.0))
 check('the one under it is not cut short', (first['layer'], first['end'], second['layer'], second['end']),
       (1, 6.0, 2, 6.0))
+before = subtitles.add_video_layer(position=0.0, duration=3.0,
+                                   layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, 0.0, 3.0))
+check('added just before one: whole, on a layer of its own', (before['layer'], before['end'], first['start']),
+      (2, 3.0, 1.0))
 
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')

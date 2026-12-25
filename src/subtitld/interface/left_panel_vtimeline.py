@@ -285,7 +285,8 @@ class VerticalTimeline(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.ClickFocus)
 
-        self.mode = None            # 'seek', 'start', 'end', 'body' or 'locked' while pressed
+        self.mode = None            # 'seek', 'start', 'end', 'body', 'locked' or 'pan' while pressed
+        self.pan_y = None           # the pointer's screen y while the middle button drags the view
         self.grabbed = None         # the subtitle being dragged
         self.grab_offset = 0.0      # px from the grabbed edge, or s from the start
         self.push = None            # a drag where two subtitles meet moves both
@@ -1215,6 +1216,17 @@ class VerticalTimeline(QWidget):
     # -- mouse -----------------------------------------------------------------
 
     def mousePressEvent(self, event):
+        if self.mode == 'pan':
+            event.accept()      # another button, pressed during a pan
+            return
+        if event.button() == Qt.MiddleButton and self.mode is None and not event.buttons() & ~Qt.MiddleButton:
+            # The view follows the pointer until the release, as on the
+            # timeline. Screen coordinates: the canvas itself moves under it.
+            self.mode = 'pan'
+            self.pan_y = round(event.globalPosition().y())
+            self.setCursor(Qt.ClosedHandCursor)
+            event.accept()
+            return
         if event.button() != Qt.LeftButton:
             event.ignore()
             return
@@ -1256,8 +1268,23 @@ class VerticalTimeline(QWidget):
             self.seek_to(self.time_at(pos.y()))
         event.accept()
 
+    def end_pan(self, pos):
+        self.mode = None
+        self.pan_y = None
+        self.hover_at(pos)      # and the cursor for what is there
+
     def mouseMoveEvent(self, event):
         pos = event.position()
+        if self.mode == 'pan':
+            if event.buttons() & Qt.MiddleButton:
+                y = round(event.globalPosition().y())
+                bar = self.scroll.verticalScrollBar()
+                bar.setValue(bar.value() - (y - self.pan_y))
+                self.pan_y = y
+            else:
+                self.end_pan(pos)       # its release went elsewhere
+            event.accept()
+            return
         if self.mode is None:
             self.hover_at(pos)
             return
@@ -1320,6 +1347,11 @@ class VerticalTimeline(QWidget):
             timeline.update()
 
     def mouseReleaseEvent(self, event):
+        if self.mode == 'pan':
+            if event.button() == Qt.MiddleButton:
+                self.end_pan(event.position())
+            event.accept()
+            return
         if event.button() != Qt.LeftButton:
             event.ignore()
             return

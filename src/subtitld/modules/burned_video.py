@@ -98,9 +98,9 @@ def concat_list(pictures, size, duration, folder):
     """Write in `folder` the frames of the clear picture track that shows
     `pictures` (subtitle_pictures.draw's, each placed on a frame `size`)
     for their times, and the concat list that holds each for its time:
-    its path. Subtitles that overlap show one after the other, and so do
-    titles; a title and a subtitle (modules.cue_kinds: a picture with
-    'title') share the frames they overlap in, the title under."""
+    its path. Those that overlap share the frames they overlap in, a later
+    one over an earlier one, and titles (modules.cue_kinds: a picture with
+    'title') under the subtitles."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
     width, height = int(size[0]), int(size[1])
@@ -110,13 +110,13 @@ def concat_list(pictures, size, duration, folder):
     blank.save(blank_path, 'PNG')
     shown = []
     for title in (True, False):
-        at = 0.0
-        for picture in sorted((p for p in pictures if bool(p.get('title')) == title), key=lambda p: p['start']):
-            start, end = max(at, float(picture['start'])), min(float(duration), float(picture['end']))
+        for picture in sorted((p for p in pictures if bool(p.get('title')) == title),
+                              key=lambda p: p.get('cue_start', p['start'])):
+            # To the microsecond, FFmpeg's: two that meet meet at one time.
+            start, end = max(0.0, round(float(picture['start']), 6)), min(float(duration), round(float(picture['end']), 6))
             if end <= start:
                 continue
             shown.append(dict(picture, start=start, end=end))
-            at = end
     times = sorted({0.0, float(duration)} | {min(float(duration), max(0.0, float(picture[key])))
                                              for picture in shown for key in ('start', 'end')})
     entries, frames, images = [], {}, {}

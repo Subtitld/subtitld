@@ -111,7 +111,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRect, QRectF
 from PySide6.QtGui import QImage, QPainter
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
-from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, subtitle_styles, themes, title_themes
+from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, stacking, subtitle_styles, themes, title_themes
 from subtitld.modules.segment import EFFECTS, text_of, timed_pieces
 
 log = logging.getLogger(__name__)
@@ -332,6 +332,8 @@ class SubtitleRenderer(QObject):
         # key -> the cue's own middle, (x, y) fractions of the stage, for
         # the layers rendered while running (a layer read from disk has none).
         self.middles = {}
+        self.places = {}                # key -> where a layer measured is (measure()), kept when its picture is not
+        self.measured = {}              # id(segment) -> the key it was last measured by
         self.queue = OrderedDict()      # key -> job, waiting
         self.jobs = {}                  # key -> job, of the keys asked for lately (a read from disk may fail)
         self.sent = {}                  # job id -> job, with the helper
@@ -501,6 +503,8 @@ class SubtitleRenderer(QObject):
         if layer[1] is not None:
             self.bytes += layer[1].sizeInBytes()
         self.cache[key] = layer
+        if key in self.places:
+            self.places[key] = self._place_of(layer)
         self.jobs.pop(key, None)
         self.urgent.discard(key)
         self.moving.pop(key, None)
@@ -767,6 +771,60 @@ class SubtitleRenderer(QObject):
             job['carry'] = carry
         return key, job
 
+    # --- subtitles on screen at once ----------------------------------------
+    def _place_of(self, layer):
+        """(left, top, right, bottom), fractions of the stage, of the cue
+        in a layer, without most of the room left around it for shadows
+        (what stays keeps two stacked apart); None for an empty one."""
+        rect = layer[0]
+        if rect is None:
+            return None
+        y = PAD * 0.75
+        x = y * self.size[1] / self.size[0]
+        return rect.left() + x, rect.top() + y, rect.right() - x, rect.bottom() - y
+
+    def _measure_job(self, segment, style):
+        """The layer a cue is measured by: as it stands once its intro is
+        over and its words are sung, without its keyframes. Its offset is
+        drawn by the page here, not put on its picture as it is drawn
+        (`_carry`): where it stands is then what an export measures, and
+        the two stack alike."""
+        start, end = float(segment['start']), float(segment['end'])
+        timing = themes.animation(segment, self.style_id if self.one_style else None) or (0, 0)
+        at = max(min(end, start + timing[0]), end - timing[1] - 0.001)
+        return self._job(keyframes.base(segment) if keyframes.animates(segment) else segment, at, *style, carried=False)
+
+    def measure(self, segment, style=None):
+        """Where `segment` is drawn, for stacking.shifts(): its place, None
+        when nothing of it is drawn, False while that is not rendered (it
+        is asked for). One being edited is where it was until it is."""
+        if not markup.plain(text_of(segment)).strip():
+            return None
+        key, job = self._measure_job(segment, style or self._style())
+        place = self.places.get(key, False)
+        if place is False and key in self.cache:
+            place = self.places[key] = self._place_of(self.cache[key])
+        if place is False:
+            self.places[key] = False
+            self._enqueue(key, job, first=True)
+            self.schedule()
+            return self.places.get(self.measured.get(id(segment)), False)
+        self.measured[id(segment)] = key
+        return place
+
+    def shifts(self, showing, cues):
+        """How far each subtitle of `showing` is moved clear of those of
+        `cues` that began before it (modules.stacking)."""
+        if self.size is None:
+            return {id(cue): None for cue in showing}
+        style = []                      # worked out once, and only when one overlaps another
+
+        def measure(cue):
+            if not style:
+                style.append(self._style())
+            return self.measure(cue, style[0])
+        return stacking.shifts(showing, cues, measure)
+
     def _picture_job(self, segment, at, style, variables, attributes):
         """`_job` for what the preview draws: the cue's one picture when its
         offset and opacity can be put on it afterwards, the page's own
@@ -1007,6 +1065,8 @@ class SubtitleRenderer(QObject):
         # first frame of one that moves), which are always rendered, and
         # the frames, which are when they can come in time.
         held, frames = [], []
+        measured = 0                    # layers asked for to measure by, before all the others
+        before = None                   # the subtitle before that ends last: one that overlaps it is measured
         for order, segment in enumerate(segments):
             start, end = float(segment['start']), float(segment['end'])
             if end <= at:
@@ -1014,6 +1074,14 @@ class SubtitleRenderer(QObject):
             if start > at + AHEAD:
                 break
             is_title = cue_kinds.kind_of(segment) == cue_kinds.TITLE
+            if not is_title:
+                if before is not None and start < float(before['end']):
+                    for cue in (before, segment):
+                        key, job = self._measure_job(cue, (style, variables, attributes))
+                        self.places.setdefault(key, False)
+                        measured += bool(self._enqueue(key, job))
+                if before is None or end > float(before['end']):
+                    before = segment
             if self._animated(segment, style) and not self._carried_only(segment, style, variables, attributes):
                 fps = self.frame_rate()
                 # On the cue's own grid of frames, as it is asked for.
@@ -1061,7 +1129,7 @@ class SubtitleRenderer(QObject):
             self._note(segment, moment, key)
             if key not in self.cache and key not in self.loading:
                 made.append((moment, key, job, is_held))
-        ready = sum(1 for job in self.sent.values() if not job['urgent']) * self.pace
+        ready = (sum(1 for job in self.sent.values() if not job['urgent']) + measured) * self.pace
         if rate > 0:
             # A layer that stays, due soon, before any frame: the plan is
             # made again only as the playhead goes on, and what the helper
@@ -1216,3 +1284,4 @@ class SubtitleRenderer(QObject):
         self.carried = {k: v for k, v in self.carried.items() if k in alive}
         self.series = OrderedDict((k, v) for k, v in self.series.items() if k in alive)
         self.passing = {k: v for k, v in self.passing.items() if k in alive}
+        self.measured = {k: v for k, v in self.measured.items() if k in alive}

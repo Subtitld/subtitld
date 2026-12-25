@@ -266,6 +266,8 @@ class Scrubber(QObject):
         return True
 
     def _send(self, seconds):
+        # The frame that came is in memory before the player is sent on.
+        self.preview._hold_frame()
         self.in_flight = self.sent_at = time.perf_counter()
         self.player_at = seconds
         self.preview.set_picture_position(seconds)

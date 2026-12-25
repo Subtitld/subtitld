@@ -19,8 +19,8 @@ for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
 SRC = Path(__file__).resolve().parents[1] / 'src'
 sys.path.insert(0, str(SRC))
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QStackedWidget, QPushButton
-from PySide6.QtCore import Qt, QPoint, QPointF
-from PySide6.QtGui import QAction, QWheelEvent, QColor
+from PySide6.QtCore import Qt, QEvent, QPoint, QPointF
+from PySide6.QtGui import QAction, QMouseEvent, QWheelEvent, QColor
 import numpy as np
 from PySide6.QtTest import QTest
 app = QApplication([])
@@ -676,6 +676,57 @@ check('a full repaint frames every block in view; the strip, the one it crosses'
 timeline_style.reset()
 timeline_themes.forget_current()
 canvas.update()
+
+print('a middle-button drag scrolls the view')
+reset_document()
+bar = scroll.verticalScrollBar()
+MIDDLE, LEFT, NONE = Qt.MiddleButton, Qt.LeftButton, Qt.NoButton
+
+
+def send(kind, y, button, buttons):
+    """A mouse event at `y` px down the view, in the subtitles lane."""
+    view = QPoint(point(0).x(), y)
+    app.sendEvent(canvas, QMouseEvent(kind, QPointF(canvas.mapFrom(scroll.viewport(), view)),
+                                      QPointF(scroll.viewport().mapToGlobal(view)), button, buttons, Qt.NoModifier))
+
+
+scroll.follow_timer.stop()      # ticked by hand here
+scroll.tick()
+bar.setValue(200)
+seeks = len(player.seeks)
+times = [(s['start'], s['end']) for s in session.SUBTITLE.segments]
+send(QEvent.MouseButtonPress, 100, MIDDLE, MIDDLE)
+check('the closed hand', canvas.cursor().shape(), Qt.ClosedHandCursor)
+send(QEvent.MouseMove, 60, NONE, MIDDLE)
+send(QEvent.MouseMove, 20, NONE, MIDDLE)
+check('up brings later time in, pixel for pixel', bar.value(), 280)
+send(QEvent.MouseMove, 150, NONE, MIDDLE)
+check('down, earlier time', bar.value(), 150)
+send(QEvent.MouseButtonPress, 150, LEFT, MIDDLE | LEFT)
+send(QEvent.MouseButtonRelease, 150, LEFT, MIDDLE)
+send(QEvent.MouseMove, 140, NONE, MIDDLE)
+check('a left click during it does not stop it', bar.value(), 160)
+session.CONFIG['timeline']['scrolling'] = 'follow'
+player.paused = False
+session.SUBTITLE.position = 30.0
+scroll.tick()
+check('playback leaves the view in the hand', bar.value(), 160)
+send(QEvent.MouseButtonRelease, 140, MIDDLE, NONE)
+check('the hand is gone after', canvas.cursor().shape() != Qt.ClosedHandCursor, True)
+session.SUBTITLE.position = 30.1
+scroll.tick()
+check('and the playhead is followed again', bar.value() > 160, True)
+player.paused = True
+session.CONFIG['timeline'].pop('scrolling')
+bar.setValue(160)
+send(QEvent.MouseButtonDblClick, 140, MIDDLE, MIDDLE)
+send(QEvent.MouseMove, 120, NONE, MIDDLE)
+check('a quick second drag scrolls too', bar.value(), 180)
+send(QEvent.MouseMove, 100, NONE, NONE)
+check('a lost release ends it', (bar.value(), canvas.mode), (180, None))
+check('nothing selected, moved, sought or recorded',
+      (session.SUBTITLE.selected, [(s['start'], s['end']) for s in session.SUBTITLE.segments] == times,
+       len(player.seeks) - seeks, len(history.ALL_HISTORY)), (None, True, 0, 0))
 
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')

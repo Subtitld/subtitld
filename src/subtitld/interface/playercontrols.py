@@ -1852,6 +1852,8 @@ def _apply_timeline_scrolling(self, cursor_x):
     scroll = getattr(self, 'timeline_scroll', None)
     if scroll is None:
         return
+    if self.timeline_widget.pan_x is not None:
+        return      # the view is in the user's hand (middle-button drag)
     bar = scroll.horizontalScrollBar()
     viewport = scroll.width()
     if viewport <= 0:
@@ -2410,14 +2412,15 @@ def add_title(self, position):
 def add_video_layer(self, position):
     """A video layer from `position`, selected, its label to be typed; its
     region is drawn on the picture (VIDEO_LAYERS_PLAN.md). It goes on a layer
-    of its own above any video layer under `position`
+    of its own above any video layer it would overlap
     (cue_kinds.layer_for_new), not over it on the same layer."""
     if not cue_kinds.shown(cue_kinds.VIDEO):
         cue_kinds.set_shown(cue_kinds.VIDEO, True)
         self.timeline_show_videos_button.setChecked(True)
+    duration = session.CONFIG['default_new_subtitle_duration'] or 3.0
     session.SUBTITLE.selected = subtitles.add_video_layer(
-        position=position, duration=session.CONFIG['default_new_subtitle_duration'] or 3.0,
-        layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, position))
+        position=position, duration=duration,
+        layer=cue_kinds.layer_for_new(session.SUBTITLE.segments, position, position + duration))
     self.timeline_widget._apply_geometry()
     _added_cue(self)
 
