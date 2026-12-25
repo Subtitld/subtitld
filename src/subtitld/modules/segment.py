@@ -31,8 +31,8 @@ that dict afterwards must take it back from the list. Subtitles are found by
 their 'id' anyway (modules.cue_ids): undo replaces them with copies too.
 
 `SUBTITLE.selected` is the selected subtitle, one in the list: set to a copy
-of one, it is the one in the list with the same 'id'. None, or False, for no
-selection.
+of one, it is the one in the list with the same 'id'. None for no selection,
+and only None: set to anything that is not a subtitle, it is None.
 
 What else is known of the file is an attribute of the Subtitle each
 (`SUBTITLE.language`, `SUBTITLE.position`, ...), None while it is not set.
@@ -623,7 +623,11 @@ class Subtitle:
 
     @selected.setter
     def selected(self, value):
-        if isinstance(value, dict) and not any(segment is value for segment in self._segments):
+        if not isinstance(value, dict):
+            # None selected is None, whatever is given for it (False, as undo
+            # once did): what reads it tells a subtitle by `is not None`.
+            value = None
+        elif not any(segment is value for segment in self._segments):
             sid = value.get('id')
             value = next((segment for segment in self._segments if sid and segment.get('id') == sid), value)
         self._selected = value
