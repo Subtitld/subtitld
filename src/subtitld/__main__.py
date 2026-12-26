@@ -497,6 +497,8 @@ def main():
     from PySide6.QtCore import qInstallMessageHandler
     qInstallMessageHandler(console.qt_message)
     app = QApplication(sys.argv)
+    from subtitld.modules import gui_gc
+    gui_gc.install()    # before any other thread is there
 
     # Started for a subtitld.cc link while Subtitld runs: the running one
     # opens it, in its window.

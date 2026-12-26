@@ -21,7 +21,7 @@ import time
 import unicodedata
 import urllib.request
 
-from subtitld.modules import markup, net, session
+from subtitld.modules import gui_gc, markup, net, session
 
 # wooorm/dictionaries, as of this commit: the dictionary a language is
 # downloaded from, its size (.aff and .dic) in bytes and its licence.
@@ -340,6 +340,7 @@ def _queue(jobs, job):
     _queued.add(job)
     jobs.append(job)
     if _worker is None or not _worker.is_alive():
+        gui_gc.install()    # reading a dictionary would set off collection over there
         _worker = threading.Thread(target=_work, name='spelling', daemon=True)
         _worker.start()
     _wake.notify()

@@ -449,7 +449,7 @@ def _spelling_ready(ctx, checked, timeout=180.0):
     while the timeline paints): look every word up first, and wait. The
     languages there is no dictionary for, which are not checked."""
     import time
-    from subtitld.modules import spelling
+    from subtitld.modules import gui_gc, spelling
     from subtitld.modules.quality_check import rules as rules_module, textfit
     missing = []
     pending = []
@@ -467,6 +467,7 @@ def _spelling_ready(ctx, checked, timeout=180.0):
     while pending and time.monotonic() < deadline:
         pending = [(language, word) for language, word in pending
                    if spelling.known(language, word) is None and spelling.status(language) != spelling.FAILED]
+        gui_gc.look()       # no event loop here to do it
         if pending:
             time.sleep(0.05)
     return missing

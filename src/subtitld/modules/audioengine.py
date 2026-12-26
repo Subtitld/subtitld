@@ -19,6 +19,8 @@ from queue import Queue, Empty
 import threading
 import time
 
+from subtitld.modules import gui_gc
+
 log = logging.getLogger(__name__)
 
 
@@ -1593,6 +1595,7 @@ class SoundDeviceAudioEngine:
                 time.sleep(0.002)
             self.stream.start()
             self.playing = True
+            gui_gc.hold(True)       # nor on the GUI thread's timer
 
     def pause(self):
         if self.playing:
@@ -1602,6 +1605,7 @@ class SoundDeviceAudioEngine:
             # will hear. The ring still holds whatever was pre-mixed;
             # next play() clears it on resume.
             self._mixer.pause()
+            gui_gc.hold(False)
             if getattr(self, '_gc_was_enabled', True):
                 gc.enable()
             # Catch up on any cycles that accumulated while playback was
