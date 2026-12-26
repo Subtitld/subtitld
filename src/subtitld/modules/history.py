@@ -75,7 +75,9 @@ def _selected_id():
 
 
 def _select(sid):
-    session.SUBTITLE.selected = cue_ids.find(session.SUBTITLE.segments, sid) or False
+    """Select the subtitle with ID `sid`; none (None) where the step began
+    with none selected, or its subtitle is not there any more."""
+    session.SUBTITLE.selected = cue_ids.find(session.SUBTITLE.segments, sid)
 
 
 def _show_pictures(step):
