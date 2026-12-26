@@ -665,11 +665,13 @@ What was run:
   | the interface's 5 ms timer in 8 s of playing | 60 ticks, 113 ms late at the median, 430 ms at p95 | 1289 to 1507 ticks, 0.3 ms late at the median, 2 to 8 ms at p95 |
   | picture against the sound heard | 873 ms behind at the median | 16 ms behind |
   | a paused seek | 357 to 726 ms | 29 to 264 ms |
-  | frames drawn in 8 s | not counted (236 reached the sink) | 88 to 96 |
+  | frames drawn in 8 s | not counted (236 reached the sink) | 88 to 96 (240 since 2026-12-26, below) |
 
-  The engine draws about 12 of the 30 frames a second there and stays
-  with the sound; QMediaPlayer all but stops the interface and runs most
-  of a second late. The whole app on Haiku with nothing asked: the
+  The engine drew about 12 of the 30 frames a second there and stayed
+  with the sound (not the drawing's fault, as first thought: Haiku's
+  sound system gives no times, so the sound's clock moved a block of 85 ms
+  at a time; fixed 2026-12-26 in `audioengine._callback`, all 30 since);
+  QMediaPlayer all but stops the interface and runs most of a second late. The whole app on Haiku with nothing asked: the
   engine's, AV1 playing, sound playing. The engine's suites on Haiku: 233
   checks pass; three real-time ones are past their bounds in the VM
   (40.2 ms for 40; 706 ms for 470 ± 200; one picture in a slow drag

@@ -1283,10 +1283,11 @@ class SoundDeviceAudioEngine:
         PortAudio tells when its block's first sample will reach the
         speaker: from the last one, the sound heard now is that block's
         position plus the time since (at the playback speed), continuous
-        and on the device's own clock. The picture follows it. Without
-        those times (a host API that does not give them), the playhead less
-        the stream's latency. Never before the last play() or seek(): until
-        its first audio comes out, that is where the sound starts."""
+        and on the device's own clock. The picture follows it. A host API
+        that does not give those times: the stream's latency after the
+        callback. Before the first callback, the playhead less that latency.
+        Never before the last play() or seek(): until its first audio comes
+        out, that is where the sound starts."""
         with self._playhead_lock:
             playhead, anchor = self._playhead, self._dac_anchor
         if not self.playing:
@@ -1298,8 +1299,9 @@ class SoundDeviceAudioEngine:
         return max(self._anchor, playhead - self.output_latency * self.speed)
 
     def has_device_times(self):
-        """Whether a callback since the last play() or seek() has said when
-        its sound will be heard."""
+        """Whether a callback since the last play() or seek() has told when
+        its sound will be heard (by the stream's latency, where the host API
+        does not say)."""
         with self._playhead_lock:
             return self._dac_anchor is not None
 
@@ -1365,10 +1367,15 @@ class SoundDeviceAudioEngine:
             # When this block's first sample will be heard, as PortAudio
             # reckons it from the device, moved onto perf_counter's clock:
             # PortAudio's own clock differs by host API (and on ALSA,
-            # Pa_GetStreamTime lags the callbacks'). Not when a host API
-            # leaves the times at 0, or says something absurd.
+            # Pa_GetStreamTime lags the callbacks'). Not when it says
+            # something absurd. A host API that has no times to give leaves
+            # both at 0 (Haiku's): the stream's latency from now, or what
+            # is heard would only move on once a block, and the picture,
+            # which follows it, with it: 12 frames a second.
             if dac > 0.0 and now > 0.0 and 0.0 <= dac - now < 2.0:
                 self._dac_anchor = (self._playhead, time.perf_counter() + (dac - now))
+            elif not dac and not now:
+                self._dac_anchor = (self._playhead, time.perf_counter() + self.output_latency)
             self._playhead += (frames / self.samplerate) * self.speed
 
         if DEBUG_AUDIO:

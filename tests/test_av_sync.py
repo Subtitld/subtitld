@@ -83,6 +83,33 @@ check('a host API without the times: the last ones kept', round(engine._dac_anch
 engine._mixer, engine.tracks = type('Mixer', (), {'reseek': lambda self, seconds: None})(), []
 engine.seek(30.0)
 check('after a seek, no times until the next callback', (engine._dac_anchor, engine.heard_position), (None, 30.0))
+
+print('a host API that has no times to give (Haiku\'s: both 0)')
+callback_time.currentTime = callback_time.outputBufferDacTime = 0.0
+engine.output_latency, block = 0.1, 4096 / 48000
+clock[0] = 600.0
+engine._callback(None, 4096, callback_time, None)
+check('heard the stream\'s latency after the callback', (engine._dac_anchor[0], round(engine._dac_anchor[1], 6)), (30.0, 600.1))
+check('the picture waits that long', (engine.has_device_times(), round(engine.seconds_until_heard(), 6)), (True, 0.1))
+# Ten callbacks, a block of time apart; what is heard, asked every 5 ms.
+heard, handed = [], 1
+for step in range(1, 160):
+    clock[0] = 600.0 + step * 0.005
+    while handed <= 9 and clock[0] >= 600.0 + handed * block:
+        now, clock[0] = clock[0], 600.0 + handed * block
+        engine._callback(None, 4096, callback_time, None)
+        clock[0], handed = now, handed + 1
+    heard.append(engine.heard_position)
+playing = [position for step, position in enumerate(heard, 1) if step * 0.005 >= 0.1]
+check('it moves on between the callbacks too, not a block at a time',
+      {round(after - before, 6) for before, after in zip(playing, playing[1:])}, {0.005})
+check('and is where the sound is', round(playing[-1], 6), round(30.0 + 159 * 0.005 - 0.1, 6))
+engine.speed = 2.0
+engine.seek(30.0)
+clock[0] = 700.0
+engine._callback(None, 4096, callback_time, None)
+clock[0] = 700.130
+check('at twice the speed, twice as far', round(engine.heard_position, 6), 30.06)
 audioengine.time.perf_counter = real_perf_counter
 
 print('the output: WASAPI first on Windows')
