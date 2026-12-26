@@ -21,6 +21,15 @@ of its own, ahead of the one asked for while it plays, starting again
 where one is asked for out of its way, and says `hub.ready` as they come.
 Until one has come, the frame decoded nearest before it is shown. A
 render reads them in order (`frames(...)`).
+
+With the video engine on (modules.video_engine), a Reader decodes with
+the engine's own decoder instead of an `ffmpeg` program: no program to
+start at each jump (a loop's turn is a seek), and its frames come ready
+to lay over the picture. It picks the frames the `ffmpeg` program's `fps`
+filter picks and reads untagged colours as that program does, so the
+preview shows what the render will. A file it does not read as that
+program does (one turned by its metadata; a WebM's transparency where the
+FFmpeg here has no libvpx) is read by the program as before.
 """
 
 import bisect
@@ -365,7 +374,11 @@ def _hub():
     from PySide6.QtCore import QObject, Signal
 
     class Hub(QObject):
+        # The frame last asked for was decoded: paint again.
         ready = Signal()
+        # A frame was decoded, asked for last or ahead (the video engine's
+        # readers say it; it waits for each frame it will show).
+        came = Signal()
     return Hub()
 
 
@@ -410,7 +423,9 @@ def close_all():
 class Reader:
     """A file's frames at one size and frame rate, decoded on a thread of its
     own: `frame(index)` gives frame `index` (counted at the rate) when it is
-    decoded, else the nearest one before it decoded, and asks for it."""
+    decoded, else the nearest one before it decoded, and asks for it. A
+    file that cannot be read gives nothing, and says it is the very frame:
+    nothing waits for it."""
 
     def __init__(self, path, settings, rate, size):
         self.path, self.settings, self.rate = str(path), dict(settings), float(rate)
@@ -419,6 +434,8 @@ class Reader:
         self.images = OrderedDict()      # index -> QImage
         self.wanted = None               # the index last asked for
         self.closed = False
+        self.failed = False
+        self.engine = False              # decoded by the video engine's decoder
         self.qt = None
         self.thread = threading.Thread(target=self._run, name='subtitld-video-layer-reader', daemon=True)
         self.thread.start()
@@ -440,7 +457,7 @@ class Reader:
             if self.wanted != index:
                 self.wanted = index
                 self.lock.notify_all()
-            return found, index in self.images
+            return found, index in self.images or self.failed
 
     def _keep(self, index, image):
         with self.lock:
@@ -452,15 +469,93 @@ class Reader:
         # Painted again for the frame asked for, not each one decoded ahead.
         if asked and hub is not None:
             hub.ready.emit()
+        if self.engine and hub is not None:
+            hub.came.emit()
 
     def _run(self):
         try:
             if self.settings.get('reader') == QT:
                 self._run_qt()
             else:
-                self._run_ffmpeg()
+                decoder = self._engine_decoder()
+                if decoder is not None:
+                    self.engine = True
+                    try:
+                        self._run_engine(decoder)
+                    finally:
+                        decoder.close()
+                else:
+                    self._run_ffmpeg()
         except Exception:
             log.exception('video layer: reading %s', self.path)
+            self._fail()
+
+    def _fail(self):
+        with self.lock:
+            self.failed = True
+        if hub is not None:
+            hub.ready.emit()
+            hub.came.emit()
+
+    def _engine_decoder(self):
+        """The video engine's decoder for this file, when the engine is on
+        and reads it as the `ffmpeg` program would; else None."""
+        try:
+            from subtitld.modules import video_engine
+            if not video_engine.enabled():
+                return None
+            from subtitld.modules.video_engine import library
+            decoder = library.Decoder(self.path, scaler=library.BICUBIC, colors=library.COLORS_FFMPEG,
+                                      decoder='libvpx-vp9' if self.settings.get('vp9_alpha') else None)
+        except Exception as problem:     # no such decoder here, a file it cannot open: the program tries
+            log.info('video layer: %s read by ffmpeg, not the engine: %s', self.path, problem)
+            return None
+        if decoder.rotation % 360 != 0:
+            decoder.close()
+            return None
+        decoder.set_output(self.size)
+        return decoder
+
+    def _run_engine(self, decoder):
+        """Frames from the engine's decoder, decoded straight into the
+        pictures handed out. Frame `index` is the one the `fps` filter
+        gives it: the last starting before the middle of its time."""
+        from PySide6.QtGui import QImage
+        from subtitld.modules.video_engine import library
+        width, height = self.size
+        ahead = max(2, int(AHEAD_SECONDS * self.rate))
+        duration = float(self.settings.get('duration') or 0.0)
+        # Past the file's last frame there is only that frame again.
+        last = int(duration * self.rate) if duration > 0 else 0
+        next_index = None
+        while True:
+            with self.lock:
+                while not self.closed and (self.wanted is None or (
+                        self.wanted in self.images and (next_index is None or next_index > min(
+                            self.wanted + ahead, max(self.wanted, last))))):
+                    self.lock.wait()
+                if self.closed:
+                    return
+                wanted = self.wanted
+                missing = wanted not in self.images
+            if next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
+                next_index = wanted
+            if next_index in self.images:
+                next_index += 1
+                continue
+            image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+            pixels = library.pixels(image)
+            at = max(0.0, (next_index + 0.5) / self.rate - 1e-6)
+            while decoder.frame_at(at, pixels, image.bytesPerLine(), wait_ms=100) is None:
+                with self.lock:
+                    # Asked for elsewhere meanwhile: there first.
+                    if self.closed or (self.wanted not in self.images and (
+                            self.wanted < next_index or self.wanted > next_index + ahead)):
+                        break
+            else:
+                del pixels
+                self._keep(next_index, image)
+                next_index += 1
 
     def _run_qt(self):
         animation = _QtFrames(self.path, self.size)

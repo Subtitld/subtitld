@@ -73,6 +73,9 @@ class Config(dict):
         self.setdefault('default_values', {})
         self.setdefault('videoplayer', {})
         self.setdefault('subtitle_style', {})
+        # 'video_engine' (modules.video_engine): 'off' for QMediaPlayer in the
+        # preview, 'on' for our own engine where it is not the default. Not
+        # set unless someone chose, and no setting shows it.
         # Mark categories of the user's (modules.cue_kinds) and the title theme picked (modules.title_themes).
         self.setdefault('marks', {})
         self.setdefault('title_theme', {})
@@ -128,6 +131,7 @@ class Config(dict):
             'interface_language',
             'spelling',
             'review',
+            'video_engine',
         }
 
     @staticmethod

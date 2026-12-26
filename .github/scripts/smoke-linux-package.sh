@@ -43,6 +43,18 @@ for lib in libdatachannel.so libopus.so.0 PySide6/Qt/lib/libQt6WebSockets.so.6; 
     fi
 done
 
+# The video engine's library: in, and finding the package's own FFmpeg, not
+# a system's of the same version.
+engine=$internal/subtitld/modules/video_engine/libsubtitldvideo.so
+[ -f "$engine" ] || { echo "::error::the video engine's library is not in the package"; exit 1; }
+while read -r name _ path _; do
+    case $name in libav*|libsw*) ;; *) continue ;; esac
+    if [ "$(dirname "$(realpath -m "$path")")" != "$(realpath "$internal/PySide6/Qt/lib")" ]; then
+        echo "::error::the video engine's library takes $name from $path, outside the package"
+        exit 1
+    fi
+done < <(ldd "$engine")
+
 # No sound card in a container: a null ALSA device stands in for one.
 printf 'pcm.!default { type null }\nctl.!default { type hw card 0 }\n' > /etc/asound.conf
 export HOME=/tmp/smoke XDG_CONFIG_HOME=/tmp/smoke/config XDG_DATA_HOME=/tmp/smoke/data \
@@ -63,6 +75,11 @@ for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.5; 
 WAYLAND_DISPLAY=wayland-1 SMOKE_LOG=/tmp/smoke-wayland.log \
     SMOKE_FAIL_ON='Could not create a shell surface|Failed to load (client buffer|shell) integration|wl-shell. is a deprecated' \
     bash "$here/smoke.sh" 25 subtitld
+
+# The preview's picture, AV1 and H.264, with both of its players (video-check.sh).
+# The engine is the preview's player here by default (DEFAULT).
+FFMPEG="env LD_LIBRARY_PATH=$internal $internal/ffmpeg" AV1=required DEFAULT=engine \
+    bash "$here/video-check.sh" /tmp/clips subtitld
 
 template=/opt/subtitld/_internal/subtitld/themes/classic.html
 SMOKE_RENDER_LOG=/tmp/smoke-render.log bash "$here/smoke-render.sh" "$template" subtitld

@@ -1,5 +1,7 @@
+import logging
 import math
 import os
+import threading
 import time
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QVBoxLayout, QGraphicsScene, QGraphicsView, QFrame, QGraphicsOpacityEffect, QSizePolicy, QRubberBand
@@ -30,6 +32,8 @@ from subtitld.modules import subtitles
 from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules import appearance
+from subtitld.modules import video_engine
+from subtitld.modules import video_layers
 from subtitld.modules.segment import text_of
     
 
@@ -59,23 +63,52 @@ class PlayerWidget(QWidget):
     # it cannot decode the picture here (AV1 with no GPU to decode it, say).
     # Once per video loaded.
     picture_unavailable_signal = Signal()
+    # The picture started or stopped playing: True or False.
+    playing_changed = Signal(bool)
+    # On the video engine: the file's own sound was opened (on a thread).
+    _file_sound_opened = Signal(int, object)
     def __init__(widget, parent=None):
         super().__init__(parent)
         widget.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
         widget.setLayout(QVBoxLayout())
         widget.layout().setContentsMargins(0, 0, 0, 0)
 
-        widget._media_player = QMediaPlayer()
-        console.quiet_video_player()
+        # The picture's player: our own engine, which is the default where it
+        # plays all QMediaPlayer does, or QMediaPlayer, which answers the same
+        # calls and stays behind a switch for a release (modules.video_engine).
+        # The engine plays no sound: it follows the sound engine's clock.
+        widget._engine = video_engine.enabled()
+        logging.getLogger(__name__).debug("The preview's player: %s", video_engine.said())
+        if widget._engine:
+            from subtitld.modules.video_engine import player as engine_player
+            widget._media_player = engine_player.Player(widget)
+            widget._media_player.clock = widget._sound_clock
+            widget._media_player.length = lambda: (session.VIDEO or {}).get('duration')
+            # Its frames come whole, the video layers on them. What is laid
+            # over each is worked out on the engine's own thread, from the
+            # scene asked for here when something may have changed.
+            widget._media_player.scene = widget._scene_over
+            widget._media_player.frame_rate = video_layers.fps
+            widget._media_player.loop_start = widget._repeat_start
+            widget._audio_output = None
+            QApplication.instance().aboutToQuit.connect(widget._media_player.close)
+        else:
+            widget._media_player = QMediaPlayer()
+            console.quiet_video_player()
 
-        # Parented, so that Qt deletes it (see `hand_sound_to_engine`).
-        widget._audio_output = QAudioOutput(widget)
-        widget._media_player.setAudioOutput(widget._audio_output)
-        # Direct: the seek must come before the new pipeline shows a frame.
-        widget._media_player.audioOutputChanged.connect(widget._sound_handed_over, Qt.DirectConnection)
-        # widget._media_player.setAudioOutput(QAudioOutput())
-        
+            # Parented, so that Qt deletes it (see `hand_sound_to_engine`).
+            widget._audio_output = QAudioOutput(widget)
+            widget._media_player.setAudioOutput(widget._audio_output)
+            # Direct: the seek must come before the new pipeline shows a frame.
+            widget._media_player.audioOutputChanged.connect(widget._sound_handed_over, Qt.DirectConnection)
+
         widget._audio_device = audioengine.SoundDeviceAudioEngine()
+        # On the engine, the file's own sound played by the sound engine
+        # until it has it extracted (`_play_file_sound`): its track, clip
+        # and source.
+        widget._file_sound = None
+        widget._file_sound_token = 0
+        widget._file_sound_opened.connect(widget._on_file_sound_opened)
 
         # play() starts the picture when the sound starts being heard; this
         # timer waits for that moment (see `_start_picture`).
@@ -90,8 +123,8 @@ class PlayerWidget(QWidget):
         widget._scrubber = scrub_frames.Scrubber(widget)
         widget._prefetched = None
         # The player's frames, made ready to draw off this thread
-        # (interface.video_frames).
-        widget._frames = video_frames.Scaler(widget)
+        # (interface.video_frames). The engine's come ready.
+        widget._frames = None if widget._engine else video_frames.Scaler(widget)
 
         # Bridge USFX Phase 2 per-member completion to the engine: when a
         # deferred dub WAV lands on disk, ask the engine to preload it
@@ -129,6 +162,11 @@ class PlayerWidget(QWidget):
             def __init__(self):
                 super().__init__()
 
+            def nativeSize(self):
+                if outer._engine:
+                    return outer._media_player.native_size()
+                return super().nativeSize()
+
             def paint(self, painter, option, widget):
                 # The playhead dragged, the copy's frame covers the player's
                 # (the item is the picture's rectangle, no bars): it is not
@@ -138,8 +176,8 @@ class PlayerWidget(QWidget):
                 # moment a new one takes to be made); the item draws it
                 # itself only when there is none.
                 scrub_image = outer._scrubber.image
-                made = outer._frames.image if scrub_image is None else None
-                if scrub_image is None and made is None:
+                made = outer._made_image() if scrub_image is None else None
+                if scrub_image is None and made is None and not outer._engine and outer._qt_may_draw():
                     super().paint(painter, option, widget)
 
                 # If the QMediaPlayer has nothing in its sink right now (which
@@ -152,7 +190,7 @@ class PlayerWidget(QWidget):
                 if (scrub_image is None and made is None and (current is None or not current.isValid())
                         and cached is not None and cached.isValid()):
                     try:
-                        image = cached.toImage()
+                        image = video_frames.image(cached)
                     except Exception:
                         image = None
                     if image is not None and not image.isNull():
@@ -170,6 +208,10 @@ class PlayerWidget(QWidget):
                 item_rect = self.boundingRect()
                 native = self.nativeSize()
                 shown_canvas = session.SUBTITLE.canvas if canvas.is_audio() else None
+                if outer._engine:
+                    # Sound alone: the engine lays the video layers over the
+                    # canvas as over a video's frames, and its frame is drawn.
+                    outer._tell_canvas()
                 if shown_canvas:
                     # Sound alone: its canvas where the picture would be
                     # (modules.canvas), over whatever the player shows of it.
@@ -180,8 +222,9 @@ class PlayerWidget(QWidget):
                     video_rect = QRectF(item_rect.x() + (item_rect.width() - vw) / 2.0,
                                         item_rect.y() + (item_rect.height() - vh) / 2.0, vw, vh)
                     painter.fillRect(item_rect, Qt.black)
-                    painter.setRenderHint(QPainter.SmoothPixmapTransform)
-                    painter.drawImage(video_rect, picture)
+                    if not (outer._engine and made is not None):
+                        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+                        painter.drawImage(video_rect, picture)
                 elif native is not None and native.width() > 0 and native.height() > 0:
                     scale = min(item_rect.width() / native.width(), item_rect.height() / native.height())
                     vw = native.width() * scale
@@ -196,9 +239,9 @@ class PlayerWidget(QWidget):
                 # the player's own comes (interface.scrub_frames).
                 ratio = widget.devicePixelRatioF() if widget is not None else 1.0
                 wanted = outer._scrubber.draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
-                outer._frames.resize(video_rect.width() * ratio, video_rect.height() * ratio)
+                outer._draw_size(video_rect.width() * ratio, video_rect.height() * ratio)
                 picture = scrub_image if scrub_image is not None else made
-                if picture is not None and not shown_canvas:
+                if picture is not None and (not shown_canvas or outer._engine):
                     if picture.size().toTuple() == wanted:
                         # Made at the size it is drawn: put on whole pixels
                         # as it is, which is ten times quicker than scaled.
@@ -212,10 +255,16 @@ class PlayerWidget(QWidget):
                         painter.restore()
 
                 # The video layers' patches for the very frame painted, lowest
-                # layer first, under the titles and subtitles.
-                patches = outer._video_layer_patches.layers(
-                    outer._picture_time(), playing=outer._media_player.playbackState() == QMediaPlayer.PlayingState,
-                    shown=(video_rect.width() * ratio, video_rect.height() * ratio))
+                # layer first, under the titles and subtitles. The engine's
+                # frame has them on it already (modules.video_engine): it is
+                # only asked whether they are still what they were.
+                patches = None
+                if outer._engine and picture is made and made is not None:
+                    outer._media_player.check()
+                else:
+                    patches = outer._video_layer_patches.layers(
+                        outer._picture_time(), playing=outer.is_playing(),
+                        shown=(video_rect.width() * ratio, video_rect.height() * ratio))
                 if patches:
                     painter.save()
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -232,6 +281,11 @@ class PlayerWidget(QWidget):
                     ratio = widget.devicePixelRatioF() if widget is not None else 1.0
                     renderer.set_size(video_rect.width() * ratio, video_rect.height() * ratio)
                     at = outer._picture_time()
+                    # The playhead moving, this frame may not be painted
+                    # again: the renderer asks its helper for less, and for
+                    # the frame the playhead will be at when it comes.
+                    playing = (outer._media_player.playbackRate() or 1.0) if outer.is_playing() else 0.0
+                    moving = playing > 0 or outer._scrubber.active()
                     every = cue_kinds.subtitles(session.SUBTITLE.segments)
                     showing = stacking.showing(every, at)
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -239,7 +293,7 @@ class PlayerWidget(QWidget):
                     # the subtitles (modules.cue_kinds).
                     titles = [item for item in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
                               if item['start'] <= at < item['end']]
-                    for area, image in renderer.layers(titles, at):
+                    for area, image in renderer.layers(titles, at, moving=moving, rate=playing):
                         painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),
                                                  video_rect.y() + area.y() * video_rect.height(),
                                                  area.width() * video_rect.width(),
@@ -250,7 +304,7 @@ class PlayerWidget(QWidget):
                     # moved clear of it (modules.stacking).
                     stacked = renderer.shifts(showing, every) if showing else {}
                     for segment, area, image in [(segment, *layer) for segment in showing
-                                                 for layer in renderer.layers([segment], at)]:
+                                                 for layer in renderer.layers([segment], at, moving=moving, rate=playing)]:
                         if stacked[id(segment)] is None:
                             continue            # where it goes is not known yet: drawn once it is
                         stack = QPointF(stacked[id(segment)][0] * video_rect.width(),
@@ -264,14 +318,19 @@ class PlayerWidget(QWidget):
                         shift = QPointF(stack)
                         if drag is not None and drag['segment'] is segment:
                             shift = drag['stack'] + drag['delta']
-                        elif moved is not None and moved['segment'] is segment and moved['image'] is image:
+                        elif moved is not None and moved['segment'] is segment and moved['image'] is image \
+                                and moved.get('area') in (None, area):
+                            # The picture it was dropped with, where it was
+                            # then: not drawn at its new place yet. (One
+                            # moved by its offset is the same picture
+                            # somewhere else, at once.)
                             shift = moved['delta']
                         elif moved is not None and moved['segment'] is segment:
                             outer._subtitle_moved = moved = None
                         target.translate(shift)
                         painter.drawImage(target, image)
                         hits.append({'segment': segment, 'rect': target, 'video': QRectF(video_rect), 'image': image,
-                                     'shift': QPointF(shift), 'stack': stack})
+                                     'area': QRectF(area), 'shift': QPointF(shift), 'stack': stack})
                         if drag is not None and drag['segment'] is segment:
                             painter.setPen(QPen(QColor('#b8cee0'), 1, Qt.DashLine))
                             painter.setBrush(Qt.NoBrush)
@@ -281,7 +340,7 @@ class PlayerWidget(QWidget):
                     # all around it darkened.
                     outer._subtitle_hits = hits
                     hit = next((hit for hit in hits if hit['segment'] is session.SUBTITLE.selected), None)
-                    if hit is not None and outer._media_player.playbackState() != QMediaPlayer.PlayingState:
+                    if hit is not None and not outer.is_playing():
                         outer._paint_picture_frame(painter, renderer, hit, at, item_rect, video_rect)
 
                 title_safe_margin_qrect = video_rect - QMarginsF(
@@ -350,6 +409,14 @@ class PlayerWidget(QWidget):
         widget._video_layer_patches = video_layer_patches.PatchPainter(widget)
         widget._video_layer_patches.ready.connect(widget._graphics_video_item.update)
         QApplication.instance().aboutToQuit.connect(widget._video_layer_patches.close)
+        if widget._engine:
+            # The engine waits for a frame's layers: it is told when one
+            # comes, and when what they are may have changed.
+            widget._video_layer_patches.for_engine()
+            widget._video_layer_patches.wake = widget._media_player.poke
+            widget._video_layer_patches.ready.connect(widget._media_player.nudge)
+            widget._video_layer_patches.came.connect(widget._media_player.nudge)
+            widget._video_layer_patches.changed.connect(widget._media_player.changed)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)
@@ -378,19 +445,27 @@ class PlayerWidget(QWidget):
             widget._prefetched = None       # what is ahead may have changed
             try:
                 item.update()
+                if widget._engine:
+                    widget._media_player.changed()      # a video layer may be what changed
             except RuntimeError:            # this preview is gone
                 session._document_change_callbacks.remove(repaint_subtitle)
         session._document_change_callbacks.append(repaint_subtitle)
         widget._graphics_scene.addItem(widget._graphics_video_item)
-        widget._media_player.setVideoOutput(widget._graphics_video_item)
         widget._media_player.positionChanged.connect(lambda position: widget.position_changed(position))
         widget._media_player.mediaStatusChanged.connect(widget._on_media_status_changed)
+        widget._media_player.playbackStateChanged.connect(
+            lambda state: widget.playing_changed.emit(state == QMediaPlayer.PlayingState))
 
         widget._last_video_frame = None
         widget._picture_seen = False
         widget._picture_unavailable_sent = False
-        widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
-        widget._frames.ready.connect(widget._graphics_video_item.update)
+        if widget._engine:
+            widget._media_player.frameChanged.connect(widget._on_engine_frame)
+            widget._media_player.pictureFailed.connect(widget._on_picture_failed)
+        else:
+            widget._media_player.setVideoOutput(widget._graphics_video_item)
+            widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
+            widget._frames.ready.connect(widget._graphics_video_item.update)
 
         widget.layout().addWidget(widget._graphics_view, 1)
 
@@ -401,6 +476,150 @@ class PlayerWidget(QWidget):
 
         QTimer.singleShot(0, widget._force_resize_update)
     
+    # -- the picture's player, for the rest of the app --------------------
+    def is_playing(widget):
+        """Whether the picture is playing (between play() and the picture
+        starting it is not yet: see `is_paused`)."""
+        return widget._media_player.playbackState() == QMediaPlayer.PlayingState
+
+    def picture_position(widget):
+        """Where the picture is, in seconds."""
+        return widget._media_player.position() / 1000.0
+
+    def set_picture_position(widget, seconds):
+        """Send the picture alone to `seconds`: the sound and the playhead
+        stay (`seek` moves all three)."""
+        widget._media_player.setPosition(int(seconds * 1000))
+
+    def metadata(widget):
+        """What the player knows of the file, asked with QMediaMetaData's keys."""
+        return widget._media_player.metaData()
+
+    def unload(widget):
+        """Let go of the file."""
+        from PySide6.QtCore import QUrl
+        widget._media_player.setSource(QUrl())
+        if widget._engine:
+            widget._drop_file_sound()
+            widget._last_video_frame = None
+
+    def _tell_canvas(widget):
+        """On the video engine: the canvas of a file with sound alone is
+        the picture its layers are laid over (None for a video). Said when
+        a file is opened and at every paint: a canvas changed is seen then."""
+        shown = session.SUBTITLE.canvas if session.SUBTITLE is not None and canvas.is_audio() else None
+        widget._media_player.set_canvas(canvas_picture.image(shown) if shown else None)
+
+    # -- the file's own sound, until the sound engine has it (the engine) --
+    def _play_file_sound(widget, path):
+        """On the video engine, which has no sound of its own: the file's
+        sound through the sound engine, read from the file itself
+        (modules.video_engine.sound), until the sound engine has it
+        extracted (`hand_sound_to_engine`). Opened on a thread."""
+        widget._drop_file_sound()
+        device = widget._audio_device
+        if getattr(device, 'original_track', None) is not None:
+            return          # the sound engine has this video's sound (a proxy took the video's place)
+        token, rate = widget._file_sound_token, device.samplerate
+        length = (session.VIDEO or {}).get('duration') or 0.0
+
+        def work():
+            from subtitld.modules.video_engine import sound
+            try:
+                source = sound.Source(path, rate, length)
+            except Exception:           # no sound, or none that can be read
+                return
+            try:
+                widget._file_sound_opened.emit(token, source)
+            except RuntimeError:        # this preview is gone
+                source.close()
+
+        threading.Thread(target=work, name='video-engine-sound', daemon=True).start()
+
+    def _on_file_sound_opened(widget, token, source):
+        device = widget._audio_device
+        if token != widget._file_sound_token or getattr(device, 'original_track', None) is not None:
+            threading.Thread(target=source.close, daemon=True).start()
+            return
+        clip = device.load_clip(source)
+        track = device.generate_track()
+        track.add_clip(clip)
+        device.add_track(track)
+        widget._file_sound = (track, clip, source)
+
+    def _drop_file_sound(widget):
+        """The file's own sound out of the sound engine; one being opened is let go."""
+        widget._file_sound_token += 1
+        held, widget._file_sound = widget._file_sound, None
+        if held is None:
+            return
+        track, clip, source = held
+        device = widget._audio_device
+        # A list of its own: the mixer's thread may be going through the old one.
+        device.tracks = [other for other in device.tracks if other is not track]
+
+        def close():
+            clip.shutdown()
+            source.close()
+
+        threading.Thread(target=close, daemon=True).start()
+
+    def _sound_clock(widget):
+        """The engine's clock: the position being heard, or None with no
+        sound device playing (time is the clock then)."""
+        device = widget._audio_device
+        if device.stream is None or not device.playing:
+            return None
+        return device.heard_position
+
+    def _scene_over(widget):
+        """What the video layers lay over the picture, as they stand: the
+        engine's question (`Player.scene`), asked when they may have
+        changed. The engine's own thread asks it for each frame."""
+        return widget._video_layer_patches.scene()
+
+    def _layers_over(widget, number, playing, size):
+        """What the video layers lay over frame `number` of the picture,
+        drawn `size`: the engine's question (`Player.layers`)."""
+        return widget._video_layer_patches.plan(number, playing=playing, shown=size)
+
+    def _repeat_start(widget):
+        """Where playback is about to go back to: the start of the stretch
+        being repeated, in its last second; else None."""
+        stretches = session.REPEAT_DURATION_BUFFER
+        if not session.CONFIG.get('repeat_activated') or len(stretches) < 2 or session.SUBTITLE is None:
+            return None
+        start, end = stretches[0]
+        return start if 0.0 <= end - (session.SUBTITLE.position or 0.0) < 1.0 else None
+
+    def _made_image(widget):
+        """The player's frame ready to draw, or None."""
+        if widget._engine:
+            frame = widget._last_video_frame
+            return frame.image if frame is not None else None
+        return widget._frames.image
+
+    def _draw_size(widget, width, height):
+        """The picture is drawn `width` × `height` device pixels: the
+        player's frames are made that size."""
+        if widget._engine:
+            widget._media_player.set_size(width, height)
+        else:
+            widget._frames.resize(width, height)
+
+    def _on_engine_frame(widget, frame):
+        widget._last_video_frame = frame
+        widget._picture_seen = True
+        widget._scrubber.frame_shown(frame)
+        widget._graphics_video_item.update()
+
+    def _on_picture_failed(widget):
+        """The engine cannot decode the file's picture."""
+        if canvas.is_audio() or widget._picture_unavailable_sent:
+            return
+        widget._picture_unavailable_sent = True
+        widget.picture_unavailable_signal.emit()
+
     def position_changed(widget, position):
         session.SUBTITLE.position = position / 1000.0
         widget.update_subtitle_layer()
@@ -413,7 +632,7 @@ class PlayerWidget(QWidget):
         # — once it does, the QGraphicsVideoItem clears the last frame to black
         # and the picture vanishes. Pausing pre-emptively keeps the final
         # rendered frame on screen.
-        if widget._media_player.playbackState() == QMediaPlayer.PlayingState:
+        if widget.is_playing():
             duration_ms = widget._media_player.duration()
             if duration_ms > 0:
                 fps = widget._media_player.metaData().value(QMediaMetaData.VideoFrameRate) or 25
@@ -445,9 +664,13 @@ class PlayerWidget(QWidget):
            and step back so the player isn't stuck at EndOfMedia.
         """
         if status in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia):
+            if widget._engine:
+                # Sound alone: its canvas is the picture from now on.
+                widget._tell_canvas()
             pending = getattr(widget, '_pending_seek_seconds', None)
             if pending is not None:
                 widget._pending_seek_seconds = None
+                widget._hold_frame()
                 widget._media_player.setPosition(int(pending * 1000))
                 widget._audio_device.seek(pending)
                 # The player will fire `positionChanged` asynchronously
@@ -494,6 +717,7 @@ class PlayerWidget(QWidget):
                 step = max(1, int(round(1000 / float(fps))))
             except (TypeError, ValueError):
                 step = 40
+            widget._hold_frame()
             widget._media_player.setPosition(max(0, duration_ms - step))
         window = widget.window()
         if hasattr(window, 'playercontrols_playpause_button'):
@@ -506,16 +730,20 @@ class PlayerWidget(QWidget):
         # The subtitles and the titles ahead; not the marks or video layers,
         # which draw no text. Not while the playhead is dragged (the one on
         # screen is rendered as it is drawn), and not again until the
-        # playhead is PREFETCH_STEP on or the cues, the style or the size
-        # change: a prefetch goes through every cue in the next half minute.
+        # playhead is PREFETCH_STEP on, the video starts or stops playing, or
+        # the cues, the style or the size change: a prefetch goes through
+        # every cue in the next half minute.
         if renderer is not None and not widget._scrubber.active():
             at = session.SUBTITLE.position or 0.0
-            mark = (renderer.size, renderer._style_key)
+            # Playing, what cannot be ready by the time it shows is left
+            # out; standing, everything ahead is rendered.
+            rate = (widget._media_player.playbackRate() or 1.0) if widget.is_playing() else 0.0
+            mark = (renderer.size, renderer._style_key, rate)
             last = widget._prefetched
             if last is None or last[1] != mark or not 0.0 <= at - last[0] < PREFETCH_STEP:
                 widget._prefetched = (at, mark)
                 renderer.prefetch([item for item in session.SUBTITLE.segments
-                                   if cue_kinds.draws_text(item)], at)
+                                   if cue_kinds.draws_text(item)], at, rate=rate)
         widget.update()
 
     def _picture_time(widget):
@@ -554,9 +782,14 @@ class PlayerWidget(QWidget):
             from PySide6.QtCore import QUrl
             widget._picture_seen = False
             widget._picture_unavailable_sent = False
+            if widget._engine:
+                # The frame of the file before is not this one's.
+                widget._last_video_frame = None
+                widget._play_file_sound(str(filepath))
             widget._media_player.setSource(QUrl.fromLocalFile(str(filepath)))
             widget._scrubber.set_media(filepath, kind=(session.VIDEO or {}).get('kind'))
-            widget._frames.forget()
+            if widget._frames is not None:
+                widget._frames.forget()
             if widget._subtitle_renderer is not None:
                 widget._subtitle_renderer.warm_up()
             # widget._audio_device.load(filepath)
@@ -619,6 +852,7 @@ class PlayerWidget(QWidget):
                 return
         else:
             widget._scrubber.drop()
+        widget._hold_frame()
         widget._media_player.setPosition(int(pos_f*1000))
         widget._audio_device.seek(pos_f)
         
@@ -692,7 +926,13 @@ class PlayerWidget(QWidget):
         the old one stopped, mid-way between keyframes. The decoder fails on
         those packets and shows the next keyframe instead of the frame under
         the playhead. Paused, seek to where the player is. Playing, the new
-        demuxer starts from where the picture is, past 0, and seeks itself."""
+        demuxer starts from where the picture is, past 0, and seeks itself.
+
+        On the video engine the sound engine played the file's own sound
+        itself (`_play_file_sound`): that is let go."""
+        if widget._engine:
+            widget._drop_file_sound()
+            return
         output = widget._audio_output
         if output is None:
             return
@@ -717,6 +957,7 @@ class PlayerWidget(QWidget):
         if (player.playbackState() == QMediaPlayer.PausedState
                 and player.mediaStatus() in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia,
                                              QMediaPlayer.BufferingMedia)):
+            widget._hold_frame()
             player.setPosition(player.position())
 
     def update_speed(self):
@@ -771,13 +1012,33 @@ class PlayerWidget(QWidget):
             widget._scrubber.frame_shown(frame)
             widget._frames.submit(frame)
 
+    def _hold_frame(widget):
+        """The player is about to be sent somewhere: the frame on screen is
+        brought into memory first. After a seek the decoder's hardware
+        context is made again, and a frame still on the GPU then may not be
+        had any more (video_frames.fetch)."""
+        video_frames.fetch(widget._last_video_frame)
+
+    def _qt_may_draw(widget):
+        """Whether the frame in the player's sink can be handed to Qt to
+        draw: not one whose planes cannot be had, which Qt crashes on
+        (video_frames.fetch). No frame there is Qt's to draw as nothing."""
+        frame = widget._graphics_video_item.videoSink().videoFrame()
+        return not frame.isValid() or video_frames.fetch(frame)
+
     def current_frame(widget):
-        """The video's frame on screen, as a QImage, or None (no video, or none decoded yet)."""
+        """The video's frame on screen, as a QImage, or None (no video, none
+        decoded yet, or one that could not be brought from the GPU)."""
         frame = widget._last_video_frame
         if frame is None or not frame.isValid():
             return None
-        image = frame.toImage()
-        return None if image.isNull() else image
+        if widget._engine:
+            # The engine's frames are the size they are drawn, the video
+            # layers on them: the video's own, at its own size, is asked for.
+            image = widget._media_player.still()
+            if image is not None and not image.isNull():
+                return image
+        return video_frames.image(frame)
 
     def thumbnail_png(widget):
         """The picture a .usfx carries, as PNG bytes: a card with the video's
@@ -786,7 +1047,7 @@ class PlayerWidget(QWidget):
         nor subtitles."""
         from subtitld.interface import project_thumbnail
         frame = widget._last_video_frame
-        image = frame.toImage() if frame is not None and frame.isValid() else None
+        image = video_frames.image(frame) if frame is not None and frame.isValid() else None
         if canvas.is_audio() and session.SUBTITLE.canvas:
             image = canvas_picture.image(session.SUBTITLE.canvas)
         segments = cue_kinds.subtitles(session.SUBTITLE.segments)
@@ -922,7 +1183,7 @@ class PlayerWidget(QWidget):
         """The subtitle under `point` (item coordinates) that can be moved
         there: shown, paused, and not being typed in by someone else. Of two
         there, the selected one, else the one drawn on top."""
-        if widget._media_player.playbackState() == QMediaPlayer.PlayingState:
+        if widget.is_playing():
             return None
         under = [hit for hit in widget._subtitle_hits if hit['rect'].contains(point)]
         hit = next((hit for hit in under if hit['segment'] is session.SUBTITLE.selected), under[-1] if under else None)
@@ -946,7 +1207,8 @@ class PlayerWidget(QWidget):
             if hit is None:
                 return False
             widget._subtitle_drag = {'segment': hit['segment'], 'origin': point, 'delta': QPointF(),
-                                     'video': hit['video'], 'image': hit['image'], 'stack': hit['stack']}
+                                     'video': hit['video'], 'image': hit['image'], 'area': hit.get('area'),
+                                     'stack': hit['stack']}
             viewport.setCursor(Qt.ClosedHandCursor)
             return True
         if etype == QEvent.MouseButtonPress and event.button() == Qt.RightButton and drag is not None:
@@ -988,7 +1250,8 @@ class PlayerWidget(QWidget):
             from subtitld.interface import keyframe_widgets
             from subtitld.modules import keyframes
             into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
-            widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'delta': delta}
+            widget._subtitle_moved = {'segment': segment, 'image': drag['image'], 'area': drag.get('area'),
+                                      'delta': delta}
             # Should it never be drawn at its new place, it goes back to being drawn as it is.
             QTimer.singleShot(2000, widget._settle_moved)
             history.history_append()
@@ -1026,8 +1289,10 @@ class PlayerWidget(QWidget):
         if clipped.width() < 4 or clipped.height() < 4:
             return
 
-        frame_size = frame.size()
-        fw, fh = frame_size.width(), frame_size.height()
+        frame_image = widget.current_frame()
+        if frame_image is None:
+            return
+        fw, fh = frame_image.width(), frame_image.height()
         scale_x = fw / video_rect.width()
         scale_y = fh / video_rect.height()
         fx = int(round((clipped.x() - video_rect.x()) * scale_x))
@@ -1039,7 +1304,6 @@ class PlayerWidget(QWidget):
         fw_sel = max(1, min(fw_sel, fw - fx))
         fh_sel = max(1, min(fh_sel, fh - fy))
 
-        frame_image = frame.toImage()
         cropped = frame_image.copy(QRect(fx, fy, fw_sel, fh_sel))
         if cropped.isNull():
             return

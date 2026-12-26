@@ -119,6 +119,47 @@ OpenCV version releases it.
   - OpenCV is missing;
   - no frame has been made yet (the first, or just after a resize).
 
+## A frame that cannot be brought from the GPU
+
+A hardware-decoded frame stays on the GPU until it is first mapped. After
+every seek FFmpeg's H.264 decoder lets go of its hardware context and makes
+a new one (`vaDestroyContext`, on a decoder thread). On VAAPI with Intel's
+driver, a frame of the old context that is being brought down at that
+moment is refused: `vaSyncSurface` fails and Qt prints "Error transferring
+the data to system memory: -5". Scrubbing without the copy asked for it:
+each frame that arrived sent the next seek while the worker was still
+bringing it down. In a real window that was about 1 seek in 100.
+
+Qt 6.11 does not recover (`QFFmpegVideoBuffer::map`): it keeps the empty
+frame it had ready for the data, so every later map of that frame succeeds
+with planes that are not there.
+
+- Without a GPU path (offscreen, as the tests run) Qt's `toImage()` reads
+  them and the process dies. `tests/test_scrubbing.py` segfaulted in 5 of
+  30 runs; ten scrubs in a row (130 seeks), in 13 of 20.
+- In a real window (Wayland, and X11) Qt's GPU path refuses the upload
+  ("Invalid texture upload") and that frame comes out blank. No segfault
+  in 28 runs of 130 seeks, but one of them froze for good: the failed map
+  reports through Qt's message handler, which is Python's
+  (`console.qt_message`), on the worker's thread with the frame's lock
+  held, while the GUI thread waits inside Qt for that same lock with the
+  GIL held.
+- With software decoding (`QT_FFMPEG_DECODING_HW_DEVICE_TYPES=,`) none of
+  it happens: 0 of 30 runs.
+
+What the preview does about it (`video_frames.fetch`):
+
+- The frame on screen is brought into memory before the player is sent
+  anywhere (`PlayerWidget._hold_frame`), so it is there before the decoder
+  is taken down. With that, the error did not come once: 0 in 20 runs
+  offscreen, 20 on Wayland and 8 on X11 (before: in 13, 12 and 6 of them).
+- A frame that still cannot be had is never handed to Qt to draw or to turn
+  into an image. The frame before stays on screen until the next one comes.
+  With the first measure switched off, 26 refused frames in 20 runs
+  offscreen and no crash.
+- Frames are mapped by one thread at a time, under a lock of our own, so
+  the GUI thread never waits inside Qt for a frame the worker is mapping.
+
 ## Should we replace the video engine?
 
 **No, not now.** The choppy scrubbing came from asking a long-GOP decoder

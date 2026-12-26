@@ -73,6 +73,10 @@ modules:
     buildsystem: simple
     build-commands:
       - pip3 install --no-deps --no-build-isolation --prefix=/app .
+      # The video engine's library (VIDEO_ENGINE_PLAN.md), built against the
+      # runtime's FFmpeg, beside the engine's modules.
+      - sh packaging/video-engine/build.sh
+          "$(echo /app/lib/python3*/site-packages/subtitld/modules/video_engine)/libsubtitldvideo.so"
       - install -Dm644 flatpak/org.subtitld.Subtitld.desktop
           /app/share/applications/org.subtitld.Subtitld.desktop
       - install -Dm644 flatpak/org.subtitld.Subtitld.appdata.xml

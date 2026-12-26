@@ -7,7 +7,6 @@ import subprocess
 
 from PySide6.QtWidgets import QApplication, QPushButton, QLabel, QDoubleSpinBox, QSlider, QSpinBox, QComboBox, QWidget, QStylePainter, QStyleOptionTab, QStyle, QTabBar, QColorDialog, QHBoxLayout, QSizePolicy, QVBoxLayout, QLayout, QGraphicsOpacityEffect, QMenu, QMessageBox
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt, QRect, QPoint, QThread, QSize, Signal, QEvent, QTimer, QObject
-from PySide6.QtMultimedia import QMediaPlayer  # for the playback-state guard on the throttled timeline timer
 from PySide6.QtGui import QPainter, QColor
 
 # Follow-mode scrolls repaint the viewport, so ignore drift smaller than this
@@ -1297,10 +1296,7 @@ def load(self):
         on every timer tick (see bug from 2026-05). Read live each
         call — playbackStateChanged is async and we want the answer
         for THIS tick, not the last one we observed."""
-        mp = getattr(self.preview_panel_player, '_media_player', None)
-        if mp is None:
-            return False
-        return mp.playbackState() == QMediaPlayer.PlayingState
+        return self.preview_panel_player.is_playing()
 
     def _audio_engine():
         """Return the dub audio engine, or None if it's not wired yet
@@ -1341,7 +1337,7 @@ def load(self):
             # No sound device: the engine stands still, and the picture
             # plays on its own (preview_panel._start_picture). The
             # picture is the clock, playing or paused.
-            return self.preview_panel_player._media_player.position() / 1000.0
+            return self.preview_panel_player.picture_position()
         ae_pos = engine.heard_position
         if not _is_playing():
             # Paused — engine playhead is canonical, don't extrapolate.
@@ -1432,8 +1428,8 @@ def load(self):
     self.preview_panel_player.position_changed_signal.connect(_on_position_changed)
     # Stop the timer when playback pauses so the timeline isn't repainting
     # forever after.
-    self.preview_panel_player._media_player.playbackStateChanged.connect(
-        lambda state: _stop_timeline_repaint_timer() if state != QMediaPlayer.PlayingState else None
+    self.preview_panel_player.playing_changed.connect(
+        lambda playing: None if playing else _stop_timeline_repaint_timer()
     )
 
     # ---- Audio/video sync watchdog -----------------------------------
@@ -1462,8 +1458,8 @@ def load(self):
         engine = _audio_engine()
         if engine is None:
             return
-        mp = self.preview_panel_player._media_player
-        if mp.playbackState() != QMediaPlayer.PlayingState:
+        preview = self.preview_panel_player
+        if not preview.is_playing():
             return
         if not engine.playing:
             # No sound device, so no sound to follow: snapping the picture
@@ -1472,11 +1468,11 @@ def load(self):
         # Where the sound is heard, not what has been handed to the device:
         # snapping to that left the picture the device's latency ahead.
         audio_pos = engine.heard_position    # seconds
-        video_pos_ms = mp.position()         # ms
+        video_pos_ms = preview.picture_position() * 1000.0
         drift_ms = video_pos_ms - audio_pos * 1000.0
         if abs(drift_ms) > _AV_SYNC_THRESHOLD_MS:
             # Snap the video to audio. Audio is never touched.
-            mp.setPosition(int(audio_pos * 1000.0))
+            preview.set_picture_position(audio_pos)
 
     self._av_sync_timer = QTimer(self)
     self._av_sync_timer.setInterval(250)  # 4 Hz
@@ -1492,9 +1488,8 @@ def load(self):
             self._timeline_repaint_timer.start()
         self._av_sync_timer.start()
 
-    self.preview_panel_player._media_player.playbackStateChanged.connect(
-        lambda state: _on_playback_started()
-        if state == QMediaPlayer.PlayingState else None
+    self.preview_panel_player.playing_changed.connect(
+        lambda playing: _on_playback_started() if playing else None
     )
 
     self.playercontrols_widget_bottom_line.layout().addWidget(self.playercontrols_widget_center_bottom_line)

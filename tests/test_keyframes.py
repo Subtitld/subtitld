@@ -269,6 +269,29 @@ check('move a key to count from the end', kf.move_key(added, 'test.number', 2, 0
       {'t': 0.3, 'value': 10, 'from': 'end'})
 check('remove a track', kf.remove_track(added, 'test.number'), None)
 
+print('a cue\'s clean animation, kept for the many who read it')
+moving = cue({'test.number': [{'t': 0, 'value': 1}, {'t': 2, 'value': 3}]})
+kf.store(moving, moving.get('animation'))
+first = kf.kept(moving)
+check('as of() gives it', first, kf.of(moving))
+check('the same one while the cue holds the same animation', kf.kept(moving) is first, True)
+check('of() is still the caller\'s own copy', kf.of(moving) is first, False)
+near('read through it', kf.value_at(moving, 'test.number', 1.0), 2.0)
+kf.store(moving, kf.set_key(moving.get('animation'), 'test.number', 2.0, 5))
+check('a key changed: another, with the change',
+      (kf.kept(moving) is first, kf.value_at(moving, 'test.number', 2.0)), (False, 5))
+moving['animation']['test.number'] = [{'t': 0, 'value': 7}]
+check('a track put in its place by hand: seen', kf.value_at(moving, 'test.number', 0.0), 7)
+moving.pop('animation')
+check('no animation: none', (kf.kept(moving), kf.kept(None)), (None, None))
+from subtitld.modules.segment import Segment  # noqa: E402
+typed = Segment(cue({'test.number': [{'t': 0, 'value': 1}, {'t': 2, 'value': 3}]}))
+check('a cue of its own kind of dict stays one, as it stands at a moment and at its base',
+      (type(kf.resolved(typed, 1.0)).__name__, type(kf.base(typed)).__name__), ('Segment', 'Segment'))
+check('its keys left behind, and still on the cue itself',
+      ('animation' in kf.resolved(typed, 1.0), 'animation' in kf.base(typed), 'animation' in typed), (False, False, True))
+near('with the value of the moment', kf.resolved(typed, 1.0)['test']['number'], 2.0)
+
 print()
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

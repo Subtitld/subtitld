@@ -104,6 +104,33 @@ check('a shape being dragged: the preview\'s matte follows it, an export\'s not'
       (dragged.image(10, 100, 100).pixelColor(10, 10).alpha(), exported.image(10, 100, 100).pixelColor(10, 10).alpha()),
       (255, 0))
 builtin.end_preview(uid)
+# A mask of shapes that moves, as one following a guide does on every frame:
+# its shapes (and their soft edges) drawn once, then carried.
+from subtitld.modules import keyframes as _keys  # noqa: E402
+moving = dict(cue_kinds.new_video_layer(0.0, 5.0, layer=2), id='m2', role=cue_kinds.MASK_ROLE)
+video_layer_chain.set_effects(moving, [video_layer_chain.new_entry(
+    builtin.SHAPES, {'shapes': [dict(red_rect, softness=40)]})])
+_keys.store(moving, {'region.x': [{'t': 0, 'value': 0.0}, {'t': 4, 'value': 0.4}]})
+shown = dict(cue_kinds.new_video_layer(0.0, 5.0, layer=1), id='p2', mask={'id': 'm2'})
+video_layer_chain.set_effects(shown, [video_layer_chain.new_entry(builtin.FILL)])
+carried = video_layer_masks.matte_for(shown, [moving, shown], 25.0, store=None, fingerprint='media')
+drawn_times, drawing = [], builtin.live_image
+builtin.live_image = lambda *args, **kwargs: (drawn_times.append(1), drawing(*args, **kwargs))[1]
+try:
+    mattes = [carried.image(frame, 200, 100) for frame in range(0, 100, 10)]
+finally:
+    builtin.live_image = drawing
+edges = [next((x for x in range(200) if image.pixelColor(x, 50).alpha() > 127), None) for image in mattes]
+check('a mask of shapes that moves: its shapes drawn once for all its frames', len(drawn_times), 1)
+check('and carried to where it is on each', (edges == sorted(edges), len(set(edges)) > 5), (True, True))
+inverted = dict(shown, id='p3', mask={'id': 'm2', 'invert': True})
+still = dict(moving, id='m3')
+still.pop('animation')
+flipped = video_layer_masks.matte_for(dict(inverted, mask={'id': 'm3', 'invert': True}), [still, inverted], 25.0,
+                                      store=None, fingerprint='media')
+once, twice = flipped.image(10, 200, 100), flipped.image(20, 200, 100)
+check('an inverted mask that stays: the one kept as drawn is not the one turned inside out',
+      (once.pixelColor(100, 50).alpha(), twice.pixelColor(100, 50).alpha()), (0, 0))
 
 print('SVG')
 from subtitld.modules import video_layer_svg  # noqa: E402
@@ -284,6 +311,89 @@ check('a polygon: a double-click on its outline adds a point', len(stored()[0]['
 corner = QPointF(box.x() + box.width(), box.y() + box.height())
 mouse(QEvent.MouseButtonDblClick, corner.x(), corner.y())
 check('and on a point takes it away', len(stored()[0]['points']), points)
+
+print('a layer that moves carries its shapes')
+from PySide6.QtGui import QPainter  # noqa: E402
+from subtitld.modules import keyframes, video_layer_place  # noqa: E402
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.lines[0]['kind'].setCurrentIndex(0)
+editor.lines[0]['kind'].activated.emit(0)
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.keep_shape(0, dict(stored()[0], x=0.4, y=0.4, w=0.2, h=0.2))
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.select(0)
+was_at = session.SUBTITLE.position
+# The whole picture, 0.2 to the right a second into the layer (as one that follows a guide is).
+keyframes.store(cue, {'region.x': [{'t': 0, 'value': 0.0}, {'t': 2, 'value': 0.4}]})
+session.SUBTITLE.position = 2.0
+
+
+def painted():
+    image = QImage(100, 100, QImage.Format_ARGB32_Premultiplied)
+    image.fill(0)
+    painter = QPainter(image)
+    region.paint(painter, QRectF(0, 0, 100, 100))
+    painter.end()
+    return image
+
+
+image = painted()
+check('outlined where the layer stands at the frame on screen, not where they are stored',
+      (image.pixelColor(60, 50).alpha() > 0, image.pixelColor(80, 50).alpha() > 0, image.pixelColor(40, 50).alpha()),
+      (True, True, 0))
+mouse(QEvent.MouseMove, 70, 50)
+there = viewport.cursor().shape()
+mouse(QEvent.MouseMove, 45, 50)
+check('taken there', (there, viewport.cursor().shape()), (Qt.SizeAllCursor, Qt.CrossCursor))
+mouse(QEvent.MouseButtonPress, 70, 50)
+mouse(QEvent.MouseMove, 80, 55)
+mouse(QEvent.MouseButtonRelease, 80, 55)
+check('dragged there: moved by as much on its own picture',
+      {key: round(stored()[0][key], 2) for key in ('x', 'y', 'w', 'h')}, {'x': 0.5, 'y': 0.45, 'w': 0.2, 'h': 0.2})
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+mouse(QEvent.MouseButtonPress, 90, 55)          # its right side, now at 90
+mouse(QEvent.MouseMove, 300, 55)
+mouse(QEvent.MouseButtonRelease, 300, 55)
+check('resized: held inside its own picture, which ends past the video\'s edge',
+      (round(stored()[0]['x'], 2), round(stored()[0]['x'] + stored()[0]['w'], 2)), (0.5, 1.0))
+session.SUBTITLE.position = 1.0
+image = painted()
+check('at another frame: where the layer is then', (image.pixelColor(50, 55).alpha() > 0, image.pixelColor(70, 55).alpha()),
+      (True, 0))
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.keep_shape(0, dict(stored()[0], x=0.6, y=0.3, w=0.3, h=0.4))
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.remove(1)                                 # the one shape, to tell where it is
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.select(0)
+keyframes.store(cue, {})
+video_layer_place.set_rotation(cue, 90)
+# Turned a quarter about the picture's middle: the shape's middle, (75, 50), goes to (50, 75).
+mouse(QEvent.MouseMove, 50, 75)
+there = viewport.cursor().shape()
+mouse(QEvent.MouseMove, 80, 40)
+check('a layer turned: its shapes turned with it', (there, viewport.cursor().shape()), (Qt.SizeAllCursor, Qt.CrossCursor))
+mouse(QEvent.MouseButtonPress, 50, 75)
+mouse(QEvent.MouseMove, 50, 85)                  # down the screen: along the turned picture's own width
+mouse(QEvent.MouseButtonRelease, 50, 85)
+check('dragged: along its own turned picture', {key: round(stored()[0][key], 2) for key in ('x', 'y')},
+      {'x': 0.7, 'y': 0.3})
+video_layer_place.set_rotation(cue, 0)
+session.SUBTITLE.position = was_at
+image = painted()
+check('laid where it was made again: where they are stored', image.pixelColor(70, 50).alpha() > 0, True)
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
+editor.add()
+app.processEvents()
+editor = video_layer_shapes.editing(cue)
 
 print('brought in')
 app.processEvents()

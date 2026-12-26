@@ -8,8 +8,9 @@ APP_DIR="Subtitld.AppDir"
 if [ ! -f packaging/libdatachannel/dist/linux-x86_64/libdatachannel.so ]; then
     bash packaging/libdatachannel/build-linux.sh
 fi
-# FFmpeg with dav1d, to take the place of PySide6's (below): built once as well.
-if [ ! -f packaging/qt-ffmpeg/dist/linux-x86_64/VERSION ]; then
+# FFmpeg with dav1d, to take the place of PySide6's (below): built once as well
+# (again where an older build kept no headers, which the video engine needs).
+if [ ! -f packaging/qt-ffmpeg/dist/linux-x86_64/VERSION ] || [ ! -d packaging/qt-ffmpeg/dist/linux-x86_64/include ]; then
     bash packaging/qt-ffmpeg/build-linux.sh
 fi
 
@@ -35,6 +36,13 @@ done
 cp "$QT_FFMPEG"/libdav1d.so.* "$INTERNAL/"
 mkdir -p "$INTERNAL/licenses/ffmpeg"
 cp "$QT_FFMPEG"/licenses/* "$QT_FFMPEG/VERSION" "$INTERNAL/licenses/ffmpeg/"
+
+# The video engine's library (VIDEO_ENGINE_PLAN.md), built against that
+# FFmpeg and looking for it there before anywhere else, beside the engine's
+# modules, where it is looked for (modules/video_engine/library.py).
+RPATH='$ORIGIN/../../../PySide6/Qt/lib' \
+    FFMPEG_INCLUDE="$QT_FFMPEG/include" FFMPEG_LIBDIR="$INTERNAL/PySide6/Qt/lib" \
+    sh packaging/video-engine/build.sh "$INTERNAL/subtitld/modules/video_engine/libsubtitldvideo.so"
 
 # Create AppDir structure
 mkdir -p $APP_DIR/usr/{bin,share/applications,share/icons/hicolor/256x256/apps}

@@ -7,11 +7,15 @@ pkgver=26.03.0.0
 _tag=v$pkgver
 pkgrel=1
 pkgdesc="Professional subtitle editor and dubbing application"
-arch=('any')
+# The video engine's library is built here, against the system's FFmpeg
+# (packaging/video-engine): rebuild the package when FFmpeg's version changes.
+arch=('x86_64' 'aarch64')
 url="https://subtitld.org"
 license=('GPL-3.0-or-later')
 depends=(
     'ffmpeg'
+    # The video engine's library links to it (and to FFmpeg).
+    'glibc'
     # Live co-editing: media sent directly between collaborators.
     'libdatachannel'
     # Live co-editing's voice call.
@@ -60,11 +64,14 @@ prepare() {
 build() {
     cd "$_dir"
     python -m build --wheel --no-isolation
+    sh packaging/video-engine/build.sh "$PWD/libsubtitldvideo.so"
 }
 
 package() {
     cd "$_dir"
     python -m installer --destdir="$pkgdir" dist/*.whl
+    # Beside the engine's modules, where it is looked for.
+    install -Dm755 libsubtitldvideo.so -t "$(echo "$pkgdir"/usr/lib/python3*/site-packages/subtitld/modules/video_engine)"
     install -Dm644 flatpak/org.subtitld.Subtitld.desktop \
         "$pkgdir/usr/share/applications/org.subtitld.Subtitld.desktop"
     install -Dm644 flatpak/org.subtitld.Subtitld.appdata.xml \

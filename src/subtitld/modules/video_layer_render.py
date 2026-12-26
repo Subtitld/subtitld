@@ -61,7 +61,7 @@ import subprocess
 import tempfile
 import threading
 
-from PySide6.QtCore import QObject, QRect, Signal
+from PySide6.QtCore import QObject, QRect, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter
 
 from subtitld.modules import (cue_kinds, session, video_layer_builtin, video_layer_chain, video_layer_effects,
@@ -397,6 +397,12 @@ _drafts = {}     # cue id -> Job: a glimpse of a selection being dragged (draft(
 _ahead = {}      # cue id -> Job: a glimpse of the playhead's frame, made beside the layer's render
 _request_numbers = itertools.count(1)   # a glimpse and its render ask the same add-on at once
 _partly = {}     # render key -> (first, through): the frames of a render being made that can be drawn
+# Every job from its start until it has ended on the GUI thread (Job._finish).
+# A draft the next one replaces is in neither list above: held by its own
+# thread alone, it would be destroyed on that thread as it returns, with the
+# end it has just signalled still on its way to the GUI thread, which would
+# then call into an object that is gone (a crash, some dozens of drags in).
+_alive = set()
 _failed = {}     # render key -> why it was not made: not tried again until the layer changes
 
 
@@ -576,6 +582,7 @@ class Job(QObject):
 
     # ---------------------------------------------------------------- steps
     def start(self):
+        _alive.add(self)
         threading.Thread(target=self._work, name='video-layer-render', daemon=True).start()
 
     def _moment_of(self, number, effect, options):
@@ -867,6 +874,8 @@ class Job(QObject):
         hub.changed.emit(self.cue_id)
         # The next render the preview needs starts now, not at the next tick.
         automatic.poke()
+        # Let go of here, on the GUI thread, once this call is back in Qt's hands.
+        QTimer.singleShot(0, lambda job=self: _alive.discard(job))
 
     def cancel(self):
         """Stop it; nothing of it is kept."""
@@ -1070,6 +1079,10 @@ class Automatic(QObject):
         layers = sorted(cue_kinds.video_layers(segments),
                         key=lambda cue: (not cue_kinds.is_mask(cue), cue_kinds.layer_of(cue), cue['start']))
         for cue in layers:
+            # A layer the preview works out on the frame itself needs no
+            # render, unless a layer over it is made from it.
+            if video_layer_builtin.on_frame(cue) and not laid_over(cue, segments):
+                continue
             if state(cue, segments, fingerprint, rate) in (NOT_MADE, OUT_OF_DATE):
                 glimpse = self._glimpse_wanted(cue, segments, fingerprint, rate, playhead)
                 drafting = _drafts.get(str(cue.get('id') or ''))
@@ -1094,7 +1107,8 @@ class Automatic(QObject):
         for cue in cue_kinds.video_layers(segments):
             job = job_for(cue)
             if job is None or job.glimpse is not None or frame_made(job.key, playhead) \
-                    or video_layer_builtin.live(cue) or video_layer_builtin.timed(cue):
+                    or video_layer_builtin.live(cue) or video_layer_builtin.timed(cue) \
+                    or video_layer_builtin.on_frame(cue):
                 continue
             frame = self._glimpse_wanted(cue, segments, fingerprint, rate, playhead)
             steps = steps_of(cue) if frame is not None else 'no_effect'
@@ -1225,11 +1239,13 @@ def make_full(segments, video_path, rate=None, progress=lambda value: None, canc
 _states = {}
 
 
-def state(cue, segments=None, fingerprint=None, rate=None, full=False):
+def state(cue, segments=None, fingerprint=None, rate=None, full=False, key=None):
     """NO_EFFECT, NOT_MADE, MAKING, READY, OUT_OF_DATE, FAILED or RECEIVING
     (a co-editor is sending it; see above) of the preview's render (`full`:
     the video's size). Asked for while painting: known states are kept
-    until a render changes."""
+    until a render changes. `key`: the layer's render key, from one who
+    has it already (the preview, for every frame it paints), not worked out
+    again."""
     if not video_layer_chain.has_effects(cue):
         return NO_EFFECT
     if job_for(cue, full) is not None:
@@ -1239,8 +1255,9 @@ def state(cue, segments=None, fingerprint=None, rate=None, full=False):
         fingerprint = video_layers.known_fingerprint(video.get('filepath'))
     if not fingerprint:
         return NOT_MADE
-    segments = segments if segments is not None else session.SUBTITLE.segments
-    key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
+    if key is None:
+        segments = segments if segments is not None else session.SUBTITLE.segments
+        key = video_layers.render_key(cue, segments, fingerprint, rate, full=full)
     found = _states.get((cue.get('id'), key))
     if found is None:
         store = video_layer_store.for_media(fingerprint)
@@ -1267,6 +1284,28 @@ def failure(cue, segments=None, fingerprint=None, rate=None):
         return ''
     segments = segments if segments is not None else session.SUBTITLE.segments
     return _failed.get(video_layers.render_key(cue, segments, fingerprint, rate), '')
+
+
+def making():
+    """The ids of the layers whose preview render is being made now."""
+    return frozenset(cue_id for cue_id, full in list(_jobs) if not full)
+
+
+def shown_state(cue):
+    """`state(cue)` as a layer's lane and panel show it: READY for a layer
+    the preview works out on the frame itself (video_layer_builtin.
+    on_frame), which shows as it is whether or not a render of it is
+    made."""
+    if video_layer_builtin.on_frame(cue):
+        return READY
+    return state(cue)
+
+
+def laid_over(cue, segments):
+    """Whether a layer with effects is laid over `cue`: one whose render
+    is made from this one's."""
+    return any(video_layer_chain.has_effects(other) and any(under is cue for under in cue_kinds.below(other, segments))
+               for other in cue_kinds.picture_layers(segments) if other is not cue)
 
 
 def forget_states():

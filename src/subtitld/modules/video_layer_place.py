@@ -236,7 +236,7 @@ def signature(cue):
     moved, faded = moves(cue), fades(cue)
     if not moved and not faded:
         return None
-    animation = keyframes.of(cue) or {}
+    animation = keyframes.kept(cue) or {}     # read, never changed
     out = {'rotation': rotation(cue), 'keys': {path: animation[path] for path in PATHS if path in animation}}
     if faded:
         # Only when it fades: the keys of layers over one that only moves stay as they were.

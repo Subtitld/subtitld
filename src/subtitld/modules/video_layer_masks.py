@@ -27,6 +27,7 @@ softened with numpy), imported when one is drawn.
 """
 
 import copy
+import math
 import threading
 from collections import OrderedDict
 
@@ -39,6 +40,16 @@ SHAPES = (RECT, ELLIPSE, POLYGON)
 MAX_FEATHER = 200.0
 REFERENCE_HEIGHT = 1080.0
 MATTES_KEPT = 24
+# A matte softened before it is carried (Matte._carried) is softened to a
+# step of this: one that is 5% softer than asked is not told from it.
+SOFT_STEP = 1.1
+# Pixels from the picture's corner past which a selection is not carried by
+# the library (`carry`): the place is not one to count in.
+FAR_OFF = 1e7
+# A mask laid this much wider than taller (or the other way) than it was
+# made has its edge softened where it is laid: before, it would not be as
+# soft across as down.
+STRETCHED = 0.08
 
 # Where a mask is laid (its region's x, y, size and turn) may move: it then
 # follows what it masks (modules.video_layer_place).
@@ -225,18 +236,20 @@ class Matte:
         """Whether the mask shows at `frame`: outside it, the layer shows nothing."""
         return self.first <= int(frame) < self.end
 
-    def _placed(self, frame):
-        """Where the mask is laid at `frame`, as a key; None where it was made."""
+    def _place(self, frame):
+        """(where the mask is laid at `frame`, the same as a key): (None,
+        None) where it is laid as it was made."""
         placed = placement_at(self.mask, frame / self.rate)
-        return None if placed is None else (tuple(sorted(placed[0].items())), tuple(sorted(placed[1].items())),
-                                            round(placed[2], 4))
+        if placed is None:
+            return None, None
+        return placed, (tuple(sorted(placed[0].items())), tuple(sorted(placed[1].items())), round(placed[2], 4))
 
-    def _drawn_key(self, frame, width, height):
+    def _shape_key(self, width, height):
         shape = shape_of(self.mask)
         region = cue_kinds.clean_region(self.mask.get('region'))
         points = points_of(self.mask) if shape == POLYGON else None
         return ('drawn', shape, None if region is None else tuple(sorted(region.items())),
-                None if points is None else tuple(map(tuple, points)), width, height, self._placed(frame))
+                None if points is None else tuple(map(tuple, points)), width, height)
 
     def _opacity(self, frame):
         """How opaque the mask is at `frame` (video_layer_place): its matte
@@ -246,43 +259,153 @@ class Matte:
     def image(self, frame, width, height):
         """The matte at `frame` on a `width` x `height` picture: a QImage
         (Alpha8), opaque where the layer shows, as much as the mask's
-        opacity lets it. None outside the mask's time."""
+        opacity lets it. None outside the mask's time. Read, never
+        written: it is kept here."""
+        found = self.softened(frame, width, height)
+        return None if found is None else found[0]
+
+    def softened(self, frame, width, height, more=0.0):
+        """(the matte at `frame`, as `image` gives it, its edge softened
+        further by a Gaussian of `more` pixels (an effect's own feather);
+        where it is anything: (x, y, w, h), None when nowhere). None
+        outside the mask's time.
+
+        A mask that is carried (it follows something, or its keys move it)
+        is drawn once where it was made, its edge softened there, and laid
+        at each frame's place by the video engine's library where that is
+        here (`_carried`): nothing of it is drawn again for a frame."""
         if self.mask is None or not self.covers(frame):
             return None
+        width, height = int(width), int(height)
         amount = self._opacity(frame)
+        placed, place = self._place(frame)
+        more = round(float(more), 2) if more and more >= 0.3 else 0.0
         live = self.live
         if live is not None:
             # Its shapes as they stand then, where their keys move
             # (video_layer_builtin.steps_at).
             from subtitld.modules import video_layer_builtin
             live = video_layer_builtin.steps_at(self.mask, live, frame / self.rate - float(self.mask.get('start', 0)))
-            marker = ('live', width, height, self._placed(frame), amount) + \
-                ((repr(live),) if live is not self.live else ())
+            shape = ('live as drawn', width, height) + ((repr(live),) if live is not self.live else ())
+        elif self.key:
+            shape = ('made', frame, width, height)
         else:
-            marker = (('made', frame, width, height) if self.key else self._drawn_key(frame, width, height)) + (amount,)
+            shape = self._shape_key(width, height)
+        marker = (shape, place, amount, more)
         with self.lock:
             if marker in self.kept:
                 self.kept.move_to_end(marker)
                 return self.kept[marker]
-        if self.live is not None:
-            from subtitld.modules import video_layer_builtin
-            from PySide6.QtGui import QImage
-            image = video_layer_builtin.live_image(live, width, height).convertToFormat(QImage.Format_Alpha8)
-        else:
-            image = self._made(frame, width, height) if self.key else self._drawn(frame, width, height)
-        image = self._laid(image, frame, width, height)
+        drawn = self._as_drawn(shape, live, frame, width, height)
         feather = float(self.link.get('feather') or 0) * height / REFERENCE_HEIGHT
-        if feather >= 0.5:
-            image = soften(image, feather)
-        if self.link.get('invert'):
-            image.invertPixels(image.InvertMode.InvertRgba)
-        if amount < 1.0:
-            image = video_layer_place.fade(image, amount) or self._blank(width, height)
+        feather = feather if feather >= 0.5 else 0.0
+        found = self._carried(drawn, shape, placed, width, height, feather, more, amount) if placed is not None else None
+        if found is None:
+            image = self._laid(drawn, placed, width, height)
+            if feather:
+                image = soften(image, feather)
+            if self.link.get('invert'):
+                if image is drawn:
+                    image = image.copy()        # the one kept as drawn stays as it is
+                image.invertPixels(image.InvertMode.InvertRgba)
+            if amount < 1.0:
+                image = video_layer_place.fade(image, amount) or self._blank(width, height)
+            if more:
+                image = _softened_by(image, more)
+            found = (image, _bounds(image))
+        self._keep(marker, found)
+        return found
+
+    def _keep(self, marker, value):
         with self.lock:
-            self.kept[marker] = image
+            self.kept[marker] = value
             while len(self.kept) > MATTES_KEPT:
                 self.kept.popitem(last=False)
+
+    def _as_drawn(self, shape, live, frame, width, height):
+        """The matte where the mask was made (`shape`: what it is, as a
+        key), before it is carried anywhere: kept, but for a generated
+        mask's, which is another on every frame."""
+        if self.live is not None:
+            return self._live_drawn(live, width, height)
+        if self.key:
+            return self._made(frame, width, height)
+        with self.lock:
+            if shape in self.kept:
+                self.kept.move_to_end(shape)
+                return self.kept[shape]
+        image = self._drawn(frame, width, height)
+        self._keep(shape, image)
         return image
+
+    def _live_drawn(self, live, width, height):
+        """A live mask's shapes (`live`: its settings as they stand at the
+        frame) drawn where they were made, kept: a mask that only moves, as
+        one following a guide does on every frame, is drawn once and then
+        carried, its soft edges not worked out again for each frame."""
+        from subtitld.modules import video_layer_builtin
+        from PySide6.QtGui import QImage
+        marker = ('live as drawn', width, height) + ((repr(live),) if live is not self.live else ())
+        with self.lock:
+            if marker in self.kept:
+                self.kept.move_to_end(marker)
+                return self.kept[marker]
+        image = video_layer_builtin.live_image(live, width, height).convertToFormat(QImage.Format_Alpha8)
+        self._keep(marker, image)
+        return image
+
+    def _carried(self, drawn, shape, placed, width, height, feather, more, amount):
+        """The matte of a mask laid elsewhere than it was made (`placed`),
+        from the one drawn there (`drawn`, known as `shape`), by the video
+        engine's library: moved, sized and turned in one go, in C, with
+        the other threads running. Its edge is softened before it is
+        carried, once for all the frames (by as much less as the mask is
+        made larger: laid, it is as soft as asked), then turned inside out
+        and faded as the layer says. (QImage, where it is anything); None
+        where the library is not here, or the mask is stretched one way
+        more than the other (its edge is then softened where it is laid,
+        as it always was)."""
+        library = _engine()
+        if library is None:
+            return None
+        made, laid, _turn = placed
+        try:
+            across, down = laid['w'] / made['w'], laid['h'] / made['h']
+        except ZeroDivisionError:
+            return None
+        if not (across > 0 and down > 0):
+            return None
+        sigma = 0.0
+        if feather:
+            # (`soften`: three boxes of this half-width, which make a Gaussian of this much)
+            side = max(1, int(round(feather * 0.8)))
+            sigma = math.sqrt(side * (side + 1.0))
+        sigma = math.hypot(sigma, more)
+        if sigma and abs(across / down - 1.0) > STRETCHED:
+            return None
+        source = self._source(library, drawn, shape, sigma / math.sqrt(across * down))
+        if source is None:
+            return None
+        return carry(library, source, video_layer_place.transform(placed, width, height), width, height, amount,
+                     bool(self.link.get('invert')))
+
+    def _source(self, library, drawn, shape, sigma):
+        """`drawn` (kept as `shape`) as it is carried from: (QImage, its
+        pixels, the room added around it, where it is anything), with its
+        edge softened by about `sigma` pixels (to a step of SOFT_STEP: a
+        mask that grows a little from frame to frame has one for many
+        frames) and room around it for that. Kept, but for a generated
+        mask's."""
+        step = int(round(math.log(sigma) / math.log(SOFT_STEP))) if sigma >= 0.3 else None
+        marker = ('source', shape, step)
+        with self.lock:
+            if marker in self.kept:
+                self.kept.move_to_end(marker)
+                return self.kept[marker]
+        source = soft_source(library, drawn, SOFT_STEP ** step if step is not None else 0.0)
+        if source is not None and shape[0] != 'made':
+            self._keep(marker, source)
+        return source
 
     def _blank(self, width, height):
         from PySide6.QtGui import QImage
@@ -290,10 +413,9 @@ class Matte:
         image.fill(0)
         return image
 
-    def _laid(self, image, frame, width, height):
+    def _laid(self, image, placed, width, height):
         """The matte made where the mask was made, carried where it is laid
-        at `frame` (moved, sized, turned)."""
-        placed = placement_at(self.mask, frame / self.rate)
+        (`placed`: moved, sized, turned), drawn by Qt."""
         if placed is None:
             return image
         from PySide6.QtGui import QPainter
@@ -380,18 +502,123 @@ def matte_for(cue, segments, rate, store=None, fingerprint=None, full=False):
     return Matte(cue, segments, rate, store=store, fingerprint=fingerprint, full=full)
 
 
+def _engine():
+    """The video engine's library where it is here and works on selections
+    (in C, with the other threads running); else None."""
+    try:
+        from subtitld.modules.video_engine import library
+        return library if library.on_frame() else None
+    except Exception:
+        return None
+
+
+def _bounds(image):
+    """Where a matte is anything: (x, y, w, h), None when nowhere; all of
+    it where there is no library to say."""
+    library = _engine()
+    if library is None:
+        return 0, 0, image.width(), image.height()
+    pixels = library.pixels(image)
+    try:
+        return library.bounds(pixels, image.width(), image.height(), image.bytesPerLine())
+    finally:
+        del pixels
+
+
+def _softened_by(image, sigma):
+    """A matte with its edge softened by a Gaussian of `sigma` pixels: a
+    picture of its own."""
+    library = _engine()
+    if library is None:
+        return soften(image, sigma / 0.8)
+    out = image.copy()
+    pixels = library.pixels(out)
+    library.soften_by(pixels, out.width(), out.height(), out.bytesPerLine(), sigma)
+    del pixels
+    return out
+
+
+def soft_source(library, drawn, sigma):
+    """A selection (`drawn`: a QImage, Alpha8 or Grayscale8) as it is
+    carried from (`carry`): (QImage, its pixels, the room added around it,
+    where it is anything or None). With `sigma` (pixels, 0: none) its edge
+    is softened, in a picture with room around it for that: carried, the
+    soft edge is whole wherever the selection lands."""
+    from PySide6.QtGui import QImage, QPainter
+    room = 0
+    image = drawn
+    if sigma >= 0.3:
+        room = int(math.ceil(3 * sigma)) + 2
+        image = QImage(drawn.width() + 2 * room, drawn.height() + 2 * room, QImage.Format_Alpha8)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.setCompositionMode(QPainter.CompositionMode_Source)
+        painter.drawImage(room, room, drawn)
+        painter.end()
+    pixels = library.pixels(image)
+    if room and not library.soften_by(pixels, image.width(), image.height(), image.bytesPerLine(), sigma):
+        return None
+    return image, pixels, room, library.bounds(pixels, image.width(), image.height(), image.bytesPerLine())
+
+
+def carry(library, source, transform, width, height, amount=1.0, invert=False):
+    """A selection (`source`, from `soft_source`) laid on a `width` x
+    `height` picture where `transform` (a QTransform, from the pixels it
+    was drawn at to those it is laid at) takes it, by the video engine's
+    library: (QImage, Alpha8; where it is anything, (x, y, w, h), None
+    when nowhere), `amount` of it, inside out first where `invert`. None
+    when it cannot be (a place that cannot be turned back)."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QImage
+    image, pixels, room, box = source
+    back, fine = transform.inverted()
+    if not fine:
+        return None
+    rect = (0, 0, 0, 0)
+    if box is not None:
+        area = transform.mapRect(QRectF(box[0] - room, box[1] - room, box[2], box[3]))
+        edges = (area.left(), area.top(), area.width(), area.height())
+        if not all(math.isfinite(edge) and abs(edge) < FAR_OFF for edge in edges):
+            return None                 # laid nowhere that can be counted
+        rect = (int(math.floor(edges[0])) - 1, int(math.floor(edges[1])) - 1,
+                int(math.ceil(edges[2])) + 3, int(math.ceil(edges[3])) + 3)
+    out = QImage(int(width), int(height), QImage.Format_Alpha8)
+    into = library.pixels(out)
+    where = library.place(pixels, image.width(), image.height(), image.bytesPerLine(), into, out.width(),
+                          out.height(), out.bytesPerLine(),
+                          (back.m11(), back.m12(), back.m21(), back.m22(), back.dx() + room, back.dy() + room),
+                          rect, amount, invert)
+    del into
+    return None if where is False else (out, where)
+
+
 def soften(image, radius):
     """An Alpha8 QImage blurred by about `radius` pixels (three box blurs,
-    close to a Gaussian), for a feathered edge."""
-    import numpy
+    close to a Gaussian), for a feathered edge: a picture of its own.
+    Worked out by the video engine's library where it is here (in C, and
+    only where the picture is anything: a small shape on a large picture
+    costs little), else with numpy; a level at most between the two."""
     from PySide6.QtGui import QImage
     width, height, line = image.width(), image.height(), image.bytesPerLine()
     if width <= 0 or height <= 0:
         return image
-    data = numpy.frombuffer(image.constBits(), numpy.uint8, count=line * height).reshape(height, line)[:, :width]
-    values = data.astype(numpy.float32)
     # Three box blurs of side 2r+1 make a Gaussian of about sigma r; r from the radius asked.
     side = max(1, int(round(radius * 0.8)))
+    if image.format() in (QImage.Format_Alpha8, QImage.Format_Grayscale8):
+        try:
+            from subtitld.modules.video_engine import library
+            if library.on_frame():
+                out = image.copy()
+                pixels = library.pixels(out)
+                done = library.soften(pixels, width, height, out.bytesPerLine(), (side, side, side))
+                del pixels
+                if done:
+                    return out
+        except Exception:               # no library, no memory: numpy
+            pass
+    import numpy
+    data = numpy.frombuffer(image.constBits(), numpy.uint8, count=line * height).reshape(height, line)[:, :width]
+    values = data.astype(numpy.float32)
     for axis in (0, 1, 0, 1, 0, 1):
         values = _box(values, side, axis)
     out = numpy.ascontiguousarray(numpy.clip(numpy.rint(values), 0, 255).astype(numpy.uint8))

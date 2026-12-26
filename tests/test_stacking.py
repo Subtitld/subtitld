@@ -163,6 +163,24 @@ else:
     moved = (moving['rect'].top() - hits['217 atmospheres']['rect'].top())
     check('where it was let go, from where it was seen', abs(moved - 72) <= 3, True)
     check('the first did not move', top_of(hits['Surface water']), round(place['Surface water'] / SIZE[1], 2))
+
+    print('one moved by its offset, another over it')
+    # The preview puts an offset on the picture as it is drawn: where the
+    # subtitle is measured has to have it all the same, as an export has.
+    for name, offset, text in (('moved out of the way: the other keeps its place', -45.0, 'Surface water'),
+                               ('moved into the way: the other is moved clear of it', 78.0, '{\\an8}Surface water')):
+        first, second = cue(1, 4, text), cue(2, 6, '217 atmospheres')
+        first['offset'] = {'x': 0.0, 'y': offset}
+        session.SUBTITLE.segments = [first, second]
+        session.SUBTITLE.selected = None
+        folder = str(Path(tempfile.mkdtemp()))
+        drawn = {p['alt']: p['y'] for p in subtitle_pictures.draw([first, second], SIZE, folder, fps=25)}
+        own = subtitle_pictures.draw([second], SIZE, folder)[0]['y']
+        check(name, abs(drawn['217 atmospheres'] - own) <= 1, offset < 0)
+        hits = show(2.5)
+        check('  the preview, as the export', {t: abs((h['rect'].top() - h['video'].top()) / h['video'].height() * SIZE[1]
+                                                      - drawn[t.replace('{\\an8}', '')]) <= 1.5 for t, h in hits.items()},
+              {text: True, '217 atmospheres': True})
     player._subtitle_renderer.close()
 
 print()

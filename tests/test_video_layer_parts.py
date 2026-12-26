@@ -105,6 +105,14 @@ check('the finished ones are drawn', (drawn(FIRST), drawn(through - 1)), (True, 
 check('the last one is not, though looked for', (drawn(END - 1), bool(ended)), (False, False))
 check('the render is not taken as made', (store.ready(job.key), video_layer_render.state(layer)),
       (False, video_layer_render.MAKING))
+scene, through = painter.scene(), job.through
+check('the video engine: the same scene while nothing comes', painter.scene() is scene, True)
+check('another once more frames are finished, so it asks again', (wait(lambda: painter.scene() is not scene, 5),
+                                                                  job.through > through, bool(ended)),
+      (True, True, False))
+plans = [painter.scene().plan(frame) for frame in (FIRST, END - 1)]
+check('a finished frame has its picture, a coming one is not waited for',
+      [(len(plan.items), plan.pending) for plan in plans], [(1, False), (0, False)])
 passes = timeline._video_box_passes(BOX, layer)
 check('the box: opaque over just those', round(passes[-1][0].right()),
       round(200 * (job.through - FIRST) / (END - FIRST)))

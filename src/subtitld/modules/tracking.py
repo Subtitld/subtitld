@@ -861,7 +861,8 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
         return remove(cue, key_of(tracking))
     if 'anchor' not in tracking:
         tracking['anchor'] = anchor_of(cue, tracking['reference'], safe)
-        _centre_on_box(tracking)
+        _centre_on_box(tracking, cue)
+        _keep_place(tracking, previous)
     _anchor_values(cue, tracking)
     _put(cue, tracking)
     first, last = span(tracking)
@@ -877,12 +878,39 @@ def apply(cue, tracking=None, safe=(0.1, 0.1), free=True):
     return cue
 
 
-def _centre_on_box(tracking):
-    """A video layer's region on the reference frame centred on the tracked
-    box there, across when its x is linked and down when its y is, its size
-    kept: so it follows the thing where the tracker shows it, whatever
-    frame it was placed on. Its corrections by hand ('adjust') still move
-    it from there."""
+def _shown_middle(cue):
+    """(across, down), in 0..1 of the picture, the middle of what a video
+    layer shows where it is made: its shapes' (the Shapes effect draws
+    them on the whole picture, wherever its region is), else None, for its
+    region's own."""
+    if cue is None:
+        return None
+    from subtitld.modules import video_layer_builtin, video_layer_chain
+    boxes = []
+    for entry in video_layer_chain.active(cue):
+        if entry.get('id') != video_layer_builtin.SHAPES:
+            continue
+        for shape in video_layer_builtin.shapes_of(entry.get('settings') or {}):
+            try:
+                boxes.append((float(shape['x']), float(shape['y']), float(shape['w']), float(shape['h'])))
+            except (KeyError, TypeError, ValueError):
+                continue        # a thing its document has that is not a shape Subtitld places
+    if not boxes:
+        return None
+    left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
+    right, bottom = max(box[0] + box[2] for box in boxes), max(box[1] + box[3] for box in boxes)
+    return (left + right) / 2.0, (top + bottom) / 2.0
+
+
+def _centre_on_box(tracking, cue=None):
+    """A video layer's region on the reference frame placed so that what
+    it shows is centred on the tracked box there, across when its x is
+    linked and down when its y is, its size kept: so it follows the thing
+    where the tracker shows it, whatever frame it was placed on. What it
+    shows is its region (a selection), or its shapes for one that draws
+    them (`cue`'s, `_shown_middle`): the whole picture it draws them on is
+    moved until they are on the box. Its corrections by hand ('adjust')
+    still move it from there."""
     anchor = tracking.get('anchor') or {}
     region = anchor.get('region')
     linked_paths = {link['property'] for link in tracking['links']}
@@ -893,11 +921,59 @@ def _centre_on_box(tracking):
     reference = tracking['reference']
     centre_x, centre_y = _at(times, [s[1] for s in samples], reference), _at(times, [s[2] for s in samples], reference)
     region = dict(region)
+    # How far into the region, as it is laid, the middle of what it shows is.
+    across, down = region['w'] / 2.0, region['h'] / 2.0
+    middle = _shown_middle(cue)
+    if middle is not None:
+        made = video_layer_place.base_region(cue)
+        across = (middle[0] - made['x']) * region['w'] / made['w']
+        down = (middle[1] - made['y']) * region['h'] / made['h']
     if 'region.x' in linked_paths:
-        region['x'] = round(centre_x - region['w'] / 2.0, 5)
+        region['x'] = round(centre_x - across, 5)
     if 'region.y' in linked_paths:
-        region['y'] = round(centre_y - region['h'] / 2.0, 5)
+        region['y'] = round(centre_y - down, 5)
     anchor['region'] = region
+
+
+def _from_box(tracking):
+    """{'region.x', 'region.y'}: how far a video layer's region on the
+    reference frame stands from the middle of the tracked box there, for
+    each of the two its links place; {} with no region."""
+    region = (tracking.get('anchor') or {}).get('region')
+    linked_paths = {link['property'] for link in tracking['links']} & {'region.x', 'region.y'}
+    if not region or not linked_paths:
+        return {}
+    samples = [sample for sample in tracking['samples'] if sample[5] > 0] or tracking['samples']
+    times = [sample[0] for sample in samples]
+    reference = tracking['reference']
+    return {target: region[target[-1]] - _at(times, [sample[1 if target == 'region.x' else 2] for sample in samples],
+                                             reference)
+            for target in linked_paths}
+
+
+def _keep_place(tracking, previous):
+    """A track anchored again (the cue made again from its guide, after it
+    or the guide was moved, cut or tracked again) when the cue held one
+    from the same guide: its corrections by hand ('adjust') were made from
+    the anchor before. The region is centred on the box at the size it has
+    now, so an anchor made after its size changed stands elsewhere: the
+    corrections are moved by as much the other way, all along, and the
+    region stays as far from the tracked box as it was put."""
+    if not previous or not (previous.get('anchor') or {}).get('region'):
+        return
+    before, now = _from_box(previous), _from_box(tracking)
+    adjust = copy.deepcopy(tracking.get('adjust') or {})
+    changed = False
+    for target in sorted(set(before) & set(now)):
+        amount = before[target] - now[target]
+        # Anchors are kept to five places: less than that is their rounding.
+        if abs(amount) < 5e-5:
+            continue
+        keys = adjust.get(target) or [[span(tracking)[0], 0.0]]
+        adjust[target] = [[key[0], round(key[1] + amount, 6)] for key in keys]
+        changed = True
+    if changed:
+        tracking['adjust'] = adjust
 
 
 def _anchor_values(cue, tracking):

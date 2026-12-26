@@ -66,3 +66,6 @@ pip-log.txt
 prime/
 stage/
 parts/
+# The video engine library, built by packaging/video-engine/build.sh
+/src/subtitld/modules/video_engine/libsubtitldvideo.*
+/src/subtitld/modules/video_engine/subtitldvideo.dll

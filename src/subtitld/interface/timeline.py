@@ -1749,7 +1749,7 @@ class Timeline(QWidget):
                     # Masks hatched; a layer and its mask marked while either is selected.
                     _paint_mask(painter, box_rect, box_radius, subtitle, current_selected)
                 if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
-                    # Guides: dashed, their track drawn along them.
+                    # Guides: a dotted line along them.
                     _paint_guide(painter, box_rect, box_radius, subtitle)
                 if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
@@ -2408,7 +2408,10 @@ class Timeline(QWidget):
 
                 painter.setFont(subtitle_font)
 
-                if show_translations:
+                # A translation under its text, a line between them: only
+                # what is translated has one (a subtitle; not a mark, a
+                # title or a video layer, whose box the line would cross).
+                if show_translations and kind == timeline_style.SUBTITLE:
                     original_subtitle_rect = subtitle_rect - QMarginsF(0, 0, 0, subtitle_rect.height()*.5)
 
                     if widget.is_smart_splicing and isinstance(widget.is_smart_splicing, dict) and 'position' in widget.is_smart_splicing and widget._is_spliced(subtitle, cascade) and (subtitle_rect.x() < widget.is_smart_splicing.get('position', original_subtitle_rect.x() + (original_subtitle_rect.width() / 2)) < (subtitle_rect.x() + subtitle_rect.width())):
@@ -5271,41 +5274,45 @@ GUIDE_COLOR = QColor('#ffb02e')
 
 
 def _paint_guide(painter, rect, radius, cue):
-    """A guide (modules.guides) dashed round its box, its track drawn along
-    it (how far across the picture the tracked centre is, lost stretches
-    left out)."""
+    """A guide (modules.guides): one dotted line along its box, left out
+    where its track is lost."""
     from subtitld.modules import guides
-    if rect.width() < 3 or not guides.is_guide(cue):
+    if rect.width() < 9 or rect.height() < 5 or not guides.is_guide(cue):
         return
-    painter.save()
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setPen(QPen(GUIDE_COLOR, 1.2, Qt.DashLine))
-    painter.setBrush(Qt.NoBrush)
-    painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), radius, radius)
+    left, right = rect.left() + 4, rect.right() - 4
+    # Along the middle of a lane too thin for a name, under the name of a taller one.
+    y = rect.center().y() if rect.height() < 22 else rect.bottom() - 4.5
     found = guides.track_of(cue)
     length = float(cue['end']) - float(cue['start'])
-    if found and length > 0 and rect.height() > 5:
-        inner = rect.adjusted(3, 2, -3, -2) if rect.height() < 14 else rect.adjusted(3, 4, -3, -6)
-        path = QPainterPath()
-        drawing = False
+    stretches = [(left, right)]
+    if found and length > 0 and any(sample[5] <= 0 for sample in found['samples']):
+        stretches, start, last = [], None, None
         for sample in found['samples']:
+            x = left + (right - left) * min(1.0, max(0.0, sample[0] / length))
             if sample[5] <= 0:
-                drawing = False
+                if start is not None and last > start:
+                    stretches.append((start, last))
+                start = None
                 continue
-            point = QPointF(inner.left() + inner.width() * min(1.0, sample[0] / length),
-                            inner.bottom() - inner.height() * min(1.0, max(0.0, sample[1])))
-            if drawing:
-                path.lineTo(point)
-            else:
-                path.moveTo(point)
-                drawing = True
-        painter.setPen(QPen(GUIDE_COLOR, 1.3))
-        painter.drawPath(path)
+            start = x if start is None else start
+            last = x
+        if start is not None and last > start:
+            stretches.append((start, last))
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(GUIDE_COLOR, 2.0)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setDashPattern([0.01, 2.5])     # round dots, 5 px apart
+    painter.setPen(pen)
+    for start, end in stretches:
+        painter.drawLine(QPointF(start, y), QPointF(end, y))
     painter.restore()
 
 
 _PLAIN_BOX_PASS = ((None, 1.0),)
-UNMADE_OPACITY = 0.35   # a video layer's box where its render is not made yet
+# A video layer's box where its render is not made yet: fainter than a made
+# one, and still plain to see with the pale fill of a box that is not selected.
+UNMADE_OPACITY = 0.6
 
 
 def _drawn_by_preview(cue):
@@ -5321,7 +5328,7 @@ def _video_box_passes(rect, cue):
     otherwise faint (UNMADE_OPACITY), and opaque over the frames already
     finished while it is made: those the preview shows. How far the work
     has come is a line under it (_paint_video_state)."""
-    state = video_layer_render.state(cue)
+    state = video_layer_render.shown_state(cue)
     if state in (video_layer_render.READY, video_layer_render.NO_EFFECT) or _drawn_by_preview(cue):
         return _PLAIN_BOX_PASS
     done = 0.0
@@ -5345,7 +5352,7 @@ def _paint_video_state(painter, rect, cue):
     finished: _video_box_passes)."""
     if rect.width() < 4:
         return
-    state, width = video_layer_render.state(cue), rect.width() - 2
+    state, width = video_layer_render.shown_state(cue), rect.width() - 2
     if state == video_layer_render.MAKING:
         job = video_layer_render.job_for(cue)
         if job is None or job.glimpse is not None or _drawn_by_preview(cue):

@@ -10,7 +10,9 @@
   its exact frame then taking the copy's place; without the copy, one player
   seek at a time. Without OpenCV nothing reads a copy, and none is made.
 - interface.video_frames: the player's frames turned into images the size
-  drawn, off the GUI thread, by the matrix Qt reads them with.
+  drawn, off the GUI thread, by the matrix Qt reads them with. A frame that
+  cannot be brought from the GPU is never handed to Qt (which crashes on
+  it), and the frame on screen is in memory before the player is sent on.
 - The subtitles ahead rendered again only half a second of playhead on.
 - cue_kinds' filters read the cues' kind straight, kind_of for anything else.
 
@@ -24,6 +26,10 @@ instead silently tests stale code.
 import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+# QMediaPlayer's preview, which the video engine has taken the place of by
+# default (modules.video_engine): the old player's scrubbing is what this
+# looks inside. The engine's is in test_video_engine_player.py.
+os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
@@ -384,6 +390,68 @@ else:
     print('  [SKIP] OpenCV is not installed')
 
 print()
+print('a frame that cannot be brought from the GPU')
+
+
+class Refused(QVideoFrame):
+    """A hardware frame FFmpeg would not bring into memory, as Qt 6.11
+    leaves it: the first map says no, every one after says yes with planes
+    that are not there. Qt crashes making its image, so nothing may ask."""
+
+    def __init__(self):
+        super().__init__(QVideoFrameFormat(QSize(64, 64), QVideoFrameFormat.Format_NV12))
+        self.maps = self.images = 0
+
+    def map(self, mode):
+        self.maps += 1
+        return self.maps > 1
+
+    def unmap(self):
+        pass
+
+    def bytesPerLine(self, plane):
+        return 0
+
+    def bits(self, plane):
+        return None
+
+    def toImage(self):
+        self.images += 1
+        return QImage()
+
+
+good = QVideoFrame(QVideoFrameFormat(QSize(64, 64), QVideoFrameFormat.Format_NV12))
+check('a frame in memory can be read, asked twice', (video_frames.fetch(good), video_frames.fetch(good)), (True, True))
+check('its image is Qt\'s', video_frames.image(good).size().toTuple(), (64, 64))
+check('no frame cannot', (video_frames.fetch(None), video_frames.image(None)), (False, None))
+refused = Refused()
+check('one refused cannot', video_frames.fetch(refused), False)
+check('nor asked again, when Qt says yes and hands out nothing', (video_frames.fetch(refused), refused.maps), (False, 2))
+check('Qt is not asked for its image', (video_frames.image(refused), refused.images), (None, 0))
+if video_frames.available():
+    for name, frame in (('the first time it is mapped', Refused()), ('and after', refused)):
+        try:
+            got = video_frames.convert(frame, (32, 32))
+        except video_frames.Unreadable:
+            got = 'unreadable'
+        check(f'not turned into a picture either: {name}', got, 'unreadable')
+    scaler = video_frames.Scaler()
+    scaler.resize(32, 32)
+    scaler.submit(good)
+    wait(3, lambda: scaler.image is not None)
+    check('a frame made', scaler.image is not None, True)
+    for frame in (Refused(), refused):
+        scaler.submit(frame)
+        wait(1, lambda: scaler._wanted is None)
+        wait(0.1)
+        check('one refused after it: the frame before stays drawn', scaler.image is not None, True)
+    scaler.image = None
+    scaler.submit(frame_of(60, 90, 200, QVideoFrameFormat.ColorSpace_BT709, 64))
+    wait(3, lambda: scaler.image is not None)
+    check('and the next frame is made', scaler.image is not None, True)
+    scaler.stop()
+
+print()
 print('the preview')
 session.SUBTITLE = Subtitle({'segments': [{'start': i * 0.5, 'end': i * 0.5 + 0.4, 'text': f'line {i}'} for i in range(24)],
                              'selected': None, 'position': 0.0})
@@ -451,6 +519,13 @@ scrubber.set_media(unread)
 check('  no copy is asked for', (wanted, scrubber.source), ([], None))
 scrubber.set_media(str(clip))
 check('  nor is the one made already read', (wanted, scrubber.source, scrubber.decoder), ([], None, None))
+# The video engine reads the copy itself: there it is made all the same.
+scrubber.engine, _told = True, scrubber._tell_engine
+scrubber._tell_engine = lambda: None        # (the player here is not the engine)
+scrubber.set_media(unread)
+check('  on the video engine it is asked for, OpenCV or not', wanted, [unread])
+scrubber.engine, scrubber._tell_engine = False, _told
+del wanted[:]
 scrub_frames.cv2 = _cv2
 scrubber.set_media(unread)
 check('  with OpenCV it is asked for', wanted, [unread])
@@ -468,6 +543,9 @@ player._media_player.setPosition = lambda ms: (order.append('seek'), noting(ms))
 # A frame, as the scrubber hears of it (it may send the next place from there).
 _frame_shown = scrubber.frame_shown
 scrubber.frame_shown = lambda frame: (order.append('frame'), _frame_shown(frame))
+# The frame on screen asked into memory (before the player is sent on).
+_fetch = video_frames.fetch
+video_frames.fetch = lambda frame: (order.append('held' if frame is player._last_video_frame else 'asked'), _fetch(frame))[1]
 player.seek(2.0)
 for at in (2.04, 2.08, 2.12, 2.16, 2.2, 2.24, 2.28):
     player.seek(at)
@@ -476,13 +554,23 @@ wait(0.01)
 for step in range(30):
     player.seek(2.3 + step * 0.03)
     wait(0.008)
-scrub_order = list(order)
+scrub_order = [step for step in order if step in ('seek', 'frame')]
 check('  never sent again before a frame of the last came',
       all(not (a == b == 'seek') for a, b in zip(scrub_order, scrub_order[1:])), True)
 check('  but sent on as frames come', len(sent) > 1, True)
 player.seek(3.2)
 wait(3, lambda: not scrubber.active() and frames and abs(frames[-1] - 3.2) <= 0.041)
 check('  at rest, where the hand is', (sent[-1], bool(frames) and abs(frames[-1] - 3.2) <= 0.041), (3200, True))
+# After a seek the decoder's hardware context is made again: a frame still
+# on the GPU then may not be had any more (video_frames.fetch).
+check('  the frame on screen in memory before every seek',
+      (order.count('seek') > 2, all(a == 'held' for a, b in zip(order, order[1:]) if b == 'seek')), (True, True))
+check('  what the player shows is Qt\'s to draw', player._qt_may_draw(), True)
+video_frames.fetch = lambda frame: False
+check('  but not a frame that cannot be had', player._qt_may_draw(), False)
+video_frames.fetch = _fetch
+still = player.current_frame()
+check('  the frame on screen as an image', still is not None and still.size().toTuple(), (1280, 720))
 
 print(' the frames drawn')
 if video_frames.available():
@@ -494,14 +582,15 @@ if video_frames.available():
 print(' the subtitles ahead')
 renderer = player._subtitle_renderer
 if renderer is not None:
-    calls = []
+    calls, rates = [], []
     _prefetch = renderer.prefetch
-    renderer.prefetch = lambda segments, at: calls.append(at)
+    renderer.prefetch = lambda segments, at, rate=0.0: (calls.append(at), rates.append(rate))
     player._prefetched = None
     for at in (1.0, 1.1, 1.3, 1.49, 1.51, 1.6, 0.9):
         session.SUBTITLE.position = at
         player.update_subtitle_layer()
     check('  rendered again only half a second on, or back', calls, [1.0, 1.51, 0.9])
+    check('  as for a playhead standing: everything ahead', set(rates), {0.0})
     for callback in list(session._document_change_callbacks):
         callback()
     session.SUBTITLE.position = 1.0

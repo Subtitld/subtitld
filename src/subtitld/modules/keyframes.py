@@ -60,7 +60,9 @@ export, the command line and video layer renders all ask it for a cue as it
 stands at a time (`resolved`), and none of them needs to know about keys.
 """
 
+from collections import OrderedDict
 import copy
+import threading
 import math
 import re
 from typing import NamedTuple
@@ -661,8 +663,44 @@ def clean(animation):
 
 
 def of(cue):
-    """The clean animation a cue holds, or None."""
+    """The clean animation a cue holds, or None: the caller's own copy."""
     return clean(cue.get('animation')) if isinstance(cue, dict) else None
+
+
+# A cue's animation is asked for many times a frame while the video plays
+# (whether it moves, where it is, what its render key is), and cleaning it
+# reads every key: a layer following a guide has hundreds. The clean copy is
+# kept for as long as the cue holds the same animation: store() puts a new
+# dict on the cue, so the dict it holds and the lists in it say when it
+# changed.
+_HELD = OrderedDict()       # id(animation) -> (the animation, its stamp, its clean copy)
+_HELD_KEPT = 512
+_held_lock = threading.Lock()
+
+
+def _stamp(animation):
+    return tuple((path, id(keys), len(keys) if isinstance(keys, list) else -1) for path, keys in animation.items())
+
+
+def kept(cue):
+    """`of(cue)`, kept (see above): for reading only. What it gives is
+    shared with every other caller and must not be changed; `of()` gives a
+    copy to change."""
+    animation = cue.get('animation') if isinstance(cue, dict) else None
+    if not isinstance(animation, dict):
+        return None
+    stamp = _stamp(animation)
+    with _held_lock:
+        found = _HELD.get(id(animation))
+        if found is not None and found[0] is animation and found[1] == stamp:
+            _HELD.move_to_end(id(animation))
+            return found[2]
+    cleaned = clean(animation)
+    with _held_lock:
+        _HELD[id(animation)] = (animation, stamp, cleaned)
+        while len(_HELD) > _HELD_KEPT:
+            _HELD.popitem(last=False)
+    return cleaned
 
 
 def store(cue, animation):
@@ -759,7 +797,7 @@ def track_value(track, kind, at, duration, aspect=ASPECT):
 
 def animates(cue, path=None):
     """Whether `cue` animates `path`, or anything when no path is given."""
-    found = of(cue)
+    found = kept(cue)
     return bool(found) if path is None else bool(found and path in found)
 
 
@@ -767,7 +805,7 @@ def value_at(cue, path, at, aspect=ASPECT):
     """The value of `path` `at` seconds into `cue`: its base value when the
     cue does not animate it (its registered default when the cue does not
     say it), or nobody registered the path."""
-    found = of(cue)
+    found = kept(cue)
     kind = _type_of(path)
     if not found or path not in found or kind is None:
         held = get_path(cue, path)
@@ -786,10 +824,11 @@ def sample(cue, path, times, aspect=ASPECT):
 def resolved(cue, at, aspect=ASPECT):
     """A copy of `cue` as it stands `at` seconds into it: every registered
     property it animates set to its value then, and no 'animation'. What the
-    renderer, the export and a video layer's render read."""
-    found = of(cue)
-    held = copy.deepcopy(cue)
-    held.pop('animation', None)
+    renderer, the export and a video layer's render read. Asked for every
+    frame painted: the keys, which a tracked cue has hundreds of, are read
+    as they are kept, and not copied only to be dropped."""
+    found = kept(cue)
+    held = base(cue)
     if not found:
         return held
     for path in found:
@@ -801,9 +840,9 @@ def resolved(cue, at, aspect=ASPECT):
 def base(cue):
     """A copy of `cue` without its animation: its base values, what a picture
     that cannot move (or a format with no animation) shows."""
-    held = copy.deepcopy(cue)
+    held = copy.copy(cue)           # the kind of dict it is (a Segment stays one), its values not copied yet
     held.pop('animation', None)
-    return held
+    return copy.deepcopy(held)      # and the keys, which may be hundreds, never copied
 
 
 def motion(cue):
