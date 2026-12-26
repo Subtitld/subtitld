@@ -216,7 +216,8 @@ def _probe(path):
         try:
             output = subprocess.run([str(session.FFPROBE_EXECUTABLE), '-v', 'error', '-select_streams', 'v:0',
                                      '-show_entries', 'stream=color_space,color_range,width,height', '-of', 'json',
-                                     str(path)], capture_output=True, timeout=30, check=False).stdout
+                                     str(path)], capture_output=True, timeout=30, check=False,
+                                    startupinfo=session.STARTUPINFO).stdout
             streams = json.loads(output or b'{}').get('streams') or []
             stream = streams[0] if streams else {}
         except (OSError, ValueError, subprocess.SubprocessError):

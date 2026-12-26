@@ -95,8 +95,8 @@ def webp_encoder():
     if _webp is None:
         try:
             found = subprocess.run([str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-hide_banner', '-encoders'],
-                                   capture_output=True, timeout=20).stdout.decode(errors='replace')
-            _webp = ' libwebp ' in found
+                                   capture_output=True, timeout=20, startupinfo=session.STARTUPINFO)
+            _webp = ' libwebp ' in found.stdout.decode(errors='replace')
         except (OSError, subprocess.SubprocessError):
             _webp = False
     return _webp
@@ -124,7 +124,8 @@ def patches(settings, frames_path, mask_path, rect, picture_height, first, count
                '-filter_complex', filter_graph(settings, w, h, picture_height), '-map', '[out]',
                '-frames:v', str(int(count)), *arguments,
                '-f', 'image2', '-start_number', '0', os.path.join(folder, f'%07d.{extension}')]
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               startupinfo=session.STARTUPINFO)
     out, told, told_at = [], 0, time.monotonic()
 
     def read(index):

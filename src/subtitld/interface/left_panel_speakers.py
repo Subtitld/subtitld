@@ -1064,12 +1064,12 @@ class speakers_list_item(QWidget):
             button.setIconSize(QSize(14, 14))
             if checkable:
                 button.setCheckable(True)
-            button.setVisible(visible)
             if tooltip:
                 button.setToolTip(tooltip)
                 button.setAccessibleName(tooltip)
             button.clicked.connect(handler)
             actions.layout().addWidget(button)
+            button.setVisible(visible)      # in the card first: before, it would show as a window of its own
             return button
 
         widget.rename_button = _action('rename', lambda: rename_button_clicked(widget),

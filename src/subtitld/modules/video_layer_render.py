@@ -159,7 +159,8 @@ def write_selection(cue, matte, rate, first, count, width, height, out_path, can
                '-s', f'{width}x{height}', '-r', f'{rate:.6f}', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'gray',
                str(out_path)]
     processes = processes if processes is not None else []
-    encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              startupinfo=session.STARTUPINFO)
     processes.append(encode)
     left = top = None
     right = bottom = 0
@@ -194,7 +195,8 @@ def crop_video(in_path, out_path, rect, pixel_format, processes=None):
     x, y, w, h = rect
     command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-i', str(in_path), '-vf',
                f'crop={w}:{h}:{x}:{y}', '-c:v', 'ffv1', '-pix_fmt', pixel_format, str(out_path)]
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               startupinfo=session.STARTUPINFO)
     if processes is not None:
         processes.append(process)
     _out, error = process.communicate()
@@ -253,9 +255,11 @@ def write_frames(video_path, out_path, first, end, rate, colors, rect, below=(),
     written = 0
     decode = encode = None
     try:
-        decode = subprocess.Popen(decoder, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        decode = subprocess.Popen(decoder, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  startupinfo=session.STARTUPINFO)
         processes.append(decode)
-        encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                  startupinfo=session.STARTUPINFO)
         processes.append(encode)
         while written < count:
             if cancelled():
@@ -308,7 +312,8 @@ def write_audio(video_path, out_path, first, end, rate, processes=None):
     command = [str(session.FFMPEG_EXECUTABLE), '-v', 'error', '-nostdin', '-y', '-ss', f'{first / rate:.6f}',
                '-t', f'{(end - first) / rate:.6f}', '-i', str(video_path), '-map', '0:a:0?', '-vn',
                '-c:a', 'pcm_s16le', str(out_path)]
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               startupinfo=session.STARTUPINFO)
     if processes is not None:
         processes.append(process)
     try:
@@ -441,9 +446,11 @@ def lay_over(in_path, out_path, rect, rate, first, count, patches, cancelled=lam
     decode = encode = None
     written = 0
     try:
-        decode = subprocess.Popen(decoder, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        decode = subprocess.Popen(decoder, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  startupinfo=session.STARTUPINFO)
         processes.append(decode)
-        encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        encode = subprocess.Popen(encoder, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                  startupinfo=session.STARTUPINFO)
         processes.append(encode)
         while written < count:
             if cancelled():

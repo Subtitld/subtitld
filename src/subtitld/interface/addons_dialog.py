@@ -759,8 +759,9 @@ class _AddonCard(QFrame):
         self.progress_bar.setFixedHeight(1)
         self.progress_bar.setVisible(is_install_target)
         body.layout().addWidget(self.progress_bar)
-        body.setVisible(bool(summary_text) or is_install_target)   # no description: the band alone
         outer.addWidget(body)
+        # Shown once in the card: before, it would be a window of its own for a moment.
+        body.setVisible(bool(summary_text) or is_install_target)   # no description: the band alone
 
         # --- The footer: the dialogs' bar ---------------------------------
         footer = QWidget()
@@ -808,8 +809,9 @@ class _AddonCard(QFrame):
             tab.setProperty('class', 'addon_card_tab')
             tab.setFixedHeight(30)
             footer.layout().addWidget(tab)
-        footer.setVisible(has_tags or footer.layout().count() > 1)
         outer.addWidget(footer)
+        # in the card first, as the body
+        footer.setVisible(has_tags or footer.layout().count() > 1)
 
     def hasHeightForWidth(self) -> bool:
         # not without wrapping words (a built-in without a summary): the list would give it no height, only its spacing

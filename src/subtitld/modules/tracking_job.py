@@ -137,7 +137,8 @@ def write_gray_frames(video_path, out_path, first, end, rate, colors, size, canc
     processes = processes if processes is not None else []
     frame_bytes = width * height * pixel_bytes
     written = 0
-    decode = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    decode = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              startupinfo=session.STARTUPINFO)
     processes.append(decode)
     try:
         with open(out_path, 'wb') as handle:
