@@ -513,6 +513,23 @@ check('a stopped draft did not fail', second in video_layer_render._failed, Fals
 for job in list(video_layer_render._jobs.values()):
     job.cancel()
 wait(lambda: not video_layer_render._jobs)
+# A draft the next one replaces is in no list: nothing here holds it either, as in the app.
+ended = []
+video_layer_render.draft(quick, {'x': .2, 'y': .1, 'w': .3, 'h': .3}, 1.6)
+video_layer_render._drafts[quick['id']].finished.connect(lambda made, message: ended.append(made))
+video_layer_render.draft(quick, {'x': .25, 'y': .1, 'w': .3, 'h': .3}, 1.6)
+check('a draft replaced, held by nothing but its own thread: it still ends on the GUI thread',
+      (wait(lambda: bool(ended), 10), ended), (True, [False]))
+video_layer_render.stop_draft(quick)
+check('every job let go of once it has ended', (wait(lambda: not video_layer_render._drafts, 10),
+                                                wait(lambda: not video_layer_render._alive, 10)), (True, True))
+# Dragged about as a hand does it: each draft replaced a moment after it starts.
+for step in range(60):
+    video_layer_render.draft(quick, {'x': round(.05 + .01 * step, 2), 'y': .1, 'w': .3, 'h': .3}, 1.6)
+    wait(lambda: False, 0.01 * (step % 4))
+video_layer_render.stop_draft(quick)
+check('dragged about, sixty drafts one over the other: all ended, none left',
+      (wait(lambda: not video_layer_render._drafts, 20), wait(lambda: not video_layer_render._alive, 20)), (True, True))
 settings(quick, {'slow': False})
 
 get_manager().shutdown_all()

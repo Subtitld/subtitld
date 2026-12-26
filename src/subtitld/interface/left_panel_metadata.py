@@ -265,7 +265,7 @@ def show(self):
 
 
 def update(self):
-    md = self.preview_panel_player._media_player.metaData()
+    md = self.preview_panel_player.metadata()
 
     for key, _label, attr in TAGS_FIELDS:
         _format_value(self.left_panel_metadata_tag_cells[key], md.value(attr))

@@ -105,6 +105,14 @@ echo "== live co-editing"
 cp "$SRC/.github/scripts/collab-check.py" /tmp/collab-check.py
 sudo -u builder env HOME=/tmp/smoke QT_QPA_PLATFORM=offscreen python /tmp/collab-check.py
 
+# The preview's picture, with both of its players (video-check.sh): Arch's
+# FFmpeg, and the video engine's library the package built against it. The
+# engine is the preview's player here by default (DEFAULT).
+echo "== the preview's picture"
+sudo -u builder env HOME=/tmp/smoke XDG_CONFIG_HOME=/tmp/smoke/c XDG_DATA_HOME=/tmp/smoke/d \
+    XDG_CACHE_HOME=/tmp/smoke/k DEFAULT=engine \
+    bash "$SRC/.github/scripts/video-check.sh" /tmp/smoke/clips subtitld
+
 # The subtitle renderer: Arch's QtWebEngine, through the installed command.
 echo "== subtitle renderer"
 template=$(ls /usr/lib/python3*/site-packages/subtitld/themes/classic.html | head -1)

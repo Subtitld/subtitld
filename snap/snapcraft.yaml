@@ -222,6 +222,13 @@ parts:
         rm -f "$QT"/lib/$lib*
         cp -a "$CRAFT_STAGE"/qt-ffmpeg/usr/lib/x86_64-linux-gnu/$lib.* "$QT"/lib/
       done
+      # The video engine's library (VIDEO_ENGINE_PLAN.md), built against
+      # that FFmpeg and looking for it there before anywhere else, beside
+      # the engine's modules (modules/video_engine/library.py).
+      RPATH='$ORIGIN/../../../PySide6/Qt/lib' \
+        FFMPEG_INCLUDE="$CRAFT_STAGE/qt-ffmpeg/usr/include" FFMPEG_LIBDIR="$QT/lib" \
+        sh "$CRAFT_PART_SRC/packaging/video-engine/build.sh" \
+        "$SITE/subtitld/modules/video_engine/libsubtitldvideo.so"
       # Ship a minimal self-contained alsa.conf that routes the
       # default PCM through PulseAudio. The stock alsa.conf in
       # core22 loads its real definitions from

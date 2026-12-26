@@ -488,7 +488,7 @@ def _close_project(self):
 
     player = self.preview_panel_player
     player.stop()
-    player._media_player.setSource(QUrl())
+    player.unload()
     player._audio_device.sync_subtitle_dubs([])
     playercontrols.music_voice_separation_close(self)
     self.timeline_widget.close_project()

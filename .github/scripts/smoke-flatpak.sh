@@ -28,6 +28,15 @@ SMOKE_LOG=/tmp/smoke-flatpak.log bash "$here/smoke.sh" 30 \
 dbus-run-session -- flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QPA_PLATFORMTHEME= \
     --filesystem="$here":ro --command=python3 org.subtitld.Subtitld "$here/collab-check.py"
 
+# The preview's picture, with both of its players (video-check.sh): the
+# runtime's FFmpeg, and the video engine's library built against it. The
+# clips go in the home, which the Flatpak reads.
+# The engine is the preview's player here by default (DEFAULT).
+FFMPEG='flatpak run --command=ffmpeg org.subtitld.Subtitld' DEFAULT=engine \
+    bash "$here/video-check.sh" "$HOME/clips" \
+    dbus-run-session -- flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QPA_PLATFORMTHEME= \
+    org.subtitld.Subtitld
+
 # The subtitle renderer: QtWebEngine (the BaseApp's) and its Chromium run in
 # the Flatpak, sandboxed by Flatpak's own sandbox or (where that cannot
 # start) not.

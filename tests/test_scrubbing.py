@@ -26,6 +26,10 @@ instead silently tests stale code.
 import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+# QMediaPlayer's preview, which the video engine has taken the place of by
+# default (modules.video_engine): the old player's scrubbing is what this
+# looks inside. The engine's is in test_video_engine_player.py.
+os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
@@ -515,6 +519,13 @@ scrubber.set_media(unread)
 check('  no copy is asked for', (wanted, scrubber.source), ([], None))
 scrubber.set_media(str(clip))
 check('  nor is the one made already read', (wanted, scrubber.source, scrubber.decoder), ([], None, None))
+# The video engine reads the copy itself: there it is made all the same.
+scrubber.engine, _told = True, scrubber._tell_engine
+scrubber._tell_engine = lambda: None        # (the player here is not the engine)
+scrubber.set_media(unread)
+check('  on the video engine it is asked for, OpenCV or not', wanted, [unread])
+scrubber.engine, scrubber._tell_engine = False, _told
+del wanted[:]
 scrub_frames.cv2 = _cv2
 scrubber.set_media(unread)
 check('  with OpenCV it is asked for', wanted, [unread])
@@ -571,14 +582,15 @@ if video_frames.available():
 print(' the subtitles ahead')
 renderer = player._subtitle_renderer
 if renderer is not None:
-    calls = []
+    calls, rates = [], []
     _prefetch = renderer.prefetch
-    renderer.prefetch = lambda segments, at: calls.append(at)
+    renderer.prefetch = lambda segments, at, rate=0.0: (calls.append(at), rates.append(rate))
     player._prefetched = None
     for at in (1.0, 1.1, 1.3, 1.49, 1.51, 1.6, 0.9):
         session.SUBTITLE.position = at
         player.update_subtitle_layer()
     check('  rendered again only half a second on, or back', calls, [1.0, 1.51, 0.9])
+    check('  as for a playhead standing: everything ahead', set(rates), {0.0})
     for callback in list(session._document_change_callbacks):
         callback()
     session.SUBTITLE.position = 1.0
