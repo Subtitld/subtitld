@@ -477,11 +477,15 @@ class VideoPatchProvider(Provider):
     -------
     patches_ready(request_id: str, manifest_path: str)
         The patches are written; ``manifest_path`` is their patches.json.
+    patches_part(request_id: str, patches: list, through: int)
+        Every frame before ``through`` is finished; ``patches`` are those
+        written since the last time, as in patches.json. Optional.
     error(request_id: str, message: str)
     progress(request_id: str, value: float, message: str)
     """
 
     patches_ready = Signal(str, str)
+    patches_part = Signal(str, list, int)
     error = Signal(str, str)
     progress = Signal(str, float, str)
 

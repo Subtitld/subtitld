@@ -78,6 +78,7 @@ import base64
 import hashlib
 import math
 import threading
+import time
 from collections import OrderedDict
 
 from subtitld.modules import keyframes
@@ -560,7 +561,7 @@ def with_region(effect_id, settings, region):
 
 
 def patches(effect_id, settings, width, height, first, end, region=None, rate=25.0, cancelled=lambda: False,
-            progress=lambda value: None, at=None, frames=None):
+            progress=lambda value: None, at=None, frames=None, part=None):
     """[(frame, (x, y, w, h), bytes, codec)] of Subtitld's own effect
     `effect_id` for frames `first` up to `end` of a `width` x `height`
     picture; `region`, the layer's, for one drawn in it (Image, Video);
@@ -568,13 +569,16 @@ def patches(effect_id, settings, width, height, first, end, region=None, rate=25
     when given, is the settings a frame is drawn with (shapes whose keys
     move: `shapes_at`): a picture for each different one. `frames`, for one
     that reads the picture (Blur): (frames_path, mask_path, rect), the
-    frames the render wrote, their selection, and where they are cut from."""
+    frames the render wrote, their selection, and where they are cut from.
+    `part(patches, through)`, when given, is told as frames are finished: the
+    patches since the last time, every frame before `through` being done."""
     if effect_id in LIVE:
         if at is None:
             settings = with_region(effect_id, settings, region)
             data = png(live_image([(effect_id, settings)], width, height))
             return [(frame, (0, 0, int(width), int(height)), data, 'png') for frame in range(first, end)]
         made, out = {}, []
+        told, told_at = 0, time.monotonic()
         for number, frame in enumerate(range(first, end)):
             if cancelled():
                 break
@@ -584,15 +588,18 @@ def patches(effect_id, settings, width, height, first, end, region=None, rate=25
                 made[marker] = png(live_image([(effect_id, now)], width, height))
             out.append((frame, (0, 0, int(width), int(height)), made[marker], 'png'))
             progress((number + 1) / max(1, end - first))
+            if part is not None and time.monotonic() - told_at > 0.25:
+                part(out[told:], frame + 1)
+                told, told_at = len(out), time.monotonic()
         return out
     if effect_id == BLUR:
         from subtitld.modules import video_layer_blur
         frames_path, mask_path, rect = frames
         return video_layer_blur.patches(settings, frames_path, mask_path, rect, height, first, end - first,
-                                        cancelled, progress)
+                                        cancelled, progress, part)
     if effect_id == VIDEO:
         return video_patches(with_region(effect_id, settings, region), width, height, first, end, rate, cancelled,
-                             progress)
+                             progress, part)
     raise ValueError(f'{effect_id} is not one of Subtitld\'s effects')
 
 
@@ -628,7 +635,8 @@ def webp(image, quality=92):
     return bytes(data)
 
 
-def video_patches(settings, width, height, first, end, rate, cancelled=lambda: False, progress=lambda value: None):
+def video_patches(settings, width, height, first, end, rate, cancelled=lambda: False, progress=lambda value: None,
+                  part=None):
     """A Video's patches: each frame of the layer its file's frame there, in
     its box (WebP, alpha kept); none where it shows nothing."""
     from subtitld.modules import video_layer_media
@@ -638,6 +646,7 @@ def video_patches(settings, width, height, first, end, rate, cancelled=lambda: F
         raise RuntimeError('The video file has no picture')
     out, count = [], max(0, end - first)
     every = max(1, count // 50)
+    told, told_at = 0, time.monotonic()
     for k, image in video_layer_media.frames(settings, rate, first, count, box[2:], cancelled=cancelled):
         if image is not None:
             data = webp(image)
@@ -645,6 +654,9 @@ def video_patches(settings, width, height, first, end, rate, cancelled=lambda: F
             out.append((first + k, box, data, 'webp') if data else (first + k, box, png(image), 'png'))
         if (k + 1) % every == 0:
             progress((k + 1) / max(1, count))
+        if part is not None and time.monotonic() - told_at > 0.25:
+            part(out[told:], first + k + 1)
+            told, told_at = len(out), time.monotonic()
     if cancelled():
         from subtitld.modules.video_layer_render import Cancelled
         raise Cancelled()

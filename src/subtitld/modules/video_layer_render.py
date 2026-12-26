@@ -22,11 +22,21 @@ Making one, a `Job`:
 4. Each frame's patches, the effects' in order, are one patch; they go into
    the store under the layer's render key.
 
+Frames show as they are finished: while the pile's last effect works, the
+frames it has done go into the store at once (`Job._publish`), in order,
+and the preview draws them (`frame_made`) though the render is not whole.
+Subtitld's own effects hand them over by their `part` callback, an add-on's
+in `partial` messages; one that sends none shows when it is whole. Masks
+and full-size renders are used whole only. `Job.through` is the frame they
+have come to: what the lane shows as made.
+
 The frame on screen first: when the playhead is inside a layer that needs
 a render, the preview's first job is a glimpse (`Job(glimpse=frame)`): that
 frame alone, made the same way and kept as a render of its own
 (`glimpse_key`), so the preview shows it in seconds; the whole layer's
-render follows, and its glimpses go once it is made. A job whose layer
+render follows, and its glimpses go once it is made. The playhead moved to
+a frame the render has not come to yet: a glimpse of that one is made
+beside it (`Automatic._look_ahead`), one at a time. A job whose layer
 changed while it was being made (its selection moved, a setting changed)
 is stopped at once: `Automatic` cancels it and starts on the layer as it
 is now.
@@ -41,9 +51,11 @@ of date (made, but changed since, or a layer below it was), failed.
 """
 
 import copy
+import itertools
 import json
 import logging
 import os
+import queue
 import shutil
 import subprocess
 import tempfile
@@ -52,8 +64,8 @@ import threading
 from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtGui import QImage, QPainter
 
-from subtitld.modules import (cue_kinds, session, video_layer_chain, video_layer_effects, video_layer_masks,
-                              video_layer_place, video_layer_store, video_layers)
+from subtitld.modules import (cue_kinds, session, video_layer_builtin, video_layer_chain, video_layer_effects,
+                              video_layer_masks, video_layer_place, video_layer_store, video_layers)
 
 log = logging.getLogger(__name__)
 
@@ -332,6 +344,13 @@ def read_patches(manifest_path, output_dir, first, end, width, height):
     entries = manifest.get('patches') if isinstance(manifest, dict) else None
     if not isinstance(entries, list):
         raise ValueError('patches.json has no list of patches')
+    return read_entries(entries, root, first, end, width, height)
+
+
+def read_entries(entries, output_dir, first, end, width, height):
+    """The patches of `entries` ([{frame, x, y, w, h, file}]), checked and
+    read as read_patches() says, in the order of their frames."""
+    root = os.path.realpath(output_dir)
     out = {}
     for number, entry in enumerate(entries):
         try:
@@ -366,17 +385,30 @@ class _Hub(QObject):
     changed = Signal(str)
     # A render was made (its key): what the preview kept of it is read again.
     made = Signal(str)
+    # More frames of a render being made can be drawn (its key).
+    partly = Signal(str)
+    # A render some of whose frames were drawn was stopped or failed (its key).
+    dropped = Signal(str)
 
 
 hub = _Hub()
 _jobs = {}       # (cue id, full) -> Job
 _drafts = {}     # cue id -> Job: a glimpse of a selection being dragged (draft())
+_ahead = {}      # cue id -> Job: a glimpse of the playhead's frame, made beside the layer's render
+_request_numbers = itertools.count(1)   # a glimpse and its render ask the same add-on at once
+_partly = {}     # render key -> (first, through): the frames of a render being made that can be drawn
 _failed = {}     # render key -> why it was not made: not tried again until the layer changes
 
 
 def glimpse_key(key, frame):
     """The key a glimpse of render `key` at `frame` is kept under."""
     return f'{key}~{int(frame)}'
+
+
+def frame_made(key, frame):
+    """Whether `frame` of render `key`, being made, is finished: it can be drawn."""
+    first, through = _partly.get(key, (0, 0))
+    return first <= frame < through
 
 
 def job_for(cue, full=False):
@@ -525,6 +557,12 @@ class Job(QObject):
             self.first, self.end = self.glimpse, self.glimpse + 1
             self.key = glimpse_key(self.base_key, self.glimpse)
         self.value, self.step = 0.0, self.PREPARING
+        # Its frames before this one are finished, in the store, and drawn.
+        self.through = self.first
+        self.shows_parts = not self.full and self.glimpse is None and not cue_kinds.is_mask(cue)
+        self.begun = False
+        self.given = {}               # frame -> the last effect's patch, as it gave it in parts
+        self.parts = queue.SimpleQueue()    # what an add-on's `partial`s said, for the working thread
         self.request_id = None
         self.provider = None
         self.answer = None
@@ -578,6 +616,55 @@ class Job(QObject):
             self._discard()
             self._ended.emit(False, str(error) or error.__class__.__name__)
 
+    def _begin(self):
+        """Its render in the store, being made."""
+        if not self.begun:
+            effects = '+'.join(effect.id for effect, _provider, _options in self.steps)
+            self.store.begin(self.key, effects, self.rate, self.width, self.height, self.first, self.end)
+            self.begun = True
+
+    def _publish(self, before, patches, through):
+        """The last effect is done with every frame up to `through` (not
+        included), `patches` those it changed since the last time: they are
+        laid over those of the effects `before` it, stored, and drawn."""
+        self._check()
+        for patch in patches:
+            self.given[patch[0]] = patch
+        start, through = self.through, min(int(through), self.end)
+        if through <= start:
+            return
+        self._begin()
+        found = [[patch for patch in result if start <= patch[0] < through] for result in before]
+        found.append([self.given[frame] for frame in range(start, through) if frame in self.given])
+        for frame, rect, data, codec in merge(found):
+            self.store.add(self.key, frame, rect, data, codec)
+        self.through = through
+        _partly[self.key] = (self.first, through)
+        hub.partly.emit(self.key)
+        hub.changed.emit(self.cue_id)
+
+    def _take_parts(self, before, output_dir):
+        """Publish what the add-on has said it finished since the last time."""
+        entries, through = [], None
+        while True:
+            try:
+                part = self.parts.get_nowait()
+            except queue.Empty:
+                break
+            entries.extend(part['patches'])
+            through = part['through']
+        if through is None:
+            return True
+        try:
+            patches = read_entries(entries, output_dir, self.first, self.end, self.width, self.height)
+            through = int(through)
+        except (OSError, TypeError, ValueError) as error:
+            # Its patches.json says whether the render is good; until then, no more is drawn.
+            log.warning('video layers: part of render %s not shown: %s', self.key, error)
+            return False
+        self._publish(before, patches, through)
+        return True
+
     def _discard(self):
         try:
             self.store.discard(self.key)
@@ -585,7 +672,6 @@ class Job(QObject):
             pass
 
     def _make(self):
-        from subtitld.modules import video_layer_builtin
         own = video_layers.picture_size(self.video_path)
         if own[0] <= 0 or own[1] <= 0:
             raise RuntimeError('The video has no picture')
@@ -630,6 +716,7 @@ class Job(QObject):
         for number, (effect, provider, options) in enumerate(self.steps):
             self._check()
             self._report(done, self.EFFECT)
+            shows = self.shows_parts and number == len(self.steps) - 1
             if effect.selection and not selected:
                 patches = []    # its selection covers nothing: nothing to work on
             elif effect.builtin:
@@ -639,7 +726,8 @@ class Job(QObject):
                     region=self.cue.get('region'), rate=self.rate, cancelled=lambda: self.stopped,
                     progress=lambda value, at=step_done: self._report(at + share * value, self.EFFECT),
                     at=self._moment_of(number, effect, options),
-                    frames=(frames_path, mask_path, rect) if effect.reads_picture else None)
+                    frames=(frames_path, mask_path, rect) if effect.reads_picture else None,
+                    part=(lambda found, through: self._publish(results, found, through)) if shows else None)
             else:
                 output_dir = os.path.join(self.folder, f'patches{number}')
                 os.makedirs(output_dir)
@@ -649,7 +737,8 @@ class Job(QObject):
                           'region': region, 'mask_path': mask_path if effect.selection else None,
                           'audio_path': audio_path if effect.needs_audio else None, 'video_path': self.video_path,
                           'output_dir': output_dir, 'options': options}
-                manifest_path = self._ask_and_wait(number, provider, params, done, share)
+                manifest_path = self._ask_and_wait(number, provider, params, done, share,
+                                                   before=results if shows else None)
                 patches = read_patches(manifest_path, output_dir, self.first, self.first + count, width, height)
             results.append(patches)
             done += share
@@ -662,11 +751,16 @@ class Job(QObject):
                 frames_path = laid_path
         self._check()
         self._report(min(0.99, done), self.STORING)
-        merged = merge(results)
-        effects = '+'.join(effect.id for effect, _provider, _options in self.steps)
+        # The frames stored as they came, when what the effect gave in the end is the same, stay.
+        last = {patch[0]: patch for patch in results[-1]}
+        stay = {frame for frame in range(self.first, self.through) if self.given.get(frame) == last.get(frame)}
+        merged = merge([[patch for patch in result if patch[0] not in stay] for result in results] if stay else results)
         own = not self.full and self.glimpse is None
         previous = self.store.latest(self.cue_id) if own else None
-        self.store.begin(self.key, effects, self.rate, width, height, self.first, self.end)
+        self._begin()
+        for frame in range(self.first, self.through):
+            if frame not in stay:
+                self.store.remove(self.key, frame)
         for frame, found_rect, data, codec in merged:
             self._check()
             self.store.add(self.key, frame, found_rect, data, codec)
@@ -680,13 +774,18 @@ class Job(QObject):
                 if glimpsed and (base == self.key or base not in self.keys_in_use):
                     self.store.discard(kept)
 
-    def _ask_and_wait(self, number, provider, params, done, share):
-        """Ask the add-on (on the GUI thread, where its provider lives) and wait for its patches.json."""
+    def _ask_and_wait(self, number, provider, params, done, share, before=None):
+        """Ask the add-on (on the GUI thread, where its provider lives) and
+        wait for its patches.json. With `before`, the patches of the effects
+        before it, the frames it finishes meanwhile are drawn."""
         self.answered.clear()
         self.answer = None
+        self.parts = queue.SimpleQueue()
         self._asked.emit(number, {'provider': provider, 'params': params, 'done': done, 'share': share})
         while not self.answered.wait(0.2):
             self._check()
+            if before is not None and not self._take_parts(before, params['output_dir']):
+                before = None
         self._check()
         kind, value = self.answer
         if kind != 'done':
@@ -699,9 +798,10 @@ class Job(QObject):
             return
         self._disconnect()
         self.provider = asked['provider']
-        self.request_id = f'video-layer-{self.key[:12]}-{number}'
+        self.request_id = f'video-layer-{self.key[:12]}-{number}-{next(_request_numbers)}'
         self.base, self.share = asked['done'], asked['share']
         self.provider.progress.connect(self._effect_progress)
+        self.provider.patches_part.connect(self._effect_part)
         self.provider.patches_ready.connect(self._effect_done)
         self.provider.error.connect(self._effect_failed)
         self.provider.patch(self.request_id, asked['params'])
@@ -710,6 +810,7 @@ class Job(QObject):
         if self.provider is None:
             return
         for signal, slot in ((self.provider.progress, self._effect_progress),
+                             (self.provider.patches_part, self._effect_part),
                              (self.provider.patches_ready, self._effect_done),
                              (self.provider.error, self._effect_failed)):
             try:
@@ -720,6 +821,10 @@ class Job(QObject):
     def _effect_progress(self, request_id, value, message):
         if request_id == self.request_id and not self.stopped:
             self._report(self.base + self.share * min(1.0, max(0.0, float(value))), self.EFFECT)
+
+    def _effect_part(self, request_id, patches, through):
+        if request_id == self.request_id and not self.stopped:
+            self.parts.put({'patches': patches, 'through': through})
 
     def _effect_failed(self, request_id, message):
         if request_id == self.request_id:
@@ -744,7 +849,14 @@ class Job(QObject):
             del _jobs[(self.cue_id, self.full)]
         if _drafts.get(self.cue_id) is self:
             del _drafts[self.cue_id]
+        if _ahead.get(self.cue_id) is self:
+            del _ahead[self.cue_id]
+        elif not self.full and self.cue_id in _ahead:
+            _ahead[self.cue_id].cancel()    # its render ended: made, or no longer wanted
         _states.clear()
+        drawn = _partly.pop(self.key, None) is not None
+        if drawn and not made:
+            hub.dropped.emit(self.key)
         if made:
             self.value = 1.0
             _failed.pop(self.key, None)
@@ -824,7 +936,7 @@ def cancel(cue):
 def cancel_all():
     """Stop every render being made (the app is closing)."""
     automatic.stop()
-    for job in list(_jobs.values()) + list(_drafts.values()):
+    for job in list(_jobs.values()) + list(_drafts.values()) + list(_ahead.values()):
         job.cancel()
 
 
@@ -913,6 +1025,7 @@ class Automatic(QObject):
     def __init__(self):
         super().__init__()
         self.timer = None
+        self.looked_at = None       # the playhead's frame at the last tick
 
     def start(self):
         from PySide6.QtCore import QTimer
@@ -948,9 +1061,12 @@ class Automatic(QObject):
         rate = video_layers.fps()
         if self._stop_changed(segments, fingerprint, rate):
             return None
-        if any(not full for _cue_id, full in _jobs):
-            return None
         playhead = video_layers.frame_of(subtitle.position or 0.0, rate)
+        still, self.looked_at = playhead == self.looked_at, playhead
+        if any(not full for _cue_id, full in _jobs):
+            if still:
+                self._look_ahead(segments, fingerprint, rate, playhead)
+            return None
         layers = sorted(cue_kinds.video_layers(segments),
                         key=lambda cue: (not cue_kinds.is_mask(cue), cue_kinds.layer_of(cue), cue['start']))
         for cue in layers:
@@ -965,6 +1081,29 @@ class Automatic(QObject):
                 job = make(cue, segments, glimpse=glimpse)
                 if isinstance(job, Job):
                     return job
+        return None
+
+    def _look_ahead(self, segments, fingerprint, rate, playhead):
+        """While a layer's render is made and the playhead rests on a frame
+        of it that is not finished: a glimpse of that frame, beside it. One
+        at a time, and left to end (an add-on may not take one of two
+        requests being stopped): the next rest is seen to after it."""
+        if _ahead:
+            return None
+        video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
+        for cue in cue_kinds.video_layers(segments):
+            job = job_for(cue)
+            if job is None or job.glimpse is not None or frame_made(job.key, playhead) \
+                    or video_layer_builtin.live(cue) or video_layer_builtin.timed(cue):
+                continue
+            frame = self._glimpse_wanted(cue, segments, fingerprint, rate, playhead)
+            steps = steps_of(cue) if frame is not None else 'no_effect'
+            if isinstance(steps, str):
+                continue
+            beside = Job(cue, segments, video.get('filepath'), fingerprint, rate, steps, glimpse=frame)
+            _ahead[beside.cue_id] = beside
+            beside.start()
+            return beside
         return None
 
     @staticmethod

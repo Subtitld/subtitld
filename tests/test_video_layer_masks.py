@@ -438,7 +438,8 @@ from subtitld.modules.addons.manager import get_manager
 mock_patch_addon.install(session.PATH_SUBTITLD_ADDONS)
 get_manager().discover()
 check('offered to masks only', [(e.id, e.makes_mask) for e in video_layer_effects.available() if e.addon == 'mock-patch'],
-      [('mock-patch/invert', False), ('mock-patch/listen', False), ('mock-patch/erase', False), ('mock-patch/bright', True)])
+      [('mock-patch/invert', False), ('mock-patch/listen', False), ('mock-patch/erase', False), ('mock-patch/steady', False),
+       ('mock-patch/bright', True)])
 video_layer_chain.set_effects(to_mask, [video_layer_chain.new_entry('mock-patch/bright'),
                                       video_layer_chain.new_entry(video_layer_builtin.FILL)])
 shown['cue'] = to_mask

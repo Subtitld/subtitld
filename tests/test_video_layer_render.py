@@ -76,7 +76,8 @@ check('declared in the manifest', [(e.id, e.name, e.needs_region, e.needs_audio,
        ('subtitld/image', 'Image', False, False, False), ('subtitld/video', 'Video', False, False, False),
        ('subtitld/blur', 'Blur', True, False, False),
        ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
-       ('mock-patch/erase', 'Erase', True, False, False), ('mock-patch/bright', 'Bright parts', True, False, True)])
+       ('mock-patch/erase', 'Erase', True, False, False),
+       ('mock-patch/steady', 'Steady', True, False, False), ('mock-patch/bright', 'Bright parts', True, False, True)])
 invert = video_layer_effects.get('mock-patch/invert')
 check('its settings', [f['key'] for f in invert.settings], ['every', 'slow', 'fail', 'outside', 'escape'])
 check('asked with defaults, clamped, and only its own',
@@ -317,7 +318,7 @@ check('made: its box as ever', timeline._video_box_passes(box, fresh), timeline.
 
 
 class _Making:
-    value = 0.25
+    value, glimpse, first, through, end = 0.6, None, 10, 15, 30
 
 
 real_job_for, real_state = video_layer_render.job_for, video_layer_render.state
@@ -325,9 +326,9 @@ video_layer_render.job_for = lambda cue, full=False: _Making()
 video_layer_render.state = lambda cue, *args, **kwargs: video_layer_render.MAKING
 passes = timeline._video_box_passes(box, low)
 video_layer_render.job_for, video_layer_render.state = real_job_for, real_state
-check('being made: opaque from its start as far as the render has come, faint after',
+check('being made: opaque over the frames finished (not as far as the work has come), faint after',
       [(round(clip.left()), round(clip.right()), opacity) for clip, opacity in passes],
-      [(49, 202, timeline.UNMADE_OPACITY), (-2, 49, 1.0)])
+      [(50, 202, timeline.UNMADE_OPACITY), (-2, 50, 1.0)])
 image = QImage(200, 20, QImage.Format_ARGB32)
 image.fill(QColor('#000000'))
 painter = QPainter(image)

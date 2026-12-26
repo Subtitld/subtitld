@@ -2,7 +2,8 @@
 
 For the frame on screen (the media time of the frame painted, not the
 playhead's), each video layer showing whose render is whole in the store
-(modules.video_layer_store) draws its patch for that frame, lowest layer
+(modules.video_layer_store), or being made and finished as far as that frame
+(video_layer_render.frame_made), draws its patch for that frame, lowest layer
 first, under the titles and subtitles. While a layer's render is made again
 (its pile changed), the one made before for it is drawn: the picture does
 not blink out and back. A layer never made draws nothing; its lane says so.
@@ -86,6 +87,7 @@ class PatchPainter(QObject):
         self.masked = OrderedDict()     # (key, frame, id(matte)) -> the patch through its matte, or None
         self.placed = OrderedDict()     # (key, frame, placement) -> the patch where it is laid, or None
         self.asked = set()
+        self.reads = 0                  # moves on when what was read may no longer hold (forget)
         self.fingerprint = None         # None: not worked out yet
         self.fingerprint_for = None     # the media path it is of
         self.keys_for = None
@@ -112,6 +114,7 @@ class PatchPainter(QObject):
         """Patches read before are read again: every one, or one render's (a
         render made again, taken from a co-editor, or cleared)."""
         with self.lock:
+            self.reads += 1
             if not key:
                 self.images.clear()
                 self.asked.clear()
@@ -129,6 +132,14 @@ class PatchPainter(QObject):
             # A generated mask's render may be the one made again.
             self.keys_for = None
             self.latest_keys.clear()
+        self.ready.emit()
+
+    def more(self, key):
+        """More frames of render `key`, being made, are finished: those looked for before they were are read again."""
+        with self.lock:
+            self.reads += 1
+            for item in [item for item, found in self.images.items() if item[0] == key and found is None]:
+                del self.images[item]
         self.ready.emit()
 
     def _media(self):
@@ -228,7 +239,8 @@ class PatchPainter(QObject):
                 if not key:
                     continue
                 found = self._get(store, key, frame)
-                ready = video_layer_render.state(cue, segments, self.fingerprint, rate) == video_layer_render.READY
+                ready = video_layer_render.state(cue, segments, self.fingerprint, rate) == video_layer_render.READY \
+                    or video_layer_render.frame_made(key, frame)
                 if found is None and not ready:
                     # Being made: its glimpse of this frame, if one was made
                     # first (video_layer_render: the frame on screen first).
@@ -388,10 +400,12 @@ class PatchPainter(QObject):
     def _read(self, store, key, frame):
         if self.closed:
             return
-        found = None
+        found, reads = None, self.reads
         try:
             render = store.render(key)
-            patch = store.patch(key, frame) if render and render['state'] == video_layer_store.READY else None
+            drawn = render and (render['state'] == video_layer_store.READY
+                                or video_layer_render.frame_made(key, frame))
+            patch = store.patch(key, frame) if drawn else None
             if patch is not None and render['width'] > 0 and render['height'] > 0:
                 x, y, w, h, codec, data = patch
                 image = QImage.fromData(data, codec.upper())
@@ -404,8 +418,11 @@ class PatchPainter(QObject):
             log.warning('video layers: patch %s/%s not read: %s', key, frame, error)
         with self.lock:
             self.asked.discard((key, frame))
-            self.images[(key, frame)] = found
+            # Nothing there, but the render moved on meanwhile: asked for again.
+            stale = found is None and reads != self.reads
+            if not stale:
+                self.images[(key, frame)] = found
             while len(self.images) > PATCHES_KEPT:
                 self.images.popitem(last=False)
-        if found is not None and not self.closed:
+        if (found is not None or stale) and not self.closed:
             self.ready.emit()
