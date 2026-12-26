@@ -110,11 +110,11 @@ def encoding(kind=BLUR_KIND):
 
 
 def patches(settings, frames_path, mask_path, rect, picture_height, first, count, cancelled=lambda: False,
-            progress=lambda value: None):
+            progress=lambda value: None, part=None):
     """[(frame, (x, y, w, h), bytes, codec)] of the `count` frames from
     `first`: `frames_path`, the picture written for them, and `mask_path`,
     their selection, both cut to `rect` (x, y, w, h) of a
-    `picture_height`-line picture."""
+    `picture_height`-line picture; `part`, as video_layer_builtin.patches() has it."""
     import tempfile
     x, y, w, h = (int(value) for value in rect)
     arguments, extension, codec = encoding(blur_settings(settings)['kind'])
@@ -125,23 +125,34 @@ def patches(settings, frames_path, mask_path, rect, picture_height, first, count
                '-frames:v', str(int(count)), *arguments,
                '-f', 'image2', '-start_number', '0', os.path.join(folder, f'%07d.{extension}')]
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    out, told, told_at = [], 0, time.monotonic()
+
+    def read(index):
+        path = os.path.join(folder, f'{index:07d}.{extension}')
+        if os.path.exists(path):
+            with open(path, 'rb') as found:
+                out.append((first + index, (x, y, w, h), found.read(), codec))
+
     try:
         while process.poll() is None:
             if cancelled():
                 process.kill()
                 process.wait()
                 return []
-            progress(0.95 * min(1.0, len(os.listdir(folder)) / max(1, count)))
+            written = len(os.listdir(folder))
+            progress(0.95 * min(1.0, written / max(1, count)))
+            # Written in order: all but the last are whole.
+            if part is not None and written - 1 > told and time.monotonic() - told_at > 0.25:
+                for index in range(told, written - 1):
+                    read(index)
+                part(out[told:], first + written - 1)
+                told, told_at = written - 1, time.monotonic()
             time.sleep(0.05)
         if process.returncode != 0:
             raise RuntimeError('FFmpeg could not blur the picture: '
                                + process.stderr.read().decode(errors='replace')[-400:])
-        out = []
-        for index in range(int(count)):
-            path = os.path.join(folder, f'{index:07d}.{extension}')
-            if os.path.exists(path):
-                with open(path, 'rb') as found:
-                    out.append((first + index, (x, y, w, h), found.read(), codec))
+        for index in range(told, int(count)):
+            read(index)
         progress(1.0)
         return out
     finally:

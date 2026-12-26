@@ -2,7 +2,8 @@
 
 For the frame on screen (the media time of the frame painted, not the
 playhead's), each video layer showing whose render is whole in the store
-(modules.video_layer_store) draws its patch for that frame, lowest layer
+(modules.video_layer_store), or being made and finished as far as that frame
+(video_layer_render.frame_made), draws its patch for that frame, lowest layer
 first, under the titles and subtitles. While a layer's render is made again
 (its pile changed), the one made before for it is drawn: the picture does
 not blink out and back. A layer never made draws nothing; its lane says so.
@@ -211,6 +212,7 @@ class PatchPainter(QObject):
         self.masked = OrderedDict()     # (key, frame, the matte's number) -> the patch through its matte, or None
         self.placed = OrderedDict()     # (key, frame, placement) -> the patch where it is laid, or None
         self.asked = set()
+        self.reads = 0                  # moves on when what was read may no longer hold (forget)
         self.fingerprint = None         # None: not worked out yet
         self.fingerprint_for = None     # the media path it is of
         self.closed = False
@@ -226,6 +228,7 @@ class PatchPainter(QObject):
         # a frame kept by it would pass for the same frame).
         self._serials = itertools.count(1)
         self.forgotten = 0              # how many times what was read was let go (`forget`)
+        self.parted = 0                 # how many times more frames of a render being made came (`more`)
         self._making = None             # the layers whose preview render is being made, as last seen
         self.selections = OrderedDict()   # what a selection is of -> (a compositor Mask, its bounds) or None
         # cue id -> (its region's size in pixels when made, its feather, a
@@ -263,6 +266,7 @@ class PatchPainter(QObject):
         """Patches read before are read again: every one, or one render's (a
         render made again, taken from a co-editor, or cleared)."""
         with self.lock:
+            self.reads += 1
             if not key:
                 self.images.clear()
                 self.images_bytes = 0
@@ -328,6 +332,17 @@ class PatchPainter(QObject):
         image = QImage.fromData(data, codec.upper())
         return image if image.isNull() else image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
+    def more(self, key):
+        """More frames of render `key`, being made, are finished: those looked for before they were are read again."""
+        with self.lock:
+            self.reads += 1
+            for item in [item for item, found in self.images.items() if item[0] == key and found is None]:
+                del self.images[item]
+        # Another scene: the engine asks again for the frames it has made without them.
+        self.parted += 1
+        self.ready.emit()
+        self.changed.emit()
+
     def _media(self):
         video = session.VIDEO if isinstance(session.VIDEO, dict) else {}
         path = video.get('filepath')
@@ -380,7 +395,7 @@ class PatchPainter(QObject):
         if structure is None or structure.stamp != stamp or structure.moving is not moving:
             structure = self._structure = self._build(stamp, cues, parts, moving)
         draft = self.draft
-        making = video_layer_render.making()
+        making = (video_layer_render.making(), self.parted)
         scene = self._scene
         if scene is None or scene.structure is not structure or scene.draft is not draft or scene.stamp != making:
             scene = self._scene = Scene(self, structure, draft, making)
@@ -568,7 +583,8 @@ class PatchPainter(QObject):
                 # for one with no patch.
                 found, read = self._look(store, key, frame)
                 ready = video_layer_render.state(cue, segments, structure.fingerprint, rate,
-                                                 key=key) == video_layer_render.READY
+                                                 key=key) == video_layer_render.READY \
+                    or video_layer_render.frame_made(key, frame)
                 if found is None and ready and not read:
                     pending = True
                 if found is None and not ready:
@@ -884,10 +900,12 @@ class PatchPainter(QObject):
     def _read(self, store, key, frame):
         if self.closed:
             return
-        found = None
+        found, reads = None, self.reads
         try:
             render = store.render(key)
-            patch = store.patch(key, frame) if render and render['state'] == video_layer_store.READY else None
+            drawn = render and (render['state'] == video_layer_store.READY
+                                or video_layer_render.frame_made(key, frame))
+            patch = store.patch(key, frame) if drawn else None
             if patch is not None and render['width'] > 0 and render['height'] > 0:
                 x, y, w, h, codec, data = patch
                 image = self._decode(data, codec)
@@ -899,10 +917,13 @@ class PatchPainter(QObject):
             log.warning('video layers: patch %s/%s not read: %s', key, frame, error)
         with self.lock:
             self.asked.discard((key, frame))
+            # Nothing there, but the render moved on meanwhile: asked for again.
+            stale = found is None and reads != self.reads
             # Kept; the oldest go past the count kept and, on the engine,
             # past the bytes kept.
             self.images_bytes += _bytes(found) - _bytes(self.images.pop((key, frame), None))
-            self.images[(key, frame)] = found
+            if not stale:
+                self.images[(key, frame)] = found
             while len(self.images) > self.patches_kept or (
                     self.bytes_kept is not None and self.images_bytes > self.bytes_kept
                     and len(self.images) > PATCHES_ALWAYS):
@@ -915,6 +936,6 @@ class PatchPainter(QObject):
                 wake()
             except Exception:           # the player is gone
                 pass
-        if found is not None:
+        if found is not None or stale:
             self.ready.emit()
         self.came.emit()

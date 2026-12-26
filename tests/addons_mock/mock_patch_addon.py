@@ -9,6 +9,8 @@ Effects:
   erase   works on a selection ("selection": true): its frames_rect, the selection white in mask_path,
           painted magenta where the selection is and clear elsewhere; the params it was asked with are kept
           in patches.json.
+  steady  as invert, told in `partial`s as each frame is finished: `pace` ms a frame; `recant` gives the
+          first frame no patch in patches.json after all; `stray` says it wrote a file it did not.
   bright  makes a mask ("makes": "mask"): opaque where the region's picture is at least `threshold` bright,
           clear elsewhere.
 
@@ -38,6 +40,10 @@ EFFECTS = [
         {'key': 'escape', 'label': 'Escape', 'type': 'bool', 'default': False}]},
     {'id': 'listen', 'name': 'Listen', 'needs_region': False, 'needs_audio': True, 'settings': []},
     {'id': 'erase', 'name': 'Erase', 'needs_region': True, 'selection': True, 'settings': []},
+    {'id': 'steady', 'name': 'Steady', 'needs_region': True, 'settings': [
+        {'key': 'pace', 'label': 'Pace', 'type': 'int', 'default': 0, 'min': 0, 'max': 1000},
+        {'key': 'recant', 'label': 'Recant', 'type': 'bool', 'default': False},
+        {'key': 'stray', 'label': 'Stray', 'type': 'bool', 'default': False}]},
     {'id': 'bright', 'name': 'Bright parts', 'needs_region': True, 'makes': 'mask', 'settings': [
         {'key': 'threshold', 'label': 'Threshold', 'type': 'int', 'default': 128, 'min': 0, 'max': 255}]},
 ]
@@ -119,8 +125,14 @@ def invert(req_id, params):
         patches.append({'frame': first + index, 'x': x, 'y': ry, 'w': rw, 'h': rh,
                         'file': '../escape.png' if options.get('escape') else name})
         emit({'id': req_id, 'type': 'progress', 'value': (index + 1) / (end - first), 'message': ''})
+        if params['effect'] == 'steady':
+            told = dict(patches[-1], file='nowhere.png') if options.get('stray') else patches[-1]
+            emit({'id': req_id, 'type': 'partial', 'data': {'patches': [told], 'through': first + index + 1}})
+            time.sleep(int(options.get('pace') or 0) / 1000 if end - first > 1 else 0)
     decoder.stdout.close()
     decoder.wait()
+    if options.get('recant'):
+        patches = patches[1:]
     manifest = os.path.join(out, 'patches.json')
     with open(manifest, 'w') as handle:
         json.dump({'patches': patches}, handle)
@@ -214,7 +226,7 @@ def main():
             continue
         if kind == 'video.patch':
             params = frame.get('params') or {}
-            work = {'invert': invert, 'bright': bright, 'erase': erase}.get(params.get('effect'), listen)
+            work = {'invert': invert, 'steady': invert, 'bright': bright, 'erase': erase}.get(params.get('effect'), listen)
             threading.Thread(target=work, args=(frame['id'], params), daemon=True).start()
 
 

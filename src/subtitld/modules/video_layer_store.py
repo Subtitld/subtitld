@@ -16,8 +16,9 @@ bytes. A frame with no patch is one the layer leaves as it is.
     images  (hash, codec, data, size)
 
 A render is 'making' while it is being written and 'ready' once it is
-whole; one left 'making' (the app quit, the add-on failed) is not drawn
-and is made again. WAL mode, so reading never waits for writing; a
+whole; while it is being made, the preview draws the frames of it that are
+finished (video_layer_render.frame_made). One left 'making' (the app quit)
+is not drawn, is made again, and goes after a day (LEFT_SECONDS). WAL mode, so reading never waits for writing; a
 connection per thread. A file that cannot be read, or one from another
 layout, is started over: renders can be made again.
 """
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS layers (
     cue TEXT PRIMARY KEY, key TEXT NOT NULL);
 """
 MAKING, READY = 'making', 'ready'
+LEFT_SECONDS = 24 * 3600     # a render 'making' for longer was left by an app that quit
 CODECS = ('png', 'webp')
 
 
@@ -86,6 +88,10 @@ class Store:
         db.executescript(SCHEMA)
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
         db.commit()
+        left = db.execute('SELECT key FROM renders WHERE state = ? AND made_at < ?',
+                          (MAKING, time.time() - LEFT_SECONDS)).fetchall()
+        for row in left:
+            self.discard(row[0])
 
     def _db(self):
         db = getattr(self.local, 'db', None)
@@ -133,6 +139,12 @@ class Store:
             db.execute('INSERT OR IGNORE INTO images VALUES (?, ?, ?, ?)', (digest, codec, data, len(data)))
             db.execute('INSERT OR REPLACE INTO frames VALUES (?, ?, ?, ?, ?, ?, ?)',
                        (key, int(frame), x, y, w, h, digest))
+
+    def remove(self, key, frame):
+        """Take a frame's patch out of a render."""
+        db = self._db()
+        with db:
+            db.execute('DELETE FROM frames WHERE render = ? AND frame = ?', (key, int(frame)))
 
     def finish(self, key, cue=None):
         """The render is whole: it is drawn from now on. `cue`, the id of the

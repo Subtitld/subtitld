@@ -1036,6 +1036,7 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
                    region: [x, y, w, h] | null, mask_path | null,
                    audio_path | null, video_path, output_dir, options}
         progress: {value, message}                 # 0..1
+        partial:  {patches: [{frame, x, y, w, h, file}], through}   # optional
         result:   {manifest: <output_dir>/patches.json}
 
     ``frames_path`` is a lossless RGB video (FFV1) of frames start_frame up
@@ -1045,6 +1046,12 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
     ``video_path``. ``patches.json`` is ``{"patches": [{frame, x, y, w, h,
     file}]}``, in the picture's pixels, ``file`` a PNG or WebP with alpha in
     ``output_dir``. A frame with no patch is left as it is.
+
+    ``partial`` lets the preview draw frames while the rest are made: every
+    frame before ``through`` is finished, ``patches`` are the ones written
+    since the last ``partial`` (their files whole), in the order of the
+    frames. patches.json lists them all again. One or so every quarter of a
+    second is enough.
 
     An effect declared ``"selection": true`` works where the layer's
     selection is on each frame: ``mask_path`` is a grey FFV1 video of the
@@ -1076,6 +1083,11 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
         def on_progress(value: float, message: str) -> None:
             self.progress.emit(request_id, float(value), str(message))
 
+        def on_partial(data: dict) -> None:
+            patches, through = data.get('patches'), data.get('through')
+            if isinstance(patches, list) and isinstance(through, int):
+                self.patches_part.emit(request_id, patches, through)
+
         def on_result(data: dict) -> None:
             self._requests.pop(request_id, None)
             manifest = str(data.get('manifest', '') or '') if isinstance(data, dict) else ''
@@ -1089,6 +1101,7 @@ class AddonVideoPatchProvider(_AddonProviderMixin, VideoPatchProvider):
             self.error.emit(request_id, f'[{code}] {message}')
 
         req.progress.connect(on_progress, Qt.QueuedConnection)
+        req.partial.connect(on_partial, Qt.QueuedConnection)
         req.result.connect(on_result, Qt.QueuedConnection)
         req.error.connect(on_error, Qt.QueuedConnection)
 
