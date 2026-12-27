@@ -5,8 +5,9 @@ import time
 from bisect import bisect
 import subprocess
 
+import shiboken6
 from PySide6.QtWidgets import QApplication, QPushButton, QLabel, QDoubleSpinBox, QSlider, QSpinBox, QComboBox, QWidget, QStylePainter, QStyleOptionTab, QStyle, QTabBar, QColorDialog, QHBoxLayout, QSizePolicy, QVBoxLayout, QLayout, QGraphicsOpacityEffect, QMenu, QMessageBox
-from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt, QRect, QPoint, QThread, QSize, Signal, QEvent, QTimer, QObject
+from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt, QRect, QPoint, QThread, QSize, Signal, QEvent, QTimer, QObject, QMimeData
 from PySide6.QtGui import QPainter, QColor
 
 # Follow-mode scrolls repaint the viewport, so ignore drift smaller than this
@@ -37,12 +38,15 @@ from subtitld.interface import timeline, left_panel, player_widgets, subtitle_te
 from subtitld.interface import timeline_shapes
 from subtitld.interface.translation import _
 
+from subtitld.modules import cue_clipboard
 from subtitld.modules import cue_kinds
 from subtitld.modules import subtitles
 from subtitld.modules import config
 from subtitld.modules import session
 from subtitld.modules import utils
 from subtitld.modules import history
+from subtitld.modules import markup
+from subtitld.modules.segment import text_of
 from subtitld.modules.shortcuts import shortcut
 
 log = logging.getLogger(__name__)
@@ -2386,6 +2390,77 @@ def add_video_layer_command(self):
     if self.focusWidget() is not self.timeline_widget:
         return
     add_video_layer(self, session.SUBTITLE.position or 0)
+
+
+def _focus_is_timeline(self):
+    """Whether the person is working on the timeline, or on the one on its
+    side in the left panel."""
+    focused = self.focusWidget()
+    return focused is not None and (focused is self.timeline_widget or focused.objectName() == 'vtimeline_canvas')
+
+
+@shortcut('copy_cue', 'shortcuts.copy_cue', ['Ctrl+C'])
+def copy_cue_command(self):
+    if _focus_is_timeline(self):
+        copy_cue(session.SUBTITLE.selected)
+
+
+@shortcut('paste_cue', 'shortcuts.paste_cue', ['Ctrl+V'])
+def paste_cue_command(self):
+    if _focus_is_timeline(self):
+        paste_cue(self, session.SUBTITLE.position or 0)
+
+
+_copied = None      # the QMimeData copy_cue() made last, the clipboard's
+
+
+def copy_cue(cue):
+    """Put `cue`, of any kind, in the clipboard (modules.cue_clipboard), and
+    its words as text for other programs."""
+    global _copied
+    if not cue:
+        return
+    data = _copied = QMimeData()
+    data.setData(cue_clipboard.MIME, cue_clipboard.dump(cue).encode('utf-8'))
+    words = markup.plain(text_of(cue))
+    if words:
+        data.setText(words)
+    QApplication.clipboard().setMimeData(data)
+
+
+def copied_cue():
+    """The cue in the clipboard, or None."""
+    data = QApplication.clipboard().mimeData()
+    if data is None or not data.hasFormat(cue_clipboard.MIME):
+        return None
+    return cue_clipboard.load(bytes(data.data(cue_clipboard.MIME)).decode('utf-8', 'replace'))
+
+
+def release_clipboard():
+    """At quit: leave only the words of a cue copied here. The clipboard
+    outlives Python, and Qt crashes letting go of a QMimeData made in it."""
+    if _copied is not None and shiboken6.isValid(_copied):      # else another copy took its place
+        QApplication.clipboard().setText(_copied.text())
+
+
+def paste_cue(self, position):
+    """The cue in the clipboard again from `position`, selected. The keyboard
+    stays with the timeline: what is pasted already has its text."""
+    cue = copied_cue()
+    if cue is None:
+        return
+    kind = cue_kinds.kind_of(cue)
+    if not cue_kinds.shown(kind):
+        cue_kinds.set_shown(kind, True)
+        getattr(self, f'timeline_show_{kind}s_button').setChecked(True)
+    from subtitld.interface import motion_tracking
+    session.SUBTITLE.selected = cue_clipboard.paste(cue, position, motion_tracking._safe())
+    self.timeline_widget._apply_geometry()
+    left_panel.update(self)
+    timeline.update(self)
+    if session.SUBTITLE.selected.get('dubbing'):
+        self.preview_panel_player._audio_device.sync_subtitle_dubs(session.SUBTITLE.segments)
+    session.set_unsaved()
 
 
 def add_mark(self, position, category=None):

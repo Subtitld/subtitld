@@ -94,6 +94,7 @@ else:
 from subtitld.interface import top_bar
 from subtitld.interface import startscreen
 from subtitld.interface import subtitldcc_open
+from subtitld.interface import playercontrols
 from subtitld.interface import appimage_prompt
 from subtitld.interface import productionscreen
 from subtitld.interface import actionmanager
@@ -580,6 +581,7 @@ def main():
     # The loaders a project open starts (USFX assets, speaker thumbnails)
     # would still be running if Subtitld closed right after the open.
     app.aboutToQuit.connect(file_io.stop_background_loaders)
+    app.aboutToQuit.connect(playercontrols.release_clipboard)
 
     QDir.addSearchPath('graphics', session.PATH_SUBTITLD_GRAPHICS)
 
