@@ -326,15 +326,27 @@ video_layer_render.job_for = lambda cue, full=False: _Making()
 video_layer_render.state = lambda cue, *args, **kwargs: video_layer_render.MAKING
 passes = timeline._video_box_passes(box, low)
 video_layer_render.job_for, video_layer_render.state = real_job_for, real_state
-check('being made: opaque over the frames finished (not as far as the work has come), faint after',
+check('being made: a progress bar, opaque as far as the work has come (not only the frames finished), faint after',
       [(round(clip.left()), round(clip.right()), opacity) for clip, opacity in passes],
-      [(50, 202, timeline.UNMADE_OPACITY), (-2, 50, 1.0)])
-image = QImage(200, 20, QImage.Format_ARGB32)
-image.fill(QColor('#000000'))
-painter = QPainter(image)
-timeline._paint_video_state(painter, box, low)
-painter.end()
-check('no line along it but when it failed', image.pixelColor(100, 18).name(), '#000000')
+      [(120, 202, timeline.UNMADE_OPACITY), (-2, 120, 1.0)])
+
+
+def line(state):
+    """The colour along the bottom of a box whose render is in `state`."""
+    image = QImage(200, 20, QImage.Format_ARGB32)
+    image.fill(QColor('#000000'))
+    video_layer_render.job_for = lambda cue, full=False: _Making()
+    video_layer_render.state = lambda cue, *args, **kwargs: state
+    painter = QPainter(image)
+    timeline._paint_video_state(painter, box, low)
+    painter.end()
+    video_layer_render.job_for, video_layer_render.state = real_job_for, real_state
+    return image.pixelColor(100, 18).name()
+
+
+check('no line along it, being made or not, but when it failed',
+      [line(state) for state in (video_layer_render.MAKING, video_layer_render.OUT_OF_DATE, video_layer_render.FAILED)],
+      ['#000000', '#000000', timeline.FAILED_COLOR.name()])
 
 print('Blur, Subtitld\'s own')
 from subtitld.modules import video_layer_blur  # noqa: E402

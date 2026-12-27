@@ -1714,7 +1714,7 @@ class Timeline(QWidget):
                 # "not committed yet" palette the live cue uses.
                 rec_pending = bool(_rec_pending) and subtitle.get('_rec') in _rec_pending
                 # A video layer not made yet (or being made, or out of date):
-                # its box faint, opaque over the frames already finished.
+                # its box faint, filling up as a progress bar while it is made.
                 box_passes = _video_box_passes(box_rect, subtitle) if kind == timeline_style.VIDEO \
                     else _PLAIN_BOX_PASS
                 for box_clip, box_opacity in box_passes:
@@ -5221,8 +5221,7 @@ def update(self):
 
 
 
-_VIDEO_STATE_COLORS = {'making': '#ff7fd3c9', 'out_of_date': '#ffe0a040', 'not_made': '#a0d0dde6',
-                       'receiving': '#ff7fd3c9', 'failed': '#ffe05050'}
+FAILED_COLOR = QColor('#e05050')
 
 
 MASK_COLOR = QColor('#3fa6a0')
@@ -5325,9 +5324,10 @@ def _drawn_by_preview(cue):
 def _video_box_passes(rect, cue):
     """How a video layer's box is drawn, [(clip or None, opacity)]: whole
     once the preview shows all of it (made, or with no render to wait for);
-    otherwise faint (UNMADE_OPACITY), and opaque over the frames already
-    finished while it is made: those the preview shows. How far the work
-    has come is a line under it (_paint_video_state)."""
+    otherwise faint (UNMADE_OPACITY), and while its render is made filling up
+    from the left as a progress bar, opaque as far as the work has come
+    (reading the picture included, so a little ahead of the frames that are
+    finished; an add-on need not tell those)."""
     state = video_layer_render.shown_state(cue)
     if state in (video_layer_render.READY, video_layer_render.NO_EFFECT) or _drawn_by_preview(cue):
         return _PLAIN_BOX_PASS
@@ -5336,7 +5336,7 @@ def _video_box_passes(rect, cue):
         job = video_layer_render.job_for(cue)
         # A glimpse is one frame, not a stretch from its start.
         if job is not None and job.glimpse is None:
-            done = min(1.0, max(0.0, (job.through - job.first) / max(1, job.end - job.first)))
+            done = min(1.0, max(0.0, float(job.value)))
     whole = rect.adjusted(-2, -2, 2, 2)
     split = rect.left() + rect.width() * done if done > 0 else whole.left()
     passes = [(QRectF(split, whole.top(), whole.right() - split, whole.height()), UNMADE_OPACITY)]
@@ -5346,21 +5346,8 @@ def _video_box_passes(rect, cue):
 
 
 def _paint_video_state(painter, rect, cue):
-    """A line along the bottom of a video layer's box: red when its render
-    could not be made; while it is made, as long as the work has come
-    (reading the picture included, so it runs ahead of the frames that are
-    finished: _video_box_passes)."""
-    if rect.width() < 4:
+    """A red line along the bottom of a video layer's box whose render could
+    not be made. (One that is being made fills its box: _video_box_passes.)"""
+    if rect.width() < 4 or video_layer_render.shown_state(cue) != video_layer_render.FAILED:
         return
-    state, width = video_layer_render.shown_state(cue), rect.width() - 2
-    if state == video_layer_render.MAKING:
-        job = video_layer_render.job_for(cue)
-        if job is None or job.glimpse is not None or _drawn_by_preview(cue):
-            return
-        width *= min(1.0, max(0.0, float(job.value)))
-    elif state != video_layer_render.FAILED:
-        return
-    painter.save()
-    bar = QRectF(rect.left() + 1, rect.bottom() - 2.5, width, 2)
-    painter.fillRect(bar, QColor(_VIDEO_STATE_COLORS[state]))
-    painter.restore()
+    painter.fillRect(QRectF(rect.left() + 1, rect.bottom() - 2.5, rect.width() - 2, 2), FAILED_COLOR)

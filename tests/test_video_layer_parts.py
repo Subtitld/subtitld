@@ -114,9 +114,8 @@ plans = [painter.scene().plan(frame) for frame in (FIRST, END - 1)]
 check('a finished frame has its picture, a coming one is not waited for',
       [(len(plan.items), plan.pending) for plan in plans], [(1, False), (0, False)])
 passes = timeline._video_box_passes(BOX, layer)
-check('the box: opaque over just those', round(passes[-1][0].right()),
-      round(200 * (job.through - FIRST) / (END - FIRST)))
-check('though the work has come further (the picture was read first)',
+check('the box: a progress bar, as far as the work has come', round(passes[-1][0].right()), round(200 * job.value))
+check('which is further than the frames finished (the picture was read first)',
       job.value > (job.through - FIRST) / (END - FIRST), True)
 check('made', (wait(lambda: ended), ended), (True, [(True, '')]))
 check('every frame', store.frames(job.key), list(range(FIRST, END)))
