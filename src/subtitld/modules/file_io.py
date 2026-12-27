@@ -3264,8 +3264,10 @@ def save_file(final_file, subtitle_format='USFX', language='en'):
                     source_path = dub.get('path')
                     if source_path and os.path.isfile(source_path):
                         ext = (os.path.splitext(source_path)[1].lstrip('.').lower() or 'wav')
-                        arcname = f'assets/dubs/{_safe_asset_name(uid)}.{ext}'
-                        dub_files_to_include[source_path] = arcname
+                        # Dubs over one file (a subtitle and its pasted
+                        # copy) share its entry.
+                        arcname = dub_files_to_include.setdefault(
+                            source_path, f'assets/dubs/{_safe_asset_name(uid)}.{ext}')
                         dub['path'] = arcname
                     # Per-subclip paths (the split/stretch list). Each
                     # unique source file gets one zip entry; subclips

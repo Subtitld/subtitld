@@ -4682,6 +4682,12 @@ class Timeline(QWidget):
                                      playercontrols.add_mark(window, position, category_id))
         menu.addAction(_('timeline.add_title_here')).triggered.connect(
             lambda: playercontrols.add_title(window, position))
+        menu.addSeparator()
+        if under:
+            menu.addAction(_('timeline.copy')).triggered.connect(lambda: playercontrols.copy_cue(under))
+        paste = menu.addAction(_('timeline.paste_here'))
+        paste.setEnabled(playercontrols.copied_cue() is not None)
+        paste.triggered.connect(lambda: playercontrols.paste_cue(window, position))
         if motion_tracking.trackable(under):
             # Following something in the picture (interface.motion_tracking).
             menu.addSeparator()
