@@ -191,7 +191,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
    Subtitle themes too, as they are the same kind of file.
 3. **Canvas and layers.** *Built 2026-12-28, see below.* Text, rectangles, ellipses, lines, images and
    groups; layout, alignment, slots and settings.
-4. **Timeline.** Tracks, keys, eases, intro and outro, and presets (fade,
+4. **Timeline.** *Built 2026-12-28, see below.* Tracks, keys, eases, intro and outro, and presets (fade,
    slide, wipe, typewriter, by line, word or letter).
 5. **A moving middle.** See below.
 6. **Sharing.** The site's upload API, publishing, new versions and remix.
@@ -375,6 +375,41 @@ Found on the way, in the renderer every title uses:
   a frame here, now 50.
 - The helper gave up a template with work still on it and never said so. It
   now gives up idle ones first, and says what it dropped.
+
+## Milestone 4: what was built (2026-12-28)
+
+`modules/theme_motion.py` (the CSS animations as tracks with keys, and every
+change of them as text) and `interface/title_timeline.py` (the timeline under
+the Design view, with the key selected in numbers beside it).
+
+- A row for each property that moves, with its bar and keys in the intro and
+  the outro, in scale; the middle takes a fixed strip. Keys and bars are
+  dragged, the ends of the intro and the outro too. Double-click for a key
+  more, Delete to take one out, arrows to nudge.
+- A key has its moment, its value and the curve into the next one (named, Hold,
+  or bent by hand). A hollow key is the layer's own look.
+- A key button by each property that can move. With the time shown inside an
+  animation, moving, turning or changing a layer makes a key; anywhere else it
+  changes its own look, and where it slides from and to goes along.
+- Ready-made, in and out: fade, slides, grow, pop, wipes, typewriter; whole,
+  or by line, word or letter for a text people fill in. Those by word and the
+  like fit the intro however long the text is.
+- An animation several elements share is copied for the one changed. A rule
+  by id would outweigh the outro another rule gives it by class: that outro is
+  then written again for it.
+
+Checked on 260 themes (7,082 changes): no other element's animation changed.
+About a third of their tracks (437 of 1,481) are shown but locked, mostly
+delays worked out in ways of their own; they are changed in the code.
+
+Left out, and known:
+
+- Only the properties the panel has a key button for can be made to move
+  there; others (`filter`, `transform`) show, and their values are text.
+- The keys of a text's words cannot be made on the picture, only in the
+  timeline.
+- Letters cut one by one lose their kerning: a pixel or so in the middle.
+- No copying of keys, and no selecting several at once.
 
 ## A moving middle
 

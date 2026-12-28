@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton,
                                QScrollArea, QSplitter, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from subtitld.interface import theme
+from subtitld.interface import keyframe_widgets, theme
 from subtitld.interface.subtitle_style_panel import field_control, paint_color
 from subtitld.interface.translation import _
-from subtitld.modules import theme_design, title_themes
+from subtitld.modules import theme_design, theme_motion, title_themes
 
 NAME, SEEN, LOCK = range(3)
 NEW = {
@@ -359,7 +359,7 @@ class DesignPanel(QWidget):
     def align(self, where):
         def does(design):
             numbers = [n for n in self.editor.apart() if n in self.canvas.boxes]
-            design.apply(design.align(numbers, self.canvas.boxes, where, self.canvas.safe_area()))
+            theme_motion.Motion(design).apply(design.align(numbers, self.canvas.boxes, where, self.canvas.safe_area()))
         self.editor.change(does)
 
     # --- the properties ----------------------------------------------------------------
@@ -410,7 +410,7 @@ class DesignPanel(QWidget):
         try:
             for control, (read, fill) in self.controls.items():
                 if not self._typing(control):
-                    fill(read(design, self.canvas.boxes.get(layer.n) if layer else None))
+                    fill(read(design, self.editor.seen(layer.n) if layer else None))
         finally:
             self.filling = False
 
@@ -446,7 +446,7 @@ class DesignPanel(QWidget):
         self.grid.addWidget(label, self.row, 0, 1, 3)
         self.row += 1
 
-    def _row(self, label, control, name=None, value=None, layer=None, tip=''):
+    def _row(self, label, control, name=None, value=None, layer=None, tip='', moves=''):
         """A line: what it is, the control, and for what can be a setting the
         button that makes it one."""
         text = QLabel(label)
@@ -472,8 +472,38 @@ class DesignPanel(QWidget):
                 button.setToolTip(_('title_design.is_setting').format(name=field_.get('label', key)) if key
                                   else _('title_design.let_change'))
             self.controls[button] = (lambda design, _box: design.setting(layer.n, name), fill)
+        if moves and layer is not None:
+            self.grid.addWidget(self._key_button(layer, moves, label), self.row, 3)
         self.row += 1
         return control
+
+    def _key_button(self, layer, name, label):
+        """The button that puts a key of a property at the moment shown, or
+        takes it out; in the middle it asks which way it moves."""
+        button = QToolButton()
+        button.setObjectName('title_design_key')
+        button.setProperty('moves', name)
+        button.setIconSize(QSize(keyframe_widgets.ICON_SIZE, keyframe_widgets.ICON_SIZE))
+
+        def pressed():
+            if self.editor.moment() is not None:
+                self.editor.toggle_key(layer.n, name)
+                return
+            menu = QMenu(button)
+            for part, word in (('in', 'title_timeline.animate_in'), ('out', 'title_timeline.animate_out')):
+                menu.addAction(_(word), lambda part=part: self.editor.toggle_key(layer.n, name, part))
+            menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+        button.clicked.connect(pressed)
+
+        def fill(state):
+            shown = {'': keyframe_widgets.OFF, 'track': keyframe_widgets.BETWEEN, 'key': keyframe_widgets.ON_KEY}[state]
+            button.setIcon(keyframe_widgets._icon(shown, theme.ink('#c6d6e2'), self.devicePixelRatioF()))
+            tip = _({'': 'keyframes.animate', 'track': 'keyframes.add_key', 'key': 'keyframes.remove_key'}[state]
+                    if self.editor.moment() is not None else 'title_timeline.animate_tip')
+            button.setToolTip(tip)
+            button.setAccessibleName(f'{label}: {tip}')
+        self.controls[button] = (lambda _design, _box: self.editor.key_state(layer.n, name), fill)
+        return button
 
     def _beside(self):
         """The last line's control put on the line before it."""
@@ -512,7 +542,7 @@ class DesignPanel(QWidget):
         self.editor.change(does)
 
     # Each kind of control: made, filled from the page, and what it changes.
-    def _number(self, label, read, write, low=-9999, high=9999, step=1, unit='px', decimals=1, name=None, layer=None, tip=''):
+    def _number(self, label, read, write, low=-9999, high=9999, step=1, unit='px', decimals=1, name=None, layer=None, tip='', moves=''):
         """`read(base, box)` is its value; `write(value)` the changes, which
         may come with where they move the element's box."""
         spin = QDoubleSpinBox()
@@ -529,7 +559,7 @@ class DesignPanel(QWidget):
                 self._try(layer, name, label, value, write(value))
         spin.valueChanged.connect(changed)
         self.controls[spin] = (lambda _design, box: read(box['base'], box) if box else 0, spin.setValue)
-        self._row(label, spin, name, lambda base: self._as(name, read(base, self.canvas.boxes[layer.n])), layer, tip)
+        self._row(label, spin, name, lambda base: self._as(name, read(base, self.canvas.boxes[layer.n])), layer, tip, moves)
         return spin
 
     @staticmethod
@@ -539,7 +569,7 @@ class DesignPanel(QWidget):
     def _try(self, layer, name, label, value, changes):
         """A value tried: into the setting it comes from, when it does."""
         key = self.editor.design().setting(layer.n, name) if name else ''
-        if key:
+        if key and not any(self.editor.keyed(*one[:2]) for one in changes):
             value = self._as(name, value) if isinstance(value, float) else value
             self.editor.attempt(changes, (layer.n, label), lambda design: self._set_default(design, key, value))
         else:
@@ -571,7 +601,7 @@ class DesignPanel(QWidget):
                 self._try(layer, name, label, value, [(layer.n, css, theme_design.css_color(value))])
         button.clicked.connect(pick)
         self.controls[button] = (lambda _design, box: read(box['base']) if box else '#00000000', fill)
-        self._row(label, button, name, read, layer)
+        self._row(label, button, name, read, layer, moves=name)
         return button
 
     def _choice(self, label, options, read, write, layer=None, tip=''):
@@ -700,11 +730,11 @@ class DesignPanel(QWidget):
             def write(value):
                 now = boxes_now()['home']
                 by = value - (now['c'][axis] - now['wh'[axis]] / 2)
-                return self.editor.design().move(n, self.canvas.boxes, *((by, 0) if not axis else (0, by)))
+                return self.editor.moves(n, self.canvas.boxes, *((by, 0) if not axis else (0, by)))
             return write
 
         def boxes_now():
-            return self.canvas.boxes[n]
+            return self.editor.seen(n)
 
         def sized(axis):
             def write(value):
@@ -716,7 +746,7 @@ class DesignPanel(QWidget):
                 return changes
             return write
         self._number(_('video_layer.place_x'), lambda _base, box: box['home']['c'][0] - box['home']['w'] / 2, moved(0),
-                     layer=layer)
+                     layer=layer, moves='translate')
         self._number(_('video_layer.place_y'), lambda _base, box: box['home']['c'][1] - box['home']['h'] / 2, moved(1),
                      layer=layer)
         self._beside()
@@ -732,10 +762,13 @@ class DesignPanel(QWidget):
         fits.setVisible(layer.kind in (theme_design.TEXT, theme_design.GROUP, theme_design.LIST))
         self._number(_('video_layer.place_rotation'),
                      lambda base, _box: float((re.fullmatch(r'(-?[\d.]+)deg', base['rotate']) or [0, 0])[1]),
-                     lambda value: [(n, 'rotate', f'{theme_design.number(value)}deg')], -360, 360, unit='°', layer=layer)
+                     lambda value: [(n, 'rotate', f'{theme_design.number(value)}deg')], -360, 360, unit='°', layer=layer,
+                     moves='rotate')
+        self._number(_('title_timeline.scale'), lambda base, _box: self._scale(base['scale']) * 100,
+                     lambda value: [(n, 'scale', f'{value / 100:g}')], 0, 1000, 5, '%', 0, layer=layer, moves='scale')
         self._number(_('video_layer.place_opacity'), lambda base, _box: float(base['opacity']) * 100,
-                     lambda value: [(n, 'opacity', f'{value / 100:g}')], 0, 100, 5, '%', 0, layer=layer)
-        self._beside()
+                     lambda value: [(n, 'opacity', f'{value / 100:g}')], 0, 100, 5, '%', 0, layer=layer,
+                     moves='opacity')
         whole = design.manifest().get('ignores_position') is True
         if parent is None and not whole:
             return
@@ -756,6 +789,13 @@ class DesignPanel(QWidget):
                          lambda design, _box: design.held(n)[1],
                          lambda value, design: design.place_free(n, self.canvas.boxes, self.canvas.stage(),
                                                                  design.held(n)[0], value), layer, _('title_design.held_tip'))
+
+    @staticmethod
+    def _scale(text):
+        try:
+            return float(text.split(' ')[0])
+        except ValueError:
+            return 1.0
 
     @staticmethod
     def _around(axis, box):
@@ -785,7 +825,7 @@ class DesignPanel(QWidget):
         def pixels(name):
             return lambda base, _box: theme_design.as_px(base[name]) or 0
         self._number(_('units.size'), pixels('font-size'), lambda value: [(n, 'font-size', theme_design.px(value))], 4, 400,
-                     name='font-size', layer=layer)
+                     name='font-size', layer=layer, moves='font-size')
         self._choice(_('title_design.weight'), [(str(w), str(w)) for w in WEIGHTS],
                      lambda _design, box: box['base']['font-weight'],
                      lambda value, design: design.set(n, 'font-weight', value), layer)
@@ -799,7 +839,8 @@ class DesignPanel(QWidget):
                      / (theme_design.as_px(base['font-size']) or 1),
                      lambda value: [(n, 'line-height', f'{value:g}')], 0.5, 4, 0.05, '', 2, layer=layer)
         self._number(_('title_design.letter_spacing'), pixels('letter-spacing'),
-                     lambda value: [(n, 'letter-spacing', theme_design.px(value))], -50, 200, 0.5, layer=layer)
+                     lambda value: [(n, 'letter-spacing', theme_design.px(value))], -50, 200, 0.5, layer=layer,
+                     moves='letter-spacing')
         self._number(_('title_design.widest'), pixels('max-width'),
                      lambda value: [(n, 'max-width', theme_design.px(value) if value else 'none')], 0, 4000, 10, layer=layer,
                      tip=_('title_design.widest_tip'))
@@ -852,7 +893,7 @@ class DesignPanel(QWidget):
         if '%' not in self.canvas.boxes[n]['base']['border-radius']:       # an ellipse is one by its corners
             self._number(_('title_design.corners'), pixels('border-radius'),
                          lambda value: [(n, 'border-radius', theme_design.px(value))], 0, 540, name='border-radius',
-                         layer=layer)
+                         layer=layer, moves='border-radius')
         self._number(_('title_design.border'),
                      lambda base, _box: theme_design.as_px(base['border-width'].split(' ')[0]) or 0,
                      lambda value: [(n, 'border-width', theme_design.px(value))] + (

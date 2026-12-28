@@ -185,8 +185,9 @@
       }
       // The title editor trying a change while the mouse is down: values for
       // the elements it numbered (modules.theme_design), over the theme's own.
-      for (const [n, name, value] of job.patch || []) {
-        for (const el of cue.querySelectorAll(`[${MARK}="${n}"]`)) el.style.setProperty(name, value);
+      // One that stands for a key at this moment comes before the animation.
+      for (const [n, name, value, key] of job.patch || []) {
+        for (const el of cue.querySelectorAll(`[${MARK}="${n}"]`)) el.style.setProperty(name, value, key ? 'important' : '');
       }
       // What the file the subtitle came from says it should look like
       // (modules.look): inline, so it wins over the style's own rules for
@@ -338,6 +339,7 @@
       for (const [n, layer] of Object.entries(layers)) {
         layer.at = now[n] ? now[n].home : layer.home;
         layer.held = now[n] ? Object.keys(layer.base).filter(name => layer.base[name] !== now[n].base[name]) : [];
+        layer.now = Object.fromEntries(layer.held.map(name => [name, now[n].base[name]]));
       }
       answer.inspect = layers;
     }

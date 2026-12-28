@@ -5430,6 +5430,7 @@ QLabel#title_design_heading {
 
 QToolButton#title_design_align,
 QToolButton#title_design_setting,
+QToolButton#title_design_key,
 QToolButton#title_design_drop {
     background: transparent;
     border: 0;
@@ -5439,12 +5440,19 @@ QToolButton#title_design_drop {
 
 QToolButton#title_design_align:hover,
 QToolButton#title_design_setting:hover,
+QToolButton#title_design_key:hover,
 QToolButton#title_design_drop:hover {
     background: rgba(184, 206, 224, 0.14);
 }
 
 QToolButton#title_design_setting:checked {
     background: rgba(184, 206, 224, 0.28);
+}
+
+/* ---- Its timeline (interface/title_timeline.py), which paints its own rows. */
+QScrollArea#title_timeline_area {
+    background: #161e25;
+    border: 0;
 }
 
 /* ---- The animation dialog (interface/animation_dialog.py): the graph paints

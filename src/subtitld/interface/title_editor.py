@@ -4,14 +4,17 @@ changed in its HTML and CSS, with what it draws beside it as it is typed.
 Two views of the one file (TITLE_EDITOR_PLAN.md), beside the preview, its
 time and sample content to try: Design, its layers and what the one selected
 looks like (title_design), with handles on the preview to move, size and
-turn it (title_canvas); and Code, with the problems of the file and their
+turn it (title_canvas), and under both the timeline of what moves (title_timeline);
+and Code, with the problems of the file and their
 lines. While the code is broken the preview keeps the last version that
 worked, and it cannot be saved.
 
 A change in Design is an edit of the code (modules.theme_design), so there
 is one text and one undo. While a value is still changing the preview tries
 it (`attempt`), without the theme being loaded again; it is written when
-the mouse is let go, or a moment after the last key.
+the mouse is let go, or a moment after the last key. While the time shown is
+in an animation of a property, a change of it is a key there; anywhere else
+it is the layer's own look, which the title has in its middle.
 
 The file is changed only where the person changes it: what they do not touch
 keeps its bytes. Its long data: URLs (pictures, fonts) are shown as
@@ -41,8 +44,9 @@ from subtitld.interface import animation_dialog, theme, utils
 from subtitld.interface.left_panel_plaintext import DEFAULT_FONT, DEFAULT_SIZE, DEFAULT_THEME, Editor, Highlighter
 from subtitld.interface.title_canvas import SHAPES, Canvas
 from subtitld.interface.title_design import DesignPanel
+from subtitld.interface.title_timeline import Timeline
 from subtitld.interface.translation import _
-from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_store, themes, title_themes
+from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_store, themes, title_themes
 from subtitld.modules.segment import Segment, text_of
 
 log = logging.getLogger(__name__)
@@ -56,6 +60,8 @@ SAMPLES = (('short', 'Ana'),
            ('lines', 'Maria Souza\nand the whole team'),
            ('arabic', 'مرحبا بكم في البرنامج'),
            ('japanese', '東京からの最新ニュース'))
+# What the panel changes for a property that goes by another name in an animation.
+ALIAS = {'background': 'background-color'}
 TRIED_MS = 500                  # a value tried is written this long after the last change of it
 ASK_MS = 30                     # where the elements are is asked for this long after what moves them
 ANSWER_S = 1.5                  # an answer later than this is not waited for
@@ -330,7 +336,10 @@ class TitleEditor(utils.SimpleDialog):
         self.version = 0                # of the draft: an answer about one before is no use
         self.asked_at = None            # when the page was asked where its elements are
         self._design = None
+        self._motion = None
         self.panel = DesignPanel(self)
+        self.timeline = Timeline(self)
+        self.play_until = None          # the moment to stop at, when only a part is played
         self.no_layers = QLabel(_('title_design.no_layers'))
         self.no_layers.setWordWrap(True)
         self.no_layers.setAlignment(Qt.AlignTop)
@@ -424,7 +433,14 @@ class TitleEditor(utils.SimpleDialog):
         splitter.setHandleWidth(12)
         splitter.setSizes([470, 730])
         splitter.setStretchFactor(1, 1)
-        self.content.layout().addWidget(splitter)
+        stack = QSplitter(Qt.Vertical)
+        stack.addWidget(splitter)
+        stack.addWidget(self.timeline)
+        stack.setChildrenCollapsible(False)
+        stack.setHandleWidth(12)
+        stack.setSizes([560, 190])
+        stack.setStretchFactor(0, 1)
+        self.content.layout().addWidget(stack)
         self.accept_button.setText(_('title_editor.save'))
         # Enter in a field is the field's, not Save.
         for button in (self.accept_button, self.reject_button, self.play_button):
@@ -442,7 +458,7 @@ class TitleEditor(utils.SimpleDialog):
         self.finished.connect(self._closed)
         self._show_play()
         screen = (window or self).screen().availableGeometry()
-        self.resize(min(1240, screen.width() - 40), min(720, screen.height() - 60))
+        self.resize(min(1240, screen.width() - 40), min(880, screen.height() - 60))
         self.check()
         if self.theme is not None and not self.has_layers():
             self.views.setCurrentIndex(1)
@@ -520,10 +536,12 @@ class TitleEditor(utils.SimpleDialog):
             self._keep_chosen(before)
             self._show()
             self.panel.refresh()
+            self.timeline.refresh()
             self.redraw()
         self.panel.setEnabled(self.ok)
         self.panel.setVisible(self.theme is None or self.has_layers())
         self.no_layers.setVisible(self.theme is not None and not self.has_layers())
+        self._show_timeline()
         self._show_active()
         self.code.set_words(words(self.theme))
         self.checked.emit()
@@ -572,6 +590,13 @@ class TitleEditor(utils.SimpleDialog):
             self._design = theme_design.Design(self.code.text(), self._attributes())
             self._design.source = self._design.text
         return self._design
+
+    def motion(self):
+        """What moves in it, read once for each version; not to be changed."""
+        design = self.design()
+        if self._motion is None or self._motion.design is not design:
+            self._motion = theme_motion.Motion(design)
+        return self._motion
 
     def _attributes(self):
         """What the page's root has of the settings (data-…), for its rules."""
@@ -636,7 +661,11 @@ class TitleEditor(utils.SimpleDialog):
             self.flush()
         if not self.ok:
             return
-        self.pending = {'source': source, 'changes': changes, 'apply': apply or (lambda design: design.apply(changes))}
+        # The keys these are, while the time shown is the one they were made at.
+        moment = self.moment()
+        keyed = {one[:2] for one in changes if self.keyed(*one[:2])}
+        self.pending = {'source': source, 'changes': changes, 'keyed': keyed,
+                        'apply': apply or (lambda design: self._write_changes(design, changes, keyed, moment))}
         self.try_timer.start()
         self.redraw()
 
@@ -647,17 +676,156 @@ class TitleEditor(utils.SimpleDialog):
         self.nudged = (0, 0)
         if pending is None:
             return
-        boxes = self._settled(pending['changes'])
+        boxes = self._settled(pending['changes'], pending['keyed'])
         self.change(lambda design: pending['apply'](design) and None)
         self.preview.boxes = boxes
         self.panel.show_properties()
 
-    def _settled(self, changes):
+    def _write_changes(self, design, changes, keyed, moment):
+        """Each change where it goes: a key of what is moving at the moment
+        shown, else the layer's own look."""
+        motion = theme_motion.Motion(design)
+        motion.apply([one for one in changes if one[:2] not in keyed])
+        for n, name, value in changes:
+            if (n, name) in keyed:
+                name = ALIAS.get(name, name)
+                track = next(t for t in motion.of(n, moment[0], name=name) if not t.locked)
+                motion.add_key(track, moment[1], {name: value}, self.look(n))
+
+    # --- Design: what moves -----------------------------------------------------------
+    def moment(self):
+        """('in' or 'out', milliseconds into it) of the time shown; None in the
+        middle, where nothing moves."""
+        if self.theme is None:
+            return None
+        timing = self.theme.timing or {}
+        now, leaves = round(self.preview.at * 1000), round(self.length() * 1000) - timing.get('outro', 0)
+        if now < timing.get('intro', 0):
+            return theme_motion.IN, now
+        return (theme_motion.OUT, now - leaves) if timing.get('outro', 0) and now >= leaves else None
+
+    def keyed(self, n, name):
+        """Whether changing a property now is a key of an animation it has: at
+        the moment shown it is on its way, not at its own look."""
+        moment = self.moment()
+        if moment is None or not self.ok:
+            return False
+        found = [t for t in self.motion().of(n, moment[0], name=ALIAS.get(name, name)) if not t.locked]
+        return bool(found) and (moment[1] < round(found[0].end) if moment[0] == theme_motion.IN else moment[1] > round(found[0].start))
+
+    def look(self, n):
+        """A layer's own look: its properties with nothing moving."""
+        base = (self.preview.boxes.get(n) or {}).get('base', {})
+        return {name: theme_motion.PLAIN.get(name, value) if value in ('none', 'normal') else value for name, value in base.items()}
+
+    def seen(self, n):
+        """What the page says of a layer, with what moves as it is at the
+        moment shown."""
+        box = self.preview.boxes.get(n)
+        if box is None or not box.get('now'):
+            return box
+        now = {name: value for name, value in box['now'].items() if self.keyed(n, name)}
+        if not now:
+            return box
+        home = {**box['home'], 'c': box['at']['c']} if 'translate' in now else box['home']
+        return {**box, 'base': {**box['base'], **now}, 'home': home}
+
+    def moves(self, n, boxes, dx, dy):
+        """Changes that move a layer by (dx, dy) on the stage: its key's place
+        while it is on its way, else its own."""
+        if self.keyed(n, 'translate'):
+            now = boxes[n].get('now', {}).get('translate') or boxes[n]['base'].get('translate')
+            return [(n, 'translate', theme_design.moved_by(now, *theme_design._back(boxes[n]['home']['p'], (dx, dy))))]
+        return self.design().move(n, boxes, dx, dy)
+
+    def key_state(self, n, name):
+        """'' for a property that does not move, 'track' for one that does,
+        'key' with a key of it at the moment shown."""
+        found = self.motion().of(n, name=name)
+        moment = self.moment()
+        for track in found:
+            if moment and track.part == moment[0] and not track.locked:
+                near = self.motion().key_near(track, moment[1])
+                if near >= 0 and name in track.keys[near].values:
+                    return 'key'
+        return 'track' if found else ''
+
+    def toggle_key(self, n, name, part=None):
+        """A key of a property at the moment shown, put or taken out; `part`:
+        a new animation for the whole of the intro or the outro."""
+        self.flush()
+        moment, lengths = self.moment(), self.motion().lengths()
+        if part is None and moment is None:
+            return
+        own = self.look(n).get(name, theme_motion.PLAIN.get(name, ''))
+        value = {**self.look(n), **{k: v for k, v in (self.seen(n) or {}).get('base', {}).items() if v != 'none'}}.get(name, own)
+        whole = part is not None
+        part, time = (part, None) if whole else moment
+        made = []
+
+        def does(design):
+            motion = theme_motion.Motion(design)
+            track = next(iter(motion.of(n, part, name=name)), None)
+            if track is not None and whole:
+                made[:] = [track.id, 0 if part == theme_motion.IN else len(track.keys) - 1]
+                return
+            if track is not None:
+                near = motion.key_near(track, time)
+                if near >= 0 and name in track.keys[near].values:
+                    track, near = motion.remove_key(track, near), -1
+                else:
+                    track, near = motion.add_key(track, time, {name: value}, self.look(n))
+                made[:] = [track.id if track else None, near]
+                return
+            length = lengths[part] or 500
+            if part == theme_motion.IN:
+                start = time if time and length - time >= 50 else 0
+                keys, lasts = [(0, {name: value}, 'ease-out')], length - start
+            else:
+                start, lasts = 0, time if time and time >= 50 else length
+                keys = [(0, {}, 'ease-in'), (100, {name: value}, '')]
+            track = motion.add(n, part, (name,), keys, lasts, start)
+            made[:] = [track.id, 0 if part == theme_motion.IN else len(track.keys) - 1]
+        self.change(does)
+        if made:
+            self.timeline.select(*made)
+            if whole and self.timeline.chosen_key():
+                self.timeline.show_key(self.timeline.chosen_track(), self.timeline.chosen_key().time)
+
+    def count(self, n, each):
+        """How many lines, words or letters the sample puts in an element."""
+        element, slot = self.design().elements[n], None
+        while element is not None and slot is None:
+            slot, element = element.attrs.get('data-slot'), element.parent
+        text = self.sample_box.currentData() if slot == 'main' else self._slots().get(slot) if self.kind == 'title' else ''
+        texts = text if isinstance(text, list) else [text or '']
+        found = [{theme_motion.LINE: one.count('\n') + 1, theme_motion.WORD: len(one.split()),
+                  theme_motion.CHAR: len(''.join(one.split()))}.get(each, 1) for one in map(str, texts)]
+        return max(1, max(found, default=1))
+
+    def show_time(self, seconds):
+        self.play_button.setChecked(False)
+        self.slider.setValue(round(seconds * 1000))
+
+    def play_once(self, start, seconds):
+        """A part of it played, and then the middle again."""
+        self.play_button.setChecked(False)
+        self.slider.setValue(round(start * 1000))
+        self.play_until = start + seconds
+        self.play_button.setChecked(True)
+
+    def _show_timeline(self):
+        self.timeline.setVisible(self.theme is not None and self.has_layers() and self.views.currentIndex() == 0)
+        self.timeline.setEnabled(self.ok)
+
+    def _settled(self, changes, keyed=()):
         """The boxes with `changes` made, until the page says what they are."""
         preview = self.preview
         boxes = {n: {**box, 'base': dict(box['base'])} for n, box in preview.boxes.items()}
         for n, name, value in changes:
-            if n in boxes:
+            if n in boxes and (n, name) in keyed:
+                boxes[n]['now'] = {**boxes[n].get('now', {}), ALIAS.get(name, name): value}
+            elif n in boxes:
                 boxes[n]['base'][name] = value
         for n, at in preview.live.items():
             if n in boxes:
@@ -692,7 +860,11 @@ class TitleEditor(utils.SimpleDialog):
         if more:
             numbers = [n for n in self.chosen if n not in numbers] + [n for n in numbers if n not in self.chosen]
         self.chosen = [n for n in numbers if any(layer.n == n for layer in self.preview.layers)]
+        chosen = self.timeline.selected[0]
+        if chosen and self.timeline.layer_of(chosen[0]) not in self.chosen:
+            self.timeline.selected = (None, -1)
         self.panel.show_chosen()
+        self.timeline.refresh()
 
     def apart(self):
         """The layers selected that may be moved, without those that go with
@@ -727,6 +899,7 @@ class TitleEditor(utils.SimpleDialog):
 
     def _view_changed(self, index):
         self.flush()
+        self._show_timeline()
         if index == 1 and self.chosen and self.ok:
             element = self.design().elements[self.chosen[-1]]
             self.cursor_timer.stop()
@@ -755,12 +928,12 @@ class TitleEditor(utils.SimpleDialog):
         design = self.design()
         numbers = [n for n in self.apart() if n in boxes]
         if what == 'move':
-            return [one for n in numbers for one in design.move(n, boxes, *data)]
+            return [one for n in numbers for one in self.moves(n, boxes, *data)]
         if not numbers:
             return []
         n = numbers[0]
         if what == 'turn':
-            return design.turn(n, boxes, data)
+            return design.turn(n, {n: self.seen(n) or boxes[n]}, data)
         layer = design.layer(n)
         handle, dx, dy, keep = data
         # A picture keeps its shape at its corners; Shift is the other way.
@@ -794,7 +967,8 @@ class TitleEditor(utils.SimpleDialog):
         """The preview with what is being tried, and what is hidden, on it."""
         if self.preview.renderer is None:
             return
-        tried = [list(one) for one in (self.pending or {}).get('changes', ()) if one[2] is not None]
+        pending = self.pending or {'changes': (), 'keyed': ()}
+        tried = [[*one, True] if one[:2] in pending['keyed'] else list(one) for one in pending['changes'] if one[2] is not None]
         self.preview.renderer.patch = tried + [[n, 'visibility', 'hidden'] for n in self.panel.hidden_numbers()] or None
         self.preview.update()
         self.ask_boxes()
@@ -912,7 +1086,10 @@ class TitleEditor(utils.SimpleDialog):
         self.ask_boxes(300)
 
     def _scrubbed(self, value):
+        if self.pending is not None and value != round(self.preview.at * 1000):
+            self.flush()                # it was of the moment before
         self.preview.at = value / 1000
+        self.timeline.view.update()
         self.time_label.setText(f'{value / 1000:.2f} / {self.length():.2f} s')
         self.preview.update()
         self.ask_boxes()
@@ -928,13 +1105,19 @@ class TitleEditor(utils.SimpleDialog):
         self._show_active()
         self.ask_boxes()
         self._show_play()
+        if not on:
+            self.play_until = None
         self._played = time.monotonic() - (0 if self.slider.value() >= self.slider.maximum() else self.slider.value() / 1000)
         self.play_timer.start() if on else self.play_timer.stop()
         self.preview.update()
 
     def _tick(self):
-        at = (time.monotonic() - self._played) % self.length()
-        self.slider.setValue(int(at * 1000))
+        at = time.monotonic() - self._played
+        if self.play_until is not None and at >= self.play_until:
+            self.play_button.setChecked(False)
+            self.slider.setValue(int(self._middle() * 1000))
+            return
+        self.slider.setValue(int(at % self.length() * 1000))
 
     # --- Save and Cancel -----------------------------------------------------------
     def accept(self):
