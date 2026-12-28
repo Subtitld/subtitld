@@ -100,7 +100,8 @@ def concat_list(pictures, size, duration, folder):
     for their times, and the concat list that holds each for its time:
     its path. Those that overlap share the frames they overlap in, a later
     one over an earlier one, and titles (modules.cue_kinds: a picture with
-    'title') under the subtitles."""
+    'title') under the subtitles. A picture alone on the frame and as big
+    as it is that frame: its own file, not written again."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
     width, height = int(size[0]), int(size[1])
@@ -129,6 +130,8 @@ def concat_list(pictures, size, duration, folder):
             path = blank_path
         elif showing in frames:
             path = frames[showing]
+        elif len(showing) == 1 and _fills(shown[showing[0]], width, height):
+            path = frames[showing] = shown[showing[0]]['path']
         else:
             frame = QImage(width, height, QImage.Format_ARGB32)
             frame.fill(Qt.transparent)
@@ -160,6 +163,10 @@ def concat_list(pictures, size, duration, folder):
     with open(listed, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(lines) + '\n')
     return listed
+
+
+def _fills(picture, width, height):
+    return (int(picture['x']), int(picture['y']), picture.get('width'), picture.get('height')) == (0, 0, width, height)
 
 
 def _quoted(path):

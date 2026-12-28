@@ -39,6 +39,7 @@ from subtitld.modules import cue_kinds, keyframes, markup, stacking, subtitle_st
 from subtitld.modules.segment import text_of, timed_pieces
 
 BATCH = 8                    # subtitles sent to the helper at once
+VIDEO_QUALITY = 80           # a video's pictures, gone once it is written: Qt's lighter PNG compression, a few times faster
 WAIT = 60.0                  # seconds one batch may take before it is given up on
 
 
@@ -233,7 +234,7 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
                     continue
                 shift = shifts.get(id(segment), (0.0, 0.0))
                 path = os.path.join(folder, f'{stem}{number:05d}.png')
-                if not image.save(path, 'PNG'):
+                if not image.save(path, 'PNG', VIDEO_QUALITY if fps else -1):
                     raise OSError(f'Could not write {path}')
                 picture = {'start': begin, 'end': until, 'path': path,
                            'x': int(round((rect.x() + shift[0]) * renderer.size[0])),

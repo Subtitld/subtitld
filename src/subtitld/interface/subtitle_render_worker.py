@@ -51,6 +51,7 @@ import logging
 import os
 import sys
 import threading
+import time
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +59,8 @@ STRIP = 12                    # host.js: the strip under the stage with the job'
 VIEWS = 3
 OTHER_VIEWS = 2               # views of a template a job names (a title theme's)
 OTHER_TEMPLATES = 3           # such templates kept at once
+PAINT_LOOK_MS = 4             # a capture Chromium has not painted the job in yet: looked at again this soon,
+PAINT_WAIT_MS = 800           # for this long, before the job is drawn anew
 NO_SANDBOX_EXIT = 75          # Chromium's sandbox cannot start here: start the helper without it
 # Qt's scaling, kept out of the helper: the sizes it gets are device pixels
 # already, and at another scale it grabs its view at that scale, the crop of
@@ -110,8 +113,9 @@ def nothing_drawn(data, html):
     no text of its own draws nothing by rights.
 
     `data` is premultiplied ARGB32, where a pixel drawn over nothing is four
-    zero bytes whichever way round they go."""
-    return bool(data) and bool(html) and not max(data)
+    zero bytes whichever way round they go. Stripped from the left, which stops
+    at the first pixel drawn: a whole picture is 8 MB to go through."""
+    return bool(data) and bool(html) and not data.lstrip(b'\0')
 
 
 def _read_stamp(image, height):
@@ -209,6 +213,9 @@ def main():
             self.worker = worker
             self.job = None
             self.tries = 0
+            self.runs = 0               # times a job was drawn: a look at an earlier one is off
+            self.answered = None        # when the page said this one was drawn, while it is not painted yet
+            self.stampless = False      # the theme hides host.js's strip: a capture cannot be told by it
             self.ready = False
             self.template = None
             self.crashes = 0
@@ -232,7 +239,7 @@ def main():
         def load(self, template):
             if self.job is not None:
                 self.worker.pending.insert(0, self.job)
-            self.template, self.ready, self.job = template, False, None
+            self.template, self.ready, self.job, self.stampless = template, False, None, False
             self.view.load(QUrl.fromLocalFile(template))
 
         def on_message(self, message):
@@ -268,11 +275,17 @@ def main():
             self.run()
 
         def run(self):
+            self.runs += 1
+            self.answered = None
             width, height = self.job['size']
             if self.view.size().toTuple() != (width, height + STRIP):
                 self.view.resize(width, height + STRIP)
             page = dict(self.job['page'], id=self.job['id'] & 0xffff, view=[width, height + STRIP])
             self.page.runJavaScript(f'window.subtitld && subtitld.render({json.dumps(page)})')
+
+        def look_again(self, run, answer):
+            if self.job is not None and run == self.runs:
+                self.on_rendered(answer)
 
         def on_rendered(self, answer):
             job = self.job
@@ -280,6 +293,18 @@ def main():
             if answer.get('id') != job['id'] & 0xffff:
                 return                     # an answer to a job before (one dropped by a reload)
             image = self.view.grab().toImage()
+            viewed = answer.get('view') == [width, height + STRIP]
+            stamped = _read_stamp(image, height) == job['id'] & 0xffff
+            if stamped:
+                self.stampless = False
+            elif viewed and not self.stampless:
+                # Drawn, but Chromium has not painted it yet: look again in a
+                # moment. Drawing it anew would only put the painting off.
+                if self.answered is None:
+                    self.answered = time.monotonic()
+                if time.monotonic() - self.answered < PAINT_WAIT_MS / 1000:
+                    QTimer.singleShot(PAINT_LOOK_MS, lambda run=self.runs: self.look_again(run, answer))
+                    return
             rect = answer.get('rect')
             crop = data = None
             if rect is not None:
@@ -290,12 +315,14 @@ def main():
             # and a cue with text has to be in it. A style that draws
             # nothing visible is taken at its word in the end, rather than
             # rendered over and over.
-            if (answer.get('view') != [width, height + STRIP] or _read_stamp(image, height) != job['id'] & 0xffff
-                    or nothing_drawn(data, job['page'].get('html'))) and self.tries < 5:
+            if (not viewed or not stamped or nothing_drawn(data, job['page'].get('html'))) and self.tries < 5:
                 # Captured before Chromium drew the job, or at another size: again.
                 self.tries += 1
                 self.run()
                 return
+            if viewed and not stamped:
+                # A theme that hides the strip: no use waiting for it with the next job.
+                self.stampless = True
             self.job = None
             if rect is None:
                 send({'id': job['id'], 'rect': None})

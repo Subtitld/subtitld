@@ -185,6 +185,25 @@ check('the sample is gone', evaluate(page, 'document.querySelector(".sample")'),
 check('not cut', evaluate(page, 'document.querySelectorAll(".word").length'), 0)
 view.close()
 
+print('a theme that gives <body> a place and a height of its own')
+manifest = {'format': 1, 'id': 't.clip', 'kind': 'title', 'name': 'Clip', 'ignores_position': True, 'slots': [{'key': 'main'}]}
+view, page = open_page(themes.served(themes.parse(
+    f'<!doctype html><html><head><script type="application/json" id="subtitld-theme">{json.dumps(manifest)}</script>'
+    '<style>body { position: relative; width: var(--stage-width); height: var(--stage-height) }'
+    ' .all { position: absolute; inset: -40px; z-index: 99; background: #204060 }</style>'
+    '</head><body><div class="all"><h1 data-slot="main">Sample</h1></div></body></html>')))
+from subtitld.interface.subtitle_render_worker import _read_stamp
+# At full size, where the end of <body> is the end of the stage.
+page.setBackgroundColor(Qt.transparent)
+view.setAttribute(Qt.WA_TranslucentBackground)
+view.resize(1920, 1080 + 12)
+render(page, id=5, html='Text', slots={}, slot_types={'main': 'text'}, free=True, view=[1920, 1092])
+deadline = time.monotonic() + 5
+while (number := _read_stamp(view.grab().toImage(), 1080)) != 5 and time.monotonic() < deadline:
+    spin(0.05)
+check('the job\'s number still shows under the stage', number, 5)
+view.close()
+
 print()
 print('ALL PASS' if not fails else f'{len(fails)} FAILED: {fails}')
 sys.exit(1 if fails else 0)

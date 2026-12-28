@@ -39,7 +39,7 @@
     #safe[data-align="1"], #safe[data-align="4"], #safe[data-align="7"] { align-items: flex-start; text-align: left; }
     #safe[data-align="2"], #safe[data-align="5"], #safe[data-align="8"] { align-items: center; text-align: center; }
     #safe[data-align="3"], #safe[data-align="6"], #safe[data-align="9"] { align-items: flex-end; text-align: right; }
-    #subtitld-stamp { position: absolute; left: 0; height: ${STRIP}px; }
+    #subtitld-stamp { position: absolute; left: 0; height: ${STRIP}px; z-index: 2147483647; }
     #subtitld-stamp i { position: absolute; top: 2px; width: 8px; height: 8px; background: #fff; }
     /* A run of text that flashes (modules.markup: both caption standards can
        ask for it). The rule lives here, not in a style, so every style gets
@@ -94,7 +94,10 @@
   stage.append(safe);
   const stamp = document.createElement('div');
   stamp.id = 'subtitld-stamp';
-  document.body.append(stage, stamp);
+  document.body.append(stage);
+  // Beside <body>, not in it: a theme may give <body> a place and the
+  // stage's height, and what is under the stage would be cut off with it.
+  document.documentElement.append(stamp);
 
   const frames = (n, then) => n ? requestAnimationFrame(() => frames(n - 1, then)) : then();
   const after = n => new Promise(done => frames(n, done));

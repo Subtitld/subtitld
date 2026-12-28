@@ -47,6 +47,20 @@ frame = QImage(str(folder / 'frame00001.png'))
 check('each drawing at its place on a clear frame', (frame.size().toTuple(), frame.pixelColor(10, 35).alpha(),
                                                     frame.pixelColor(10, 10).alpha()), ((64, 48), 255, 0))
 
+whole = folder / 'whole.png'
+picture = QImage(64, 48, QImage.Format_ARGB32)
+picture.fill(0x80FF0000)
+picture.save(str(whole))
+(folder / 'whole').mkdir()
+listed = burned_video.concat_list([{'start': 0.0, 'end': 2.0, 'path': str(whole), 'x': 0, 'y': 0, 'width': 64, 'height': 48},
+                                   {'start': 1.0, 'end': 3.0, 'path': str(drawn), 'x': 5, 'y': 30, 'width': 40, 'height': 10}],
+                                  (64, 48), 3.0, str(folder / 'whole'))
+files = [line.split("'")[1] for line in Path(listed).read_text().splitlines() if line.startswith('file')]
+check('a picture as big as the frame, alone on it, is the frame', files[0], str(whole))
+frame = QImage(files[1])
+check('with another over it, a frame of both', (files[1] != str(whole), frame.pixelColor(10, 35).name(), frame.pixelColor(50, 5).alpha()),
+      (True, '#ffffff', 128))
+
 print('the subtitles drawn')
 from subtitld.interface import subtitle_pictures, subtitle_renderer
 if not subtitle_renderer.available():
