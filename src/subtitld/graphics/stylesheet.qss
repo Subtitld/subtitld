@@ -5392,6 +5392,61 @@ QFrame#review_thread {
     color: rgba(30, 43, 54, 90);
 }
 
+/* ---- The title editor's Design side (interface/title_design.py): the
+   layers in a well, the properties under them on the panel's own ground. */
+QTreeWidget#title_editor_layers {
+    background: #161e25;
+    border: 0;
+    padding: 4px 0;
+    font-size: 11px;
+    color: #c6d6e2;
+    outline: 0;
+    selection-background-color: transparent;
+}
+
+QTreeWidget#title_editor_layers::item {
+    height: 22px;
+    border: 0;
+}
+
+QTreeWidget#title_editor_layers::item:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+
+QTreeWidget#title_editor_layers::item:selected {
+    background: rgba(184, 206, 224, 0.16);
+    color: #ffffff;
+}
+
+QScrollArea#title_design_properties,
+QWidget#title_design_page {
+    background: transparent;
+    border: 0;
+}
+
+QLabel#title_design_heading {
+    padding: 10px 0 2px 0;
+}
+
+QToolButton#title_design_align,
+QToolButton#title_design_setting,
+QToolButton#title_design_drop {
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    padding: 4px;
+}
+
+QToolButton#title_design_align:hover,
+QToolButton#title_design_setting:hover,
+QToolButton#title_design_drop:hover {
+    background: rgba(184, 206, 224, 0.14);
+}
+
+QToolButton#title_design_setting:checked {
+    background: rgba(184, 206, 224, 0.28);
+}
+
 /* ---- The animation dialog (interface/animation_dialog.py): the graph paints
    itself in the timeline's look; the lists and fields around it are Subtitld's. */
 #animation_channels::item {

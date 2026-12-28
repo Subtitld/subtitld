@@ -189,7 +189,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
 2. **Code editor.** *Built 2026-12-28, see below.* The window with the code, preview, scrubbing, sample
    content and live problems. Every existing theme becomes editable.
    Subtitle themes too, as they are the same kind of file.
-3. **Canvas and layers.** Text, rectangles, ellipses, lines, images and
+3. **Canvas and layers.** *Built 2026-12-28, see below.* Text, rectangles, ellipses, lines, images and
    groups; layout, alignment, slots and settings.
 4. **Timeline.** Tracks, keys, eases, intro and outro, and presets (fade,
    slide, wipe, typewriter, by line, word or letter).
@@ -335,6 +335,46 @@ Left out, and known:
 - The checker's own messages are in English only.
 - Settings cannot be tried in the window; it uses the title's own.
 - The title's own move, turn, size and keys are not shown in it.
+
+## Milestone 3: what was built (2026-12-28)
+
+`modules/theme_design.py` (the file as layers, and every change of them as
+text), `interface/title_canvas.py` (the preview with handles) and
+`interface/title_design.py` (the layers and the properties). The window has
+two views of the one file, Design and Code, with one undo: a change in
+Design is an edit of the code.
+
+- Elements are numbered only in the copy the preview draws. The page says
+  where each of them is (`host.js`, `inspect`); nothing is guessed from the
+  CSS. While the mouse is down the values are tried on the page (`patch`),
+  and written when it is let go.
+- Canvas: select (Shift or Ctrl for more), move, size, turn, snap to the
+  picture, the safe area and other layers, align, arrows, Delete, Ctrl+D.
+- Layers: names, order (menu or drag), groups, hide and lock. Hiding and
+  locking are for designing only and are not in the file.
+- New: text, rectangle, ellipse, line, picture.
+- Properties: place, size, turn, opacity, in line or by itself, what it is
+  held to, text style, too long (new line, one line, cut off), group
+  layout, fill, corners, border and padding; filled in for each title; and
+  a button that makes a value a setting people can change.
+- Selecting in the code selects the layer, and the other way round.
+
+Left out, and known:
+
+- Text does not shrink to fit: that needs a slot option 26.12 refuses.
+- Themes whose markup is only a sample (Classic, Plain) have no layers:
+  they are edited in the code.
+- The title's own move, turn, size and keys are still not shown.
+- While dragging, the drawing follows at about 9 to 18 pictures a second;
+  the frame around the layer follows at once.
+
+Found on the way, in the renderer every title uses:
+
+- The number each frame is told by was misread when something of the title
+  hung past the bottom of the picture at the left: such a title took 298 ms
+  a frame here, now 50.
+- The helper gave up a template with work still on it and never said so. It
+  now gives up idle ones first, and says what it dropped.
 
 ## A moving middle
 

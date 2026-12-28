@@ -286,6 +286,7 @@ class SubtitleRenderer(QObject):
     `layer_ready`."""
 
     layer_ready = Signal()
+    inspected = Signal(object, object)      # what inspect() was asked with, and the answer (None: none)
 
     def __init__(self, parent=None, disk_cache=DISK_CACHE):
         """`disk_cache`: the file layers are kept in, or None for none."""
@@ -342,6 +343,8 @@ class SubtitleRenderer(QObject):
         self.style_id = None            # the style drawn with: the current one when None (an export may ask another)
         self.fps = None                 # frames a second animations are drawn at: the video's when None
         self.one_style = False          # style_id for every subtitle, its own theme or not (an export's choice)
+        self.patch = None               # the title editor's: [[element, property, value]] tried over the theme's own
+        self.tried_id = -1              # the latest of the jobs with a patch that came back
         self.keyframes = KEYFRAMES_FRAMES  # how a cue's keyframes are drawn (KEYFRAMES_*)
         self.pending_size = None
         self.size_timer = QTimer(self)
@@ -444,11 +447,24 @@ class SubtitleRenderer(QObject):
             self.schedule()
             return
         job = self.sent.pop(header.get('id'), None)
+        if job is not None and 'inspect' in job:
+            self.inspected.emit(job['inspect'], header.get('inspect'))
+            self.schedule()
+            return
         if job is not None and not job['urgent'] and not job.get('background'):
             self._paced(time.perf_counter())
         elif job is not None and job['urgent']:
             self.waits.append(min(5.0, max(0.001, time.perf_counter() - job['since'])))
             self.wait = statistics.median(self.waits)
+        if header.get('dropped'):
+            if job is not None:
+                self.moving.pop(job['key'], None)
+                self.layer_ready.emit()         # asked for again, if it still shows
+            self.schedule()
+            return
+        if job is not None and job.get('tried') is not None:
+            self.moving.pop(job['key'], None)
+            self.waiting.pop(job['key'], None)
         if job is not None and job['style'] == self._style_key and job['size'] == self.size:
             rect = header.get('rect')
             if rect is None:
@@ -469,6 +485,10 @@ class SubtitleRenderer(QObject):
             # asked for meanwhile: in memory it would push out what is needed now.
             if not job.get('background') or job['key'] in self.jobs:
                 self._store(job['key'], layer)
+                if job.get('tried') is not None and header['id'] > self.tried_id:
+                    # Tried while the mouse moves, which has gone on since: the latest there is.
+                    self.tried_id = header['id']
+                    self.last[job['tried']] = job['key']
         self.schedule()
 
     def _paced(self, now):
@@ -639,6 +659,8 @@ class SubtitleRenderer(QObject):
         attributes = title_themes.html_attributes(theme, settings)
         template = template_of(theme)
         extra = theme_page(theme.file, segment)
+        if self.patch:
+            extra['patch'] = self.patch
         text = text_of(segment)
         start, end = float(segment['start']), float(segment['end'])
         fps = self.frame_rate()
@@ -759,11 +781,14 @@ class SubtitleRenderer(QObject):
         # The text, and for a timed one its pieces as drawn (their times and effects).
         key = _digest(self._style_key, text, html if pieces else None, self.size,
                       (duration, moment) if moment is not None else None,
-                      place, direction, bidi, styling, writing, own_part, *((drawn,) if drawn else ()))
+                      place, direction, bidi, styling, writing, own_part, *((drawn,) if drawn else ()),
+                      *((self.patch,) if self.patch else ()))
         page = {'html': html, 'align': markup.alignment(text),
                 'vars': variables, 'attrs': attributes, 'aspect': width / height, 'safe': safe,
                 'offset': offset, 'duration': duration, 'pad': PAD, 'place': place, 'direction': direction,
                 'bidi': bidi, 'look': styling, 'writing': writing, 'appearance': drawn, **theme_page(style.file)}
+        if self.patch:
+            page['patch'] = self.patch
         job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key}
         if template is not None:
             job['template'] = str(template)
@@ -932,7 +957,17 @@ class SubtitleRenderer(QObject):
                 if moving:
                     self._give_up(segment)
             else:
-                near = self._nearest(segment, at)
+                near = self._nearest(segment, at) if not self.patch else None
+                # What was tried before this and is not with the helper yet will not be looked at.
+                for one in [k for k, j in self.queue.items() if j.get('tried') == id(segment) and k != key]:
+                    del self.queue[one]
+                    self.urgent.discard(one)
+                    self.jobs.pop(one, None)
+                    self.waiting.pop(one, None)
+                    self.moving.pop(one, None)
+                if self.patch:
+                    job['tried'] = id(segment)
+                    self.moving[key] = ('tried', id(segment))       # one at a time with the helper
                 if not moving:
                     self._enqueue(key, job, first=True)
                     self.waiting.setdefault(key, time.perf_counter())
@@ -960,6 +995,19 @@ class SubtitleRenderer(QObject):
                 out.append(layer)
         self.schedule()
         return out
+
+    def inspect(self, segment, at, token):
+        """Ask where the elements of `segment`'s theme are at `at` seconds,
+        those numbered for it (modules.theme_design.marked): `inspected`
+        says, with `token`. The one asked for before, not sent yet, is given up."""
+        if self.size is None:
+            return
+        style, variables, attributes = self._style()
+        _key, job = self._job(segment, at, style, variables, attributes)
+        self.queue.pop('inspect', None)
+        self.queue['inspect'] = dict(job, key='inspect', inspect=token, page=dict(job['page'], inspect=True))
+        self.urgent.add('inspect')
+        self.schedule()
 
     def _look(self, segment):
         """What the layers of `segment` at one moment and another have in

@@ -67,6 +67,14 @@ check('one taken out by the person stays out', theme_doc.unfold('<p>', kept), '<
 own = 'data:image/png;[1: 9 KB] ' + url
 check('a file with such words of its own is left as it is', theme_doc.fold(own), (own, {}))
 
+print('data: URLs, more of them later')
+_a, _b = ('data:image/png;base64,' + c * 5000 for c in 'AB')
+_short, _kept = theme_doc.fold(f'<img src="{_a}">')
+_short, _kept = theme_doc.fold(_short + f'<img src="{_b}">', _kept)
+check('a second one gets its own number', (len(_kept), theme_doc.unfold(_short, _kept) == f'<img src="{_a}"><img src="{_b}">'), (2, True))
+_own = f'data:image/png;[1: 9 KB] {_a}'
+check('words of its own are left still', theme_doc.fold(_own, {}), (_own, {}))
+
 print('problems, each at its line')
 for name, old, new, piece in (
         ('a picture from elsewhere in the CSS', '  #logo { height', '  #x { background: url(http://a.b/c.png) }\n  #logo { height', 'http://a.b'),

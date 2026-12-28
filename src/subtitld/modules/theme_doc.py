@@ -310,11 +310,11 @@ _DATA = re.compile(r"""data:([\w.+-]+/[\w.+-]+)[^\s"'()<>\\]{%d,}""" % FOLD_FROM
 _FOLDED = re.compile(r'data:[\w.+-]+/[\w.+-]+;\[(\d+): [\d.]+ KB\]')
 
 
-def fold(text):
+def fold(text, kept=None):
     """(`text` with its long data: URLs as `data:image/png;[1: 84 KB]`, what
-    each number stands for)."""
-    kept = {}
-    numbers = {}
+    each number stands for). `kept`: what those already in it stand for."""
+    kept = dict(kept or {})
+    numbers = {url: number for number, url in kept.items()}
 
     def short(match):
         url = match.group()
@@ -324,7 +324,7 @@ def fold(text):
         size = len(url) / 1024
         return f'data:{match.group(1)};[{numbers[url]}: {size:.1f} KB]' if size < 10 else \
             f'data:{match.group(1)};[{numbers[url]}: {size:.0f} KB]'
-    if _FOLDED.search(text):            # it has such words of its own: left as it is
+    if not kept and _FOLDED.search(text):       # it has such words of its own: left as it is
         return text, {}
     return _DATA.sub(short, text), kept
 

@@ -25,6 +25,7 @@
 (() => {
   if (window.subtitld) return;
   const STRIP = 12;
+  const MARK = 'data-subtitld-n';
 
   const css = document.createElement('style');
   css.textContent = `
@@ -39,7 +40,7 @@
     #safe[data-align="1"], #safe[data-align="4"], #safe[data-align="7"] { align-items: flex-start; text-align: left; }
     #safe[data-align="2"], #safe[data-align="5"], #safe[data-align="8"] { align-items: center; text-align: center; }
     #safe[data-align="3"], #safe[data-align="6"], #safe[data-align="9"] { align-items: flex-end; text-align: right; }
-    #subtitld-stamp { position: absolute; left: 0; height: ${STRIP}px; z-index: 2147483647; }
+    #subtitld-stamp { position: absolute; left: 0; width: 168px; height: ${STRIP}px; z-index: 2147483647; background: #000; }
     #subtitld-stamp i { position: absolute; top: 2px; width: 8px; height: 8px; background: #fff; }
     /* A run of text that flashes (modules.markup: both caption standards can
        ask for it). The rule lives here, not in a style, so every style gets
@@ -182,6 +183,11 @@
       } else {
         cue.innerHTML = job.html;
       }
+      // The title editor trying a change while the mouse is down: values for
+      // the elements it numbered (modules.theme_design), over the theme's own.
+      for (const [n, name, value] of job.patch || []) {
+        for (const el of cue.querySelectorAll(`[${MARK}="${n}"]`)) el.style.setProperty(name, value);
+      }
       // What the file the subtitle came from says it should look like
       // (modules.look): inline, so it wins over the style's own rules for
       // the properties it names and leaves the style the rest.
@@ -258,6 +264,17 @@
       if (mine !== latest) return;
     }
 
+    // For the title editor: every numbered element as the theme has it with
+    // nothing moving, before its animations are held.
+    let layers = null;
+    if (job.inspect) {
+      const still = document.createElement('style');
+      still.textContent = '#subtitld-stage, #subtitld-stage *, #subtitld-stage *::before, #subtitld-stage *::after { animation: none !important; }';
+      document.head.append(still);
+      layers = inspect(scale);
+      still.remove();
+    }
+
     // Animations at the moment asked for, held there. Those that start
     // with the outro (.theme-out, its last `outro` ms) from the outro's start.
     const intro = document.getAnimations();
@@ -314,7 +331,62 @@
       const box = cue.getBoundingClientRect();
       middle = [box.left + box.width / 2, box.top + box.height / 2];
     }
-    console.log('SUBTITLD_RENDERED ' + JSON.stringify({id: job.id, rect, middle, view: [innerWidth, innerHeight]}));
+    const answer = {id: job.id, rect, middle, view: [innerWidth, innerHeight]};
+    if (layers) {
+      // And as this moment has them: where each is, and what its animation holds.
+      const now = inspect(scale);
+      for (const [n, layer] of Object.entries(layers)) {
+        layer.at = now[n] ? now[n].home : layer.home;
+        layer.held = now[n] ? Object.keys(layer.base).filter(name => layer.base[name] !== now[n].base[name]) : [];
+      }
+      answer.inspect = layers;
+    }
+    console.log('SUBTITLD_RENDERED ' + JSON.stringify(answer));
+  }
+
+  // {number: {base: {property: value}, home: its box, parent: the number of
+  // the element it is in}} of the numbered elements, the first of each
+  // number (a list's items are copies of one). A box: its middle on the
+  // stage, its size before it is turned, and how it (m), and what it is in
+  // (p), are turned and sized.
+  const LOOKED_AT = ['display', 'position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'max-width', 'translate',
+    'rotate', 'scale', 'opacity', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
+    'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'white-space', 'overflow',
+    'text-overflow', 'border-radius', 'border-width', 'border-style', 'border-color', 'padding-left', 'padding-top', 'gap',
+    'flex-direction', 'align-items', 'justify-content', 'object-fit', 'margin-left', 'margin-right', 'margin-top',
+    'margin-bottom', 'z-index', 'clip-path'];
+  function inspect(scale) {
+    const found = {}, turns = new Map();
+    const turn = el => {
+      if (!el || el === stage) return new DOMMatrix();
+      if (!turns.has(el)) {
+        const style = getComputedStyle(el), own = new DOMMatrix();
+        const angle = /^(-?[\d.]+)deg$/.exec(style.rotate), size = style.scale === 'none' ? [] : style.scale.split(' ').map(Number);
+        if (angle) own.rotateSelf(Number(angle[1]));
+        if (size.length) own.scaleSelf(size[0], size.length > 1 ? size[1] : size[0]);
+        if (style.transform !== 'none') own.multiplySelf(new DOMMatrix(style.transform));
+        turns.set(el, turn(el.parentElement).multiply(own));
+      }
+      return turns.get(el);
+    };
+    const four = m => [m.a, m.b, m.c, m.d].map(value => Math.round(value * 1e6) / 1e6);
+    for (const el of stage.querySelectorAll(`[${MARK}]`)) {
+      const n = el.getAttribute(MARK);
+      if (n in found) continue;
+      const style = getComputedStyle(el), base = {};
+      for (const name of LOOKED_AT) base[name] = style.getPropertyValue(name);
+      const around = el.getBoundingClientRect(), above = el.parentElement.closest(`[${MARK}]`);
+      let m = turn(el), w = el.offsetWidth, h = el.offsetHeight;
+      if (w === undefined || style.display === 'inline') {
+        m = new DOMMatrix(); w = around.width / scale; h = around.height / scale;
+      }
+      found[n] = {
+        base, n: Number(n), parent: above ? Number(above.getAttribute(MARK)) : -1,
+        home: {c: [(around.left + around.width / 2) / scale, (around.top + around.height / 2) / scale], w, h,
+               m: four(m), p: four(turn(el.parentElement)), shown: el.getClientRects().length > 0},
+      };
+    }
+    return found;
   }
 
   // A theme's slots filled for a cue: job.slots {key: html, a picture's

@@ -1,10 +1,17 @@
 """The title editor: a title or subtitle theme (modules.themes) made or
 changed in its HTML and CSS, with what it draws beside it as it is typed.
 
-The first of its views (TITLE_EDITOR_PLAN.md): the code, with the preview,
-its time, sample content to try, and the problems of the file with their
+Two views of the one file (TITLE_EDITOR_PLAN.md), beside the preview, its
+time and sample content to try: Design, its layers and what the one selected
+looks like (title_design), with handles on the preview to move, size and
+turn it (title_canvas); and Code, with the problems of the file and their
 lines. While the code is broken the preview keeps the last version that
 worked, and it cannot be saved.
+
+A change in Design is an edit of the code (modules.theme_design), so there
+is one text and one undo. While a value is still changing the preview tries
+it (`attempt`), without the theme being loaded again; it is written when
+the mouse is let go, or a moment after the last key.
 
 The file is changed only where the person changes it: what they do not touch
 keeps its bytes. Its long data: URLs (pictures, fonts) are shown as
@@ -23,17 +30,19 @@ Opened from:
 import logging
 import re
 import time
+from dataclasses import replace
 
-from PySide6.QtCore import QEventLoop, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QKeySequence, QPainter, QShortcut, QTextCursor, QTextDocument
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QPushButton, QSizePolicy, QSlider, QSplitter, QVBoxLayout,
-                               QWidget)
+                               QListWidgetItem, QPlainTextEdit, QPushButton, QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
-from subtitld.interface import animation_dialog, subtitle_renderer, theme, utils
+from subtitld.interface import animation_dialog, theme, utils
 from subtitld.interface.left_panel_plaintext import DEFAULT_FONT, DEFAULT_SIZE, DEFAULT_THEME, Editor, Highlighter
+from subtitld.interface.title_canvas import SHAPES, Canvas
+from subtitld.interface.title_design import DesignPanel
 from subtitld.interface.translation import _
-from subtitld.modules import history, plaintext, session, subtitle_styles, theme_doc, theme_store, themes, title_themes
+from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_store, themes, title_themes
 from subtitld.modules.segment import Segment, text_of
 
 log = logging.getLogger(__name__)
@@ -41,15 +50,15 @@ log = logging.getLogger(__name__)
 CHECK_DELAY_MS = 300
 FRAME_MS = 40
 STARTER = session.PATH_SUBTITLD / 'themes' / 'starter.title'
-SHAPES = ((16, 9), (9, 16), (1, 1))
 # Texts to try a design with: none is written in the file.
 SAMPLES = (('short', 'Ana'),
            ('long', 'Maximiliana Alexandrovna Featherstonehaugh-Cholmondeley'),
            ('lines', 'Maria Souza\nand the whole team'),
            ('arabic', 'مرحبا بكم في البرنامج'),
            ('japanese', '東京からの最新ニュース'))
-PICTURE = (640, 360)            # a card's picture
-PICTURE_WAIT = 4.0              # seconds its frame may take
+TRIED_MS = 500                  # a value tried is written this long after the last change of it
+ASK_MS = 30                     # where the elements are is asked for this long after what moves them
+ANSWER_S = 1.5                  # an answer later than this is not waited for
 
 
 # --- the code ------------------------------------------------------------------------------------------
@@ -235,114 +244,6 @@ def words(theme):
     return found
 
 
-# --- the preview ---------------------------------------------------------------------------------------
-
-class Preview(QWidget):
-    """What the theme draws at one moment, by the renderer the video's own
-    preview uses, over a frame of the video (or a checked ground)."""
-
-    def __init__(self, background=None, parent=None):
-        super().__init__(parent)
-        self.setObjectName('title_editor_preview')
-        self.setMinimumSize(320, 200)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.background = background
-        self.shape = SHAPES[0]
-        self.cue = None
-        self.at = 0.0
-        self.playing = False
-        self.renderer = None
-        if subtitle_renderer.available():
-            self.renderer = subtitle_renderer.SubtitleRenderer(self, disk_cache=None)
-            self.renderer.layer_ready.connect(self.update)
-
-    def close_renderer(self):
-        if self.renderer is not None:
-            renderer, self.renderer = self.renderer, None
-            renderer.close()
-
-    def picture_rect(self):
-        width, height = self.shape
-        scale = min(self.width() / width, self.height() / height)
-        return QRectF((self.width() - width * scale) / 2, (self.height() - height * scale) / 2, width * scale, height * scale)
-
-    def show_cue(self, cue):
-        self.cue = cue
-        if self.renderer is not None:
-            self.renderer.style_id = None if cue is None or cue.get('kind') == 'title' else themes.DRAFT
-        self.update()
-
-    def draw(self, painter, area, layers):
-        """The ground and `layers` in `area`."""
-        painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        painter.save()
-        painter.setClipRect(area)
-        if self.background is not None and not self.background.isNull():
-            size = self.background.size()
-            scale = max(area.width() / size.width(), area.height() / size.height())
-            width, height = size.width() * scale, size.height() * scale
-            painter.drawImage(QRectF(area.center().x() - width / 2, area.center().y() - height / 2, width, height),
-                              self.background)
-        else:
-            step = max(8.0, area.height() / 14)
-            painter.fillRect(area, QColor('#4a5058'))
-            for row in range(int(area.height() / step) + 1):
-                for column in range(row % 2, int(area.width() / step) + 1, 2):
-                    painter.fillRect(QRectF(area.x() + column * step, area.y() + row * step, step, step), QColor('#59606a'))
-        for place, image in layers:
-            painter.drawImage(QRectF(area.x() + place.x() * area.width(), area.y() + place.y() * area.height(),
-                                     place.width() * area.width(), place.height() * area.height()), image)
-        painter.restore()
-
-    def paintEvent(self, _event):
-        area = self.picture_rect()
-        layers = []
-        if self.renderer is not None and self.cue is not None and area.width() >= 16:
-            ratio = self.devicePixelRatioF()
-            self.renderer.set_size(area.width() * ratio, area.height() * ratio)
-            layers = self.renderer.layers([self.cue], self.at, moving=self.playing, rate=1.0 if self.playing else 0.0)
-            if self.playing:
-                self.renderer.prefetch([self.cue], self.at, rate=1.0)
-        painter = QPainter(self)
-        self.draw(painter, area, layers)
-        if self.renderer is None:
-            painter.setPen(QColor('#ffffff'))
-            painter.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, _('title_editor.no_preview'))
-        painter.end()
-
-    def still(self, at):
-        """The picture of `at` seconds, for a theme's card, 16:9; None when it
-        does not come in time."""
-        if self.renderer is None or self.cue is None:
-            return None
-        renderer = self.renderer
-        was, renderer.size = renderer.size, PICTURE
-        renderer.pending_size = None
-        renderer.size_timer.stop()
-        self.setUpdatesEnabled(False)       # its paints would ask for its own size again
-        try:
-            layers = []
-            deadline = time.monotonic() + PICTURE_WAIT
-            while time.monotonic() < deadline:
-                rendered = renderer.stats['hits']
-                layers = renderer.layers([self.cue], at)
-                if renderer.stats['hits'] > rendered:
-                    break
-                loop = QEventLoop()
-                QTimer.singleShot(20, loop.quit)
-                loop.exec(QEventLoop.ExcludeUserInputEvents)
-            else:
-                return None
-            image = QImage(*PICTURE, QImage.Format_RGB32)
-            painter = QPainter(image)
-            self.draw(painter, QRectF(0, 0, *PICTURE), layers)
-            painter.end()
-            return image
-        finally:
-            renderer.size = was
-            self.setUpdatesEnabled(True)
-
-
 # --- the window ----------------------------------------------------------------------------------------
 
 class _Problem:
@@ -389,8 +290,7 @@ class TitleEditor(utils.SimpleDialog):
         head = QHBoxLayout()
         head.setSpacing(8)
         head.addWidget(self._label('title_editor.name'))
-        head.addWidget(self.name_edit, 2)
-        head.addWidget(self.find_edit, 1)
+        head.addWidget(self.name_edit, 1)
         self.code = CodeEditor()
         self.code.setPlainText(folded)
         self.start = self.code.text()
@@ -410,11 +310,54 @@ class TitleEditor(utils.SimpleDialog):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(6)
         column.addLayout(head)
-        column.addWidget(self.code, 1)
+        code = QWidget()
+        inner = QVBoxLayout(code)
+        inner.setContentsMargins(0, 6, 0, 0)
+        inner.setSpacing(6)
+        inner.addWidget(self.find_edit)
+        inner.addWidget(self.code, 1)
+        self.views = QTabWidget()
+        self.views.setObjectName('title_editor_views')
+        column.addWidget(self.views, 1)
         column.addWidget(self.status)
         column.addWidget(self.problems)
 
-        self.preview = Preview(background)
+        self.preview = Canvas(background)
+        self.chosen = []                # the elements selected, by number (modules.theme_design)
+        self.pending = None             # a value being tried: {'source', 'changes', 'apply'}
+        self.start_boxes = None         # what the page said of the elements when a drag began
+        self.nudged = (0, 0)
+        self.version = 0                # of the draft: an answer about one before is no use
+        self.asked_at = None            # when the page was asked where its elements are
+        self._design = None
+        self.panel = DesignPanel(self)
+        self.no_layers = QLabel(_('title_design.no_layers'))
+        self.no_layers.setWordWrap(True)
+        self.no_layers.setAlignment(Qt.AlignTop)
+        design = QWidget()
+        inner = QVBoxLayout(design)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(self.panel, 1)
+        inner.addWidget(self.no_layers, 1)
+        self.no_layers.hide()
+        self.views.addTab(design, _('title_editor.view_design'))
+        self.views.addTab(code, _('title_editor.view_code'))
+        self.views.currentChanged.connect(self._view_changed)
+        self.preview.selected.connect(self.choose)
+        self.preview.dragged.connect(self._dragged)
+        self.preview.nudged.connect(self._nudge)
+        self.preview.opened.connect(self._opened)
+        self.preview.asked.connect(self._asked)
+        self.preview.resized.connect(lambda: self.ask_boxes(300))
+        if self.preview.renderer is not None:
+            self.preview.renderer.inspected.connect(self._inspected)
+        self.try_timer = QTimer(self, singleShot=True, interval=TRIED_MS)
+        self.try_timer.timeout.connect(self.flush)
+        self.ask_timer = QTimer(self, singleShot=True)
+        self.ask_timer.timeout.connect(self._ask_boxes)
+        self.cursor_timer = QTimer(self, singleShot=True, interval=150)
+        self.cursor_timer.timeout.connect(self._cursor_to_layer)
+        self.code.cursorPositionChanged.connect(lambda: self.views.currentIndex() == 1 and self.cursor_timer.start())
         self.play_button = QPushButton()
         self.play_button.setObjectName('title_editor_play')
         self.play_button.setCheckable(True)
@@ -457,6 +400,10 @@ class TitleEditor(utils.SimpleDialog):
         sample.addWidget(self._label('title_editor.sample'))
         sample.addWidget(self.sample_box, 1)
         sample.addWidget(self.empty_check)
+        self.safe_check = QCheckBox(_('title_editor.safe_area'))
+        self.safe_check.setObjectName('title_editor_safe')
+        self.safe_check.toggled.connect(self._show_safe)
+        sample.addWidget(self.safe_check)
         self.scope = QLabel()
         self.scope.setObjectName('title_editor_scope')
         self.scope.setProperty('class', 'units_label')
@@ -475,7 +422,8 @@ class TitleEditor(utils.SimpleDialog):
         splitter.addWidget(right)
         splitter.setChildrenCollapsible(False)
         splitter.setHandleWidth(12)
-        splitter.setSizes([620, 560])
+        splitter.setSizes([470, 730])
+        splitter.setStretchFactor(1, 1)
         self.content.layout().addWidget(splitter)
         self.accept_button.setText(_('title_editor.save'))
         # Enter in a field is the field's, not Save.
@@ -487,6 +435,8 @@ class TitleEditor(utils.SimpleDialog):
         self.check_timer.timeout.connect(self.check)
         self.play_timer = QTimer(self, interval=FRAME_MS)
         self.play_timer.timeout.connect(self._tick)
+        QShortcut(QKeySequence.Undo, self, activated=self.undo)
+        QShortcut(QKeySequence.Redo, self, activated=self.redo)
         QShortcut(QKeySequence.Find, self, activated=self._find)
         QShortcut(QKeySequence.FindNext, self, activated=self.find_next)
         self.finished.connect(self._closed)
@@ -494,6 +444,8 @@ class TitleEditor(utils.SimpleDialog):
         screen = (window or self).screen().availableGeometry()
         self.resize(min(1240, screen.width() - 40), min(720, screen.height() - 60))
         self.check()
+        if self.theme is not None and not self.has_layers():
+            self.views.setCurrentIndex(1)
         self.slider.setValue(int(self._middle() * 1000))
 
     @staticmethod
@@ -527,6 +479,7 @@ class TitleEditor(utils.SimpleDialog):
         """Read what is in the editor: its problems beside it, and the
         preview drawn from it when it works."""
         self.check_timer.stop()
+        before = self._design
         text = self.text()
         lines = self.code.text().split('\n')
         found, read = [], None
@@ -561,8 +514,17 @@ class TitleEditor(utils.SimpleDialog):
             self.theme = read
             if not self.name_edit.hasFocus():
                 self.name_edit.setText(read.name)
-            themes.set_draft(read, self.settings)
+            # The preview's copy has its elements numbered, for the page to say where each is.
+            themes.set_draft(replace(read, html=theme_design.marked(text)) if read.slotted else read, self.settings)
+            self.version += 1
+            self._keep_chosen(before)
             self._show()
+            self.panel.refresh()
+            self.redraw()
+        self.panel.setEnabled(self.ok)
+        self.panel.setVisible(self.theme is None or self.has_layers())
+        self.no_layers.setVisible(self.theme is not None and not self.has_layers())
+        self._show_active()
         self.code.set_words(words(self.theme))
         self.checked.emit()
 
@@ -575,12 +537,19 @@ class TitleEditor(utils.SimpleDialog):
         """The name typed above the code, into the manifest: a step of the
         code's own undo."""
         name = self.name_edit.text().strip()
+        self.flush()
         if not self.ok or self.theme is None or not name or name == self.theme.name:
             if self.theme is not None:
                 self.name_edit.setText(self.theme.name)
             return
+        self._write(theme_doc.set_manifest(self.code.text(), 'name', name))
+
+    def _write(self, after):
+        """The code made `after`: what differs replaced, a step of its undo."""
         before = self.code.text()
-        after = theme_doc.set_manifest(before, 'name', name)
+        after, self.kept = theme_doc.fold(after, self.kept)
+        if after == before:
+            return
         first = next((n for n, (a, b) in enumerate(zip(before, after)) if a != b), min(len(before), len(after)))
         last = 0
         while last < min(len(before), len(after)) - first and before[-1 - last] == after[-1 - last]:
@@ -592,12 +561,294 @@ class TitleEditor(utils.SimpleDialog):
         cursor.insertText(after[first:len(after) - last])
         self.check()
 
+    # --- Design: changes of the code ------------------------------------------------
+    def has_layers(self):
+        """Whether the theme's markup is what is drawn, its texts in it."""
+        return self.theme is not None and self.theme.slotted
+
+    def design(self):
+        """The code as layers: the last that worked, not to be changed."""
+        if self._design is None or self.ok and self._design.source != self.code.text():
+            self._design = theme_design.Design(self.code.text(), self._attributes())
+            self._design.source = self._design.text
+        return self._design
+
+    def _attributes(self):
+        """What the page's root has of the settings (data-…), for its rules."""
+        found = {}
+        for one in self.theme.fields if self.theme is not None else ():
+            value = self.settings.get(one['key'], one['default'])
+            if one['type'] in ('bool', 'select'):
+                found['data-' + one['key'].replace('_', '-')] = ('1' if value else '0') if one['type'] == 'bool' else str(value)
+        return found
+
+    def _keep_chosen(self, before):
+        """The same layers selected, hidden and locked in the file as it is
+        now, `before` it was changed."""
+        self._design = None
+        design = self.design()
+        if before is None or before is design:
+            return
+        old, new = before.layers(), design.layers()
+        if len(before.elements) == len(design.elements):
+            now = {a.key: b for a, b in zip(old, new)} if len(old) == len(new) else {}
+        else:
+            by_key = {layer.key: layer for layer in new if ':' not in layer.key}
+            now = {layer.key: by_key[layer.key] for layer in old if layer.key in by_key}
+        keys = {layer.n: layer.key for layer in old}
+        self.chosen = [now[keys[n]].n for n in self.chosen if keys.get(n) in now]
+        for kept in (self.panel.hidden, self.panel.locked):
+            here = {now[key].key for key in kept if key in now}
+            kept.clear()
+            kept.update(here)
+
+    def change(self, does):
+        """`does(design)` on the code, at once: a step of its undo. The layers
+        it gives, if it gives a list, are selected."""
+        self.flush()
+        if self.check_timer.isActive():
+            self.check()
+        if not self.ok or not self.has_layers():
+            return
+        design = theme_design.Design(self.code.text(), self._attributes())
+        try:
+            chosen = does(design)
+        except Exception:               # CSS this does not know how to change: the code is still there
+            log.warning('the title editor could not make a change', exc_info=True)
+            self.say(_('title_design.not_changed'))
+            self.redraw()
+            return
+        if design.text != self.code.text():
+            self._write(design.text)
+            self.check()
+        else:
+            themes.set_draft(replace(self.theme, html=theme_design.marked(self.text())), self.settings)
+            self._show()
+            self.redraw()
+        if isinstance(chosen, list):
+            self.choose(chosen)
+
+    def attempt(self, changes, source, apply=None):
+        """`changes` tried on the preview, and written a moment later; more of
+        the same `source` meanwhile take their place. `apply(design)` writes
+        them another way than as they are."""
+        if self.pending is not None and self.pending['source'] != source:
+            self.flush()
+        if not self.ok:
+            return
+        self.pending = {'source': source, 'changes': changes, 'apply': apply or (lambda design: design.apply(changes))}
+        self.try_timer.start()
+        self.redraw()
+
+    def flush(self):
+        """What is being tried, written now."""
+        self.try_timer.stop()
+        pending, self.pending = self.pending, None
+        self.nudged = (0, 0)
+        if pending is None:
+            return
+        boxes = self._settled(pending['changes'])
+        self.change(lambda design: pending['apply'](design) and None)
+        self.preview.boxes = boxes
+        self.panel.show_properties()
+
+    def _settled(self, changes):
+        """The boxes with `changes` made, until the page says what they are."""
+        preview = self.preview
+        boxes = {n: {**box, 'base': dict(box['base'])} for n, box in preview.boxes.items()}
+        for n, name, value in changes:
+            if n in boxes:
+                boxes[n]['base'][name] = value
+        for n, at in preview.live.items():
+            if n in boxes:
+                was, home = boxes[n]['at'], boxes[n]['home']
+                home = {**home, 'c': [home['c'][k] + at['c'][k] - was['c'][k] for k in (0, 1)]}
+                if was['m'] == home['m']:
+                    home.update(w=at['w'], h=at['h'], m=at['m'])
+                boxes[n].update(at=at, home=home)
+        return boxes
+
+    def undo(self):
+        self._drop_tried()
+        self.code.undo()
+        self.check()
+
+    def redo(self):
+        self._drop_tried()
+        self.code.redo()
+        self.check()
+
+    def _drop_tried(self):
+        self.try_timer.stop()
+        self.pending = None
+        self.nudged = (0, 0)
+
+    def say(self, text):
+        self.status.setText(text)
+
+    # --- Design: what is selected ------------------------------------------------------
+    def choose(self, numbers, more=False):
+        self.flush()
+        if more:
+            numbers = [n for n in self.chosen if n not in numbers] + [n for n in numbers if n not in self.chosen]
+        self.chosen = [n for n in numbers if any(layer.n == n for layer in self.preview.layers)]
+        self.panel.show_chosen()
+
+    def apart(self):
+        """The layers selected that may be moved, without those that go with
+        another of them."""
+        parents = {layer.n: layer.parent for layer in self.preview.layers}
+
+        def carried(n):
+            n = parents.get(n, -1)
+            while n >= 0:
+                if n in self.chosen:
+                    return True
+                n = parents.get(n, -1)
+            return False
+        return [n for n in self.chosen if n not in self.preview.locked and not carried(n)]
+
+    def _opened(self, n):
+        """An element pressed twice: its text, to type."""
+        self.views.setCurrentIndex(0)
+        self.choose([n])
+        text = self.panel.findChild(QPlainTextEdit, 'title_design_text')
+        if text is not None:
+            text.setFocus()
+            text.selectAll()
+
+    def _asked(self, what):
+        if what == 'none':
+            self.choose([])
+        elif what == 'remove':
+            self.panel.remove()
+        elif what == 'duplicate':
+            self.panel.duplicate()
+
+    def _view_changed(self, index):
+        self.flush()
+        if index == 1 and self.chosen and self.ok:
+            element = self.design().elements[self.chosen[-1]]
+            self.cursor_timer.stop()
+            self.code.setTextCursor(self.code.cursor_at(self.design().doc.line(element.start), 1))
+            self.code.centerCursor()
+            self.cursor_timer.stop()
+
+    def _cursor_to_layer(self):
+        """The layer the cursor of the code is in, or in a rule of, selected."""
+        if self.views.currentIndex() != 1 or not self.ok or not self.has_layers():
+            return
+        text, design = self.code.text(), self.design()
+        at = len(text.encode('utf-16-le')[:2 * self.code.textCursor().position()].decode('utf-16-le', 'ignore'))
+        found = [layer.n for layer in design.layers()
+                 if design.elements[layer.n].start <= at <= max(design.elements[layer.n].end, design.elements[layer.n].tag_end)]
+        if not found:
+            rule = next((r for r in design.doc.rules if r.start <= at <= r.body_end and not r.prelude.startswith('@')), None)
+            one = design.matched(theme_design.split_top(rule.prelude)[0]) if rule else None
+            found = list(one) if one and len(one) == 1 else []
+        if found and self.chosen != found[-1:]:
+            self.chosen = found[-1:]
+            self.panel.show_chosen()
+
+    # --- Design: the mouse and the arrows --------------------------------------------------
+    def _gesture(self, what, data, boxes):
+        design = self.design()
+        numbers = [n for n in self.apart() if n in boxes]
+        if what == 'move':
+            return [one for n in numbers for one in design.move(n, boxes, *data)]
+        if not numbers:
+            return []
+        n = numbers[0]
+        if what == 'turn':
+            return design.turn(n, boxes, data)
+        layer = design.layer(n)
+        handle, dx, dy, keep = data
+        # A picture keeps its shape at its corners; Shift is the other way.
+        ratio = bool(handle[0] and handle[1]) and keep != (layer.kind == theme_design.IMAGE)
+        return design.resize(n, boxes, handle, dx, dy, ratio, layer.kind == theme_design.TEXT)
+
+    def _dragged(self, what, data, done):
+        if self.start_boxes is None:
+            self.flush()
+            self.start_boxes = self.preview.boxes
+        try:
+            changes = self._gesture(what, data, self.start_boxes)
+        except (KeyError, ValueError, StopIteration):
+            log.warning('the title editor could not follow the mouse', exc_info=True)
+            changes = []
+        self.attempt(changes, ('drag', what))
+        self.try_timer.stop()           # not while the mouse is down
+        if done:
+            self.start_boxes = None
+            self.flush()
+
+    def _nudge(self, dx, dy):
+        if self.pending is None or self.pending['source'] != 'nudge':
+            self.flush()
+        x, y = self.nudged[0] + dx, self.nudged[1] + dy
+        self.attempt(self._gesture('move', (x, y), self.preview.boxes), 'nudge')
+        self.nudged = (x, y)
+
+    # --- Design: where everything is ---------------------------------------------------------
+    def redraw(self):
+        """The preview with what is being tried, and what is hidden, on it."""
+        if self.preview.renderer is None:
+            return
+        tried = [list(one) for one in (self.pending or {}).get('changes', ()) if one[2] is not None]
+        self.preview.renderer.patch = tried + [[n, 'visibility', 'hidden'] for n in self.panel.hidden_numbers()] or None
+        self.preview.update()
+        self.ask_boxes()
+
+    def ask_boxes(self, wait=ASK_MS):
+        if not self.ask_timer.isActive() or wait > ASK_MS:
+            self.ask_timer.start(wait)
+
+    def _ask_boxes(self):
+        preview = self.preview
+        if preview.renderer is None or preview.cue is None or not self.has_layers() or preview.playing:
+            return
+        if preview.renderer.size is None or preview.renderer.pending_size is not None or                 self.asked_at is not None and time.monotonic() - self.asked_at < ANSWER_S:
+            self.ask_timer.start(60)
+            return
+        self.asked_at = time.monotonic()
+        preview.renderer.inspect(preview.cue, preview.at, (self.version, self.pending is not None))
+
+    def _inspected(self, token, answer):
+        self.asked_at = None
+        version, tried = token
+        if answer is None or version != self.version:
+            return
+        boxes = {int(n): box for n, box in answer.items()}
+        if tried:
+            if self.pending is not None:
+                self.preview.live = {n: box['at'] for n, box in boxes.items()}
+                self.preview.update()
+        elif self.pending is None and self.start_boxes is None:
+            self.preview.set_boxes(boxes)
+            self.panel.show_properties()
+
+    def _show_active(self):
+        self.preview.active = self.ok and self.has_layers() and not self.preview.playing
+        self.preview.update()
+
+    def _show_safe(self, on):
+        self.preview.show_safe = on
+        self.preview.update()
+
+    def in_middle(self):
+        """Whether the moment shown is after the intro and before the outro."""
+        timing = (self.theme.timing if self.theme is not None else None) or {}
+        return timing.get('intro', 0) / 1000 <= self.preview.at <= self.length() - timing.get('outro', 0) / 1000
+
+    # --- the code's own lines -------------------------------------------------------------------
     def _to_line(self, line):
+        self.views.setCurrentIndex(1)
         self.code.setTextCursor(self.code.cursor_at(line, 1))
         self.code.centerCursor()
         self.code.setFocus()
 
     def _find(self):
+        self.views.setCurrentIndex(1)
         self.find_edit.setFocus()
         self.find_edit.selectAll()
 
@@ -655,13 +906,16 @@ class TitleEditor(utils.SimpleDialog):
         self._scrubbed(self.slider.value())
 
     def _shape_chosen(self, _index):
+        self.flush()
         self.preview.shape = tuple(self.shape_box.currentData())
         self.preview.update()
+        self.ask_boxes(300)
 
     def _scrubbed(self, value):
         self.preview.at = value / 1000
         self.time_label.setText(f'{value / 1000:.2f} / {self.length():.2f} s')
         self.preview.update()
+        self.ask_boxes()
 
     def _show_play(self):
         on = self.play_button.isChecked()
@@ -669,7 +923,10 @@ class TitleEditor(utils.SimpleDialog):
         self.play_button.setText(_('keyframes.pause' if on else 'keyframes.play'))
 
     def _set_playing(self, on):
+        self.flush()
         self.preview.playing = on
+        self._show_active()
+        self.ask_boxes()
         self._show_play()
         self._played = time.monotonic() - (0 if self.slider.value() >= self.slider.maximum() else self.slider.value() / 1000)
         self.play_timer.start() if on else self.play_timer.stop()
@@ -681,6 +938,7 @@ class TitleEditor(utils.SimpleDialog):
 
     # --- Save and Cancel -----------------------------------------------------------
     def accept(self):
+        self.flush()
         if self.check_timer.isActive():
             self.check()
         if self.name_edit.hasFocus():
@@ -689,19 +947,22 @@ class TitleEditor(utils.SimpleDialog):
             return
         self.play_button.setChecked(False)
         self.result_html = self.text()
+        if self.preview.renderer is not None:
+            self.preview.renderer.patch = None      # hidden while designing: it is there all the same
         self.picture = self.preview.still(self._middle())
         super().accept()
 
     def reject(self):
         """Closed without saving; asked first when that loses something."""
+        self.flush()
         if self.changed() and not ask(self, _('title_editor.discard_title'), _('title_editor.discard'),
                                       _('title_editor.discard_yes')):
             return
         super().reject()
 
     def _closed(self, _result):
-        self.check_timer.stop()
-        self.play_timer.stop()
+        for timer in (self.check_timer, self.play_timer, self.try_timer, self.ask_timer, self.cursor_timer):
+            timer.stop()
         self.preview.close_renderer()
         themes.set_draft(None)
 
@@ -754,6 +1015,9 @@ def edit_title(title, window=None):
     made = themes.add_local(editor.result_html)
     history.history_append()
     title['title_theme'] = made.id
+    # Settings changed in the design are what the design has them as, not what the title had.
+    if title.get('title_settings'):
+        title['title_settings'] = {key: value for key, value in title['title_settings'].items() if key in editor.settings}
     session.set_unsaved(True)
     return True
 
@@ -774,9 +1038,14 @@ def edit_theme(theme_id, window=None):
         return None
     in_use = theme_store.file_in_use(found.id)
     made = _save(editor, found.id if own else None)
+    if own and found.kind == 'subtitle':
+        # Settings changed in the design are what the design has them as.
+        for key in settings.keys() - editor.settings.keys():
+            if made.field(key) is not None:
+                subtitle_styles.set_value(key, made.field(key)['default'], made.id)
     if not own and in_use:
         if found.kind == 'subtitle':
-            for key, value in settings.items():
+            for key, value in editor.settings.items():
                 field = made.field(key)
                 if field is not None and subtitle_styles.coerce(field, value) is not None:
                     subtitle_styles.set_value(key, value, made.id)

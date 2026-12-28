@@ -44,6 +44,9 @@ of premultiplied ARGB32, w × h, rows w × 4 bytes long):
     {"ready": true}                                    a page is ready, once
     {"id": 7, "rect": [x, y, w, h] or null, "w": …, "h": …, "bytes": …,
      "middle": [x, y] or null}                          the cue's own middle, unclipped
+    {"id": 7, "rect": null, "inspect": {…}}            a job whose page asks to `inspect`: where the
+                                                       elements the title editor numbered are, no picture
+    {"id": 7, "rect": null, "dropped": true}           given up for others: ask again if it is wanted
 """
 
 import json
@@ -161,6 +164,7 @@ def main():
                                          QWebEngineUrlRequestInterceptor)
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication
+    from shiboken6 import isValid
 
     from subtitld.modules import session
 
@@ -284,7 +288,7 @@ def main():
             self.page.runJavaScript(f'window.subtitld && subtitld.render({json.dumps(page)})')
 
         def look_again(self, run, answer):
-            if self.job is not None and run == self.runs:
+            if self.job is not None and run == self.runs and isValid(self.view):    # not while it closes
                 self.on_rendered(answer)
 
         def on_rendered(self, answer):
@@ -292,6 +296,12 @@ def main():
             width, height = job['size']
             if answer.get('id') != job['id'] & 0xffff:
                 return                     # an answer to a job before (one dropped by a reload)
+            # Asked where its elements are, not for its picture.
+            if job['page'].get('inspect') and answer.get('view') == [width, height + STRIP]:
+                self.job = None
+                send({'id': job['id'], 'rect': None, 'inspect': answer.get('inspect')})
+                self.worker.schedule()
+                return
             image = self.view.grab().toImage()
             viewed = answer.get('view') == [width, height + STRIP]
             stamped = _read_stamp(image, height) == job['id'] & 0xffff
@@ -373,14 +383,27 @@ def main():
 
         def views_of(self, template):
             """The views of a template a job names: made and loaded the first
-            time, the template asked for longest ago given up for it."""
+            time, the template asked for longest ago given up for it, of
+            those with nothing to draw. One that has goes only when there are
+            twice as many, and what it had is said to be `dropped`."""
             views = self.others.pop(template, None)
             if views is None:
-                if len(self.others) >= OTHER_TEMPLATES:
-                    oldest = next(iter(self.others))
+                while len(self.others) >= OTHER_TEMPLATES:
+                    wanted = {job.get('template') for job in self.pending}
+                    oldest = next((one for one, its in self.others.items() if one not in wanted
+                                   and all(view.job is None for view in its)), None)
+                    if oldest is None and len(self.others) < 2 * OTHER_TEMPLATES:
+                        break
+                    oldest = oldest or next(iter(self.others))
+                    lost = [job for job in self.pending if job.get('template') == oldest]
                     for view in self.others.pop(oldest):
+                        if view.job is not None:
+                            lost.append(view.job)
+                            view.job = None
                         view.view.deleteLater()
                     self.pending = [job for job in self.pending if job.get('template') != oldest]
+                    for job in lost:
+                        send({'id': job['id'], 'rect': None, 'dropped': True})
                 views = [View(self) for _ in range(OTHER_VIEWS)]
                 self.others[template] = views
                 self.allow()

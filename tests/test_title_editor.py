@@ -19,7 +19,7 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
-from subtitld.interface import animation_dialog, html_theme_browser, subtitle_renderer, title_editor, title_panel
+from subtitld.interface import animation_dialog, html_theme_browser, subtitle_renderer, title_canvas, title_editor, title_panel
 from subtitld.modules import config, file_io, history, session, subtitle_styles, theme_store, themes, title_themes
 from subtitld.modules.segment import Segment, Subtitle
 
@@ -159,7 +159,7 @@ else:
     editor.empty_check.setChecked(True)
     check('the other parts empty', editor.preview.cue['title_slots']['role'], '')
     picture = editor.preview.still(editor._middle())
-    check('a picture for its card', picture is not None and picture.size().toTuple(), title_editor.PICTURE)
+    check('a picture for its card', picture is not None and picture.size().toTuple(), title_canvas.PICTURE)
     editor.reject()
     check('its helper is closed', editor.preview.renderer, None)
 
