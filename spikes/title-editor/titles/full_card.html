@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spike full card</title>
+<script type="application/json" id="subtitld-theme">
+{
+  "format": 1,
+  "id": "spike.full_card",
+  "kind": "title",
+  "name": "Spike full card",
+  "version": "26.12.1",
+  "min_subtitld": "26.12",
+  "timing": {"intro": 1400, "outro": 600},
+  "ignores_position": true,
+  "slice": "lines",
+  "slots": [
+    {"key": "main", "type": "text", "label": "Title"},
+    {"key": "photo", "type": "image", "label": "Photo"},
+    {"key": "people", "type": "list", "label": "People"}
+  ],
+  "fields": [
+    {"key": "back_color", "type": "color", "label": "Background", "default": "#ff16324f"}
+  ]
+}
+</script>
+<style>
+  :root { --back-color: #16324f; }
+
+  #stage { position: absolute; inset: 0; overflow: hidden; font-family: "Montserrat"; color: #ffffff; }
+  #back { position: absolute; inset: 0; background: linear-gradient(120deg, var(--back-color), #0b1722); clip-path: inset(0 0 0 0); animation: back-clip-path-in 700ms both; }
+  #photo { position: absolute; right: var(--safe-right, 192px); top: 220px; width: 520px; height: 640px; object-fit: cover; border-radius: 24px; rotate: 3deg; animation: photo-rotate-in 900ms 300ms both, photo-opacity-in 400ms 300ms both; }
+  #photo[data-empty] { display: none; }
+  #line { position: absolute; left: 192px; top: 250px; width: 760px; height: 60px; }
+  #stroke { fill: none; stroke: #e5a823; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 800; stroke-dashoffset: 0; animation: stroke-dash-in 900ms 400ms both; }
+  #title { position: absolute; left: 192px; top: 340px; width: 860px; margin: 0; font-size: 92px; font-weight: 800; line-height: 1.05; }
+  #title .line { animation: title-line-translate-in 600ms both; animation-delay: calc(500ms + var(--i) * 120ms); }
+  #people { position: absolute; left: 192px; top: 640px; margin: 0; padding: 0; list-style: none; font-size: 36px; line-height: 1.5; }
+  #people li { animation: people-item-opacity-in 400ms both; animation-delay: calc(800ms + var(--i) * 80ms); }
+
+  .theme-out #stage { animation: stage-opacity-out 600ms both; }
+
+  @keyframes back-clip-path-in {
+    0% { clip-path: inset(0 100% 0 0); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
+  }
+  @keyframes photo-rotate-in { 0% { rotate: -14deg; animation-timing-function: cubic-bezier(.3, 1.5, .5, 1); } }
+  @keyframes photo-opacity-in { 0% { opacity: 0; } }
+  @keyframes stroke-dash-in { 0% { stroke-dashoffset: 800; animation-timing-function: ease-in-out; } }
+  @keyframes title-line-translate-in { 0% { translate: 0 60px; opacity: 0; animation-timing-function: ease-out; } }
+  @keyframes people-item-opacity-in { 0% { opacity: 0; } }
+  @keyframes stage-opacity-out { 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div id="stage" data-name="Stage">
+    <div id="back" data-name="Background"></div>
+    <img id="photo" data-name="Photo" data-slot="photo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMiI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEyIiBmaWxsPSIjNWI3YzliIi8+PC9zdmc+">
+    <svg id="line" data-name="Line" viewBox="0 0 760 60"><path id="stroke" data-name="Stroke" d="M4 30 C 190 0 380 60 756 30"/></svg>
+    <h1 id="title" data-name="Title" data-slot="main">The long way home</h1>
+    <ul id="people" data-name="People" data-slot="people"><li><span data-item>Ana Lima</span></li></ul>
+  </div>
+</body>
+</html>

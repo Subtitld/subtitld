@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spike lower third</title>
+<script type="application/json" id="subtitld-theme">
+{
+  "format": 1,
+  "id": "spike.lower_third",
+  "kind": "title",
+  "name": "Spike lower third",
+  "version": "26.12.1",
+  "min_subtitld": "26.12",
+  "timing": {"intro": 900, "outro": 500},
+  "slice": "words",
+  "slots": [
+    {"key": "main", "type": "text", "label": "Name"},
+    {"key": "role", "type": "text", "label": "Role", "placeholder": "What they do"},
+    {"key": "logo", "type": "image", "label": "Logo"}
+  ],
+  "fields": [
+    {"key": "placement", "type": "select", "label": "Place", "default": "lower_third",
+     "options": [{"value": "lower_third", "label": "Lower third"}, {"value": "bottom", "label": "At the bottom"}]},
+    {"key": "name_size", "type": "int", "label": "Name size", "default": 60, "min": 12, "max": 200, "unit": "px"},
+    {"key": "accent_color", "type": "color", "label": "Accent color", "default": "#ffe5a823"}
+  ]
+}
+</script>
+<style>
+  :root { --name-size: 60px; --accent-color: #e5a823; }
+
+  /* The box sizes itself to the texts. */
+  #card {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 18px 36px 18px 28px;
+    background: rgba(20, 26, 33, 0.85);
+    border-left: 10px solid var(--accent-color);
+    font-family: "Montserrat";
+    translate: 0 0;
+    animation:
+      card-translate-in 700ms both,
+      card-opacity-in 300ms both;
+  }
+  #logo { height: 96px; scale: 1; animation: logo-scale-in 450ms 250ms both; }
+  #logo[data-empty] { display: none; }
+  #name { margin: 0; font-size: var(--name-size); font-weight: 700; line-height: 1.1; color: #ffffff; }
+  #role { margin: 6px 0 0; font-size: 34px; font-weight: 500; line-height: 1.2; color: #d5dde6; }
+  #role[data-empty] { display: none; }
+  #name .word { display: inline-block; animation: name-word-translate-in 350ms both; animation-delay: calc(250ms + var(--i) * 60ms); }
+
+  .theme-out #card {
+    animation:
+      card-translate-out 500ms both,
+      card-opacity-out 400ms 100ms both;
+  }
+
+  @keyframes card-translate-in {
+    0% { translate: -120px 0; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  }
+  @keyframes card-opacity-in {
+    0% { opacity: 0; }
+  }
+  @keyframes logo-scale-in {
+    0% { scale: 0; animation-timing-function: ease-out; }
+    70% { scale: 1.15; animation-timing-function: ease-in-out; }
+  }
+  @keyframes name-word-translate-in {
+    0% { translate: 0 0.5em; opacity: 0; animation-timing-function: ease-out; }
+  }
+  @keyframes card-translate-out {
+    0% { animation-timing-function: ease-in; }
+    100% { translate: -80px 0; }
+  }
+  @keyframes card-opacity-out {
+    100% { opacity: 0; }
+  }
+</style>
+</head>
+<body>
+  <div id="card" data-name="Card">
+    <img id="logo" data-name="Logo" data-slot="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PGNpcmNsZSBjeD0iNSIgY3k9IjUiIHI9IjUiIGZpbGw9IiNlNWE4MjMiLz48L3N2Zz4=">
+    <div id="texts" data-name="Texts">
+      <h1 id="name" data-name="Name" data-slot="main">Maria Souza</h1>
+      <p id="role" data-name="Role" data-slot="role">Field reporter</p>
+    </div>
+  </div>
+</body>
+</html>

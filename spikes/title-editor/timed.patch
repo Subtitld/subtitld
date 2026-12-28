@@ -1,0 +1,110 @@
+
+--- a/src/subtitld/interface/subtitle_render_worker.py	2026-12-26 00:09:16.902723276 -0300
++++ b/src/subtitld/interface/subtitle_render_worker.py	2026-12-28 16:30:46.370117520 -0300
+@@ -51,12 +51,13 @@
+ import os
+ import sys
+ import threading
++import time as _t
+ 
+ log = logging.getLogger(__name__)
+ 
+ STRIP = 12                    # host.js: the strip under the stage with the job's number
+ VIEWS = 3
+-OTHER_VIEWS = 2               # views of a template a job names (a title theme's)
++OTHER_VIEWS = int(os.environ.get('OV', 2))               # views of a template a job names (a title theme's)
+ OTHER_TEMPLATES = 3           # such templates kept at once
+ NO_SANDBOX_EXIT = 75          # Chromium's sandbox cannot start here: start the helper without it
+ # Qt's scaling, kept out of the helper: the sizes it gets are device pixels
+@@ -111,6 +112,8 @@
+ 
+     `data` is premultiplied ARGB32, where a pixel drawn over nothing is four
+     zero bytes whichever way round they go."""
++    if os.environ.get('FAST'):
++        return bool(data) and bool(html) and not data.lstrip(b'\0')
+     return bool(data) and bool(html) and not max(data)
+ 
+ 
+@@ -147,7 +150,7 @@
+         os.environ['QTWEBENGINE_DISABLE_SANDBOX'] = '1'
+     os.environ['QT_QUICK_BACKEND'] = 'software'
+     flags = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')
+-    if '--disable-gpu' not in flags:
++    if '--disable-gpu' not in flags and not os.environ.get('GPU'):
+         os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = (flags + ' --disable-gpu').strip()
+ 
+     from PySide6 import QtWebEngineWidgets  # noqa: F401  (before the application)
+@@ -268,10 +271,12 @@
+             self.run()
+ 
+         def run(self):
++            self.waited = 0
+             width, height = self.job['size']
+             if self.view.size().toTuple() != (width, height + STRIP):
+                 self.view.resize(width, height + STRIP)
+             page = dict(self.job['page'], id=self.job['id'] & 0xffff, view=[width, height + STRIP])
++            self.t0 = _t.perf_counter()
+             self.page.runJavaScript(f'window.subtitld && subtitld.render({json.dumps(page)})')
+ 
+         def on_rendered(self, answer):
+@@ -279,7 +284,15 @@
+             width, height = job['size']
+             if answer.get('id') != job['id'] & 0xffff:
+                 return                     # an answer to a job before (one dropped by a reload)
++            t1 = _t.perf_counter()
+             image = self.view.grab().toImage()
++            t2 = _t.perf_counter()
++            if (os.environ.get('REGRAB') and answer.get('view') == [width, height + STRIP]
++                    and _read_stamp(image, height) != job['id'] & 0xffff and self.waited < 150):
++                # Chromium has not painted it yet: look again, without drawing it anew.
++                self.waited += 1
++                QTimer.singleShot(4, lambda: self.job is job and self.on_rendered(answer))
++                return
+             rect = answer.get('rect')
+             crop = data = None
+             if rect is not None:
+@@ -290,8 +303,12 @@
+             # and a cue with text has to be in it. A style that draws
+             # nothing visible is taken at its word in the end, rather than
+             # rendered over and over.
++            t3 = _t.perf_counter()
++            empty = nothing_drawn(data, job['page'].get('html'))
++            t4 = _t.perf_counter()
++            print('TIMES', json.dumps(dict(js=t1-self.t0, grab=t2-t1, crop=t3-t2, scan=t4-t3, tries=self.tries, waited=self.waited, stamp=_read_stamp(image, height), want=job['id'] & 0xffff, view=answer.get('view') == [width, height + STRIP], empty=empty)), file=sys.stderr, flush=True)
+             if (answer.get('view') != [width, height + STRIP] or _read_stamp(image, height) != job['id'] & 0xffff
+-                    or nothing_drawn(data, job['page'].get('html'))) and self.tries < 5:
++                    or empty) and self.tries < 5:
+                 # Captured before Chromium drew the job, or at another size: again.
+                 self.tries += 1
+                 self.run()
+@@ -401,7 +418,7 @@
+             pass                          # the worker went first: the helper is closing anyway
+ 
+     threading.Thread(target=read, daemon=True, name='subtitle-render-commands').start()
+-    send({'hello': {'views': VIEWS}})
++    send({'hello': {'views': OTHER_VIEWS + 1}})
+     return app.exec()
+ 
+ 
+
+--- a/src/subtitld/subtitle_styles/host.js	2026-12-26 00:09:16.955725512 -0300
++++ b/src/subtitld/subtitle_styles/host.js	2026-12-28 16:31:42.851621681 -0300
+@@ -94,7 +94,8 @@
+   stage.append(safe);
+   const stamp = document.createElement('div');
+   stamp.id = 'subtitld-stamp';
+-  document.body.append(stage, stamp);
++  document.body.append(stage);
++  document.documentElement.append(stamp);
+ 
+   const frames = (n, then) => n ? requestAnimationFrame(() => frames(n - 1, then)) : then();
+   const after = n => new Promise(done => frames(n, done));
+@@ -297,7 +298,7 @@
+     // rather than an empty rect for a subtitle there is something to draw.
+     let rect = null;
+     for (let tries = 0; tries < 10; tries++) {
+-      await after(3);
++      await after(window.subtitldAfter || 3);
+       if (mine !== latest) return;
+       rect = measure(job, scale);
+       if (rect !== null || !job.html) break;

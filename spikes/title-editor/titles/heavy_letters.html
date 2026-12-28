@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spike heavy letters</title>
+<script type="application/json" id="subtitld-theme">
+{
+  "format": 1,
+  "id": "spike.heavy_letters",
+  "kind": "title",
+  "name": "Spike heavy letters",
+  "version": "26.12.1",
+  "min_subtitld": "26.12",
+  "timing": {"intro": 2000, "outro": 800},
+  "ignores_position": true,
+  "slice": "chars",
+  "slots": [{"key": "main", "type": "text", "label": "Title"}],
+  "fields": [
+    {"key": "glow_color", "type": "color", "label": "Glow", "default": "#ffff5fa2"}
+  ]
+}
+</script>
+<style>
+  /* '\3c' is '<', which Subtitld's checker does not take in a stylesheet. */
+  @property --char-blur { syntax: '\3c length>'; inherits: false; initial-value: 0px; }
+  @property --char-light { syntax: '\3c number>'; inherits: false; initial-value: 1; }
+
+  :root { --glow-color: #ff5fa2; }
+
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #back { position: absolute; inset: -40px; background: radial-gradient(circle at 30% 40%, #5a1e8c, transparent 60%), radial-gradient(circle at 75% 65%, #0c6b8f, transparent 55%), #0a0716; opacity: 1; animation: back-opacity-in 600ms both; }
+  #haze { position: absolute; left: 300px; top: 240px; width: 1300px; height: 600px; background: var(--glow-color); border-radius: 50%; opacity: 0.35; filter: blur(90px); scale: 1; animation: haze-scale-in 1800ms both; }
+  #title { position: relative; margin: 0; max-width: 1600px; text-align: center; font-family: "Montserrat"; font-size: 150px; font-weight: 900; line-height: 1.05; color: #ffffff; }
+  #title .char {
+    display: inline-block;
+    filter: blur(var(--char-blur)) brightness(var(--char-light)) drop-shadow(0 0 18px var(--glow-color));
+    animation:
+      title-char-translate-in 700ms both,
+      title-char-rotate-in 700ms both,
+      title-char-scale-in 700ms both,
+      title-char-opacity-in 300ms both,
+      title-char-blur-in 700ms both,
+      title-char-light-in 900ms both;
+    animation-delay: calc(200ms + var(--i) * 35ms);
+  }
+  .theme-out #title .char {
+    animation: title-char-translate-out 500ms both, title-char-opacity-out 500ms both, title-char-blur-out 500ms both;
+    animation-delay: calc(var(--i) * 10ms);
+  }
+  .theme-out #back { animation: back-opacity-out 800ms both; }
+  .theme-out #haze { animation: haze-opacity-out 800ms both; }
+
+  @keyframes back-opacity-in { 0% { opacity: 0; } }
+  @keyframes haze-scale-in { 0% { scale: 0.2; animation-timing-function: ease-out; } }
+  @keyframes title-char-translate-in { 0% { translate: 0 220px; animation-timing-function: cubic-bezier(.2, 1.4, .4, 1); } }
+  @keyframes title-char-rotate-in { 0% { rotate: 50deg; animation-timing-function: ease-out; } }
+  @keyframes title-char-scale-in { 0% { scale: 2.4; animation-timing-function: ease-out; } }
+  @keyframes title-char-opacity-in { 0% { opacity: 0; } }
+  @keyframes title-char-blur-in { 0% { --char-blur: 30px; animation-timing-function: ease-out; } }
+  @keyframes title-char-light-in { 0% { --char-light: 4; } }
+  @keyframes title-char-translate-out { 100% { translate: 0 -160px; } }
+  @keyframes title-char-opacity-out { 100% { opacity: 0; } }
+  @keyframes title-char-blur-out { 100% { --char-blur: 24px; } }
+  @keyframes back-opacity-out { 100% { opacity: 0; } }
+  @keyframes haze-opacity-out { 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div id="stage" data-name="Stage">
+    <div id="back" data-name="Background"></div>
+    <div id="haze" data-name="Haze"></div>
+    <h1 id="title" data-name="Title" data-slot="main">Neon midnight city stories</h1>
+  </div>
+</body>
+</html>

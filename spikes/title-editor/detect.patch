@@ -1,0 +1,144 @@
+
+--- a/src/subtitld/interface/subtitle_renderer.py	2026-12-26 00:09:16.902723276 -0300
++++ b/src/subtitld/interface/subtitle_renderer.py	2026-12-28 16:27:17.790205098 -0300
+@@ -450,6 +450,7 @@
+             self.waits.append(min(5.0, max(0.001, time.perf_counter() - job['since'])))
+             self.wait = statistics.median(self.waits)
+         if job is not None and job['style'] == self._style_key and job['size'] == self.size:
++            self.__dict__.setdefault('moves', {})[job['key']] = header.get('moves')
+             rect = header.get('rect')
+             if rect is None:
+                 layer = (None, None)
+
+--- a/src/subtitld/interface/subtitle_render_worker.py	2026-12-26 00:09:16.902723276 -0300
++++ b/src/subtitld/interface/subtitle_render_worker.py	2026-12-28 16:27:17.790015505 -0300
+@@ -51,12 +51,13 @@
+ import os
+ import sys
+ import threading
++import time as _t
+ 
+ log = logging.getLogger(__name__)
+ 
+ STRIP = 12                    # host.js: the strip under the stage with the job's number
+ VIEWS = 3
+-OTHER_VIEWS = 2               # views of a template a job names (a title theme's)
++OTHER_VIEWS = int(os.environ.get('OV', 2))               # views of a template a job names (a title theme's)
+ OTHER_TEMPLATES = 3           # such templates kept at once
+ NO_SANDBOX_EXIT = 75          # Chromium's sandbox cannot start here: start the helper without it
+ # Qt's scaling, kept out of the helper: the sizes it gets are device pixels
+@@ -111,6 +112,8 @@
+ 
+     `data` is premultiplied ARGB32, where a pixel drawn over nothing is four
+     zero bytes whichever way round they go."""
++    if os.environ.get('FAST'):
++        return bool(data) and bool(html) and not data.lstrip(b'\0')
+     return bool(data) and bool(html) and not max(data)
+ 
+ 
+@@ -147,7 +150,7 @@
+         os.environ['QTWEBENGINE_DISABLE_SANDBOX'] = '1'
+     os.environ['QT_QUICK_BACKEND'] = 'software'
+     flags = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')
+-    if '--disable-gpu' not in flags:
++    if '--disable-gpu' not in flags and not os.environ.get('GPU'):
+         os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = (flags + ' --disable-gpu').strip()
+ 
+     from PySide6 import QtWebEngineWidgets  # noqa: F401  (before the application)
+@@ -268,10 +271,12 @@
+             self.run()
+ 
+         def run(self):
++            self.waited = 0
+             width, height = self.job['size']
+             if self.view.size().toTuple() != (width, height + STRIP):
+                 self.view.resize(width, height + STRIP)
+             page = dict(self.job['page'], id=self.job['id'] & 0xffff, view=[width, height + STRIP])
++            self.t0 = _t.perf_counter()
+             self.page.runJavaScript(f'window.subtitld && subtitld.render({json.dumps(page)})')
+ 
+         def on_rendered(self, answer):
+@@ -279,7 +284,15 @@
+             width, height = job['size']
+             if answer.get('id') != job['id'] & 0xffff:
+                 return                     # an answer to a job before (one dropped by a reload)
++            t1 = _t.perf_counter()
+             image = self.view.grab().toImage()
++            t2 = _t.perf_counter()
++            if (os.environ.get('REGRAB') and answer.get('view') == [width, height + STRIP]
++                    and _read_stamp(image, height) != job['id'] & 0xffff and self.waited < 150):
++                # Chromium has not painted it yet: look again, without drawing it anew.
++                self.waited += 1
++                QTimer.singleShot(4, lambda: self.job is job and self.on_rendered(answer))
++                return
+             rect = answer.get('rect')
+             crop = data = None
+             if rect is not None:
+@@ -290,8 +303,12 @@
+             # and a cue with text has to be in it. A style that draws
+             # nothing visible is taken at its word in the end, rather than
+             # rendered over and over.
++            t3 = _t.perf_counter()
++            empty = nothing_drawn(data, job['page'].get('html'))
++            t4 = _t.perf_counter()
++            print('TIMES', json.dumps(dict(js=t1-self.t0, grab=t2-t1, crop=t3-t2, scan=t4-t3, tries=self.tries, waited=self.waited)), file=sys.stderr, flush=True)
+             if (answer.get('view') != [width, height + STRIP] or _read_stamp(image, height) != job['id'] & 0xffff
+-                    or nothing_drawn(data, job['page'].get('html'))) and self.tries < 5:
++                    or empty) and self.tries < 5:
+                 # Captured before Chromium drew the job, or at another size: again.
+                 self.tries += 1
+                 self.run()
+@@ -301,7 +318,7 @@
+                 send({'id': job['id'], 'rect': None})
+             else:
+                 send({'id': job['id'], 'rect': rect, 'w': crop.width(), 'h': crop.height(), 'bytes': len(data),
+-                      'middle': answer.get('middle')}, data)
++                      'middle': answer.get('middle'), 'moves': answer.get('moves')}, data)
+             self.worker.schedule()
+ 
+     class Worker(QObject):
+@@ -401,7 +418,7 @@
+             pass                          # the worker went first: the helper is closing anyway
+ 
+     threading.Thread(target=read, daemon=True, name='subtitle-render-commands').start()
+-    send({'hello': {'views': VIEWS}})
++    send({'hello': {'views': OTHER_VIEWS + 1}})
+     return app.exec()
+ 
+ 
+
+--- a/src/subtitld/subtitle_styles/host.js	2026-12-26 00:09:16.955725512 -0300
++++ b/src/subtitld/subtitle_styles/host.js	2026-12-28 16:27:25.203594254 -0300
+@@ -262,6 +262,14 @@
+       animation.pause();
+       animation.currentTime = job.offset;
+     }
++    // What moves when: the end of each animation that ends, the period of each that does not.
++    window.subtitldMoves = {ends: [], loops: []};
++    for (const animation of intro) {
++      const t = animation.effect.getComputedTiming();
++      const name = animation.animationName || '';
++      if (t.iterations === Infinity) subtitldMoves.loops.push([name, t.duration, t.delay]);
++      else subtitldMoves.ends.push([name, t.endTime]);
++    }
+     const outro = job.outro ? job.duration - job.outro : Infinity;
+     if (job.offset >= outro) {
+       root.classList.add('theme-out');
+@@ -297,7 +305,7 @@
+     // rather than an empty rect for a subtitle there is something to draw.
+     let rect = null;
+     for (let tries = 0; tries < 10; tries++) {
+-      await after(3);
++      await after(window.subtitldAfter || 3);
+       if (mine !== latest) return;
+       rect = measure(job, scale);
+       if (rect !== null || !job.html) break;
+@@ -311,7 +319,7 @@
+       const box = cue.getBoundingClientRect();
+       middle = [box.left + box.width / 2, box.top + box.height / 2];
+     }
+-    console.log('SUBTITLD_RENDERED ' + JSON.stringify({id: job.id, rect, middle, view: [innerWidth, innerHeight]}));
++    console.log('SUBTITLD_RENDERED ' + JSON.stringify({moves: window.subtitldMoves, id: job.id, rect, middle, view: [innerWidth, innerHeight]}));
+   }
+ 
+   // A theme's slots filled for a cue: job.slots {key: html, a picture's
