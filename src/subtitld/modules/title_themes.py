@@ -125,6 +125,12 @@ def folders():
             (session.PATH_SUBTITLD_USER_DATA / 'title_themes', False)]
 
 
+def _of_file(theme):
+    """A theme file (a modules.themes.Theme) as a title theme."""
+    return Theme(theme.id, theme.name, theme.path.parent, theme.path.name, theme.version, theme.slots, theme.fields,
+                 theme.builtin, theme.animated, theme)
+
+
 _themes = None
 problems = {}       # folder → why it was not loaded
 
@@ -137,8 +143,7 @@ def available(reload=False):
         _themes = {}
         problems.clear()
         for theme in themes.available('title', reload=reload).values():
-            _themes[theme.id] = Theme(theme.id, theme.name, theme.path.parent, theme.path.name, theme.version,
-                                      theme.slots, theme.fields, theme.builtin, theme.animated, theme)
+            _themes[theme.id] = _of_file(theme)
         for root, builtin in folders():
             if not root.is_dir():
                 continue
@@ -179,6 +184,9 @@ def set_current(theme_id):
 def get(theme_id=None):
     """The theme `theme_id` (the current one by default); the default theme
     when there is no such theme (a title made where it was installed)."""
+    from subtitld.modules import themes as files
+    if theme_id in files.drafts:            # the title editor's
+        return _of_file(files.drafts[theme_id][0])
     themes = available()
     return themes.get(theme_id or current_id()) or themes[DEFAULT_THEME]
 

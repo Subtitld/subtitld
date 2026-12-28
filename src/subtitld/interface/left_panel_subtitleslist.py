@@ -585,12 +585,16 @@ def load(self):
     self.left_panel_subtitleslist_mark_category.activated.connect(lambda _index: mark_category_chosen(self))
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_mark_category_selector, 0, Qt.AlignRight | Qt.AlignBottom)
 
-    # A title's theme, and before it the button to its settings, a button
-    # as the formatting's are.
+    # A title's theme, and before it the buttons to its design and its
+    # settings, buttons as the formatting's are.
     self.left_panel_subtitleslist_title_panel = TitlePanel(lambda: session.SUBTITLE.selected)
     self.left_panel_subtitleslist_title_panel.setVisible(False)
     self.left_panel_subtitleslist_title_panel.changed.connect(lambda: title_changed(self))
     self.left_panel_subtitleslist_title_panel.settings_button.setVisible(False)
+    self.left_panel_subtitleslist_title_panel.design_button.setVisible(False)
+    self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel.design_button, 0,
+                                                                 Qt.AlignRight | Qt.AlignBottom)
+    self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
     self.left_panel_subtitleslist_textedit_bottom_line.addWidget(self.left_panel_subtitleslist_title_panel.settings_button, 0,
                                                                  Qt.AlignRight | Qt.AlignBottom)
     self.left_panel_subtitleslist_textedit_bottom_line.addSpacing(4)
@@ -938,6 +942,7 @@ def show_kind_controls(self):
         refresh_subtitle_theme(self)
     self.left_panel_subtitleslist_title_panel.setVisible(kind == cue_kinds.TITLE)
     self.left_panel_subtitleslist_title_panel.settings_button.setVisible(kind == cue_kinds.TITLE)
+    self.left_panel_subtitleslist_title_panel.design_button.setVisible(kind == cue_kinds.TITLE)
     if kind == cue_kinds.TITLE:
         self.left_panel_subtitleslist_title_panel.refresh()
         self.left_panel_subtitleslist_title_slots.refresh()

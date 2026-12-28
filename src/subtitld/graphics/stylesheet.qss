@@ -5387,6 +5387,11 @@ QFrame#review_thread {
     padding-left: 6px;
 }
 
+/* ---- The title editor (interface/title_editor.py): Save, while the code is broken. */
+#title_editor #dialog_bottom QPushButton[class="accept_button"]:disabled {
+    color: rgba(30, 43, 54, 90);
+}
+
 /* ---- The animation dialog (interface/animation_dialog.py): the graph paints
    itself in the timeline's look; the lists and fields around it are Subtitld's. */
 #animation_channels::item {

@@ -1,6 +1,7 @@
 """The selected title's theme (modules.title_themes), in the subtitles
 panel's editor where a subtitle has its speaker, and its settings, in a
-dialog the button beside it opens.
+dialog the button beside it opens; another opens its design in the title
+editor (interface/title_editor.py).
 
 The theme is picked from those there are, and becomes the one new titles
 get; that one is also chosen in the Interface panel's Titles tab, among
@@ -29,7 +30,7 @@ from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.subtitle_style_panel import _text, field_control
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, position, session, title_themes
+from subtitld.modules import history, keyframes, position, session, themes, title_themes
 
 COLUMNS = 2
 # The margins' rows: the spin box's key, the axis (modules.position).
@@ -311,6 +312,12 @@ class TitlePanel(EditorSelector):
         self.settings_button.setIcon(theme.icon('theme_card_options.svg'))
         self.settings_button.clicked.connect(self.open_settings)
         self.dialog = None
+        # Its design, in the title editor (interface/title_editor.py).
+        self.design_button = QPushButton()
+        self.design_button.setObjectName('title_panel_design_button')
+        self.design_button.setProperty('class', 'subtitle_formatting_button')
+        self.design_button.setIcon(theme.icon('theme_card_edit.svg'))
+        self.design_button.clicked.connect(self.open_design)
 
     def refresh(self, force=False):
         """Show the selected title's theme."""
@@ -321,9 +328,15 @@ class TitlePanel(EditorSelector):
         self.setLabel(_('title_panel.theme'))
         self.settings_button.setToolTip(_('title_panel.settings'))
         self.settings_button.setAccessibleName(_('title_panel.settings'))
+        self.design_button.setToolTip(_('title_editor.edit_design'))
+        self.design_button.setAccessibleName(_('title_editor.edit_design'))
+        self.design_button.setEnabled(current.file is not None)
         self.combobox.blockSignals(True)
         self.combobox.clear()
         for available in title_themes.available().values():
+            # A version made for one title is that title's alone.
+            if available.id.startswith(themes.LOCAL) and available.id != current.id:
+                continue
             self.combobox.addItem(theme_name(available), available.id)
         self.combobox.setCurrentIndex(self.combobox.findData(current.id))
         self.combobox.blockSignals(False)
@@ -336,6 +349,13 @@ class TitlePanel(EditorSelector):
         self.dialog = TitleSettingsDialog(title, self.window())
         self.dialog.changed.connect(self.changed.emit)
         self.dialog.exec()
+
+    def open_design(self):
+        from subtitld.interface import title_editor
+        title = self.title()
+        if isinstance(title, dict) and title_editor.edit_title(title, self.window()):
+            self.refresh()
+            self.changed.emit()
 
     def _picked(self, index):
         title = self.title()

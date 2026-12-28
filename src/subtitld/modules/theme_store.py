@@ -320,13 +320,13 @@ def save_file(share_id, version, data, owner='', preview=b''):
 
 
 def remove_file(removed):
-    """Remove a subtitle or title theme installed from subtitld.cc, by its id, with its picture; never one
-    of Subtitld's, nor one the open project's file carries. A project that draws with it keeps naming it
+    """Remove a subtitle or title theme installed from subtitld.cc, or made here, by its id, with its
+    picture; never one of Subtitld's, nor one the open project's file carries. A project that draws with it keeps naming it
     (Subtitld's own draw in its place until it is here again)."""
     from subtitld.modules import themes
 
     theme = _user_file(removed)
-    if theme is None or not removed.startswith(PREFIX):
+    if theme is None or not removed.startswith((PREFIX, themes.OWN)):
         return False
     theme.path.unlink(missing_ok=True)
     theme.path.with_suffix('.png').unlink(missing_ok=True)

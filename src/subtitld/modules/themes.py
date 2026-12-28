@@ -49,7 +49,8 @@ with anything it refuses is not a theme.
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field as dataclass_field
+import secrets
+from dataclasses import dataclass, field as dataclass_field, replace
 
 from subtitld.modules import session, theme_sanitize
 from subtitld.modules.subtitle_styles import FIELD_TYPES, StyleError, _COLOR, _check_field
@@ -389,10 +390,13 @@ def served(theme):
         end = DOCTYPE.match(theme.html).end()
         meta = f'\n<meta http-equiv="Content-Security-Policy" content="{POLICY}">'
         path.write_text(theme.html[:end] + meta + theme.html[end:], encoding='utf-8')
-        # The copies of the theme's earlier versions go.
-        for old in folder.glob(f'{theme.id}-*.html'):
-            if old != path and re.fullmatch(re.escape(theme.id) + r'-[0-9a-f]{16}\.html', old.name):
-                old.unlink(missing_ok=True)
+        # The copies of the theme's earlier versions go; of a draft, the last
+        # few stay: the helper may still be loading the one before.
+        old = sorted((p for p in folder.glob(f'{theme.id}-*.html')
+                      if p != path and re.fullmatch(re.escape(theme.id) + r'-[0-9a-f]{16}\.html', p.name)),
+                     key=lambda p: p.stat().st_mtime, reverse=True)
+        for copy in old[DRAFT_COPIES if theme.id == DRAFT else 0:]:
+            copy.unlink(missing_ok=True)
     return path
 
 
@@ -527,6 +531,62 @@ def carry(files):
         theme.carried = True
         _carried[theme.id] = theme
     reload_looks()
+
+
+# --- Themes made here (interface/title_editor.py) -----------------------------------------------------
+# A title's own version of a theme is carried by the project alone (its id starts with LOCAL): each time
+# it is saved it is a new one, so undo brings back the one before, and only those a title still names are
+# kept in the project's file. One made for any project is a file of the user's (OWN).
+
+LOCAL = 'local.'
+OWN = 'mine.'
+DRAFT = 'draft.editor'              # the theme being edited, which only the editor's preview draws with
+DRAFT_COPIES = 3
+drafts = {}                         # DRAFT -> (Theme, its settings), while the editor is open
+
+
+def _with_new_id(html, prefix):
+    from subtitld.modules import theme_doc
+    return theme_doc.set_manifest(html, 'id', prefix + secrets.token_hex(6))
+
+
+def add_local(html):
+    """The open project carries `html` as a new theme of its own, for one title: the Theme."""
+    theme = parse(_with_new_id(html, LOCAL))
+    folder = session.PATH_SUBTITLD_USER_CACHE / 'themes' / 'project'
+    folder.mkdir(parents=True, exist_ok=True)
+    theme.path = folder / f'{theme.id}{EXTENSION}'
+    theme.path.write_bytes(theme.html.encode('utf-8'))
+    theme.carried = True
+    _carried[theme.id] = theme
+    reload_looks()
+    return theme
+
+
+def save_own(html, theme_id=None):
+    """`html` among the user's own themes: a new one, or in the place of their `theme_id`. The Theme."""
+    from subtitld.modules import theme_doc
+    theme = parse(theme_doc.set_manifest(html, 'id', theme_id) if theme_id else _with_new_id(html, OWN))
+    folder = folders()[1][0]
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f'{theme.id}{EXTENSION}'
+    # Written beside it first: a full disk leaves the one there was.
+    new = path.with_suffix('.new')
+    new.write_bytes(theme.html.encode('utf-8'))
+    new.replace(path)
+    reload_looks()
+    return available()[theme.id]
+
+
+def set_draft(theme, settings=None):
+    """The editor's preview draws DRAFT as `theme` from now on; None: no draft any more."""
+    if theme is None:
+        drafts.clear()
+        for old in (session.PATH_SUBTITLD_USER_CACHE / 'themes').glob(f'{DRAFT}-*.html'):
+            old.unlink(missing_ok=True)
+        return
+    drafts[DRAFT] = (replace(theme, id=DRAFT, path=session.PATH_SUBTITLD_USER_CACHE / 'themes' / f'{DRAFT}{EXTENSION}'),
+                     dict(settings or {}))
 
 
 def used(segments, table=None):

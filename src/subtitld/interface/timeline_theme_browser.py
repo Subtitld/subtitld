@@ -120,7 +120,7 @@ class ThemeCard(_AddonCard):
     (subtitld.cc has a newer version of an installed one). One from subtitld.cc has its `share_id`, and
     `likes` and `liked` when subtitld.cc said (liked: None signed out). A subtitle or title theme's has
     `mark` (said on the slanted label in the look's place: that it is animated) and `slots` (a title's
-    texts). `ratio`: its picture's height to its width. `act(info, action)`: 'install', 'update', 'use',
+    texts); with `editable`, a pencil ('edit'). `ratio`: its picture's height to its width. `act(info, action)`: 'install', 'update', 'use',
     'remove', 'options', 'like' (or take the like back) or 'report'."""
 
     act = Signal(dict, str)
@@ -202,7 +202,7 @@ class ThemeCard(_AddonCard):
             self.set_liked(info.get('liked'), info.get('likes'))
         footer.layout().addStretch()
         self._hover_buttons = []
-        self.update_button = self.options = self.remove = None
+        self.update_button = self.options = self.edit = self.remove = None
         if info.get('update'):
             self.update_button = self._button('addon_card_update.svg', _('theme_store.action_update'),
                                               lambda: self.act.emit(self.info, 'update'))
@@ -211,6 +211,10 @@ class ThemeCard(_AddonCard):
             self.options = self._button('theme_card_options.svg', _('theme_store.options'),
                                         lambda: self.act.emit(self.info, 'options'))
             footer.layout().addWidget(self.options, 0, Qt.AlignVCenter)
+        if info.get('editable'):
+            self.edit = self._button('theme_card_edit.svg', _('title_editor.edit_design'),
+                                     lambda: self.act.emit(self.info, 'edit'))
+            footer.layout().addWidget(self.edit, 0, Qt.AlignVCenter)
         if info.get('share_id'):
             self.report = self._button('theme_card_report.svg', _('theme_store.report'),
                                        lambda: self.act.emit(self.info, 'report'))

@@ -152,7 +152,7 @@ KEYFRAMES_BASE = 'base'
 
 
 def available():
-    """Whether this build has QtWebEngine (Haiku's has not)."""
+    """Whether this build has QtWebEngine."""
     try:
         return importlib.util.find_spec('PySide6.QtWebEngineWidgets') is not None
     except (ImportError, ValueError):

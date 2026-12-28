@@ -154,6 +154,12 @@ _styles = None
 problems = {}       # folder → why it was not loaded
 
 
+def _of_file(theme):
+    """A theme file (a modules.themes.Theme) as a subtitle style."""
+    return Style(theme.id, theme.name, theme.path.parent, theme.path.name, theme.version, theme.fields, theme.builtin,
+                 theme.animated, theme)
+
+
 def available(reload=False):
     """Every usable style by id, built-in ones first."""
     global _styles
@@ -162,8 +168,7 @@ def available(reload=False):
         _styles = {}
         problems.clear()
         for theme in themes.available('subtitle', reload=reload).values():
-            _styles[theme.id] = Style(theme.id, theme.name, theme.path.parent, theme.path.name, theme.version,
-                                      theme.fields, theme.builtin, theme.animated, theme)
+            _styles[theme.id] = _of_file(theme)
         for root, builtin in folders():
             if not root.is_dir():
                 continue
@@ -204,6 +209,9 @@ def current_id():
 def get(style_id=None):
     """The style `style_id` (the project's by default); the default style
     when there is no such style."""
+    from subtitld.modules import themes
+    if style_id in themes.drafts:           # the title editor's
+        return _of_file(themes.drafts[style_id][0])
     styles = available()
     return styles.get(style_id or current_id()) or styles[DEFAULT_STYLE]
 
@@ -257,6 +265,9 @@ def _config():
 def _saved(style_id):
     """What was set of a style's settings: the project's, where it says
     anything of the style, else the app's."""
+    from subtitld.modules import themes
+    if style_id in themes.drafts:
+        return themes.drafts[style_id][1]
     table = _project() or {}
     project = table.get('values') if isinstance(table.get('values'), dict) else {}
     if isinstance(project.get(style_id), dict):
