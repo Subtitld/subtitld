@@ -18,6 +18,7 @@ being the one shown from n / fps: `frame_of()` is what the preview and the
 add-ons both go by.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -106,15 +107,45 @@ def render_size(width, height, full=False):
     return scaled, PREVIEW_HEIGHT
 
 
-def render_key(cue, segments, fingerprint, rate=None, _seen=None, full=False):
+_pass = threading.local()
+
+
+@contextlib.contextmanager
+def one_pass():
+    """While it is open, a layer's render key is worked out once on this
+    thread, however many layers above it ask for it. A key holds the keys of
+    all the layers below, each of which holds those below it: worked out anew
+    each time, they double with every layer that overlaps (24 deep, as text
+    taken out of the picture makes them, the window froze for good). For work
+    that asks for many keys and changes no layer meanwhile; one inside
+    another shares its keys."""
+    if getattr(_pass, 'keys', None) is not None:
+        yield
+        return
+    _pass.keys = {}
+    try:
+        yield
+    finally:
+        _pass.keys = None
+
+
+def render_key(cue, segments, fingerprint, rate=None, full=False):
     """The render key of video layer `cue` among `segments` (see above);
     `full` for the video's own size."""
-    from subtitld.modules import video_layer_chain
     rate = rate or fps()
-    seen = set(_seen or ())
-    seen.add(id(cue))
-    below = [_below_entry(other, segments, fingerprint, rate, seen, full)
-             for other in cue_kinds.below(cue, segments) if id(other) not in seen]
+    with one_pass():
+        asked = (id(cue), id(segments), fingerprint, rate, bool(full))
+        held = _pass.keys.get(asked)
+        if held is None:
+            # Held with its key, so that no other object takes its id meanwhile.
+            held = _pass.keys[asked] = (_work_out_key(cue, segments, fingerprint, rate, full), cue, segments)
+        return held[0]
+
+
+def _work_out_key(cue, segments, fingerprint, rate, full):
+    from subtitld.modules import video_layer_chain
+    # Those below are on lower layers, and a mask has none: never a loop.
+    below = [_below_entry(other, segments, fingerprint, rate, full) for other in cue_kinds.below(cue, segments)]
     first, end = frame_range(cue, rate)
     what = {'v': KEY_VERSION, 'media': fingerprint or '', 'fps': round(float(rate), 3),
             'effects': video_layer_chain.key_part(cue), 'size': 'full' if full else PREVIEW_HEIGHT,
@@ -143,12 +174,12 @@ def keyframes_of(cue):
     return keyframes.kept(cue) or {}      # read, never changed
 
 
-def _below_entry(other, segments, fingerprint, rate, seen, full=False):
+def _below_entry(other, segments, fingerprint, rate, full=False):
     """A layer below as a render key takes it in: its own key, what decides
     its mask when it has one (modules.video_layer_masks: it is laid through
     it), and where it is laid when it moves (modules.video_layer_place)."""
     from subtitld.modules import video_layer_masks, video_layer_place
-    key = render_key(other, segments, fingerprint, rate, seen, full=full)
+    key = render_key(other, segments, fingerprint, rate, full=full)
     masked = video_layer_masks.signature(other, segments, fingerprint, rate, full=full)
     placed = video_layer_place.signature(other)
     if masked is None and placed is None:
@@ -164,8 +195,9 @@ def _below_entry(other, segments, fingerprint, rate, seen, full=False):
 def keys(segments, fingerprint, rate=None, full=False):
     """{id(cue): render key} of every video layer of `segments`."""
     rate = rate or fps()
-    return {id(cue): render_key(cue, segments, fingerprint, rate, full=full)
-            for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO)}
+    with one_pass():
+        return {id(cue): render_key(cue, segments, fingerprint, rate, full=full)
+                for cue in cue_kinds.of_kind(segments, cue_kinds.VIDEO)}
 
 
 def showing(segments, seconds):

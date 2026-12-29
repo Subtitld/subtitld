@@ -592,10 +592,11 @@ def _layer_renders():
         return None, set()
     segments = session.SUBTITLE.segments if session.SUBTITLE is not None else []
     used = set()
-    for cue in cue_kinds.video_layers(segments):
-        if video_layer_chain.has_effects(cue):
-            for full in (False, True):
-                used.add(video_layers.render_key(cue, segments, fingerprint, full=full))
+    with video_layers.one_pass():
+        for cue in cue_kinds.video_layers(segments):
+            if video_layer_chain.has_effects(cue):
+                for full in (False, True):
+                    used.add(video_layers.render_key(cue, segments, fingerprint, full=full))
     return store, used
 
 

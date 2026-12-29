@@ -536,6 +536,7 @@ class Job(QObject):
 
     PREPARING, EFFECT, STORING = 'preparing', 'effect', 'storing'
 
+    @video_layers.one_pass()
     def __init__(self, cue, segments, video_path, fingerprint, rate, steps, full=False, glimpse=None):
         super().__init__()
         self.cue_id = str(cue.get('id') or '')
@@ -965,6 +966,7 @@ def draft_cue(cue, region, now):
     return copied
 
 
+@video_layers.one_pass()
 def draft(cue, region, now, segments=None):
     """While a layer's selection is dragged: a glimpse of the frame at
     `now` with the selection at `region`, made under the key the layer will
@@ -1061,6 +1063,7 @@ class Automatic(QObject):
             from PySide6.QtCore import QTimer
             QTimer.singleShot(0, self.tick)
 
+    @video_layers.one_pass()
     def tick(self):
         """Stop a render whose layer changed since it started; start the next
         render the preview needs, if none is being made: a glimpse of the
@@ -1159,6 +1162,7 @@ class Automatic(QObject):
 automatic = Automatic()
 
 
+@video_layers.one_pass()
 def needs_full(segments, video_path, rate=None):
     """The video layers whose render at the video's own size an export of
     `video_path` needs and is not made: masks first, then lowest first."""

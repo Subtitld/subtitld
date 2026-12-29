@@ -39,6 +39,7 @@ from subtitld.modules import (cue_kinds, video_layer_chain, video_layer_masks, v
                               video_layers)
 
 
+@video_layers.one_pass()
 def ready_layers(segments, video_path, rate=None, full=False):
     """[{'key', 'store', 'first', 'end', 'width', 'height', 'matte', 'place'}]
     of the picture layers of `segments` whose render is made for
@@ -71,6 +72,7 @@ def ready_layers(segments, video_path, rate=None, full=False):
     return out
 
 
+@video_layers.one_pass()
 def left_out(segments, video_path, rate=None):
     """How many video layers with an effect cannot go into an export: not
     made at the video's own size, and their pile cannot be made here (an

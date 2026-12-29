@@ -285,10 +285,11 @@ def _project_renders():
     if store is None:
         return None, {}
     keys = {}
-    for cue in cue_kinds.video_layers(segments):
-        if video_layer_chain.has_effects(cue):
-            key = video_layers.render_key(cue, segments, fingerprint)
-            keys[key] = store.ready(key)
+    with video_layers.one_pass():
+        for cue in cue_kinds.video_layers(segments):
+            if video_layer_chain.has_effects(cue):
+                key = video_layers.render_key(cue, segments, fingerprint)
+                keys[key] = store.ready(key)
     return fingerprint, keys
 
 
