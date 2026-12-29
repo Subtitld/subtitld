@@ -385,7 +385,8 @@
     'text-overflow', 'border-radius', 'border-width', 'border-style', 'border-color', 'padding-left', 'padding-top', 'gap',
     'flex-direction', 'align-items', 'justify-content', 'object-fit', 'margin-left', 'margin-right', 'margin-top',
     'margin-bottom', 'z-index', 'clip-path', 'filter', 'mask-image', 'offset-path', 'offset-distance', 'offset-rotate',
-    'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-dashoffset'];
+    'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-dashoffset',
+    '-webkit-text-stroke-width', '-webkit-text-stroke-color'];
   function inspect(scale) {
     const found = {}, turns = new Map();
     const turn = el => {

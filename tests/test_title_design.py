@@ -256,6 +256,15 @@ check('then written, once', (editor.design().declared(role, 'letter-spacing'), c
 editor.undo()
 check('one undo', editor.text() == steps, True)
 settle(editor)
+control(editor, 'Outline').setValue(3)
+settle(editor)
+stroke = lambda name: editor.design().declared(role, f'-webkit-text-stroke-{name}')
+check('an outline: twice as wide under the letters, black at first',
+      (stroke('width'), stroke('color'), editor.design().declared(role, 'paint-order'), control(editor, 'Outline').value()),
+      ('6px', '#000000', 'stroke fill', 3))
+editor.undo()
+settle(editor)
+check('one undo of it', editor.text() == steps, True)
 before = at(editor, role)[0] - canvas.boxes[role]['home']['w'] / 2
 control(editor, 'X').setValue(before + 25)
 settle(editor)

@@ -844,6 +844,16 @@ class DesignPanel(EffectRows, QWidget):
             self._gradient_rows(layer, 'letters', lambda: self._color(_('units.color'), 'color', layer))
         else:
             self._color(_('units.color'), 'color', layer)
+        def outlined(value):
+            # Half of a letter's stroke is under it: what shows is the other half.
+            base = self.canvas.boxes[n]['base']
+            changes = [(n, '-webkit-text-stroke-width', theme_design.px(value * 2)), (n, 'paint-order', 'stroke fill')]
+            if not theme_design.as_px(base['-webkit-text-stroke-width']):
+                changes.append((n, '-webkit-text-stroke-color', '#000000'))
+            return changes
+        self._number(_('title_design.outline'), lambda base, _box: (theme_design.as_px(base['-webkit-text-stroke-width']) or 0) / 2,
+                     outlined, 0, 60, 0.5, layer=layer)
+        self._color(_('title_design.outline_color'), '-webkit-text-stroke-color', layer)
         self._choice(_('title_design.text_align'),
                      [('left', _('units.left')), ('center', _('units.center')), ('right', _('units.right'))],
                      lambda _design, box: {'start': 'left', 'end': 'right'}.get(box['base']['text-align'], box['base']['text-align']),

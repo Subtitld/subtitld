@@ -41,6 +41,7 @@ from subtitld.interface.translation import _
 from subtitld.modules import cue_clipboard
 from subtitld.modules import cue_kinds
 from subtitld.modules import subtitles
+from subtitld.modules import title_themes
 from subtitld.modules import config
 from subtitld.modules import session
 from subtitld.modules import utils
@@ -2482,6 +2483,47 @@ def add_title(self, position):
     session.SUBTITLE.selected = subtitles.add_title(position=position,
                                                     duration=session.CONFIG['default_new_subtitle_duration'] or 3.0)
     _added_cue(self)
+
+
+def make_title(self, cue):
+    """Turn a subtitle into a title (modules.title_themes.make_title), selected."""
+    history.history_append(session.SUBTITLE.segments)
+    title_themes.make_title(cue)
+    if not cue_kinds.shown(cue_kinds.TITLE):
+        cue_kinds.set_shown(cue_kinds.TITLE, True)
+        self.timeline_show_titles_button.setChecked(True)
+    _turned(self, cue)
+
+
+def make_subtitle(self, cue):
+    """Turn a title into a subtitle (modules.title_themes.make_subtitle), selected."""
+    history.history_append(session.SUBTITLE.segments)
+    title_themes.make_subtitle(cue)
+    _turned(self, cue)
+
+
+def _turned(self, cue):
+    session.SUBTITLE.selected = cue
+    self.timeline_widget._apply_geometry()
+    left_panel.update(self)
+    timeline.update(self)
+    self.timeline_widget.update()
+    session.set_unsaved()
+
+
+def add_turn_actions(menu, window, cue):
+    """In a cue's menu: turn a subtitle into a title, or a title into a
+    subtitle. Not one the person locked, nor one being edited by another."""
+    if cue is None or cue_kinds.kind_of(cue) not in cue_kinds.TEXT_KINDS:
+        return
+    if cue_kinds.is_subtitle(cue):
+        action = menu.addAction(_('timeline.make_title'))
+        action.setEnabled(title_themes.can_be_title(cue) and not cue.get('locked'))
+        action.triggered.connect(lambda: make_title(window, cue))
+    else:
+        action = menu.addAction(_('timeline.make_subtitle'))
+        action.setEnabled(not cue.get('locked'))
+        action.triggered.connect(lambda: make_subtitle(window, cue))
 
 
 def add_video_layer(self, position):

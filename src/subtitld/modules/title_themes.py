@@ -503,6 +503,61 @@ def export_text(title):
     return '\n'.join(line for line in lines if line)
 
 
+# What a subtitle holds that a title has no use for: its place in speech,
+# and looks a title takes from its theme instead.
+_OF_SUBTITLES = ('speaker', 'look', 'theme', 'effect', 'effect_settings', 'region', 'writing', 'direction', 'bidi',
+                 'tracking', 'forced', 'review', 'lines', 'caption_window', 'appearance')
+
+
+def can_be_title(cue):
+    """Whether make_title() can turn a cue into a title: a subtitle with
+    no dub, whose voice a title could not keep."""
+    from subtitld.modules import cue_kinds
+    return cue is not None and cue_kinds.is_subtitle(cue) and not cue.get('dubbing')
+
+
+def make_title(cue, theme_id=None, settings=None, slots=None):
+    """Turn a subtitle into a title, in place: the same words, time and
+    place on the picture, drawn by `theme_id` (the current title theme when
+    None). What only a subtitle has goes (undo brings it back)."""
+    from subtitld.modules import keyframes, markup, position
+    from subtitld.modules.segment import text_of
+    text = text_of(cue)
+    lead, body = markup.split_lead(text)
+    # Where it stands is said, even bottom centre, which a subtitle leaves
+    # out: a title that says nothing stands where its theme puts it.
+    cue['text'] = f'{{\\an{markup.alignment(lead) if lead else 2}}}' + markup.plain(body)
+    animation = keyframes.of(cue)
+    for key in _OF_SUBTITLES:
+        cue.pop(key, None)
+    cue.pop('animation', None)
+    if animation:
+        # The margins are what a title can have keys on.
+        kept = {path: keys for path, keys in animation.items() if path in position.MARGIN_PATHS.values()}
+        keyframes.store(cue, kept)
+    cue['kind'] = 'title'
+    cue['title_theme'] = theme_id or current_id()
+    cue['title_settings'] = dict(settings or {})
+    if slots:
+        cue['title_slots'] = dict(slots)
+    return cue
+
+
+def make_subtitle(cue):
+    """Turn a title into a subtitle, in place: the words of all its texts,
+    a line each, at its time and place, drawn as the project's subtitles
+    are. Its design stays behind (undo brings it back)."""
+    from subtitld.modules import markup
+    from subtitld.modules.segment import text_of
+    place = keypad(cue)
+    lead = markup.with_alignment(markup.split_lead(text_of(cue))[0], place)
+    words = markup.split_lead(export_text(cue))[1]
+    for key in ('kind', 'title_theme', 'title_settings', 'title_slots', 'title_slot_translations', 'title_transform'):
+        cue.pop(key, None)
+    cue['text'] = lead + words
+    return cue
+
+
 def as_subtitle(title):
     """A title as a format of subtitles can carry it (TTML): its text and
     its other text slots' at its place ({\\anN}), in its export look's

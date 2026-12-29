@@ -4688,6 +4688,9 @@ class Timeline(QWidget):
         paste = menu.addAction(_('timeline.paste_here'))
         paste.setEnabled(playercontrols.copied_cue() is not None)
         paste.triggered.connect(lambda: playercontrols.paste_cue(window, position))
+        if under and cue_kinds.kind_of(under) in cue_kinds.TEXT_KINDS:
+            menu.addSeparator()
+            playercontrols.add_turn_actions(menu, window, under)
         if motion_tracking.trackable(under):
             # Following something in the picture (interface.motion_tracking).
             menu.addSeparator()

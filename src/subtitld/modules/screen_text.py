@@ -141,7 +141,10 @@ READ_HEIGHT = (48, 120)
 RETRY_BELOW = 0.6
 
 DEFAULT_OPTIONS = {'min_duration': 0.3, 'min_confidence': 0.4, 'follow_motion': True, 'fades': False,
-                   'places_only': False, 'remove': ''}
+                   'places_only': False, 'remove': '',
+                   # Titles told from subtitles, for the review to show, and
+                   # their look copied (modules.screen_titles).
+                   'titles': False, 'copy_look': True}
 # Around the text a removal layer takes out, a share of the text's height
 # each side: its outline, its shadow, a little of its box.
 REMOVE_PAD = 0.35
@@ -1441,7 +1444,10 @@ class ScanJob(QObject):
     def _on_finished(self, texts, confidences):
         if self._stage == 'reading':
             for line, text, confidence in zip(self._lines, texts, confidences):
-                self._texts[line.number], self._confidences[line.number] = _clean_text(text), float(confidence)
+                text = _clean_text(text)
+                # Nothing read is not sure, whatever is said of it: PP-OCRv5
+                # says nothing, which is taken as certain.
+                self._texts[line.number], self._confidences[line.number] = text, float(confidence) if text else 0.0
             self._retry = [line for line in self._lines
                            if not self._texts[line.number] or self._confidences[line.number] < RETRY_BELOW]
             if not self._retry:
@@ -1475,6 +1481,10 @@ class ScanJob(QObject):
                 'detector': getattr(self._scan, 'detector', ''), 'frames': getattr(self._scan, 'frames_read', 0),
                 'looked_at': getattr(self._scan, 'looked_at', 0), 'texts': dict(self._texts),
                 'confidences': dict(self._confidences)}
+        if self._options['titles'] and self._scan is not None:
+            from subtitld.modules import screen_titles
+            info['found'] = screen_titles.sort_out(self._scan, self._texts, self._confidences, self._options)
+            info['size'], info['rate'] = self._scan.size, self._scan.rate
         self._cleanup()
         self.progress.emit(1.0, '')
         self.finished.emit(made, info)

@@ -304,7 +304,8 @@ class subtitles_panel_qlistwidget(QListView):
         widget.setModel(widget.model)
         widget.setItemDelegate(widget.delegate)
         widget.clicked.connect(lambda index: widget.item_selected(index))
-        # Right-click: the subtitle's Review menu (interface.review_marks).
+        # Right-click: a subtitle made a title or a title a subtitle, and the
+        # subtitle's Review menu (interface.review_marks).
         widget.setContextMenuPolicy(Qt.CustomContextMenu)
         widget.customContextMenuRequested.connect(lambda point: widget.review_menu(point))
 
@@ -313,10 +314,14 @@ class subtitles_panel_qlistwidget(QListView):
         if not index.isValid():
             return
         cue = session.SUBTITLE.segments[index.row()]
-        if not review_marks.is_reviewed(cue):
+        if cue_kinds.kind_of(cue) not in cue_kinds.TEXT_KINDS:
             return
+        from subtitld.interface import playercontrols
         menu = QMenu(widget)
-        review_marks.add_menu(menu, widget.window(), cue)
+        playercontrols.add_turn_actions(menu, widget.window(), cue)
+        if review_marks.is_reviewed(cue):
+            menu.addSeparator()
+            review_marks.add_menu(menu, widget.window(), cue)
         menu.exec(widget.viewport().mapToGlobal(point))
 
     def resizeEvent(widget, event):

@@ -10,6 +10,12 @@ if '--subtitle-render-worker' in sys.argv[1:]:
     from subtitld.interface import subtitle_render_worker
     sys.exit(subtitle_render_worker.main())
 
+# The looks of a video's titles are measured and copied by this program too, a
+# few processes of it (modules.title_from_look).
+if '--title-look-worker' in sys.argv[1:]:
+    from subtitld.modules import title_from_look
+    sys.exit(title_from_look.main())
+
 # A package's check of itself: does its Qt show these videos' picture?
 # (modules/video_check). Nothing else of Subtitld is loaded either.
 if sys.argv[1:2] == ['--video-check']:

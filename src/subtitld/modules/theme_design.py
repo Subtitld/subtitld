@@ -45,14 +45,15 @@ SHORTHANDS = {
     'border-width': ('border',), 'border-style': ('border',), 'border-color': ('border',),
     'font-family': ('font',), 'font-size': ('font',), 'font-weight': ('font',), 'line-height': ('font',),
     'font-style': ('font',), 'overflow': (), 'gap': (), 'background-image': ('background',), 'mask-image': ('mask',),
-    'mask-size': ('mask',), 'offset-path': ('offset',), 'offset-rotate': ('offset',)}
+    'mask-size': ('mask',), 'offset-path': ('offset',), 'offset-rotate': ('offset',),
+    '-webkit-text-stroke-width': ('-webkit-text-stroke',), '-webkit-text-stroke-color': ('-webkit-text-stroke',)}
 # What "let people change this" can make a setting of: the field's type, and its limits.
 BINDABLE = {
     'color': ('color', {}), 'background-color': ('color', {}), 'border-color': ('color', {}), 'font-family': ('font', {}),
     'font-size': ('int', {'min': 4, 'max': 400, 'unit': 'px'}), 'border-radius': ('int', {'min': 0, 'max': 540, 'unit': 'px'}),
     'border-width': ('int', {'min': 0, 'max': 100, 'unit': 'px'}), 'gap': ('int', {'min': 0, 'max': 400, 'unit': 'px'}),
     'opacity': ('number', {'min': 0, 'max': 1, 'step': 0.05}), 'fill': ('color', {}), 'stroke': ('color', {}),
-    'stroke-width': ('int', {'min': 0, 'max': 200, 'unit': 'px'})}
+    'stroke-width': ('int', {'min': 0, 'max': 200, 'unit': 'px'}), '-webkit-text-stroke-color': ('color', {})}
 _KEY = re.compile(r'[^a-z0-9]+')
 
 

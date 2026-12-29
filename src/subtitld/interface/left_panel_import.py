@@ -11,6 +11,8 @@ from subtitld.interface import utils
 from subtitld.interface import spelling_highlighter
 from subtitld.modules import clone_ref
 from subtitld.modules import cue_kinds
+from subtitld.modules import history
+from subtitld.modules import screen_titles
 from subtitld.modules import closed_captions
 from subtitld.modules import session
 from subtitld.modules import file_io
@@ -721,6 +723,16 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget.places_check = QCheckBox()
         widget.places_check.setChecked(bool(held['places_only']))
         widget.places_check.toggled.connect(lambda on: widget._remember('places_only', on))
+        # Titles told apart, shown for review before anything is added, and
+        # their look copied (interface.screen_text_review).
+        widget.titles_check = QCheckBox()
+        widget.titles_check.setChecked(bool(held['titles']))
+        widget.titles_check.toggled.connect(lambda on: widget._remember('titles', on))
+        widget.titles_check.toggled.connect(lambda on: widget.copy_look_check.setVisible(on))
+        widget.copy_look_check = QCheckBox()
+        widget.copy_look_check.setChecked(bool(held['copy_look']))
+        widget.copy_look_check.toggled.connect(lambda on: widget._remember('copy_look', on))
+        widget.copy_look_check.setVisible(bool(held['titles']))
         # Take the text out of the picture too: a removal add-on's effect
         # (one that works on a selection) on a video layer over each cue.
         widget.remove_combobox = utils.LabeledComboBox()
@@ -729,6 +741,7 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget.engine_combo.activated.connect(widget._say_engine)
         for number, field in enumerate((widget.engine_combo, widget.min_duration_spin, widget.min_confidence_spin,
                                         widget.follow_check, widget.fades_check, widget.places_check,
+                                        widget.titles_check, widget.copy_look_check,
                                         widget.remove_combobox), 1):
             widget.layout().insertWidget(number, field)
         widget.translate()
@@ -782,6 +795,9 @@ class _ScreenTextPanel(_GenericASRPanel):
     def can_start(widget):
         """Whether there is a video to scan; when there is none, say so,
         before anything is cleared for the run."""
+        # The subtitles a run over the whole video clears, to be put back
+        # when the review adds none.
+        widget._before = [cue for cue in session.SUBTITLE.segments if cue_kinds.is_subtitle(cue)]
         if (session.VIDEO or {}).get('filepath'):
             return True
         dialog = utils.SimpleDialog(widget, title=_('import_panel.screen_text_no_video_title'))
@@ -815,7 +831,7 @@ class _ScreenTextPanel(_GenericASRPanel):
         if scope_range is not None:
             first, last = scope_range
             segments = [segment for segment in segments if first - 1e-6 <= float(segment['start']) < last]
-        if not segments:
+        if not segments and not (widget._reviews() and widget.provider.last_info.get('found')):
             dialog = utils.SimpleDialog(widget, title=_('import_panel.screen_text_none_title'))
             label = QLabel(_('import_panel.screen_text_none'))
             label.setWordWrap(True)
@@ -824,10 +840,82 @@ class _ScreenTextPanel(_GenericASRPanel):
             dialog.exec()
             widget.transcript_finished.emit()
             return
+        found = widget.provider.last_info.get('found') if widget._reviews() else None
+        if found:
+            widget._review(found, scope_range)
+            return
         layers = [segment for segment in segments if cue_kinds.kind_of(segment) == cue_kinds.VIDEO]
         _GenericASRPanel._on_finished(widget, [segment for segment in segments if segment not in layers])
         if layers:
             widget._add_removal_layers(layers)
+
+    def _reviews(widget):
+        """Whether what is found is shown to be put right first: when titles
+        are made, but for a run into one subtitle, whose text it is."""
+        return widget._options()['titles'] and getattr(widget, '_scope_target', None) is None
+
+    def _review(widget, found, scope_range):
+        """Show what was found, and add what is kept of it."""
+        from subtitld.interface import screen_text_review
+        if scope_range is not None:
+            first, last = scope_range
+            found = [one for one in found if first - 1e-6 <= float(one.cue['start']) < last]
+        info, options = widget.provider.last_info, widget._options()
+        screen_titles.leave_what_is_there(found, session.SUBTITLE.segments)
+        dialog = screen_text_review.ScreenTextReview(
+            widget.window(), found, session.VIDEO.get('filepath'), info['size'], info['rate'],
+            copy_look=bool(options['copy_look']), no_removal=not options.get('remove') or not widget._removal_effects())
+        kept = dialog.kept() if dialog.exec() == screen_text_review.ScreenTextReview.Accepted else []
+        dialog.deleteLater()
+        widget.provider.last_info = {}               # the lines' pictures with it
+        subtitles_kept = [one for kind, one in kept if kind == screen_titles.SUBTITLE]
+        titles_kept = [one for kind, one in kept if kind == screen_titles.TITLE]
+        if kept:
+            history.history_append(session.SUBTITLE.segments)
+        if not subtitles_kept and scope_range is None:
+            # No subtitle to put in the place of those there were.
+            there = {id(cue) for cue in session.SUBTITLE.segments}
+            back = [cue for cue in getattr(widget, '_before', []) if id(cue) not in there]
+            if back:
+                session.SUBTITLE.segments = sorted(list(session.SUBTITLE.segments) + back,
+                                                   key=lambda cue: float(cue.get('start', 0.0)))
+        if titles_kept:
+            widget._add_titles(titles_kept)
+        layers = [one.layer for one in subtitles_kept + titles_kept if one.layer is not None]
+        _GenericASRPanel._on_finished(widget, [one.cue for one in subtitles_kept])
+        if layers:
+            widget._add_removal_layers(layers)
+        widget._show_again()
+
+    def _add_titles(widget, titles):
+        """The titles kept (screen_titles.Found) added to the project, those
+        that look the same sharing one design."""
+        from subtitld.modules import cue_ids, title_themes
+        designs, made = {}, []
+        for one in titles:
+            if one.look:
+                from subtitld.modules import title_from_look
+                theme_id, slots = title_from_look.shared(one.look, designs)
+                made.append(title_themes.make_title(one.cue, theme_id, slots=slots))
+                made[-1]['text'] = one.look['text']
+                made[-1].pop('position', None)       # the design places its letters itself
+            else:
+                made.append(title_themes.make_title(one.cue))
+        session.SUBTITLE.segments = sorted(list(session.SUBTITLE.segments) + made,
+                                           key=lambda cue: float(cue.get('start', 0.0)))
+        cue_ids.ensure_ids(session.SUBTITLE.segments)
+        if not cue_kinds.shown(cue_kinds.TITLE):
+            cue_kinds.set_shown(cue_kinds.TITLE, True)
+            button = getattr(widget.window(), 'timeline_show_titles_button', None)
+            if button is not None:
+                button.setChecked(True)
+        session.set_unsaved()
+
+    def _show_again(widget):
+        window = widget.window()
+        if hasattr(window, 'timeline_widget'):
+            window.timeline_widget._apply_geometry()
+            window.timeline_widget.update()
 
     def _add_removal_layers(widget, layers):
         """The layers that take the text out added to the project, each on
@@ -870,6 +958,10 @@ class _ScreenTextPanel(_GenericASRPanel):
         widget.fades_check.setToolTip(_('import_panel.screen_text_fades_tip'))
         widget.places_check.setText(_('import_panel.screen_text_places_only'))
         widget.places_check.setToolTip(_('import_panel.screen_text_places_only_tip'))
+        widget.titles_check.setText(_('import_panel.screen_text_titles'))
+        widget.titles_check.setToolTip(_('import_panel.screen_text_titles_tip'))
+        widget.copy_look_check.setText(_('import_panel.screen_text_copy_look'))
+        widget.copy_look_check.setToolTip(_('import_panel.screen_text_copy_look_tip'))
         widget.remove_combobox.setLabel(_('import_panel.screen_text_remove'))
         widget.remove_combobox.setToolTip(_('import_panel.screen_text_remove_tip'))
         widget._fill_remove()
