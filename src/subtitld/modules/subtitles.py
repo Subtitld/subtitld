@@ -34,7 +34,7 @@ def add_subtitle(position=0.0, duration=3.0, text='', from_last_subtitle=False, 
     if record:
         history.history_append(session.SUBTITLE.segments)
 
-    # Among the cues of its lane: its kind's, a video layer's layer's.
+    # Among the cues of its lane: its kind's, a video layer's layer's, a title's track's.
     segments = lane_segments(kind_fields or {})
     subt = [item['start'] for item in segments]
     index = bisect(subt, position)
@@ -138,7 +138,7 @@ def _kind_fields(cue):
     if cue_kinds.kind_of(cue) == cue_kinds.VIDEO:
         from subtitld.modules import video_layer_chain
         fields['effects'] = video_layer_chain.copied(cue)
-    for key in ('title_settings', 'title_transform', 'region', 'mask'):
+    for key in ('title_settings', 'title_transform', 'offset', 'region', 'mask'):
         if isinstance(cue.get(key), dict):
             fields[key] = dict(cue[key])
     if isinstance(cue.get('mask_points'), list):
@@ -342,10 +342,10 @@ def lane_segments(subtitle, lane=None):
     """The cues on the same lane as `subtitle`, in order: those of its kind
     (modules.cue_kinds), and for a subtitle, those `lane` puts with it
     (the timeline's speaker tracks; without it every subtitle shares one).
-    A video layer's lane is its layer's."""
+    A video layer's lane is its layer's, a title's its track's."""
     kind = cue_kinds.kind_of(subtitle)
     segments = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
-    if kind == cue_kinds.VIDEO:
+    if kind in (cue_kinds.VIDEO, cue_kinds.TITLE):
         layer = cue_kinds.layer_of(subtitle)
         return [item for item in segments if cue_kinds.layer_of(item) == layer]
     if lane is None or kind != cue_kinds.SUBTITLE:
@@ -702,8 +702,12 @@ def add_video_layer(position=0.0, duration=3.0, layer=1, text=''):
 
 def add_title(position=0.0, duration=3.0, text=''):
     """A title from `position`, drawn by the current title theme
-    (modules.title_themes), among the titles as a subtitle is among
-    subtitles."""
+    (modules.title_themes), on a track above any title it would be over
+    (cue_kinds.layer_for_new)."""
     fields = cue_kinds.new_title(position, position + duration)
+    layer = cue_kinds.layer_for_new(session.SUBTITLE.segments, position, position + duration, cue_kinds.TITLE)
+    if layer > 1:
+        fields['layer'] = layer
     return add_subtitle(position=position, duration=duration, text=text,
-                        kind_fields={key: fields[key] for key in ('kind', 'title_theme', 'title_settings')})
+                        kind_fields={key: fields[key] for key in ('kind', 'title_theme', 'title_settings', 'layer')
+                                     if key in fields})

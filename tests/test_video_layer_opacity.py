@@ -53,9 +53,9 @@ def alpha(image, x, y):
 
 print('the value')
 found = keyframes.registered(place.OPACITY)
-check('one path for subtitles and video elements, a number 0 to 1',
+check('one path for subtitles, titles and video elements, a number 0 to 1',
       (place.OPACITY, set(found.cues), found.type, found.clamp, found.default),
-      ('opacity', {'subtitle', 'video'}, 'number', (0.0, 1.0), 1.0))
+      ('opacity', {'subtitle', 'title', 'video'}, 'number', (0.0, 1.0), 1.0))
 check('a video element may animate it',
       place.OPACITY in [found.path for found in keyframes.properties(cue_kinds.VIDEO)], True)
 check('a subtitle still may', place.OPACITY in [found.path for found in keyframes.properties('subtitle')], True)

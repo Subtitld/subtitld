@@ -100,7 +100,8 @@ def concat_list(pictures, size, duration, folder):
     for their times, and the concat list that holds each for its time:
     its path. Those that overlap share the frames they overlap in, a later
     one over an earlier one, and titles (modules.cue_kinds: a picture with
-    'title') under the subtitles. A picture alone on the frame and as big
+    'title', and its track's number as 'layer') under the subtitles, by
+    track. A picture alone on the frame and as big
     as it is that frame: its own file, not written again."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
@@ -112,7 +113,7 @@ def concat_list(pictures, size, duration, folder):
     shown = []
     for title in (True, False):
         for picture in sorted((p for p in pictures if bool(p.get('title')) == title),
-                              key=lambda p: p.get('cue_start', p['start'])):
+                              key=lambda p: (p.get('layer', 1), p.get('cue_start', p['start']))):
             # To the microsecond, FFmpeg's: two that meet meet at one time.
             start, end = max(0.0, round(float(picture['start']), 6)), min(float(duration), round(float(picture['end']), 6))
             if end <= start:

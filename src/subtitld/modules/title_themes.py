@@ -43,6 +43,8 @@ on top of what the theme draws ('title_transform', TRANSFORM_FIELDS): moved
 by a share of the picture's width and height (down for y), turned clockwise
 about its middle (a theme laid over the whole picture, about the picture's),
 and sized. It is kept switched off with its numbers until switched on again.
+How opaque it is and how far it is moved are also set as a subtitle's are
+(modules.appearance), and may have keys.
 
 Themes come from theme files of the title kind (modules.themes: Plain is
 one), then from folders in Subtitld itself (subtitld/title_themes) and the
@@ -520,7 +522,7 @@ def make_title(cue, theme_id=None, settings=None, slots=None):
     """Turn a subtitle into a title, in place: the same words, time and
     place on the picture, drawn by `theme_id` (the current title theme when
     None). What only a subtitle has goes (undo brings it back)."""
-    from subtitld.modules import keyframes, markup, position
+    from subtitld.modules import appearance, keyframes, markup, position
     from subtitld.modules.segment import text_of
     text = text_of(cue)
     lead, body = markup.split_lead(text)
@@ -531,9 +533,11 @@ def make_title(cue, theme_id=None, settings=None, slots=None):
     for key in _OF_SUBTITLES:
         cue.pop(key, None)
     cue.pop('animation', None)
+    cue.pop(appearance.SCALE, None)
     if animation:
-        # The margins are what a title can have keys on.
-        kept = {path: keys for path, keys in animation.items() if path in position.MARGIN_PATHS.values()}
+        # The margins, the offset and the opacity are what a title can have keys on.
+        can = (*position.MARGIN_PATHS.values(), appearance.X, appearance.Y, appearance.OPACITY)
+        kept = {path: keys for path, keys in animation.items() if path in can}
         keyframes.store(cue, kept)
     cue['kind'] = 'title'
     cue['title_theme'] = theme_id or current_id()
@@ -552,7 +556,8 @@ def make_subtitle(cue):
     place = keypad(cue)
     lead = markup.with_alignment(markup.split_lead(text_of(cue))[0], place)
     words = markup.split_lead(export_text(cue))[1]
-    for key in ('kind', 'title_theme', 'title_settings', 'title_slots', 'title_slot_translations', 'title_transform'):
+    for key in ('kind', 'title_theme', 'title_settings', 'title_slots', 'title_slot_translations', 'title_transform',
+                'layer'):
         cue.pop(key, None)
     cue['text'] = lead + words
     return cue
@@ -577,7 +582,7 @@ def as_subtitle(title):
     if settings.get('italic'):
         body = f'<i>{body}</i>'
     copy = {key: value for key, value in title.items()
-            if key not in ('kind', 'title_theme', 'title_settings', 'title_transform', 'title_slots',
+            if key not in ('kind', 'layer', 'title_theme', 'title_settings', 'title_transform', 'title_slots',
                            'title_slot_translations')}
     copy['text'] = (lead or f'{{\\an{PLACEMENTS.get(settings.get("placement"), 5)}}}') + body
     look = {}

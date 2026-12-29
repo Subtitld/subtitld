@@ -684,6 +684,10 @@ def set_unsaved(value=True):
     UNSAVED = value
     if value:
         AUTOSAVE_BACKUP_DIRTY = True
+        if SUBTITLE is not None:
+            # Whatever changed, no title is left over another on its track.
+            from subtitld.modules import cue_kinds
+            cue_kinds.settle_titles(SUBTITLE.segments, moved=SUBTITLE.selected)
     capture_changes()
     if old_value != value:
         for callback in _unsaved_change_callbacks:

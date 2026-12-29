@@ -890,7 +890,7 @@ class _ScreenTextPanel(_GenericASRPanel):
     def _add_titles(widget, titles):
         """The titles kept (screen_titles.Found) added to the project, those
         that look the same sharing one design."""
-        from subtitld.modules import cue_ids, title_themes
+        from subtitld.modules import cue_ids, screen_text, title_themes
         designs, made = {}, []
         for one in titles:
             if one.look:
@@ -901,6 +901,8 @@ class _ScreenTextPanel(_GenericASRPanel):
                 made[-1].pop('position', None)       # the design places its letters itself
             else:
                 made.append(title_themes.make_title(one.cue))
+        # Those on screen at once, each on a track of its own.
+        screen_text.stacked(made, session.SUBTITLE.segments, cue_kinds.TITLE)
         session.SUBTITLE.segments = sorted(list(session.SUBTITLE.segments) + made,
                                            key=lambda cue: float(cue.get('start', 0.0)))
         cue_ids.ensure_ids(session.SUBTITLE.segments)

@@ -291,7 +291,7 @@ class PlayerWidget(QWidget):
                     painter.setRenderHint(QPainter.SmoothPixmapTransform)
                     # The titles showing, each as its theme draws it, under
                     # the subtitles (modules.cue_kinds).
-                    titles = [item for item in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE)
+                    titles = [item for item in cue_kinds.titles(session.SUBTITLE.segments)
                               if item['start'] <= at < item['end']]
                     for area, image in renderer.layers(titles, at, moving=moving, rate=playing):
                         painter.drawImage(QRectF(video_rect.x() + area.x() * video_rect.width(),

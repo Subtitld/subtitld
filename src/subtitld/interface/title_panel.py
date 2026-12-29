@@ -9,11 +9,13 @@ the title themes' cards (interface/html_theme_browser.py). In the
 dialog each of the theme's fields gets the control its type asks for
 (subtitle_style_panel.field_control); a bool other fields are
 `visible_if` is a group that can be switched off, those fields inside it.
-Then, for any theme, the title's margins from the edge it is placed at, as
-a subtitle's position menu has them (modules.position): numbers in percent
-of the picture, read and set at the playhead, each with a key button so it
-can move (modules.keyframes). Last, a group switched off at first that
-moves, turns and sizes the title as a whole (title_themes.TRANSFORM_FIELDS). A change is
+Then, for any theme, the title's margins from the edge it is placed at, how
+far it is moved from there across and down, and how opaque it is, as a
+subtitle's position menu has them (modules.position, modules.appearance):
+numbers in percent, read and set at the playhead, each with a key button so
+it can move (modules.keyframes). Last, a group switched off at first that
+turns and sizes the title as a whole (title_themes.TRANSFORM_FIELDS; it moves
+it too, for a title made when that was where a title was moved). A change is
 the title's own: what it sets apart from the theme's defaults; Reset
 takes them all back to the theme's, and the title where its theme puts it.
 
@@ -30,11 +32,15 @@ from subtitld.interface import keyframe_widgets, theme, utils
 from subtitld.interface.editor_selector import EditorSelector
 from subtitld.interface.subtitle_style_panel import _text, field_control
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, position, session, themes, title_themes
+from subtitld.modules import appearance, history, keyframes, position, session, themes, title_themes
 
 COLUMNS = 2
 # The margins' rows: the spin box's key, the axis (modules.position).
 MARGIN_AXES = {'horizontal': 'h', 'vertical': 'v'}
+# The rows of how it is drawn: the property (modules.appearance), what one of
+# the row's units is of it, and the row's limits.
+DRAWN = {'x': (appearance.X, 1.0, appearance.OFFSET_RANGE), 'y': (appearance.Y, 1.0, appearance.OFFSET_RANGE),
+         'opacity': (appearance.OPACITY, 100.0, (0, 100))}
 
 
 def theme_name(theme):
@@ -145,11 +151,12 @@ class TitleSettingsDialog(utils.SimpleDialog):
         grid.setColumnStretch(COLUMNS, 1)
         return group
 
-    # --- margins, as a subtitle's (modules.position) ------------------------
+    # --- place and opacity, as a subtitle's (modules.position, modules.appearance)
     def _margins_group(self):
-        """The title's margins from the edge it is placed at, at the
-        playhead, each with its key button."""
-        group = QGroupBox(_('title_panel.margins'))
+        """The title's margins from the edge it is placed at, how far it is
+        moved from there and how opaque it is, at the playhead, each with
+        its key button."""
+        group = QGroupBox(_('title_panel.place'))
         group.setObjectName('title_margins_group')
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -157,20 +164,25 @@ class TitleSettingsDialog(utils.SimpleDialog):
         grid.setVerticalSpacing(10)
         group.setLayout(grid)
         self.margin_spins, self.margin_keys = {}, {}
-        for row, key in enumerate(MARGIN_AXES):
+        for row, key in enumerate((*MARGIN_AXES, *DRAWN)):
             label = QLabel(_(f'formatting.position_{key}'))
             spin = QDoubleSpinBox()
             spin.setObjectName(f'title_margin_{key}')
             spin.setDecimals(1)
-            spin.setSingleStep(0.5)
+            spin.setSingleStep(5 if key == 'opacity' else 0.5)
+            if key in DRAWN:
+                spin.setRange(*DRAWN[key][2])
             spin.setSuffix(' %')
             spin.setKeyboardTracking(False)
             spin.setCorrectionMode(QAbstractSpinBox.CorrectToNearestValue)
             spin.setToolTip(_(f'formatting.position_{key}_tip'))
             spin.valueChanged.connect(lambda _value=0, k=key: self._set_margin(k))
             label.setBuddy(spin)
-            button = keyframe_widgets.KeyframeButton(position.MARGIN_PATHS[MARGIN_AXES[key]], lambda: self.title,
-                                                     value=lambda k=key: self._margin_now(k))
+            if key in DRAWN:
+                button = keyframe_widgets.KeyframeButton(DRAWN[key][0], lambda: self.title)
+            else:
+                button = keyframe_widgets.KeyframeButton(position.MARGIN_PATHS[MARGIN_AXES[key]], lambda: self.title,
+                                                         value=lambda k=key: self._margin_now(k))
             button.changed.connect(self._margin_keys_changed)
             grid.addWidget(label, row, 0)
             grid.addWidget(spin, row, 1)
@@ -213,16 +225,28 @@ class TitleSettingsDialog(utils.SimpleDialog):
             spin.setRange(-50, 50) if centred else spin.setRange(0, 100)
             spin.setValue(value)
             spin.blockSignals(False)
+        for key, (path, unit, _limits) in DRAWN.items():
+            spin = self.margin_spins[key]
+            spin.blockSignals(True)
+            spin.setValue(keyframes.value_at(self.title, path, self._into()) * unit)
+            spin.blockSignals(False)
         for button in self.margin_keys.values():
             button.refresh()
 
     def _set_margin(self, key):
-        """A margin typed: at the playhead, a key there for one that moves."""
+        """A number typed: at the playhead, a key there for one that moves."""
         history.history_append()
-        into = self._into()
-        place = position.at(self.title, into)
-        place = place._replace(**{MARGIN_AXES[key]: position.percent(self.margin_spins[key].value())})
-        position.set_margins(self.title, place, into)
+        into, value = self._into(), self.margin_spins[key].value()
+        if key in DRAWN:
+            path, unit, _limits = DRAWN[key]
+            if keyframes.animates(self.title, path):
+                keyframes.edit_value(self.title, path, into, value / unit)
+            else:
+                appearance.store(self.title, path, value / unit)
+        else:
+            place = position.at(self.title, into)
+            place = place._replace(**{MARGIN_AXES[key]: position.percent(value)})
+            position.set_margins(self.title, place, into)
         self.margin_keys[key].refresh()
         self.changed.emit()
 
@@ -236,8 +260,15 @@ class TitleSettingsDialog(utils.SimpleDialog):
         position.store(self.title, position.of(self.title)._replace(h='', v=''))
         position.drop_margin_keys(self.title)
 
+    def _drop_drawn(self):
+        """The title not moved and fully opaque, and their keys gone."""
+        for path, _unit, _limits in DRAWN.values():
+            appearance.store(self.title, path, 1.0 if path == appearance.OPACITY else 0.0)
+        appearance.drop_keys(self.title)
+
     def _transform_group(self):
-        """The title moved, turned and sized as a whole, whatever its theme."""
+        """The title turned and sized as a whole, whatever its theme; moved
+        too, where it is by these numbers already."""
         values = title_themes.transform_values(self.title)
         group = QGroupBox(_('title_panel.transform'))
         group.setObjectName('title_transform_group')
@@ -249,7 +280,9 @@ class TitleSettingsDialog(utils.SimpleDialog):
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(10)
         group.setLayout(grid)
-        for number, field in enumerate(title_themes.TRANSFORM_FIELDS):
+        shown = [field for field in title_themes.TRANSFORM_FIELDS
+                 if field['key'] not in ('x', 'y') or values[field['key']] != field['default']]
+        for number, field in enumerate(shown):
             column, _control = field_control(field, values[field['key']], _(f'title_panel.transform_{field["key"]}'),
                                              lambda option: str(option), self._set_transform, self)
             grid.addLayout(column, number // COLUMNS, number % COLUMNS, Qt.AlignLeft | Qt.AlignTop)
@@ -281,11 +314,12 @@ class TitleSettingsDialog(utils.SimpleDialog):
     def reset(self):
         placed = position.of(self.title)
         if self.title.get('title_settings') or self.title.get('title_transform') or placed.h or placed.v \
-                or position.moves(self.title):
+                or position.moves(self.title) or appearance.drawn(self.title) or appearance.animates(self.title):
             history.history_append()
             self.title['title_settings'] = {}
             self.title.pop('title_transform', None)
             self._drop_margins()
+            self._drop_drawn()
             self.build()
             self.changed.emit()
 

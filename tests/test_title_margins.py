@@ -45,7 +45,7 @@ check('its own place wins', title_themes.keypad(dict(title, text='{\\an8}Lisbon'
 print('the dialog')
 dialog = title_panel.TitleSettingsDialog(title)
 spins, keys = dialog.margin_spins, dialog.margin_keys
-check('both margins shown', sorted(spins), ['horizontal', 'vertical'])
+check('both margins shown, and how it is moved and faded', sorted(spins), ['horizontal', 'opacity', 'vertical', 'x', 'y'])
 check('centred: either way from the middle', (spins['vertical'].minimum(), spins['vertical'].maximum()), (-50.0, 50.0))
 spins['vertical'].setValue(12.0)
 check('a margin typed is the title\'s', position.of(title).v, '12%')

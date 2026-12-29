@@ -126,6 +126,7 @@ SUBTITLDCC_TITLE_THEME = 'subtitldcc:title-theme'
 SUBTITLDCC_TITLE_SETTINGS = 'subtitldcc:title-settings'
 SUBTITLDCC_TITLE_TRANSFORM = 'subtitldcc:title-transform'
 SUBTITLDCC_TITLE_SLOTS = 'subtitldcc:title-slots'
+SUBTITLDCC_TITLE_LAYER = 'subtitldcc:title-layer'
 SUBTITLDCC_TITLE_SLOT_TRANSLATIONS = 'subtitldcc:title-slot-translations'
 SUBTITLDCC_MARK_CATEGORIES = 'mark-categories'
 # Video layers (modules.cue_kinds) change the picture and have no text, so
@@ -661,6 +662,8 @@ class USFReader():
 
         if self.video_layers:
             subtitles_list = sorted(subtitles_list + self.video_layers, key=lambda sub: sub['start'])
+        # Titles of a file made before they had tracks may be over one another.
+        cue_kinds.settle_titles(subtitles_list)
         return subtitles_list
 
     def _block_language(self, block):
@@ -723,6 +726,9 @@ class USFReader():
         elif kind == cue_kinds.TITLE:
             subtitle['kind'] = kind
             subtitle['title_theme'] = element.attrs.get(SUBTITLDCC_TITLE_THEME) or ''
+            # Its track in the timeline, when it is above the first.
+            if cue_kinds.layer_number(element.attrs.get(SUBTITLDCC_TITLE_LAYER)) > 1:
+                subtitle['layer'] = cue_kinds.layer_number(element.attrs.get(SUBTITLDCC_TITLE_LAYER))
             try:
                 settings = json.loads(element.attrs.get(SUBTITLDCC_TITLE_SETTINGS) or '{}')
             except ValueError:
@@ -1216,6 +1222,8 @@ class USFWriter():
         elif text_override is None and kind == cue_kinds.TITLE:
             if subtitle.get('title_theme'):
                 new_sub[SUBTITLDCC_TITLE_THEME] = subtitle['title_theme']
+            if cue_kinds.layer_of(subtitle) > 1:
+                new_sub[SUBTITLDCC_TITLE_LAYER] = str(cue_kinds.layer_of(subtitle))
             if subtitle.get('title_settings'):
                 new_sub[SUBTITLDCC_TITLE_SETTINGS] = json.dumps(subtitle['title_settings'], separators=(',', ':'),
                                                                 sort_keys=True)

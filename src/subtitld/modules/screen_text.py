@@ -1278,13 +1278,14 @@ def removal_of(lines, cue, size, rate, effect_id):
     return layer
 
 
-def stacked(layers, segments=()):
+def stacked(layers, segments=(), kind='video'):
     """`layers` each put on the lowest layer number where neither another of
     them nor a video layer of `segments` is at the same time (video layers
-    on one layer never overlap)."""
+    on one layer never overlap). Titles, with their `kind`, on their tracks
+    the same way."""
     from subtitld.modules import cue_kinds
     taken = {}
-    for other in cue_kinds.of_kind(list(segments), cue_kinds.VIDEO):
+    for other in cue_kinds.of_kind(list(segments), kind):
         taken.setdefault(cue_kinds.layer_of(other), []).append((float(other['start']), float(other['end'])))
     for layer in sorted(layers, key=lambda cue: cue['start']):
         number = 1

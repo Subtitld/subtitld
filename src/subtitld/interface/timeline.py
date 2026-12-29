@@ -1535,7 +1535,9 @@ class Timeline(QWidget):
             if cue_kinds.MARK not in hidden_kinds and look.box(timeline_style.MARK)['start_line'] == 'across':
                 widget._paint_mark_lines(painter, ordered_segments, visible_start_sec, visible_end_sec)
             if cue_kinds.VIDEO not in hidden_kinds:
-                widget._paint_video_lanes(painter, scroll_position, visible_right)
+                widget._paint_layer_lanes(painter, timeline_style.VIDEO, widget.video_lanes, scroll_position, visible_right)
+            if cue_kinds.TITLE not in hidden_kinds and len(widget.title_lanes) > 1:
+                widget._paint_layer_lanes(painter, timeline_style.TITLE, widget.title_lanes, scroll_position, visible_right)
             speakers_keys = list(session.SPEAKERS.keys()) if widget.show_speaker_tracks and session.SPEAKERS else []
             speakers_index = {name: i for i, name in enumerate(speakers_keys)}
             speakers_count = len(speakers_keys)
@@ -1620,10 +1622,10 @@ class Timeline(QWidget):
                 if speakers_count and speaker_name:
                     subtitle_track = [speakers_index.get(speaker_name, 0), speakers_count]
                 cue_lane_y, cue_lane_height = lane_y, lane_height
-                if kind == timeline_style.VIDEO:
-                    # A video layer in its layer's lane.
-                    cue_lane_y, cue_lane_height = widget.video_lanes.get(cue_kinds.layer_of(subtitle),
-                                                                         (lane_y, lane_height))
+                if kind in (timeline_style.VIDEO, timeline_style.TITLE):
+                    # A video layer in its layer's lane, a title in its track's.
+                    cue_lane_y, cue_lane_height = widget.layer_lanes(kind).get(cue_kinds.layer_of(subtitle),
+                                                                               (lane_y, lane_height))
 
                 row_height = cue_lane_height / subtitle_track[1]
                 box_top, box_height = timeline_cascade.band(cascade.get(id(subtitle)),
@@ -3460,7 +3462,7 @@ class Timeline(QWidget):
                         _timed_split_halves(widget, widget.is_smart_splicing.get('subtitle') or widget.subtitle_under_the_cursor)
 
         if widget.subtitle_is_clicked and widget.is_cursor_pressing:
-            # A video layer dragged up or down: onto the layer under the pointer.
+            # A video layer or a title dragged up or down: onto the layer or track under the pointer.
             widget._drag_to_layer(session.SUBTITLE.selected, event.pos().y())
 
         if session.SUBTITLE.selected is not None and session.SUBTITLE.selected in session.SUBTITLE.segments:
@@ -3491,12 +3493,12 @@ class Timeline(QWidget):
             from subtitld.modules import history
             dragged = session.SUBTITLE.selected
             timing = (dragged['start'], dragged['end'])
-            # A video element also snaps to the playhead and to the edges of
-            # the cues on the other layers and lanes; its own layer's neighbours
+            # A video element, or a title, also snaps to the playhead and to the
+            # edges of the cues on the other layers and lanes; its own layer's neighbours
             # stay the limits they are for a subtitle.
             snap_value = session.CONFIG.get('timeline', {}).get('snap_value', .1)
             minimum_width = session.CONFIG.get('default_values', {}).get('minimum_subtitle_width', 1)
-            video_points = widget._video_snap_points(dragged) if (cue_kinds.kind_of(dragged) == cue_kinds.VIDEO
+            video_points = widget._video_snap_points(dragged) if (cue_kinds.kind_of(dragged) in (cue_kinds.VIDEO, cue_kinds.TITLE)
                                                                   and session.CONFIG.get('timeline', {}).get('snap', True)) else ()
             top = history.top_snapshot()
             record = not widget.subtitle_drag_recorded
@@ -3651,10 +3653,16 @@ class Timeline(QWidget):
         widget._apply_geometry()
         event.accept()
 
-    def video_layer_at(widget, y):
-        """The layer whose lane is at `y`: one of the lanes shown, or the
-        layer above the top one in a lane's height over it; None elsewhere."""
-        lanes = getattr(widget, 'video_lanes', {}) or {}
+    def layer_lanes(widget, kind):
+        """{number: (top, height)} of the lanes of the video layers, or of
+        the titles' tracks."""
+        return (widget.video_lanes if kind == timeline_style.VIDEO else widget.title_lanes) or {}
+
+    def layer_at(widget, kind, y):
+        """The layer (or track of titles, as `kind` says) whose lane is at
+        `y`: one of the lanes shown, or the one above the top one in a lane's
+        height over it; None elsewhere."""
+        lanes = widget.layer_lanes(kind)
         for number, (top, height) in lanes.items():
             if top - 1 <= y < top + height + 1:
                 return number
@@ -3666,7 +3674,7 @@ class Timeline(QWidget):
         return None
 
     def _video_snap_points(widget, cue):
-        """What a dragged video element snaps to besides its own layer's
+        """What a dragged video element or title snaps to besides its own layer's
         neighbours: the playhead, and the start and end of every other cue,
         on any layer or lane. Gathered once a drag (none of them moves while
         it lasts), sorted."""
@@ -3681,16 +3689,23 @@ class Timeline(QWidget):
         return widget._snap_points[1]
 
     def _drag_to_layer(widget, cue, y):
-        """Put the video layer being dragged on the layer under `y`, when
-        nothing on that layer is where it is in time. The drag's one undo
+        """Put the video layer or title being dragged on the layer or track
+        under `y`, when nothing there is where it is in time. The drag's one undo
         step takes it back. True when it moved."""
-        if not isinstance(cue, dict) or cue_kinds.kind_of(cue) != cue_kinds.VIDEO \
+        kind = cue_kinds.kind_of(cue)
+        if not isinstance(cue, dict) or kind not in (cue_kinds.VIDEO, cue_kinds.TITLE) \
                 or cue not in session.SUBTITLE.segments:
             return False
-        number = widget.video_layer_at(y)
+        number = widget.layer_at(kind, y)
         if number is None or number == cue_kinds.layer_of(cue):
             return False
-        for other in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.VIDEO):
+        of_its_kind = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
+        if kind == cue_kinds.TITLE and number not in widget.title_lanes \
+                and not any(other is not cue and cue_kinds.layer_of(other) == number - 1 for other in of_its_kind):
+            # A new track is made over other titles only. The titles' tracks grow
+            # down from the top, so the pointer is still above the one just made.
+            return False
+        for other in of_its_kind:
             if other is not cue and cue_kinds.layer_of(other) == number \
                     and other['start'] < cue['end'] and cue['start'] < other['end']:
                 return False
@@ -3699,13 +3714,13 @@ class Timeline(QWidget):
             history.history_append()
             widget.subtitle_drag_recorded = True
         if not widget._kept_layers:
-            widget._kept_layers = frozenset({cue_kinds.layer_of(cue)})
+            widget._kept_layers = frozenset({(kind, cue_kinds.layer_of(cue))})
         cue['layer'] = number
         widget._apply_geometry()
         session.set_unsaved()
         from subtitld.interface import left_panel_subtitleslist
         window = widget.window()
-        if hasattr(window, 'left_panel_subtitleslist_video_layer_panel'):
+        if kind == cue_kinds.VIDEO and hasattr(window, 'left_panel_subtitleslist_video_layer_panel'):
             left_panel_subtitleslist.video_layer_changed(window, panel=True)
         widget.update()
         return True
@@ -3731,6 +3746,7 @@ class Timeline(QWidget):
         widget._kinds_present = present = widget._present_kinds()
         top, lane_height = widget.lanes[timeline_style.SUBTITLE]
         bottom = top + lane_height
+        widget._place_title_lanes(present, bottom, height)
         for kind, (band_top, band_height) in widget.lanes.items():
             if kind == timeline_style.VIDEO or kind not in present or not cue_kinds.shown(kind) \
                     or band_height >= height:
@@ -3740,7 +3756,7 @@ class Timeline(QWidget):
         # The video layers' lanes (VIDEO_LAYERS_PLAN.md), one a layer, layer 1
         # lowest, stacked up from the subtitles' bottom edge, which they push up.
         widget.video_lanes = {}
-        numbers = sorted(item[1] for item in present if isinstance(item, tuple)) \
+        numbers = sorted(item[1] for item in present if isinstance(item, tuple) and item[0] == cue_kinds.VIDEO) \
             if cue_kinds.shown(cue_kinds.VIDEO) else []
         if numbers:
             box = look.box(timeline_style.VIDEO)
@@ -3759,12 +3775,35 @@ class Timeline(QWidget):
         widget.waveform_y = look['waveform_top']
         widget.waveform_height = max(0, height - look['waveform_top'] - look['waveform_bottom'])
 
-    _kept_layers = frozenset()       # layers whose lanes stay while a video layer is dragged off them
+    def _place_title_lanes(widget, present, bottom, height):
+        """The titles' tracks, one a lane, track 1 lowest: the look's band of
+        titles is the top one's, and it grows down by a lane for each of the
+        others (the subtitles make room), never past half of what is there
+        to `bottom`: lanes shrink first. A band in the lower half, or as tall
+        as the timeline, is shared out among them as it is."""
+        widget.title_lanes = {}
+        numbers = sorted((item[1] for item in present if isinstance(item, tuple) and item[0] == cue_kinds.TITLE),
+                         reverse=True) if cue_kinds.shown(cue_kinds.TITLE) else []
+        if not numbers:
+            return
+        band_top, band_height = widget.lanes[timeline_style.TITLE]
+        lane_height, gap = band_height, 2
+        if len(numbers) > 1:
+            room = band_height
+            if band_height < height and band_top + band_height / 2 < height / 2:
+                room = max(band_height, (bottom - band_top) / 2)
+            lane_height = min(band_height, max(4, (room + gap) / len(numbers) - gap))
+        for place, number in enumerate(numbers):
+            widget.title_lanes[number] = (band_top + place * (lane_height + gap), lane_height)
+        widget.lanes[timeline_style.TITLE] = (band_top, len(numbers) * (lane_height + gap) - gap)
+
+    video_lanes, title_lanes = {}, {}
+    _kept_layers = frozenset()       # (kind, layer)s whose lanes stay while a video layer or title is dragged off them
 
     def _present_kinds(widget):
         """The kinds of cue other than subtitles the project has, and
-        ('video', n) for each layer its video layers are on (and the one a
-        video layer being dragged left, until it is let go: the lanes do not
+        ('video', n) or ('title', n) for each layer its video layers, and
+        each track its titles, are on (and the one a cue being dragged left, until it is let go: the lanes do not
         move under the pointer)."""
         try:                    # every paint: the cues' own 'kind' read straight
             kinds = {cue.get('kind') for cue in session.SUBTITLE.segments}
@@ -3773,8 +3812,10 @@ class Timeline(QWidget):
         present = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE) if kind in kinds}
         if cue_kinds.VIDEO in kinds:
             present.add(cue_kinds.VIDEO)
-            present.update((cue_kinds.VIDEO, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments))
-            present.update((cue_kinds.VIDEO, number) for number in widget._kept_layers)
+        for kind in (cue_kinds.VIDEO, cue_kinds.TITLE):
+            if kind in kinds:
+                present.update((kind, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments, kind))
+                present.update(item for item in widget._kept_layers if item[0] == kind)
         return frozenset(present)
 
     def lane(widget, kind):
@@ -3813,9 +3854,8 @@ class Timeline(QWidget):
         its step of the cascade, the look's gap off its sides."""
         kind = timeline_style.kind_of(subtitle)
         lane_y, lane_height = widget.lane(kind)
-        if kind == timeline_style.VIDEO:
-            lane_y, lane_height = getattr(widget, 'video_lanes', {}).get(cue_kinds.layer_of(subtitle),
-                                                                         (lane_y, lane_height))
+        if kind in (timeline_style.VIDEO, timeline_style.TITLE):
+            lane_y, lane_height = widget.layer_lanes(kind).get(cue_kinds.layer_of(subtitle), (lane_y, lane_height))
         if kind == timeline_style.SUBTITLE:
             lane_y, lane_height = widget.subtitle_band(subtitle, cascade)
         rect = QRectF(subtitle['start'] * widget.width_proportion, lane_y,
@@ -4226,14 +4266,13 @@ class Timeline(QWidget):
         text = markup.plain(text_of(mark)).replace('\n', ' ').strip()
         return max(12.0, QFontMetrics(box.font).horizontalAdvance(text) + 2 * box['padding_x'] + 2)
 
-    def _paint_video_lanes(widget, painter, left, right):
-        """Each video layer's lane a faint band, its number at the left of
+    def _paint_layer_lanes(widget, painter, kind, lanes, left, right):
+        """Each video layer's (or titles' track's) lane a faint band, its number at the left of
         what is in view, behind the layer's boxes."""
-        lanes = getattr(widget, 'video_lanes', {})
         if not lanes:
             return
         painter.save()
-        color = QColor(timeline_style.current().box(timeline_style.VIDEO)['fill_color'])
+        color = QColor(timeline_style.current().box(kind)['fill_color'])
         band = QColor(color)
         band.setAlpha(28)
         label = QColor(color)
@@ -4263,11 +4302,17 @@ class Timeline(QWidget):
             band_top, band_height = widget.lane(kind)
             if not cue_kinds.shown(kind) or not band_top <= pos.y() < band_top + band_height:
                 continue
+            tracks = widget.title_lanes if kind == timeline_style.TITLE and len(widget.title_lanes) > 1 else {}
+            number = next((number for number, (top, height) in tracks.items() if top <= pos.y() < top + height + 2), None)
             found = [item for item in session.SUBTITLE.segments
-                     if cue_kinds.kind_of(item) == kind and widget.box_rect(item).left() <= pos.x() < widget.box_rect(item).right()]
+                     if cue_kinds.kind_of(item) == kind and (not tracks or cue_kinds.layer_of(item) == number)
+                     and widget.box_rect(item).left() <= pos.x() < widget.box_rect(item).right()]
             if found:
                 # The latest to start: an open-ended one under it is longer.
                 return max(found, key=lambda item: item['start'])
+            if tracks:
+                # An empty stretch of a track of titles takes no subtitle.
+                return False
         if cue_kinds.shown(cue_kinds.VIDEO):
             for number, (band_top, band_height) in getattr(widget, 'video_lanes', {}).items():
                 if not band_top <= pos.y() < band_top + band_height:

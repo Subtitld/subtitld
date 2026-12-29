@@ -285,6 +285,8 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
                 if segment.get('kind') == 'title':
                     # Drawn under a subtitle that shows with it (burned_video).
                     picture['title'] = True
+                    if cue_kinds.layer_of(segment) > 1:
+                        picture['layer'] = cue_kinds.layer_of(segment)
                 pictures.append(picture)
             for key in set(keys):
                 image = renderer.cache.pop(key, (None, None))[1]

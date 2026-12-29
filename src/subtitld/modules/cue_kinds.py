@@ -23,7 +23,10 @@ A title is text drawn by a title theme over the picture: a heading, a
 lower third, on-screen text. Its 'title_theme' is the theme's id and its
 'title_settings' only what this title changed of the theme's defaults
 (modules.title_themes); its 'title_transform', when it has one, how it is
-moved, turned and sized on top of what the theme draws.
+moved, turned and sized on top of what the theme draws. Titles have tracks
+in the timeline, as video layers have: its 'layer' (1, the lowest, when it
+says none), those above drawn over those below. No two on one track are at
+the same time: `settle_titles()` moves one that would be to a track above.
 
     {'kind': 'title', 'start': 3.0, 'end': 8.0, 'text': 'Lisbon, 1755',
      'title_theme': 'subtitld.plain', 'title_settings': {'font_size': 72}}
@@ -170,7 +173,7 @@ def layer_number(value):
 
 
 def layer_of(cue):
-    """The layer a video layer is on."""
+    """The layer a video layer, or the track a title, is on."""
     return layer_number(cue.get('layer') if hasattr(cue, 'get') else None)
 
 
@@ -223,24 +226,66 @@ def picture_layers(segments):
     return [cue for cue in video_layers(segments) if not is_mask(cue) and not is_guide(cue)]
 
 
-def layer_numbers(segments):
-    """The layer numbers the video layers of `segments` are on, lowest first."""
-    return sorted({layer_of(cue) for cue in of_kind(segments, VIDEO)})
+def layer_numbers(segments, kind=VIDEO):
+    """The layer numbers the video layers (or the cues of `kind`) of
+    `segments` are on, lowest first."""
+    return sorted({layer_of(cue) for cue in of_kind(segments, kind)})
 
 
-def layer_for_new(segments, start, end):
-    """The layer a new video layer from `start` to `end` goes on: one above
-    every video layer it shares any time with, those that begin after it
+def layer_for_new(segments, start, end, kind=VIDEO):
+    """The layer a new video layer (or title, with its `kind`) from `start`
+    to `end` goes on: one above every one of its kind it shares any time with, those that begin after it
     does too, so it is laid over them and neither is cut short; layer 1 when
     there is none. With no layer left above, the lowest one free all that
     time, or the top one."""
-    busy = {layer_of(cue) for cue in of_kind(segments, VIDEO)
+    busy = {layer_of(cue) for cue in of_kind(segments, kind)
             if float(cue.get('start', 0)) < end and start < float(cue.get('end', 0))}
     if not busy:
         return 1
     if max(busy) < MAX_LAYER:
         return max(busy) + 1
     return next((layer for layer in range(1, MAX_LAYER + 1) if layer not in busy), MAX_LAYER)
+
+
+# --------------------------------------------------------------------------- #
+# Titles' tracks                                                               #
+# --------------------------------------------------------------------------- #
+TOUCHING = 0.001        # seconds: two that share no more than this follow each other
+
+
+def titles(segments):
+    """The titles of `segments` in the order they are drawn: lowest track
+    first, those of a track as they come."""
+    return sorted(of_kind(segments, TITLE), key=layer_of)
+
+
+def _titles_clash(found):
+    """Whether two of the titles `found` are on one track at one time."""
+    until = {}
+    for cue in sorted(found, key=lambda cue: float(cue.get('start', 0))):
+        layer = layer_of(cue)
+        if float(cue.get('start', 0)) < until.get(layer, float('-inf')) - TOUCHING:
+            return True
+        until[layer] = max(until.get(layer, float('-inf')), float(cue.get('end', 0)))
+    return False
+
+
+def settle_titles(segments, moved=None):
+    """Give each title of `segments` that is over another on its track a
+    track above those it shares time with; whether any was moved. `moved`,
+    the one just changed, is the one that gives way, the others staying
+    where they are."""
+    found = of_kind(segments, TITLE)
+    if len(found) < 2 or not _titles_clash(found):
+        return False
+    placed, changed = {}, False
+    for cue in sorted(found, key=lambda cue: cue is moved):
+        start, end, layer = float(cue.get('start', 0)), float(cue.get('end', 0)), layer_of(cue)
+        if any(start < last - TOUCHING and first < end - TOUCHING for first, last in placed.get(layer, ())):
+            layer = cue['layer'] = layer_for_new([other for other in found if other is not cue], start, end, TITLE)
+            changed = True
+        placed.setdefault(layer, []).append((start, end))
+    return changed
 
 
 def regions_meet(one, other):

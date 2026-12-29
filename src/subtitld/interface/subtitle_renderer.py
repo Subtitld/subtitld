@@ -680,7 +680,7 @@ class SubtitleRenderer(QObject):
             cached = self._templates[path] = (stamp, digest)
         return cached[1]
 
-    def _title_job(self, segment, at):
+    def _title_job(self, segment, at, carried=True):
         """What renders a title at `at` seconds, keyed: its theme's
         template, with its settings."""
         theme = title_themes.of(segment)
@@ -711,9 +711,17 @@ class SubtitleRenderer(QObject):
         html = markup.to_html(body) if body.strip() else None
         # Its own move, turn and size, on top of what its theme draws.
         transform = title_themes.drawn_transform(segment)
+        # How opaque it is and how far it is moved (modules.appearance), put on
+        # its picture as it is drawn in the preview, as a subtitle's are.
+        drawn = appearance.drawn(segment)
+        carry = None
+        if drawn:
+            drawn = dict(drawn, scale=1.0)              # a title's size is its transform's
+            if carried and self.keyframes == KEYFRAMES_FRAMES:
+                carry, drawn = (drawn['x'], drawn['y'], drawn['opacity']), None
         base = _digest('title', theme.id, self._template_digest(template), self._host_digest, qVersion(), variables,
                        attributes, safe, body, self.size, duration if theme.animated else None, place, align,
-                       extra, transform)
+                       extra, transform, *((drawn,) if drawn else ()))
         times, timing = getattr(theme.file, 'timing', None), None
         if theme.animated and times and not self.patch:
             timing = times.get('intro', 0), duration, times.get('outro', 0)
@@ -721,10 +729,12 @@ class SubtitleRenderer(QObject):
         key = _digest(base, moment)
         page = {'html': html, 'align': align, 'vars': variables, 'attrs': attributes, 'aspect': width / height,
                 'safe': safe, 'offset': offset, 'duration': duration, 'pad': PAD, 'place': place, 'direction': None,
-                'bidi': None, 'look': None, 'writing': None, 'transform': transform, **extra}
+                'bidi': None, 'look': None, 'writing': None, 'transform': transform, 'appearance': drawn, **extra}
         job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key, 'template': str(template)}
         if timing:
             job.update(base=base, timing=timing)
+        if carry is not None:
+            job['carry'] = carry
         return key, job
 
     # --- layers ------------------------------------------------------------
@@ -768,7 +778,7 @@ class SubtitleRenderer(QObject):
         them, as an export always does."""
         segment = self._at_moment(segment, at)
         if cue_kinds.kind_of(segment) == cue_kinds.TITLE:
-            return self._title_job(segment, at)
+            return self._title_job(segment, at, carried)
         style, own_variables, own_attributes, template, own_part = self._own_style(segment, style)
         if own_variables is not None:
             variables, attributes = own_variables, own_attributes
@@ -918,8 +928,9 @@ class SubtitleRenderer(QObject):
     def _carried_only(self, segment, style, variables, attributes):
         """Whether all that moves in `segment` is put on its picture as it
         is drawn (`_job`), so one picture does for every frame of it."""
-        if self.keyframes != KEYFRAMES_FRAMES or cue_kinds.kind_of(segment) == cue_kinds.TITLE \
-                or self._own_style(segment, style)[0].animated:
+        theme = title_themes.of(segment) if cue_kinds.kind_of(segment) == cue_kinds.TITLE \
+            else self._own_style(segment, style)[0]
+        if self.keyframes != KEYFRAMES_FRAMES or theme.animated:
             return False
         moving = [path for path in keyframes.kept(segment) or {} if keyframes.registered(path)]
         if not moving or any(path not in CARRIED for path in moving):

@@ -1,4 +1,4 @@
-"""How a subtitle is drawn as a whole, beyond where it sits: how opaque it
+"""How a subtitle, or a title, is drawn as a whole, beyond where it sits: how opaque it
 is, how big, how far it is moved and how it is turned.
 
     {'start': 12.0, 'end': 15.0, 'text': '...',
@@ -25,6 +25,9 @@ and so be driven by a motion track (modules.tracking). A scale is drawn
 about the subtitle's middle, as is a turn; the offset carries that middle,
 so it is the anchor of all three.
 
+A title has the opacity and the offset, on top of what its theme draws, and
+keys on them; its turn and size are its own (modules.title_themes).
+
 Pure Python, standard library only, with nothing from Qt.
 """
 
@@ -47,14 +50,14 @@ OFFSET_RANGE = (-200.0, 200.0)
 _OWN = {OPACITY: (OPACITY_RANGE, 1.0), SCALE: (SCALE_RANGE, 1.0), X: (OFFSET_RANGE, 0.0), Y: (OFFSET_RANGE, 0.0)}
 
 # A video element's opacity is this one too (modules.video_layer_place).
-keyframes.register(OPACITY, keyframes.NUMBER, cues=('subtitle', 'video'), clamp=OPACITY_RANGE,
+keyframes.register(OPACITY, keyframes.NUMBER, cues=('subtitle', 'title', 'video'), clamp=OPACITY_RANGE,
                    label='formatting.position_opacity', default=1.0)
 keyframes.register(SCALE, keyframes.NUMBER, cues=('subtitle',), clamp=SCALE_RANGE,
                    label='formatting.position_scale', default=1.0)
 keyframes.register(ROTATION, keyframes.ANGLE, cues=('subtitle',), label='formatting.position_rotation', default=0.0)
-keyframes.register(X, keyframes.NUMBER, cues=('subtitle',), clamp=OFFSET_RANGE,
+keyframes.register(X, keyframes.NUMBER, cues=('subtitle', 'title'), clamp=OFFSET_RANGE,
                    label='formatting.position_x', default=0.0)
-keyframes.register(Y, keyframes.NUMBER, cues=('subtitle',), clamp=OFFSET_RANGE,
+keyframes.register(Y, keyframes.NUMBER, cues=('subtitle', 'title'), clamp=OFFSET_RANGE,
                    label='formatting.position_y', default=0.0)
 
 

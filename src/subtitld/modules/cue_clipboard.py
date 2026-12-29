@@ -56,10 +56,10 @@ def load(text):
     return {key: value for key, value in cue.items() if key not in _ITS_OWN}
 
 
-def _free(layer, start, end):
-    """Whether no video layer on `layer` shows between `start` and `end`."""
+def _free(kind, layer, start, end):
+    """Whether no video layer (or title, as `kind` says) on `layer` shows between `start` and `end`."""
     return not any(cue_kinds.layer_of(cue) == layer and cue['start'] < end and start < cue['end']
-                   for cue in cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.VIDEO))
+                   for cue in cue_kinds.of_kind(session.SUBTITLE.segments, kind))
 
 
 def paste(cue, position, safe=(0.1, 0.1)):
@@ -83,8 +83,9 @@ def paste(cue, position, safe=(0.1, 0.1)):
         cue['dubbing'] = dubs
 
     kind = cue_kinds.kind_of(cue)
-    if kind == cue_kinds.VIDEO and not _free(cue_kinds.layer_of(cue), cue['start'], cue['end']):
-        cue['layer'] = cue_kinds.layer_for_new(session.SUBTITLE.segments, cue['start'], cue['end'])
+    if kind in (cue_kinds.VIDEO, cue_kinds.TITLE) \
+            and not _free(kind, cue_kinds.layer_of(cue), cue['start'], cue['end']):
+        cue['layer'] = cue_kinds.layer_for_new(session.SUBTITLE.segments, cue['start'], cue['end'], kind)
     if kind == cue_kinds.SUBTITLE and session.SPEAKERS and cue.get('speaker') not in session.SPEAKERS:
         cue.pop('speaker', None)        # from another project, which has that speaker
     cue = subtitles._insert(cue)
