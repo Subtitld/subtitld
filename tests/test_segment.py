@@ -125,7 +125,7 @@ stray = {'id': 'z', 'text': 'Z'}
 subtitle.selected = stray
 check('one with no match stays as given', subtitle.selected is stray, True)
 subtitle.selected = False
-check('False for none', subtitle.selected, False)
+check('False for none is None', subtitle.selected is None, True)
 check('built with both, the selected one found', Subtitle({'selected': {'id': 'b'}, 'segments': [{'id': 'b'}]}).selected.get('id'), 'b')
 check('in and get', ('selected' in Subtitle(), Subtitle().get('selected', 'x')), (True, None))
 subtitle.selected = subtitle.segments[0]

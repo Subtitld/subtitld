@@ -67,7 +67,7 @@ class SessionLive(Live):
                 glossary.changed()
             selected = session.SUBTITLE.selected
             if isinstance(selected, dict) and not any(s is selected for s in document['segments']):
-                session.SUBTITLE.selected = False
+                session.SUBTITLE.selected = None
             session.set_unsaved()
 
 
