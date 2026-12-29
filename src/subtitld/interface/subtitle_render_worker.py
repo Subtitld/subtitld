@@ -36,6 +36,8 @@ A job may name a template other than the style's (a title's theme,
 modules.title_themes): it is rendered in views of that template's, two of
 them made the first time it is asked for, one kept for its urgent jobs; a
 few such templates are kept, the one asked for longest ago given up first.
+One with jobs left is not given up for another: the other's jobs wait until
+one is done, so any number of templates asked for at once all get drawn.
 
 Results go to stdout: a JSON line, then the pixels it announces (`bytes`
 of premultiplied ARGB32, w × h, rows w × 4 bytes long):
@@ -47,7 +49,8 @@ of premultiplied ARGB32, w × h, rows w × 4 bytes long):
      "moves": {…}}                                      what moves after its intro (modules.theme_moves)
     {"id": 7, "rect": null, "inspect": {…}}            a job whose page asks to `inspect`: where the
                                                        elements the title editor numbered are, no picture
-    {"id": 7, "rect": null, "dropped": true}           given up for others: ask again if it is wanted
+    {"id": 7, "rect": null, "dropped": true}           its template got nowhere while others waited: ask
+                                                       again if it is wanted
 """
 
 import json
@@ -62,7 +65,8 @@ log = logging.getLogger(__name__)
 STRIP = 12                    # host.js: the strip under the stage with the job's number
 VIEWS = 3
 OTHER_VIEWS = 2               # views of a template a job names (a title theme's)
-OTHER_TEMPLATES = 3           # such templates kept at once
+OTHER_TEMPLATES = 3           # such templates kept at once, and twice as many while they all have jobs
+STUCK = 20.0                  # seconds a template with jobs may get nowhere before one that waits takes its place
 PAINT_LOOK_MS = 4             # a capture Chromium has not painted the job in yet: looked at again this soon,
 PAINT_WAIT_MS = 800           # for this long, before the job is drawn anew
 NO_SANDBOX_EXIT = 75          # Chromium's sandbox cannot start here: start the helper without it
@@ -222,6 +226,7 @@ def main():
             self.answered = None        # when the page said this one was drawn, while it is not painted yet
             self.stampless = False      # the theme hides host.js's strip: a capture cannot be told by it
             self.ready = False
+            self.since = time.monotonic()   # when it last got anywhere: loading, loaded, given a job
             self.template = None
             self.crashes = 0
             self.view = QWebEngineView()
@@ -245,6 +250,7 @@ def main():
             if self.job is not None:
                 self.worker.pending.insert(0, self.job)
             self.template, self.ready, self.job, self.stampless = template, False, None, False
+            self.since = time.monotonic()
             self.view.load(QUrl.fromLocalFile(template))
 
         def on_message(self, message):
@@ -256,6 +262,7 @@ def main():
 
         def on_ready(self):
             self.ready = True
+            self.since = time.monotonic()
             if not self.worker.ever_ready:
                 self.worker.ever_ready = True
                 send({'ready': True})
@@ -277,6 +284,7 @@ def main():
 
         def start(self, job):
             self.job, self.tries = job, 0
+            self.since = time.monotonic()
             self.run()
 
         def run(self):
@@ -353,6 +361,9 @@ def main():
             self.views = [View(self) for _ in range(VIEWS)]
             self.others = {}                # another template a job named -> its views, the latest asked last
             self.command.connect(self.on_command)
+            self.placing = QTimer(self)     # out of a page's own message, where its view cannot be let go
+            self.placing.setSingleShot(True)
+            self.placing.timeout.connect(self.place)
 
         def allow(self):
             interceptor.allow(*[os.path.dirname(path) for path in [self.template, *self.others] if path])
@@ -370,10 +381,10 @@ def main():
                     view.load(message['path'])
             elif message.get('cmd') == 'render':
                 template = message.get('template')
-                if template and template != self.template:
-                    self.views_of(template)
-                else:
+                if not template or template == self.template:
                     message.pop('template', None)
+                elif template in self.others:
+                    self.others[template] = self.others.pop(template)     # the latest asked for
                 if message.get('urgent'):
                     # After the urgent ones already waiting, before the rest.
                     at = next((i for i, job in enumerate(self.pending) if not job.get('urgent')), len(self.pending))
@@ -382,36 +393,51 @@ def main():
                     self.pending.append(message)
                 self.schedule()
 
-        def views_of(self, template):
-            """The views of a template a job names: made and loaded the first
-            time, the template asked for longest ago given up for it, of
-            those with nothing to draw. One that has goes only when there are
-            twice as many, and what it had is said to be `dropped`."""
-            views = self.others.pop(template, None)
-            if views is None:
-                while len(self.others) >= OTHER_TEMPLATES:
-                    wanted = {job.get('template') for job in self.pending}
-                    oldest = next((one for one, its in self.others.items() if one not in wanted
-                                   and all(view.job is None for view in its)), None)
-                    if oldest is None and len(self.others) < 2 * OTHER_TEMPLATES:
-                        break
-                    oldest = oldest or next(iter(self.others))
-                    lost = [job for job in self.pending if job.get('template') == oldest]
-                    for view in self.others.pop(oldest):
-                        if view.job is not None:
-                            lost.append(view.job)
-                            view.job = None
-                        view.view.deleteLater()
-                    self.pending = [job for job in self.pending if job.get('template') != oldest]
-                    for job in lost:
-                        send({'id': job['id'], 'rect': None, 'dropped': True})
-                views = [View(self) for _ in range(OTHER_VIEWS)]
-                self.others[template] = views
+        def place(self):
+            """Views for the templates jobs wait for that have none, in the
+            order of the jobs (urgent ones first), as far as there is room."""
+            for template in dict.fromkeys(job.get('template') for job in self.pending):
+                if template is None or template in self.others:
+                    continue
+                if not self.make_room():
+                    # Again when a view is done with its job (schedule), or in a moment: one may be stuck.
+                    self.placing.start(1000)
+                    break
+                views = self.others[template] = [View(self) for _ in range(OTHER_VIEWS)]
                 self.allow()
                 for view in views:
                     view.load(template)
-            self.others[template] = views
-            return views
+
+        def make_room(self):
+            """Whether there is room for one more template: the one asked
+            for longest ago given up for it, of those with nothing to draw.
+            While all have something there may be twice as many, and then
+            none goes but one that is stuck (a page that never loads), what
+            it had said to be `dropped`."""
+            while len(self.others) >= OTHER_TEMPLATES:
+                wanted = {job.get('template') for job in self.pending}
+                idle = [one for one, its in self.others.items() if one not in wanted
+                        and all(view.job is None for view in its)]
+                if not idle:
+                    if len(self.others) < 2 * OTHER_TEMPLATES:
+                        return True
+                    now = time.monotonic()
+                    idle = [one for one, its in self.others.items() if all(now - view.since > STUCK for view in its)]
+                    if not idle:
+                        return False
+                self.give_up(idle[0])
+            return True
+
+        def give_up(self, template):
+            lost = [job for job in self.pending if job.get('template') == template]
+            for view in self.others.pop(template):
+                if view.job is not None:
+                    lost.append(view.job)
+                    view.job = None
+                view.view.deleteLater()
+            self.pending = [job for job in self.pending if job.get('template') != template]
+            for job in lost:
+                send({'id': job['id'], 'rect': None, 'dropped': True})
 
         def schedule(self):
             for template, views in [(None, self.views), *self.others.items()]:
@@ -431,6 +457,8 @@ def main():
                         job = waiting.pop(0)
                         self.pending.remove(job)
                         view.start(job)
+            if any(job.get('template') and job['template'] not in self.others for job in self.pending):
+                self.placing.start(0)
 
     from PySide6.QtCore import qInstallMessageHandler
     qInstallMessageHandler(console.qt_message)
