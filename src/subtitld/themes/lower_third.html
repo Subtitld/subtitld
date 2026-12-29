@@ -9,7 +9,7 @@
   "id": "subtitld.lower_third",
   "kind": "title",
   "name": "Lower third",
-  "version": "26.12.1",
+  "version": "27.01.1",
   "author": "Subtitld",
   "licence": "GPL-3.0-or-later",
   "description": "A name and what they do, beside an accent bar, with an optional logo: it slides in and out.",
@@ -55,39 +55,39 @@
   html { background: #3a3a3a; }
   body { min-height: 100vh; display: flex; align-items: flex-end; padding: 0 0 12vh 10vw; box-sizing: border-box; }
 
-  .card {
+  #card {
     display: flex;
     align-items: stretch;
     gap: calc(var(--name-size) * 0.3);
     font-family: var(--font-family);
-    animation: card-in 700ms cubic-bezier(.2, .7, .2, 1) both;
+    animation: card-translate-in 700ms both;
   }
-  .bar {
+  #bar {
     width: calc(var(--name-size) * 0.12);
     background: var(--accent-color);
     transform-origin: 50% 100%;
-    animation: bar-in 250ms ease-out both;
+    animation: bar-scale-in 250ms both;
   }
-  .body {
+  #body {
     display: flex;
     align-items: center;
     gap: calc(var(--name-size) * 0.35);
     padding: calc(var(--name-size) * 0.22) calc(var(--name-size) * 0.45) calc(var(--name-size) * 0.22) 0;
   }
-  :root[data-box-enabled="1"] .body {
+  :root[data-box-enabled="1"] #body {
     background: var(--box-color);
     padding-left: calc(var(--name-size) * 0.4);
     clip-path: inset(0 0 0 0);
-    animation: box-in 450ms 100ms cubic-bezier(.2, .7, .2, 1) both;
+    animation: body-clip-path-in 450ms 100ms both;
   }
-  .logo {
+  #logo {
     height: calc(var(--name-size) * 1.6);
     max-width: calc(var(--name-size) * 3);
     object-fit: contain;
   }
-  .logo[data-empty], :root[data-show-logo="0"] .logo { display: none; }
-  .text { display: flex; flex-direction: column; justify-content: center; }
-  .name {
+  #logo[data-empty], :root[data-show-logo="0"] #logo { display: none; }
+  #text { display: flex; flex-direction: column; justify-content: center; }
+  #name {
     margin: 0;
     font-size: var(--name-size);
     font-weight: 700;
@@ -95,35 +95,66 @@
     color: var(--color);
     white-space: pre-wrap;
   }
-  .role {
+  #role {
     margin: calc(var(--role-size) * 0.2) 0 0;
     font-size: var(--role-size);
     font-weight: 500;
     line-height: 1.2;
     color: var(--role-color);
   }
-  .role[data-empty] { display: none; }
-  .word { display: inline-block; animation: word-in 350ms cubic-bezier(.2, .7, .2, 1) both; }
-  .name .word { animation-delay: calc(200ms + var(--i) * 70ms); }
-  .role .word { animation-delay: calc(320ms + var(--i) * 40ms); }
+  #role[data-empty] { display: none; }
+  #name .word {
+    display: inline-block;
+    animation: name-word-translate-in 350ms both, name-word-opacity-in 350ms both;
+    animation-delay: calc(200ms + var(--i) * 70ms);
+  }
+  #role .word {
+    display: inline-block;
+    animation: role-word-translate-in 350ms both, role-word-opacity-in 350ms both;
+    animation-delay: calc(320ms + var(--i) * 40ms);
+  }
 
-  .theme-out .card { animation: card-out 400ms ease-in both; }
+  .theme-out #card { animation: card-translate-out 400ms both, card-opacity-out 400ms both; }
 
-  @keyframes card-in { from { transform: translateX(-24px); } }
-  @keyframes bar-in { from { transform: scaleY(0); } }
-  @keyframes box-in { from { clip-path: inset(0 100% 0 0); } }
-  @keyframes word-in { from { opacity: 0; transform: translateY(0.4em); } }
-  @keyframes card-out { to { opacity: 0; transform: translateX(-40px); } }
+  @keyframes card-translate-in {
+    0% { translate: -24px 0; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes bar-scale-in {
+    0% { scale: 1 0; animation-timing-function: ease-out; }
+  }
+  @keyframes body-clip-path-in {
+    0% { clip-path: inset(0 100% 0 0); animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes name-word-translate-in {
+    0% { translate: 0 0.4em; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes name-word-opacity-in {
+    0% { opacity: 0; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes role-word-translate-in {
+    0% { translate: 0 0.4em; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes role-word-opacity-in {
+    0% { opacity: 0; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes card-translate-out {
+    0% { animation-timing-function: ease-in; }
+    100% { translate: -40px 0; }
+  }
+  @keyframes card-opacity-out {
+    0% { animation-timing-function: ease-in; }
+    100% { opacity: 0; }
+  }
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="bar"></div>
-    <div class="body">
-      <img class="logo" data-slot="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0NiIgZmlsbD0iI2U1YTgyMyIvPjxwYXRoIGQ9Ik0zMCA1MiBsMTQgMTQgMjYtMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MWEyMSIgc3Ryb2tlLXdpZHRoPSIxMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
-      <div class="text">
-        <h1 class="name" data-slot="main">Maria Souza</h1>
-        <p class="role" data-slot="role">Field reporter</p>
+  <div id="card" data-name="Card">
+    <div id="bar" data-name="Bar"></div>
+    <div id="body" data-name="Box">
+      <img id="logo" data-name="Logo" data-slot="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0NiIgZmlsbD0iI2U1YTgyMyIvPjxwYXRoIGQ9Ik0zMCA1MiBsMTQgMTQgMjYtMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE0MWEyMSIgc3Ryb2tlLXdpZHRoPSIxMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
+      <div id="text" data-name="Texts">
+        <h1 id="name" data-name="Name" data-slot="main">Maria Souza</h1>
+        <p id="role" data-name="Role" data-slot="role">Field reporter</p>
       </div>
     </div>
   </div>

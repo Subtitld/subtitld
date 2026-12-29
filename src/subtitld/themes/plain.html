@@ -9,7 +9,7 @@
   "id": "subtitld.plain",
   "kind": "title",
   "name": "Plain",
-  "version": "26.12.1",
+  "version": "27.01.1",
   "author": "Subtitld",
   "licence": "GPL-3.0-or-later",
   "description": "A title in one font and colour where its placement puts it, with a shadow, a box or an accent bar.",
@@ -182,17 +182,16 @@
     --color: #ffffff; --shadow-color: rgba(0, 0, 0, 0.667);
     --box-color: rgba(0, 0, 0, 0.8); --box-padding: 24px; --box-radius: 4px; --accent-color: #e5a823;
   }
-  /* Only in a browser: Subtitld takes the sample out and puts the title on
-     its own stage. */
+  /* Only in a browser: the sample where Subtitld would put it. */
   html { background: #3a3a3a; }
-  .sample { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  body { min-height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; }
 
   /* Plain: the title's text where its placement puts it, in its font,
      size, weight and colour, with a soft shadow; a box behind it and a bar
      of accent beside it, when asked. Lengths are pixels of a 1080p picture
      (host.js); the settings arrive as CSS custom properties, bools and
      selects as attributes of the root element too (title_themes). */
-  .cue {
+  #title {
     font-family: var(--font-family);
     font-size: var(--font-size);
     font-weight: var(--font-weight);
@@ -204,23 +203,23 @@
     white-space: pre-wrap;
     text-shadow: 0 2px 12px var(--shadow-color), 0 1px 3px var(--shadow-color);
   }
-  :root[data-uppercase="1"] .cue { text-transform: uppercase; }
-  :root[data-shadow-enabled="0"] .cue { text-shadow: none; }
-  :root[data-box-enabled="1"] .cue {
+  :root[data-uppercase="1"] #title { text-transform: uppercase; }
+  :root[data-shadow-enabled="0"] #title { text-shadow: none; }
+  :root[data-box-enabled="1"] #title {
     background: var(--box-color);
     padding: var(--box-padding);
     border-radius: var(--box-radius);
   }
-  :root[data-accent-enabled="1"] .cue {
+  :root[data-accent-enabled="1"] #title {
     border-left: calc(var(--font-size) * 0.12) solid var(--accent-color);
     padding-left: calc(var(--font-size) * 0.35);
   }
-  :root[data-accent-enabled="1"][data-box-enabled="1"] .cue {
+  :root[data-accent-enabled="1"][data-box-enabled="1"] #title {
     padding-left: calc(var(--box-padding) + var(--font-size) * 0.2);
   }
 </style>
 </head>
 <body>
-  <div class="sample"><div class="cue">A title</div></div>
+  <div id="title" data-name="Title" data-slot="main">A title</div>
 </body>
 </html>

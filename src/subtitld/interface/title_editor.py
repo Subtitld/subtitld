@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QHBoxLa
 
 from subtitld.interface import animation_dialog, theme, title_pen, title_share, utils
 from subtitld.interface.left_panel_plaintext import DEFAULT_FONT, DEFAULT_SIZE, DEFAULT_THEME, Editor, Highlighter
+from subtitld.interface.subtitle_style_panel import _text
 from subtitld.interface.title_canvas import SHAPES, Canvas
 from subtitld.interface.title_design import DesignPanel
 from subtitld.interface.title_timeline import Timeline
@@ -1408,9 +1409,25 @@ def _background(window):
         return None
 
 
+def _worded(html, theme_id):
+    """One of Subtitld's own titles with its settings and layers named in the
+    language of the interface: a copy of it is no longer the one whose words
+    the locale files have."""
+    html = theme_doc.relabelled(html, lambda key, label: _text(f'title_themes.{theme_id}.{key}', label))
+    design = theme_design.Design(html)
+    for n in range(len(design.elements)):
+        name = design.elements[n].attrs.get('data-name')
+        if name:
+            said = _text('title_layers.' + re.sub(r'\W+', '_', name.lower()), name)
+            if said != name:
+                design.set_attribute(n, 'data-name', said)
+    return design.text
+
+
 def _named(theme, name):
     """A theme's file under a name of its own, for a version of it."""
-    return theme_doc.set_manifest(theme_share.copied(theme), 'name', _('title_editor.edited_name').format(name=name))
+    html = _worded(theme.html, theme.id) if theme.builtin and theme.kind == 'title' else theme_share.copied(theme)
+    return theme_doc.set_manifest(html, 'name', _('title_editor.edited_name').format(name=name))
 
 
 def edit_title(title, window=None):
@@ -1471,7 +1488,7 @@ def edit_theme(theme_id, window=None):
 def new_title(window=None):
     """New title: one of the user's own, begun from a simple lower third.
     Its id, or None."""
-    html = theme_doc.set_manifest(STARTER.read_text(encoding='utf-8'), 'name', _('title_editor.new_name'))
+    html = theme_doc.set_manifest(_worded(STARTER.read_text(encoding='utf-8'), 'subtitld.lower_third'), 'name', _('title_editor.new_name'))
     editor = TitleEditor(html, 'title', background=_background(window), window=window, new=True)
     editor.set_scope(_('title_editor.scope_new'))
     return _save(editor).id if animation_dialog.run(editor, window) else None

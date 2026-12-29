@@ -303,6 +303,42 @@ def set_manifest(text, key, value):
     return f'{text[:at]}\n  {json.dumps(key)}: {new}{"," if members else ""}{text[at:]}'
 
 
+_LABEL = re.compile(r'("label"\s*:\s*)"(?:[^"\\]|\\.)*"')
+
+
+def relabelled(text, said):
+    """`text` with the labels of its settings, their choices and its slots as
+    `said(key, label)` has them, nothing else touched. A choice's key is
+    "setting.choice"."""
+    place = Doc(text).manifest()
+    if place is None:
+        return text
+    manifest = json.loads(text[place[0]:place[1]])
+    labels = []
+
+    def read(one, key):
+        # In the order the file has them: a choice's come before or after its setting's own.
+        for name, value in one.items():
+            if name == 'label' and isinstance(value, str):
+                labels.append(said(key, value))
+            elif name == 'options' and isinstance(value, list):
+                for option in value:
+                    if isinstance(option, dict):
+                        read(option, f'{key}.{option.get("value")}')
+    for name, value in manifest.items():
+        if name in ('slots', 'fields') and isinstance(value, list):
+            for one in value:
+                if isinstance(one, dict):
+                    read(one, one.get('key'))
+    found = list(_LABEL.finditer(text, *place))
+    if len(found) != len(labels):           # something else has one: not guessed at
+        return text
+    for match, label in zip(reversed(found), reversed(labels)):
+        new = json.dumps(label, ensure_ascii=False).replace('<', '\\u003c')
+        text = text[:match.start()] + match.group(1) + new + text[match.end():]
+    return text
+
+
 # --- for a code editor -------------------------------------------------
 
 FOLD_FROM = 200                 # characters: a shorter data: URL stays as it is

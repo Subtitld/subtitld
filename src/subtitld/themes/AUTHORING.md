@@ -12,6 +12,7 @@ person or an AI should be able to write a working theme from it alone.
 - [What Subtitld sets on the page](#what-subtitld-sets-on-the-page)
 - [Placing a theme](#placing-a-theme)
 - [Animation](#animation)
+- [Titles that open in the title editor](#titles-that-open-in-the-title-editor)
 - [What a theme may not contain](#what-a-theme-may-not-contain)
 - [Fonts and pictures](#fonts-and-pictures)
 - [Trying a theme](#trying-a-theme)
@@ -441,6 +442,111 @@ Two kinds of animation go on between the intro and the outro:
 place something along the cue's length without an animation. A theme that
 uses `--cue-time` is drawn at every frame in an exported video.
 
+## Titles that open in the title editor
+
+Subtitld has an editor for titles: *Edit design* on a title, or the pencil
+on a title theme's card. It has layers on the picture, a timeline of what
+moves, and the file's code. **The file is the only copy of the design**:
+the editor reads your HTML and CSS, and each change rewrites only the lines
+it concerns.
+
+Any title theme opens there. What is written as below can all be changed
+with the mouse. Anything else is still drawn and still works; it is shown
+as it is, and can be changed only in the code.
+
+### Layers
+
+| In the editor | In the file |
+|---|---|
+| A layer | An element of the `<body>`, with an `id` and a rule for it: `#card { … }` |
+| Its name | `data-name="Card"` |
+| A group | An element with others in it |
+| A text or picture people fill in | `data-slot`, and its slot in the manifest |
+| A list | The element with the list's `data-slot`; the layers of its first item are the pattern for them all |
+| A setting | A field of the manifest, used as `var(--its-name)` |
+
+- **Style each layer in a rule of its own.** When a rule is shared, as with
+  `.line, .bar { … }` or a class two elements have, the editor leaves it as
+  it is and gives the layer it changes a rule of its own.
+- **Use elements, not `::before` and `::after`,** for anything someone might
+  want to move or recolour. A pseudo-element is not a layer.
+- In a list's item, use a class instead of an `id`: Subtitld copies the item
+  once for each entry, and an `id` can be there only once.
+  `#characters li { … }`, `#characters .dots { … }`.
+- What depends on a setting goes in a rule for that setting:
+  `:root[data-box-enabled="1"] #body { … }`.
+
+### Tracks and keys
+
+```css
+#card { animation: card-translate-in 700ms both, card-opacity-in 300ms 100ms both; }
+.theme-out #card { animation: card-translate-out 400ms both; }
+
+@keyframes card-translate-in {
+  0%  { translate: -300px 0; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  70% { translate: 12px 0; animation-timing-function: ease-in-out; }
+}
+@keyframes card-opacity-in { 0% { opacity: 0; } }
+@keyframes card-translate-out {
+  0%   { animation-timing-function: ease-in; }
+  100% { translate: 0 400px; }
+}
+```
+
+- **An element's own CSS is how it looks in the middle.** The intro ends
+  there and the outro starts there. So leave out the intro's `100%` and
+  what the outro's `0%` would set: they are the element's own look, and
+  nothing jumps however long the title is.
+- **One `@keyframes` for each layer, property and part**, named
+  `layer-property-in`, `-mid` or `-out`. Each is one track. Two layers can
+  share one, or one can move two properties, but they then show as one
+  track, or are separated when one of them is changed.
+- **Move, turn and size with `translate`, `rotate` and `scale`**, not with
+  `transform`, so that each has a track of its own.
+- **Put the ease in the key**, as `animation-timing-function`: it is how that
+  key goes to the next one. A sudden change is `steps(1, end)`.
+- Write times in `ms` or `s`. A time worked out from a setting, or an ease
+  with `var()` in it, can be changed only in the code.
+- Other properties that make good tracks: `opacity`, `clip-path`, `filter`,
+  `letter-spacing`, `background-color`, `stroke-dashoffset`,
+  `offset-distance`. In a `filter`, every key needs the same functions in the
+  same order, or it jumps from one to the next.
+
+### Lines, words, letters and items
+
+```css
+#name .word { display: inline-block; animation: name-word-translate-in 350ms both;
+              animation-delay: calc(200ms + var(--i) * 60ms); }
+#names li   { animation: name-opacity-in 400ms both;
+              animation-delay: calc(500ms + var(--i) * min(130ms, 450ms / max(var(--items, 1), 1))); }
+```
+
+The first delay is when the first one starts, the second how long each next
+one waits. With `min(…)` they start closer together when there are many, so
+the last one still ends within the intro. For letters, words and lines, use
+`var(--chars, 1)`, `var(--words, 1)` and `var(--lines, 1)`.
+
+A [moving middle](#a-moving-middle) opens too, written as shown there: a loop
+with `infinite`, or a drift with a duration of
+`calc(var(--cue-duration, 4000ms) - 1100ms)`.
+
+### Drawings, gradients, masks and paths
+
+| In the editor | In the file |
+|---|---|
+| A drawing with the pen | An `<svg>` with no `viewBox` and one `<path pathLength="1">`. Its `fill` and `stroke` are set on the `<svg>`'s rule. |
+| Drawing a line on | `stroke-dasharray: 1` on the `<svg>`, and a track of `stroke-dashoffset` from 1 |
+| A gradient | `background-image: linear-gradient(…)` or `radial-gradient(…)` with a place for each colour |
+| Effects | `filter`, with lengths in px |
+| A mask | `mask-image`: a gradient, or an SVG as a data URL |
+| A motion path | `offset-path: path("…")`, and a track of `offset-distance` |
+
+An `<svg>` with a `viewBox` opens as one layer that can be placed and sized.
+Its insides are changed in the code.
+
+**Check it:** `subtitld --check-theme mytitle.html` says how many layers and
+animations it found, and which of them can be changed only in the code.
+
 ## What a theme may not contain
 
 Subtitld checks every theme before using it, and subtitld.cc runs the same
@@ -523,7 +629,8 @@ subtitld --check-theme mytheme.html
 ```
 
 This prints every problem, or what Subtitld reads in the file: kind,
-slots, fields, whether it is animated, and whether it has a fallback.
+slots, fields, whether it is animated, and whether it has a fallback. For a
+title it also says how much of it the title editor can change.
 To see it drawn, add `--preview`:
 
 ```bash
@@ -636,6 +743,9 @@ opens with them on any computer.
 
 ### Title theme
 
+It is written as [the title editor](#titles-that-open-in-the-title-editor)
+writes one, so all of it can be changed there.
+
 ```html
 <!doctype html>
 <html lang="en">
@@ -673,25 +783,37 @@ opens with them on any computer.
   html { background: #3a3a3a; }
   body { min-height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; }
 
-  .card { font-family: "Montserrat", sans-serif; color: var(--color); text-align: center;
-          animation: rise 600ms cubic-bezier(.2, .7, .2, 1) both; }
-  .heading { margin: 0; font-size: 80px; font-weight: 800; line-height: 1.05; }
-  .rule { height: 6px; width: 160px; margin: 18px auto; background: var(--accent);
-          transform-origin: 50% 50%; animation: grow 500ms 100ms ease-out both; }
-  .sub { margin: 0; font-size: 36px; font-weight: 500; }
-  .sub[data-empty] { display: none; }
-  .theme-out .card { animation: fade 300ms ease-in both; }
+  #card {
+    font-family: "Montserrat", sans-serif; color: var(--color); text-align: center;
+    animation: card-translate-in 600ms both, card-opacity-in 600ms both;
+  }
+  #heading { margin: 0; font-size: 80px; font-weight: 800; line-height: 1.05; }
+  #rule { height: 6px; width: 160px; margin: 18px auto; background: var(--accent); animation: rule-scale-in 500ms 100ms both; }
+  #subheading { margin: 0; font-size: 36px; font-weight: 500; }
+  #subheading[data-empty] { display: none; }
 
-  @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
-  @keyframes grow { from { transform: scaleX(0); } }
-  @keyframes fade { to { opacity: 0; } }
+  .theme-out #card { animation: card-opacity-out 300ms both; }
+
+  @keyframes card-translate-in {
+    0% { translate: 0 24px; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes card-opacity-in {
+    0% { opacity: 0; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  }
+  @keyframes rule-scale-in {
+    0% { scale: 0 1; animation-timing-function: ease-out; }
+  }
+  @keyframes card-opacity-out {
+    0% { animation-timing-function: ease-in; }
+    100% { opacity: 0; }
+  }
 </style>
 </head>
 <body>
-  <div class="card">
-    <h1 class="heading" data-slot="main">Chapter one</h1>
-    <div class="rule"></div>
-    <p class="sub" data-slot="subheading">Where it all began</p>
+  <div id="card" data-name="Card">
+    <h1 id="heading" data-name="Heading" data-slot="main">Chapter one</h1>
+    <div id="rule" data-name="Line"></div>
+    <p id="subheading" data-name="Subheading" data-slot="subheading">Where it all began</p>
   </div>
 </body>
 </html>
@@ -944,3 +1066,5 @@ longest list you plan to use.
    in the manifest.
 8. `fallback` is set if the theme should still appear in ASS and TTML exports.
 9. `version` is raised since the last copy you shared.
+10. For a title: `--check-theme` says all of it can be changed in the title
+    editor, or you know what cannot.

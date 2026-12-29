@@ -199,7 +199,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
    says so.
 7. **Advanced drawing.** *Built 2026-12-28, see below.* Vector paths and the pen, masks, path drawing,
    motion paths, gradients, blur and the other filters.
-8. **Built-ins and docs.** The built-in titles rewritten in the structure
+8. **Built-ins and docs.** *Built 2026-12-28, see below.* The built-in titles rewritten in the structure
    as starting points, drawing as they do today; the structure in
    `AUTHORING.md`, so a person or an AI can write a title that opens fully;
    a tutorial on the site. All words in 17 languages.
@@ -511,6 +511,25 @@ Left out, and known:
 - A gradient, a mask's shape and a drawing's points cannot be animated.
 - A drawing is one path: no holes and no joining of shapes.
 - One path per layer, for coming in, the middle and leaving.
+
+## Milestone 8: what was built (2026-12-28)
+
+- **The eight built-in titles** are written in the structure: every part a
+  named layer, every animation a track that can be changed. Compared with
+  the old files in 33 variations (settings, texts, two picture shapes), every
+  frame: seven draw the same pixels. In Plain, one letter lands a pixel over
+  in 3 of its 5. 26.12's checker takes all eight.
+- **In the user's language**: "Edit design" and "New title" write the layer
+  names and the settings' labels in the language of the interface
+  (`_worded`, `theme_doc.relabelled`).
+- **`AUTHORING.md`**: "Titles that open in the title editor", and a title
+  starter written that way. `tests/test_theme_docs.py` checks that it opens
+  whole.
+- **`--check-theme`** also says how many layers and animations of a title
+  the editor found, and which can be changed only in the code.
+- **The site's tutorial**, "Design your own title", in 17 languages with
+  pictures in each, linked with the tutorials on styles, picture layers and
+  keys (theme repo, branch `tutorial-title-editor`).
 
 ## A moving middle
 

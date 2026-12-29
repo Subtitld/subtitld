@@ -27,7 +27,8 @@ def check(name, got, want):
 
 FOLDER = Path(themes.__file__).parents[1] / 'themes'
 START = (FOLDER / 'starter.title').read_text(encoding='utf-8')
-LOWER = (FOLDER / 'lower_third.html').read_text(encoding='utf-8')
+# 26.12's Lower third: two texts share an animation, which moves two things at once.
+LOWER = (Path(__file__).resolve().parent / 'titles' / 'by_hand.html').read_text(encoding='utf-8')
 
 
 def motion(text=START):

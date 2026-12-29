@@ -348,7 +348,7 @@ main = named(editor, 'Name')
 editor.choose([main])
 control(editor, 'Y').setValue(300)
 settle(editor)
-check('told which group cuts it', title_design.layer_name(editor.design(), editor.design().layer(panel._cut_by(canvas.boxes[main]))), 'Body')
+check('told which group cuts it', title_design.layer_name(editor.design(), editor.design().layer(panel._cut_by(canvas.boxes[main]))), 'Box')
 
 print('while the code is broken')
 good = editor.text()

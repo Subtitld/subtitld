@@ -70,6 +70,13 @@ for block in blocks:
         check('the intro moves: 25% and the middle differ', differ(sheet, 1, middle) > 100, True)
     themes.carry({})
 
+print('the title editor')
+opens = [theme_check.in_editor(themes.parse(block)) for block in blocks if '"kind": "title"' in block]
+check('the starter opens whole, as it says', opens[0], ['  title editor: 4 layers, 4 animations, all of which can be changed there'])
+odd = blocks[[i for i, b in enumerate(blocks) if '"kind": "title"' in b][0]].replace('500ms 100ms both', 'calc(var(--x) * 1ms) both') \
+    .replace('0% { scale: 0 1;', '0% { transform: scaleX(0);')
+check('one that does not says what', theme_check.in_editor(themes.parse(odd))[1:], ['    only in the code: rule-scale-in on #rule'])
+
 print('the command')
 good = folder / 'yourname.my_title.html'
 run = subprocess.run([sys.executable, '-m', 'subtitld', '--check-theme', str(good)], capture_output=True, text=True,

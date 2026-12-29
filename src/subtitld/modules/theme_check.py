@@ -48,6 +48,27 @@ def summary(theme):
     lines.append(f'  fields: {", ".join(f["key"] for f in theme.fields) or "none"}')
     lines.append(f'  places itself: {"yes" if theme.ignores_position else "no"}')
     lines.append(f'  fallback for ASS/TTML: {"yes" if theme.fallback else "no (burn-in and preview only)"}')
+    if theme.kind == 'title':
+        lines += in_editor(theme)
+    return lines
+
+
+def in_editor(theme):
+    """What the title editor can change of a title, as lines."""
+    from subtitld.modules import theme_design, theme_motion
+    attributes = {'data-' + f['key'].replace('_', '-'): ('1' if f['default'] else '0') if f['type'] == 'bool' else str(f['default'])
+                  for f in theme.fields if f['type'] in ('bool', 'select')}
+    design = theme_design.Design(theme.html, attributes)
+    layers, tracks = design.layers(), theme_motion.Motion(design).tracks()
+    lines = [f'  title editor: {len(layers)} layers, {len(tracks)} animations'
+             + ('' if any(t.locked for t in tracks) else ', all of which can be changed there')]
+    for track in tracks:
+        element = design.elements[track.n]
+        where = '#' + element.attrs['id'] if 'id' in element.attrs else f'<{element.tag}>'
+        if track.locked:
+            lines.append(f'    only in the code: {track.name} on {where}')
+        elif 'transform' in track.names:
+            lines.append(f'    better as translate, rotate or scale: {track.name} on {where}')
     return lines
 
 
