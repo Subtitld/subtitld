@@ -183,6 +183,48 @@ m = motion(LOWER)
 t = m.set_step(m.of(name, 'in', 'word')[0], 100)
 check('its step, where it is set', (t.step, len(changed_lines(LOWER, m.design.text))), (100, 2))
 
+print('the middle')
+MOVING = (Path(__file__).resolve().parents[1] / 'spikes' / 'title-editor' / 'titles' / 'moving_middle.html').read_text(encoding='utf-8')
+m = motion(MOVING)
+dot, bar = by_id(m, 'dot'), by_id(m, 'bar')
+loop, drift = m.of(dot, 'mid')[0], m.of(bar, 'mid')[0]
+check('a loop', (loop.kind, loop.start, loop.length, times(loop), loop.locked), ('loop', 0, 1000, [0, 500, 1000], ''))
+check('a drift', (drift.kind, times(drift), drift.locked), ('drift', [0, 100], ''))
+check('said once, though the outro has it too', len([t for t in m.tracks() if t.n == dot and t.name == loop.name]), 1)
+m.set_length('in', 1200)
+check('a longer intro: they start later', [(t.start, t.locked) for t in (m.of(dot, 'mid')[0], m.of(bar, 'mid')[0])], [(0, ''), (0, '')])
+check('the loop in both lists', m.design.text.count('dot-scale-loop 1000ms 1200ms infinite'), 2)
+check('the drift as long as what is left', 'calc(var(--cue-duration, 4000ms) - 1700ms) 1200ms' in m.design.text, True)
+t = m.set_times(m.of(dot, 'mid')[0], [40, 500, 1500])
+check('a round longer, its first key where it was', (times(t), m.design.text.count('dot-scale-loop 1500ms 1200ms infinite')), ([0, 500, 1500], 2))
+t = m.set_value(t, 0, 'scale', '0.5')
+check('its ends together', [k.values for k in t.keys], [{'scale': '0.5'}, {'scale': '1.8'}, {'scale': '0.5'}])
+t = m.remove_key(t, 0)
+check('and out together', [k.values for k in t.keys], [{}, {'scale': '1.8'}, {}])
+m.apply([(dot, 'scale', '2')])
+check('a bigger layer: as much bigger', m.of(dot, 'mid')[0].keys[1].values, {'scale': '3.6'})
+check('the time in it', [m.time_in(m.of(dot, 'mid')[0], at, 5000) for at in (0, 700, 1600)], [0, 700, 100])
+sound('the middle', m)
+m.remove(m.of(dot, 'mid')[0])
+check('gone from both lists', ('dot-scale-loop' in m.design.text, len(m.of(dot, 'out'))), (False, 1))
+sound('without it', m)
+for name in theme_motion.MIDDLES:
+    m = motion()
+    n = by_id(m, 'name')
+    made = m.preset(n, 'mid', name)[0]
+    m.preset(n, 'out', 'fade')
+    kept = m.design.text.count(made.name)
+    check(f'{name}: made, and kept by an outro made after', (m.track(made.id) is not None, kept), (True, 3))
+    sound(name, m)
+m = motion()
+t = m.preset(by_id(m, 'name'), 'mid', 'float', 'char')[0]
+check('by letter, a round at most between the first and the last', (t.each, t.step, t.most), ('char', 90, 2400))
+static = START.replace(START[START.index('  "timing"'):START.index('\n', START.index('  "timing"')) + 1], '')
+m = motion(static)
+m.clear(by_id(m, 'name'), 'in')
+m.preset(by_id(m, 'name'), 'mid', 'pulse')
+check('a title that stood still is animated', m.design.manifest().get('timing'), {'intro': 0, 'outro': 0})
+
 print('what is not understood')
 odd = START.replace('#role[data-empty]', '#role { animation: spin 2s linear infinite, late var(--x) both; }\n  @keyframes spin { to { rotate: 360deg; } }\n'
                     '  @keyframes late { 0% { opacity: 0; } }\n  #role[data-empty]')
@@ -213,7 +255,9 @@ for path in files:
             try:
                 if what == 'times':
                     now = m.set_times(now, [k.time + 10 for k in now.keys])
-                    ok = times(now) == [round(k.time + 10) for k in t.keys]
+                    # In the middle the first key stays, and a drift's last.
+                    want = [round(k.time + 10) for k in t.keys]
+                    ok = times(now) == ([0, *want[1:-1], 100 if t.kind == 'drift' else want[-1]] if t.part == 'mid' else want)
                 elif what == 'value':
                     index = next(i for i, k in enumerate(now.keys) if k.values)
                     now = m.set_value(now, index, 'opacity', '0.123')
@@ -222,7 +266,7 @@ for path in files:
                     now = m.set_ease(now, 0, 'linear')
                     ok = now.keys[0].ease == 'linear'
                 elif what == 'add':
-                    now, at = m.add_key(now, now.start + now.length / 2 + 0.4)
+                    now, at = m.add_key(now, now.begin + now.length / 2 + 0.4)
                     ok = at >= 0
                 elif what == 'drop':
                     now = m.remove_key(now, next(i for i, k in enumerate(now.keys) if k.values))

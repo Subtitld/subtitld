@@ -193,7 +193,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
    groups; layout, alignment, slots and settings.
 4. **Timeline.** *Built 2026-12-28, see below.* Tracks, keys, eases, intro and outro, and presets (fade,
    slide, wipe, typewriter, by line, word or letter).
-5. **A moving middle.** See below.
+5. **A moving middle.** *Built 2026-12-28, see below.*
 6. **Sharing.** The site's upload API, publishing, new versions and remix.
    Site changes go to draft first, and to production only when the user
    says so.
@@ -410,6 +410,37 @@ Left out, and known:
   timeline.
 - Letters cut one by one lose their kerning: a pixel or so in the middle.
 - No copying of keys, and no selecting several at once.
+
+## Milestone 5: what was built (2026-12-28)
+
+- **The page says what goes on** after the intro (`moving` in host.js), and
+  `modules/theme_moves.py` which frames show the same. An export draws the
+  frames that differ: one round of a loop, each frame of a drift. The
+  preview keeps its pictures the same way, so a still middle is one there too.
+- **No wrapping element is needed.** A loop stands first in the element's
+  `animation`, in the outro's list too; a key an intro or outro does not
+  write is then what the loop has at that moment, and nothing jumps.
+- **In the timeline** the middle's strip has one round of a loop, or the way
+  of a drift in percent. Ready-made: pulse, blink, float, sway, spin (whole,
+  or by line, word or letter), slow zooms, drifts to a side, fill.
+- In the middle, moving or sizing a layer changes its own look and takes what
+  it does along; standing on a key, it changes the key.
+- **Cost**: the pictures an export draws and about how long, in Full HD, by
+  how long one takes here and how much of the picture it covers.
+- An entrance that ends after its intro is now drawn to its end in exports.
+
+Checked: at every frame, the exported pictures are the ones the preview has
+(a loop, a loop with a drift, a late entrance); a 20 s title with a loop of
+1 s is 60 pictures, not 500, at 25 fps.
+
+Left out, and known:
+
+- 26.12 exports such a title with a still middle; so do picture formats
+  (PGS and the like), which cannot move.
+- An intro or outro that writes its own key at the middle's side (the wipes)
+  on the same property does not blend with a loop: it jumps there.
+- A drift goes from the intro's end to the outro's start; one written for
+  part of that is locked. Subtitles timed word by word move as before.
 
 ## A moving middle
 

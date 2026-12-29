@@ -46,7 +46,7 @@ from subtitld.interface.title_canvas import SHAPES, Canvas
 from subtitld.interface.title_design import DesignPanel
 from subtitld.interface.title_timeline import Timeline
 from subtitld.interface.translation import _
-from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_store, themes, title_themes
+from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_moves, theme_store, themes, title_themes
 from subtitld.modules.segment import Segment, text_of
 
 log = logging.getLogger(__name__)
@@ -360,6 +360,7 @@ class TitleEditor(utils.SimpleDialog):
         self.preview.resized.connect(lambda: self.ask_boxes(300))
         if self.preview.renderer is not None:
             self.preview.renderer.inspected.connect(self._inspected)
+            self.preview.renderer.layer_ready.connect(self.timeline.show_cost)
         self.try_timer = QTimer(self, singleShot=True, interval=TRIED_MS)
         self.try_timer.timeout.connect(self.flush)
         self.ask_timer = QTimer(self, singleShot=True)
@@ -662,10 +663,9 @@ class TitleEditor(utils.SimpleDialog):
         if not self.ok:
             return
         # The keys these are, while the time shown is the one they were made at.
-        moment = self.moment()
-        keyed = {one[:2] for one in changes if self.keyed(*one[:2])}
+        keyed = {one[:2]: self.moment(*one[:2]) for one in changes if self.keyed(*one[:2])}
         self.pending = {'source': source, 'changes': changes, 'keyed': keyed,
-                        'apply': apply or (lambda design: self._write_changes(design, changes, keyed, moment))}
+                        'apply': apply or (lambda design: self._write_changes(design, changes, keyed))}
         self.try_timer.start()
         self.redraw()
 
@@ -681,37 +681,64 @@ class TitleEditor(utils.SimpleDialog):
         self.preview.boxes = boxes
         self.panel.show_properties()
 
-    def _write_changes(self, design, changes, keyed, moment):
+    def _write_changes(self, design, changes, keyed):
         """Each change where it goes: a key of what is moving at the moment
-        shown, else the layer's own look."""
+        shown (`keyed`: {(layer, property): that moment}), else the layer's
+        own look."""
         motion = theme_motion.Motion(design)
         motion.apply([one for one in changes if one[:2] not in keyed])
         for n, name, value in changes:
             if (n, name) in keyed:
+                moment = keyed[n, name]
                 name = ALIAS.get(name, name)
                 track = next(t for t in motion.of(n, moment[0], name=name) if not t.locked)
                 motion.add_key(track, moment[1], {name: value}, self.look(n))
 
     # --- Design: what moves -----------------------------------------------------------
-    def moment(self):
+    def middle(self):
+        """How long the middle of the sample is, in milliseconds."""
+        return max(1.0, self.length() * 1000 - sum(self.motion().lengths().values()))
+
+    def in_track(self, track):
+        """The time shown in a track of the middle's own; None outside it."""
+        if self.theme is None or self.moment() is not None:
+            return None
+        return self.motion().time_in(track, max(0, self.preview.at * 1000 - self.motion().lengths()[theme_motion.IN]), self.middle())
+
+    def moment(self, n=None, name=None):
         """('in' or 'out', milliseconds into it) of the time shown; None in the
-        middle, where nothing moves."""
+        middle, but for a property of a layer that moves there: ('mid', the
+        time in what moves it)."""
         if self.theme is None:
             return None
         timing = self.theme.timing or {}
         now, leaves = round(self.preview.at * 1000), round(self.length() * 1000) - timing.get('outro', 0)
         if now < timing.get('intro', 0):
             return theme_motion.IN, now
-        return (theme_motion.OUT, now - leaves) if timing.get('outro', 0) and now >= leaves else None
+        if timing.get('outro', 0) and now >= leaves:
+            return theme_motion.OUT, now - leaves
+        track = next(iter(self.motion().of(n, theme_motion.MID, name=ALIAS.get(name, name))), None) if n is not None else None
+        time = self.in_track(track) if track is not None else None
+        return (theme_motion.MID, time) if time is not None else None
 
     def keyed(self, n, name):
         """Whether changing a property now is a key of an animation it has: at
-        the moment shown it is on its way, not at its own look."""
-        moment = self.moment()
+        the moment shown it is on its way, not at its own look. In the middle,
+        only on a key itself: a layer put elsewhere there takes what it does
+        along."""
+        moment = self.moment(n, name)
         if moment is None or not self.ok:
             return False
         found = [t for t in self.motion().of(n, moment[0], name=ALIAS.get(name, name)) if not t.locked]
+        if moment[0] == theme_motion.MID:
+            return bool(found) and self._key_at(found[0], moment[1], ALIAS.get(name, name)) >= 0
         return bool(found) and (moment[1] < round(found[0].end) if moment[0] == theme_motion.IN else moment[1] > round(found[0].start))
+
+    def _key_at(self, track, time, name):
+        """The key of a property a track has at a time, -1 for none."""
+        by = theme_motion.NEAR / self.middle() * 100 if track.kind == theme_motion.DRIFT else None
+        near = self.motion().key_near(track, time, by)
+        return near if near >= 0 and name in track.keys[near].values else -1
 
     def look(self, n):
         """A layer's own look: its properties with nothing moving."""
@@ -742,32 +769,34 @@ class TitleEditor(utils.SimpleDialog):
         """'' for a property that does not move, 'track' for one that does,
         'key' with a key of it at the moment shown."""
         found = self.motion().of(n, name=name)
-        moment = self.moment()
+        moment = self.moment(n, name)
         for track in found:
-            if moment and track.part == moment[0] and not track.locked:
-                near = self.motion().key_near(track, moment[1])
-                if near >= 0 and name in track.keys[near].values:
-                    return 'key'
+            if moment and track.part == moment[0] and not track.locked and self._key_at(track, moment[1], name) >= 0:
+                return 'key'
         return 'track' if found else ''
 
     def toggle_key(self, n, name, part=None):
         """A key of a property at the moment shown, put or taken out; `part`:
-        a new animation for the whole of the intro or the outro."""
+        a new animation for the whole of the intro or the outro, or a loop for
+        the middle."""
         self.flush()
-        moment, lengths = self.moment(), self.motion().lengths()
+        moment, lengths = self.moment(n, name), self.motion().lengths()
         if part is None and moment is None:
             return
         own = self.look(n).get(name, theme_motion.PLAIN.get(name, ''))
         value = {**self.look(n), **{k: v for k, v in (self.seen(n) or {}).get('base', {}).items() if v != 'none'}}.get(name, own)
         whole = part is not None
         part, time = (part, None) if whole else moment
+        now = (self.preview.boxes.get(n) or {}).get('now') or {}
+        if part == theme_motion.MID and not whole and now.get(name, 'none') != 'none':
+            value = now[name]           # as it is on its way
         made = []
 
         def does(design):
             motion = theme_motion.Motion(design)
             track = next(iter(motion.of(n, part, name=name)), None)
             if track is not None and whole:
-                made[:] = [track.id, 0 if part == theme_motion.IN else len(track.keys) - 1]
+                made[:] = [track.id, self._first_key(track)]
                 return
             if track is not None:
                 near = motion.key_near(track, time)
@@ -777,6 +806,10 @@ class TitleEditor(utils.SimpleDialog):
                     track, near = motion.add_key(track, time, {name: value}, self.look(n))
                 made[:] = [track.id if track else None, near]
                 return
+            if part == theme_motion.MID:
+                track = motion.add(n, part, (name,), [(0, {}, 'ease-in-out'), (50, {name: value}, 'ease-in-out')], 1000)
+                made[:] = [track.id, 1]
+                return
             length = lengths[part] or 500
             if part == theme_motion.IN:
                 start = time if time and length - time >= 50 else 0
@@ -785,12 +818,37 @@ class TitleEditor(utils.SimpleDialog):
                 start, lasts = 0, time if time and time >= 50 else length
                 keys = [(0, {}, 'ease-in'), (100, {name: value}, '')]
             track = motion.add(n, part, (name,), keys, lasts, start)
-            made[:] = [track.id, 0 if part == theme_motion.IN else len(track.keys) - 1]
+            made[:] = [track.id, self._first_key(track)]
         self.change(does)
         if made:
             self.timeline.select(*made)
             if whole and self.timeline.chosen_key():
                 self.timeline.show_key(self.timeline.chosen_track(), self.timeline.chosen_key().time)
+
+    @staticmethod
+    def _first_key(track):
+        """The key an animation is about: where an intro starts, where an outro
+        ends, the first of the middle's that says something."""
+        if track.part == theme_motion.MID:
+            return next(i for i, key in enumerate(track.keys) if key.values)
+        return 0 if track.part == theme_motion.IN else len(track.keys) - 1
+
+    def cost(self):
+        """(pictures, seconds) an export of the sample takes, about; None while
+        that is not known."""
+        renderer, cue = self.preview.renderer, self.preview.cue
+        if renderer is None or cue is None or renderer.size is None or self.theme is None or not self.theme.timing:
+            return None
+        moves = renderer.moves_of(cue, self.preview.at)
+        if moves is None:
+            return None
+        lengths = self.motion().lengths()
+        pictures = theme_moves.pictures(moves, lengths[theme_motion.IN], lengths[theme_motion.OUT], self.length() * 1000, renderer.frame_rate())
+        # By how long one takes here, and how much of the picture it covers:
+        # measured on six titles, 40 to 275 ms each in Full HD.
+        place = (renderer.cache.get(renderer.last.get(id(cue))) or (None,))[0]
+        covers = place.width() * place.height() if place is not None else 1.0
+        return pictures, pictures * renderer.wait * (0.9 + 2.3 * covers)
 
     def count(self, n, each):
         """How many lines, words or letters the sample puts in an element."""

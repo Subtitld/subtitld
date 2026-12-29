@@ -102,6 +102,8 @@
 
   const frames = (n, then) => n ? requestAnimationFrame(() => frames(n - 1, then)) : then();
   const after = n => new Promise(done => frames(n, done));
+  // A theme that works something out from the time itself moves all along.
+  const by_time = document.documentElement.outerHTML.includes('var(' + '--cue-time');
   // A job this one takes the place of may still be waiting on a frame or a
   // font: the one asked for last is the one that answers.
   let latest = 0;
@@ -279,6 +281,7 @@
     // Animations at the moment asked for, held there. Those that start
     // with the outro (.theme-out, its last `outro` ms) from the outro's start.
     const intro = document.getAnimations();
+    const moves = moving(intro);
     for (const animation of intro) {
       animation.pause();
       animation.currentTime = job.offset;
@@ -332,7 +335,7 @@
       const box = cue.getBoundingClientRect();
       middle = [box.left + box.width / 2, box.top + box.height / 2];
     }
-    const answer = {id: job.id, rect, middle, view: [innerWidth, innerHeight]};
+    const answer = {id: job.id, rect, middle, moves, view: [innerWidth, innerHeight]};
     if (layers) {
       // And as this moment has them: where each is, and what its animation holds.
       const now = inspect(scale);
@@ -344,6 +347,28 @@
       answer.inspect = layers;
     }
     console.log('SUBTITLD_RENDERED ' + JSON.stringify(answer));
+  }
+
+  // What moves until when, for the time between the intro and the outro:
+  // `until`, when the last of the animations that end does; `loops`, how long
+  // each that does not takes to be where it was, and `from`, when the last of
+  // them has begun; `always`, whether the theme goes by the time itself. In ms.
+  function moving(animations) {
+    const found = {until: 0, from: 0, loops: [], always: by_time};
+    for (const animation of animations) {
+      const effect = animation.effect;
+      if (!effect || !effect.target) continue;
+      const timing = effect.getComputedTiming();
+      if (!(timing.duration > 0)) continue;
+      if (timing.iterations === Infinity) {
+        const round = timing.duration * (timing.direction.startsWith('alternate') ? 2 : 1);
+        if (!found.loops.includes(round)) found.loops.push(round);
+        found.from = Math.max(found.from, timing.delay);
+      } else if (Number.isFinite(timing.endTime)) {
+        found.until = Math.max(found.until, timing.endTime);
+      }
+    }
+    return found;
   }
 
   // {number: {base: {property: value}, home: its box, parent: the number of

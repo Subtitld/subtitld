@@ -43,7 +43,8 @@ of premultiplied ARGB32, w × h, rows w × 4 bytes long):
     {"hello": {"views": 3}}
     {"ready": true}                                    a page is ready, once
     {"id": 7, "rect": [x, y, w, h] or null, "w": …, "h": …, "bytes": …,
-     "middle": [x, y] or null}                          the cue's own middle, unclipped
+     "middle": [x, y] or null,                          the cue's own middle, unclipped
+     "moves": {…}}                                      what moves after its intro (modules.theme_moves)
     {"id": 7, "rect": null, "inspect": {…}}            a job whose page asks to `inspect`: where the
                                                        elements the title editor numbered are, no picture
     {"id": 7, "rect": null, "dropped": true}           given up for others: ask again if it is wanted
@@ -335,10 +336,10 @@ def main():
                 self.stampless = True
             self.job = None
             if rect is None:
-                send({'id': job['id'], 'rect': None})
+                send({'id': job['id'], 'rect': None, 'moves': answer.get('moves')})
             else:
                 send({'id': job['id'], 'rect': rect, 'w': crop.width(), 'h': crop.height(), 'bytes': len(data),
-                      'middle': answer.get('middle')}, data)
+                      'middle': answer.get('middle'), 'moves': answer.get('moves')}, data)
             self.worker.schedule()
 
     class Worker(QObject):

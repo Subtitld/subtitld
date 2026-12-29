@@ -111,7 +111,7 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRect, QRectF
 from PySide6.QtGui import QImage, QPainter
 
 from subtitld.interface.subtitle_render_worker import SCALING_VARIABLES
-from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, stacking, subtitle_styles, themes, title_themes
+from subtitld.modules import appearance, cue_kinds, keyframes, look as subtitld_look, markup, position, session, stacking, subtitle_styles, theme_moves, themes, title_themes
 from subtitld.modules.segment import EFFECTS, text_of, timed_pieces
 
 log = logging.getLogger(__name__)
@@ -139,6 +139,7 @@ CARRIES = 32                 # pictures cut or faded for a cue moved or faded as
 # and still be one picture.
 CARRIED = (appearance.X, appearance.Y, appearance.OPACITY)
 SERIES = 2048                # moments of one subtitle remembered, before those gone from memory are let go
+MOVES = 4096                 # animated subtitles and titles whose moves are remembered
 SERIES_SEGMENTS = 128        # subtitles whose moments are remembered: those asked for latest
 POP = 0.15                   # seconds a piece popping in takes to appear
 NO_SANDBOX_EXIT = 75         # subtitle_render_worker: Chromium's sandbox cannot start here
@@ -313,6 +314,7 @@ class SubtitleRenderer(QObject):
         self.cache = OrderedDict()      # key -> (QRectF of the stage, 0..1, or None; QImage or None)
         self.bytes = 0
         self.last = {}                  # id(segment) -> key of the layer last drawn for it
+        self.moves = OrderedDict()      # an animated cue's key without its moment -> what moves in it (theme_moves)
         self.carried = {}               # id(segment) -> (x, y) of the stage that layer was moved by as it was drawn
         self.carries = OrderedDict()    # the pictures cut or faded for that, lately (`_carry`)
         # id(segment) -> (what it looked like, {moment in ms: key}): its
@@ -467,6 +469,7 @@ class SubtitleRenderer(QObject):
             self.waiting.pop(job['key'], None)
         if job is not None and job['style'] == self._style_key and job['size'] == self.size:
             rect = header.get('rect')
+            again = self._learn(job, header.get('moves'))
             if rect is None:
                 layer = (None, None)
             else:
@@ -481,6 +484,8 @@ class SubtitleRenderer(QObject):
             self.stats['rendered'] += 1
             if self.disk is not None:
                 self.disk.put(job['key'], *layer)
+            if again is not None:
+                self._store(again, layer)
             # One of the whole project's goes to disk alone, unless it was
             # asked for meanwhile: in memory it would push out what is needed now.
             if not job.get('background') or job['key'] in self.jobs:
@@ -490,6 +495,31 @@ class SubtitleRenderer(QObject):
                     self.tried_id = header['id']
                     self.last[job['tried']] = job['key']
         self.schedule()
+
+    def _learn(self, job, moves):
+        """What moves in an animated cue, as its first picture says. The key
+        this picture has from now on, when that is another."""
+        if job.get('base') is None or not isinstance(moves, dict) or job['base'] in self.moves:
+            return None
+        self.moves[job['base']] = moves
+        while len(self.moves) > MOVES:
+            self.moves.popitem(last=False)
+        offset = job['page']['offset']
+        again = self._folded(job['base'], offset, *job['timing'])
+        return _digest(job['base'], again) if again != offset else None
+
+    def _folded(self, base, offset, intro, duration, outro):
+        """The moment (ms) of the first frame that shows what the one at
+        `offset` does, as far as is known."""
+        moves = self.moves.get(base)
+        if moves is None:
+            return offset
+        return theme_moves.fold(offset, moves, intro, max(intro, duration - outro), self.frame_rate())
+
+    def moves_of(self, segment, at):
+        """What moves in `segment` (modules.theme_moves); None while no
+        picture of it as it stands at `at` seconds is rendered."""
+        return self.moves.get(self._job(segment, at, *self._style())[1].get('base'))
 
     def _paced(self, now):
         """A layer rendered ahead came back: how long the helper takes for
@@ -681,13 +711,21 @@ class SubtitleRenderer(QObject):
         html = markup.to_html(body) if body.strip() else None
         # Its own move, turn and size, on top of what its theme draws.
         transform = title_themes.drawn_transform(segment)
-        key = _digest('title', theme.id, self._template_digest(template), self._host_digest, qVersion(), variables,
-                      attributes, safe, body, self.size, (duration, moment) if theme.animated else None, place, align,
-                      extra, transform)
+        base = _digest('title', theme.id, self._template_digest(template), self._host_digest, qVersion(), variables,
+                       attributes, safe, body, self.size, duration if theme.animated else None, place, align,
+                       extra, transform)
+        times, timing = getattr(theme.file, 'timing', None), None
+        if theme.animated and times and not self.patch:
+            timing = times.get('intro', 0), duration, times.get('outro', 0)
+            offset = moment = self._folded(base, offset, *timing)
+        key = _digest(base, moment)
         page = {'html': html, 'align': align, 'vars': variables, 'attrs': attributes, 'aspect': width / height,
                 'safe': safe, 'offset': offset, 'duration': duration, 'pad': PAD, 'place': place, 'direction': None,
                 'bidi': None, 'look': None, 'writing': None, 'transform': transform, **extra}
-        return key, {'key': key, 'size': self.size, 'page': page, 'style': self._style_key, 'template': str(template)}
+        job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key, 'template': str(template)}
+        if timing:
+            job.update(base=base, timing=timing)
+        return key, job
 
     # --- layers ------------------------------------------------------------
     def _own_style(self, segment, style):
@@ -779,10 +817,16 @@ class SubtitleRenderer(QObject):
                 drawn = dict(drawn, x=0.0, y=0.0, opacity=1.0) if drawn['scale'] != 1.0 else None
         html = (karaoke_html(pieces, default_effect) if pieces else markup.to_html(text)) if text.strip() else None
         # The text, and for a timed one its pieces as drawn (their times and effects).
-        key = _digest(self._style_key, text, html if pieces else None, self.size,
-                      (duration, moment) if moment is not None else None,
-                      place, direction, bidi, styling, writing, own_part, *((drawn,) if drawn else ()),
-                      *((self.patch,) if self.patch else ()))
+        base = _digest(self._style_key, text, html if pieces else None, self.size,
+                       duration if moment is not None else None,
+                       place, direction, bidi, styling, writing, own_part, *((drawn,) if drawn else ()),
+                       *((self.patch,) if self.patch else ()))
+        # One timed word by word moves as its words are sung, too.
+        times, timing = getattr(style.file, 'timing', None), None
+        if style.animated and times and not pieces and not self.patch:
+            timing = times.get('intro', 0), duration, times.get('outro', 0)
+            offset = moment = self._folded(base, offset, *timing)
+        key = _digest(base, moment)
         page = {'html': html, 'align': markup.alignment(text),
                 'vars': variables, 'attrs': attributes, 'aspect': width / height, 'safe': safe,
                 'offset': offset, 'duration': duration, 'pad': PAD, 'place': place, 'direction': direction,
@@ -790,6 +834,8 @@ class SubtitleRenderer(QObject):
         if self.patch:
             page['patch'] = self.patch
         job = {'key': key, 'size': self.size, 'page': page, 'style': self._style_key}
+        if timing:
+            job.update(base=base, timing=timing)
         if template is not None:
             job['template'] = str(template)
         if carry is not None:

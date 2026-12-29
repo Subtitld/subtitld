@@ -15,12 +15,24 @@ which start one after the other by their number (`step`). A key the file does
 not write (the 100% above) is the element's own look: the intro ends there and
 the outro starts there, so the middle is the element's own CSS.
 
+Between the two, in the middle ('mid'), a track is of one of two kinds. A loop
+goes on for as long as the title lasts, a drift goes once from the end of the
+intro to the start of the outro, however long that is:
+
+    animation: dot-scale-mid 1000ms 900ms infinite;
+    animation: bar-scale-mid calc(var(--cue-duration, 4000ms) - 1400ms) 900ms linear both;
+
+They are in the element's own list, before what is of the intro, and in the
+outro's too where it has one: a key an intro or an outro does not write is
+then what the loop has at that moment, and nothing jumps.
+
 An animation other elements share is read as any other. The first change makes
 the element's own copy of it, and the others keep theirs. One this does not
-understand (a loop, a time worked out from a setting) is `locked`: shown, and
-changed in the code only.
+understand (a time worked out from a setting) is `locked`: shown, and changed
+in the code only.
 
-Times are milliseconds from the start of the part the track is in.
+Times are milliseconds from the start of the part the track is in; a loop's
+from the start of a round, a drift's the share of the middle in percent.
 """
 
 import re
@@ -30,7 +42,8 @@ from functools import lru_cache
 from subtitld.modules import keyframes, theme_design, theme_doc
 from subtitld.modules.theme_design import split_top
 
-IN, OUT = 'in', 'out'
+IN, MID, OUT = 'in', 'mid', 'out'
+LOOP, DRIFT = 'loop', 'drift'
 WHOLE, LINE, WORD, CHAR, BEFORE, AFTER = '', 'line', 'word', 'char', 'before', 'after'
 LEVELS = ('none', 'lines', 'words', 'chars')            # a manifest's `slice`, each with the ones before it
 DEEP = {LINE: 1, WORD: 2, CHAR: 3}
@@ -135,6 +148,24 @@ def delay_of(text):
     return base, value(5), value(7)
 
 
+_DRIFT = re.compile(rf'calc\(var\(--cue-duration(?:, ?{_TIME})?\)((?: - {_TIME})+)\)')
+
+
+def drift_of(text):
+    """How many ms less than the whole title a duration is; None for one that
+    does not go by the title's."""
+    found = _DRIFT.fullmatch(re.sub(r'\s+', ' ', (text or '').strip()))
+    return sum(ms(one) for one in found.group(3).split(' - ')[1:]) if found else None
+
+
+def css_drift(less):
+    return f'calc(var(--cue-duration, 4000ms) - {css_ms(less)})'
+
+
+def _of_middle(entry):
+    return entry['count'] == 'infinite' or drift_of(entry['duration']) is not None
+
+
 def css_delay(base, step, most=None, each=WORD):
     if not step:
         return css_ms(base)
@@ -162,24 +193,38 @@ class Track:
     name: str                           # of its @keyframes
     place: int = 0                      # among the element's animations
     names: tuple = ()                   # the properties it moves
-    start: float = 0.0
+    start: float = 0.0                  # of a loop: from the end of the intro
     length: float = 0.0
     step: float = 0.0                   # between one line, word or letter and the next
     most: float = None                  # what all the steps together may take
     ease: str = 'ease'
     keys: list = field(default_factory=list)
     locked: str = ''                    # why it can only be changed in the code: '', 'loop', 'custom'
+    kind: str = ''                      # in the middle: 'loop' or 'drift'
+    back: bool = False                  # a loop that goes back the way it came
 
     @property
     def id(self):
         return self.n, self.part, self.each, self.name
 
     @property
+    def where(self):
+        """The part whose rules it is written in."""
+        return IN if self.part == MID else self.part
+
+    @property
+    def begin(self):
+        """When its first key is, in its own time."""
+        return 0.0 if self.part == MID else self.start
+
+    @property
     def end(self):
-        return self.start + self.length
+        return self.begin + self.length
 
     def last_end(self, count=1):
         """When the last of `count` lines, words or letters is done."""
+        if self.part == MID:
+            return self.end
         tail = self.step * max(0, count - 1)
         return self.end + (min(tail, self.most * max(0, count - 1) / max(1, count)) if self.most is not None else tail)
 
@@ -390,6 +435,8 @@ class Motion:
             track.locked = 'loop' if entry['count'] == 'infinite' else 'custom'
         track.length = length or 0.0
         track.start, track.step, track.most = delay or (0.0, 0.0, None)
+        if part == IN and delay is not None and not unsure and 'var(' not in track.ease:
+            self._middle(track, entry, length)
         keys = {}
         for stop in rule.rules:
             for one in split_top(stop.prelude):
@@ -411,11 +458,33 @@ class Motion:
             keys.setdefault(at, Key(at / 100))
         track.keys = [keys[at] for at in sorted(keys)]
         for key in track.keys:
-            key.time = track.start + key.at * track.length
+            key.time = track.begin + key.at * track.length
         track.names = tuple(dict.fromkeys(name for key in track.keys for name in key.values))
         if not track.names:
             track.locked = track.locked or 'custom'
         return track
+
+    def _middle(self, track, entry, length):
+        """A track that is of the middle told so."""
+        lengths = self.lengths()
+        if entry['count'] == 'infinite' and length and entry['direction'] in ('normal', 'alternate'):
+            track.part, track.kind, track.locked = MID, LOOP, ''
+            track.back = entry['direction'] == 'alternate'
+            track.start -= lengths[IN]
+        elif drift_of(entry['duration']) is not None and round(drift_of(entry['duration'])) == lengths[IN] + lengths[OUT] \
+                and not track.step and round(track.start) == lengths[IN] and (entry['count'], entry['direction']) == ('1', 'normal'):
+            track.part, track.kind, track.locked = MID, DRIFT, ''
+            track.start, track.length = 0.0, 100.0
+
+    def time_in(self, track, into, middle):
+        """The own time of a track of the middle `into` ms after the intro, the
+        middle lasting `middle` ms; None before a loop has begun."""
+        if track.kind == DRIFT:
+            return max(0.0, min(100.0, into / max(1, middle) * 100))
+        if into < track.start:
+            return None
+        rounds, time = divmod(into - track.start, track.length)
+        return track.length - time if track.back and rounds % 2 else time
 
     def track(self, id_):
         return next((track for track in self.tracks() if track.id == tuple(id_)), None)
@@ -434,8 +503,20 @@ class Motion:
         """The intro's or outro's length, and with it what words that wait
         for each other may take."""
         value = max(0, min(MOST, round(value)))
-        if value == self.lengths()[part]:
+        was = self.lengths()
+        if value == was[part]:
             return
+        # What is of the middle goes on starting and ending with it.
+        now = {**was, part: value}
+        for one in [t.id for t in self.tracks() if t.part == MID and not t.locked]:
+            track = self.track(one)
+            if track.kind == DRIFT:
+                track = self._own(track)
+                self._put(track, 'duration', css_drift(now[IN] + now[OUT]))
+                if part == IN:
+                    self._put(track, 'delay', css_ms(value))
+            elif part == IN and track.start >= 0:
+                self._put(self._own(track), 'delay', css_delay(value + track.start, track.step, track.most, track.each))
         self._write_length(part, value)
         for one in [t.id for t in self.tracks() if t.part == part and t.most is not None and not t.locked]:
             track = self.track(one)
@@ -453,6 +534,8 @@ class Motion:
     def fit(self, part, counts=None):
         """The intro or outro made as long as what is in it takes, when it is
         shorter. `counts(n, each)`: how many lines, words or letters."""
+        if part == MID:
+            return                          # as long as the title leaves it
         ends = [t.last_end(counts(t.n, t.each) if counts and t.each in DEEP else 1) for t in self.tracks()
                 if t.part == part and not t.locked]
         most = max(ends, default=0)
@@ -494,7 +577,11 @@ class Motion:
                 found = next((d for r in design.doc.rules if r.prelude == selector for d in r.declarations
                               if d.name == 'animation'), None)
                 if found:
-                    design._replace(found.value_start, found.value_end, value + strong)
+                    # Its line may be broken before the first of several already.
+                    start = found.value_start
+                    while design.text[start - 1].isspace():
+                        start -= 1
+                    design._replace(start, found.value_end, (value if value[0] == '\n' else ' ' + value) + strong)
                 else:
                     design._add(rule, 'animation', value + strong)
             else:
@@ -512,16 +599,33 @@ class Motion:
         self.design.add_rule(selector, [('animation', value)])
         return self.design.text
 
+    def _keep(self, target, gone=()):
+        """What an element does in the middle, in the outro's list as it is in
+        its own, where the outro has one: it goes on while the title leaves.
+        `gone`: names no more in it."""
+        out = self._entries(OUT, target)[0]
+        if not out:
+            return
+        middle = [entry for entry in self._animation(IN, target)[0] if _of_middle(entry)]
+        names = {entry['name'] for entry in middle} | set(gone)
+        want = middle + [entry for entry in out if entry['name'] not in names]
+        if want != out:
+            self._write(OUT, target, want) if want else self._drop_all(OUT, target)
+
     def _own(self, track):
         """The track with an `animation` and @keyframes only it uses."""
         if track is None or track.locked:
             raise NotDone('written in a way of its own')
         target = track.n, track.each
-        listed, best, _unsure = self._entries(track.part, target)
-        if not self._own_already(track.part, target, best):
-            self._write(track.part, target, listed)
+        listed, best, _unsure = self._entries(track.where, target)
+        if not self._own_already(track.where, target, best):
+            self._write(track.where, target, listed)
             track = self.track(track.id)
-        if self._uses(track.name) > 1:
+        its = 1
+        if track.part == MID:
+            leaving, last, _unsure = self._entries(OUT, target)
+            its += track.name in [entry['name'] for entry in leaving] and self._own_already(OUT, target, last)
+        if self._uses(track.name) > its:
             rule = self.design.doc.keyframes()[track.name]
             name = self.free_name(track.n, track.each, track.names, track.part)
             whole = self.design.text[rule.start:rule.body_end + 1]
@@ -562,7 +666,12 @@ class Motion:
 
     def _put(self, track, kind, value):
         """One part of a track's entry, where it is set (its own already)."""
-        listed, best, _unsure = self._entries(track.part, (track.n, track.each))
+        self._put_in(track, kind, value)
+        if track.part == MID:
+            self._keep((track.n, track.each), {track.name} if kind == 'name' else ())
+
+    def _put_in(self, track, kind, value):
+        listed, best, _unsure = self._entries(track.where, (track.n, track.each))
         if kind in best and best[kind][1].name != 'animation':
             declaration = best[kind][1]
             count = len(listed)
@@ -580,7 +689,7 @@ class Motion:
         declaration = best['name'][1]
         if declaration.name != 'animation':             # names alone, and the rest nowhere: written whole
             listed[track.place][kind] = value
-            self._write(track.part, (track.n, track.each), listed)
+            self._write(track.where, (track.n, track.each), listed)
             return
         entry, at = entries(declaration.text)[track.place], declaration.value_start
         if kind in entry:
@@ -593,9 +702,9 @@ class Motion:
             self.design._replace(at + after[1], at + after[1], ' ' + value)
 
     def _set(self, track, kind, value):
-        _listed, best, _unsure = self._entries(track.part, (track.n, track.each))
-        if track.locked or kind not in best or best[kind][1].name == 'animation' or \
-                not self._own_already(track.part, (track.n, track.each), {kind: best[kind]}):
+        _listed, best, _unsure = self._entries(track.where, (track.n, track.each))
+        if track.locked or kind not in best or best[kind][1].name == 'animation' or track.part == MID or \
+                not self._own_already(track.where, (track.n, track.each), {kind: best[kind]}):
             track = self._own(track)
         self._put(track, kind, value)
         return self.track(track.id)
@@ -604,17 +713,26 @@ class Motion:
         """How long after a line, word or letter the next one starts."""
         step = max(0, step)
         most = self._most(track) if track.most is not None or not track.step else None
-        return self._set(track, 'delay', css_delay(track.start, step, most, track.each))
+        base = track.start + (self.lengths()[IN] if track.part == MID else 0)
+        return self._set(track, 'delay', css_delay(base, step, most, track.each))
+
+    def set_from(self, track, start):
+        """How long after the intro a loop starts."""
+        return self._set(track, 'delay', css_delay(max(0, self.lengths()[IN] + start), track.step, track.most, track.each))
 
     def _most(self, track):
         """What all the steps may take for the last one to be done in time."""
+        if track.part == MID:
+            return max(1, track.length)
         return max(1, self.lengths()[track.part] - track.start - track.length)
 
     # --- keys ------------------------------------------------------------------------
     def set_times(self, track, times):
         """The keys at `times`, in their order: the track starts at the first
         and ends at the last."""
-        times = [max(0, round(t)) for t in times]
+        times = [max(0, t if track.kind == DRIFT else round(t)) for t in times]
+        if track.part == MID:
+            return self._set_shares(track, times)
         for i in range(1, len(times)):
             times[i] = max(times[i], times[i - 1] + 1)
         track = self._own(track)
@@ -630,6 +748,25 @@ class Motion:
             self._put(track, 'delay', css_delay(start, track.step, most, track.each))
         elif track.most is not None:
             self._put(track, 'delay', css_delay(start, track.step, self._most(track), track.each))
+        return self.track(track.id)
+
+    def _set_shares(self, track, times):
+        """`set_times` for the middle: a loop's last key is how long a round
+        takes, a drift goes from the one end to the other."""
+        last = 100.0 if track.kind == DRIFT else max(len(times) - 1, 20, times[-1])
+        by = 0.5 if track.kind == DRIFT else 1
+        times = [0, *times[1:-1], last]
+        for i in range(1, len(times) - 1):
+            times[i] = max(times[i], times[i - 1] + by)
+        for i in range(len(times) - 2, 0, -1):
+            times[i] = min(times[i], times[i + 1] - by)
+        track = self._own(track)
+        self._percents(track, [t / last * 100 for t in times])
+        if track.kind == LOOP and round(track.length) != last:
+            self._put(track, 'duration', css_ms(last))
+            track = self.track(track.id)
+            if track.most is not None:
+                self._put(track, 'delay', css_delay(self.lengths()[IN] + track.start, track.step, last, track.each))
         return self.track(track.id)
 
     def _percents(self, track, percents):
@@ -685,8 +822,17 @@ class Motion:
         lead = self.design.text[self.design.text.rfind('\n', 0, last.start) + 1:last.start] if last else None
         self.design._replace(at, at, ('\n' + lead if lead is not None and not lead.strip() else ' ') + words)
 
+    def _say(self, track, index, name, value):
+        """A key's value; for the first or the last of a loop, that of both when
+        they are the same: it goes on from one round to the next."""
+        ends = {0: len(track.keys) - 1, len(track.keys) - 1: 0}
+        other = ends.get(index) if track.kind == LOOP and not track.back else None
+        both = other is not None and track.keys[other].values.get(name) == track.keys[index].values.get(name)
+        track = self._declare(track, index, name, value)
+        return self._declare(track, other, name, value) if both else track
+
     def set_value(self, track, index, name, value):
-        return self._declare(self._own(track), index, name, value)
+        return self._say(self._own(track), index, name, value)
 
     def set_ease(self, track, index, ease):
         """How the track goes on from a key to the next."""
@@ -707,18 +853,19 @@ class Motion:
                 return between(name, of(one), of(other), ease_share(one.ease or track.ease, share))
         return of(keys[-1])
 
-    def key_near(self, track, time, by=NEAR):
+    def key_near(self, track, time, by=None):
+        by = by if by is not None else 1 if track.kind == DRIFT else NEAR
         near = min(range(len(track.keys)), key=lambda i: abs(track.keys[i].time - time))
         return near if abs(track.keys[near].time - time) <= by else -1
 
     def add_key(self, track, time, values=None, look=None):
         """A key at a moment, with `values` or what the track has there; the
         one already there keeps its place. (the track, the key's index)."""
-        time = max(0, round(time))
+        time = max(0, round(time, 1) if track.kind == DRIFT else round(time))
         track = self._own(track)
         values = values or {name: self.value_at(track, name, time, look) for name in track.names}
         near = self.key_near(track, time)
-        if near < 0 and (time < track.start or time > track.end):
+        if near < 0 and track.part != MID and (time < track.start or time > track.end):
             # Further than it went: what was its end is a key like the others now.
             first = time < track.start
             old = track.keys[0 if first else -1]
@@ -744,12 +891,12 @@ class Motion:
             near = self.key_near(track, time, 0.6)
         if near >= 0:
             for name, value in values.items():
-                track = self._declare(track, near, name, value)
+                track = self._say(track, near, name, value)
             return track, near
         # The part of the curve it cuts goes on as it was, near enough.
         before = [k for k in track.keys if k.time < time][-1]
         more = [(EASE, before.ease)] if before.ease else []
-        self._stop(track, (time - track.start) / track.length * 100, [*values.items(), *more])
+        self._stop(track, (time - track.begin) / track.length * 100, [*values.items(), *more])
         track = self.track(track.id)
         return track, self.key_near(track, time, 0.6 + track.length / 10000)
 
@@ -761,17 +908,20 @@ class Motion:
         written = [k for k in track.keys if k.values]
         if not key.values:
             return track                        # the element's own look: there is nothing to take out
-        if written == [key]:
+        ends = [track.keys[0], track.keys[-1]]
+        both = track.kind == LOOP and key in ends and ends[0].values == ends[1].values
+        if written == [key] or both and written == ends:
             self.remove(track)
             return None
         times = [k.time for k in track.keys]
         # The start of an intro and the end of an outro move in to the next key.
-        outer = 0 if track.part == IN else len(track.keys) - 1
+        outer = {IN: 0, MID: -1}.get(track.part, len(track.keys) - 1)
         if any(len(split_top(r.prelude)) > 1 or len(k.rules) > 1 for k in track.keys for r in k.rules):
             self._plain_keys(track)
             track = self.track(track.id)
             key = track.keys[index]
-        for rule in sorted(key.rules, key=lambda r: -r.start):
+        ends = [track.keys[0], track.keys[-1]]
+        for rule in sorted({id(r): r for k in (ends if both else [key]) for r in k.rules}.values(), key=lambda r: -r.start):
             self._cut_rule(rule)
         track = self.track(track.id)
         if index == outer and len(times) > 2:
@@ -807,6 +957,8 @@ class Motion:
                 raise NotDone('only what a title fills in is cut')
             if self.depth() < DEEP[each]:
                 self.design._read(theme_doc.set_manifest(self.design.text, 'slice', LEVELS[DEEP[each]]))
+        if part == MID:
+            return self._add_middle(target, names, keys, length, start, step, ease)
         if start + length > self.lengths()[part]:
             self.set_length(part, start + length)
         name = self.free_name(n, each, names, part)
@@ -815,7 +967,8 @@ class Motion:
             raise NotDone('written in a way of its own')
         if part == OUT and not best:
             # What the intro leaves an element at, when it is not its own look.
-            listed = [dict(entry) for entry in self._animation(IN, target)[0] if self._holds(entry['name'])]
+            listed = [dict(entry) for entry in self._animation(IN, target)[0]
+                      if _of_middle(entry) or self._holds(entry['name'])]
         self._add_frames(name, keys)
         most = max(1, self.lengths()[part] - start - length) if step else None
         entry = {**_USUAL, 'name': name, 'duration': css_ms(length), 'delay': css_delay(start, step, most, each), 'fill': 'both',
@@ -824,6 +977,37 @@ class Motion:
         if each in DEEP and {'translate', 'rotate', 'scale'} & set(names):
             self._blocks(n, each)
         return self.track((n, part, each, name))
+
+    def _add_middle(self, target, names, keys, length, start, step, ease):
+        """A loop `length` ms long, or a drift for a length of 0."""
+        n, each = target
+        if not isinstance(self.design.manifest().get('timing'), dict):
+            self._write_length(IN, 0)           # it moves from now on
+        name, lengths = self.free_name(n, each, names, MID), self.lengths()
+        listed, best, unsure = self._entries(IN, target)
+        if unsure and best:
+            raise NotDone('written in a way of its own')
+        # Before what comes in, which then ends on it; after an intro that
+        # says itself where it ends.
+        ends = any(set(names) & set(t.names) and set(names) & set(t.keys[-1].values)
+                   for t in self.tracks() if (t.n, t.each, t.part) == (n, each, IN))
+        place = len(listed) if ends else sum(map(_of_middle, listed))
+        entry = {**_USUAL, 'name': name, 'ease': ease or 'ease'}
+        if length:
+            entry.update(duration=css_ms(length), count='infinite',
+                         delay=css_delay(lengths[IN] + start, step, length if step else None, each))
+        else:
+            entry.update(duration=css_drift(lengths[IN] + lengths[OUT]), delay=css_ms(lengths[IN]),
+                         fill='forwards' if ends else 'both')
+        self._add_frames(name, keys)
+        self._write(IN, target, [*listed[:place], entry, *listed[place:]])
+        self._keep(target)
+        if each in DEEP and {'translate', 'rotate', 'scale'} & set(names):
+            self._blocks(n, each)
+        track = self.track((n, MID, each, name))
+        if track is None:
+            raise NotDone('a rule here is not understood')
+        return track
 
     def _holds(self, name):
         rule = self.design.doc.keyframes().get(name)
@@ -863,12 +1047,12 @@ class Motion:
     def remove(self, track):
         """A track gone, and its @keyframes with it when nothing else has them."""
         target = track.n, track.each
-        listed, best, unsure = self._entries(track.part, target)
+        listed, best, unsure = self._entries(track.where, target)
         if unsure:
             raise NotDone('written in a way of its own')
         listed = [entry for place, entry in enumerate(listed) if place != track.place]
         kinds = {id(declaration) for _order, declaration, _rule in best.values()}
-        whole = self._own_already(track.part, target, best)
+        whole = self._own_already(track.where, target, best)
         declaration = best['name'][1]
         if whole and len(kinds) == 1 and declaration.name == 'animation' and listed:
             places = entries(declaration.text)
@@ -879,9 +1063,11 @@ class Motion:
                 a = places[track.place - 1]['all'][1]
             self.design._replace(declaration.value_start + a, declaration.value_start + b, '')
         elif whole and not listed:
-            self._drop_all(track.part, target)
+            self._drop_all(track.where, target)
         else:
-            self._write(track.part, target, listed)
+            self._write(track.where, target, listed)
+        if track.part == MID:
+            self._keep(target, {track.name})
         if not self._uses(track.name):
             rule = self.design.doc.keyframes().get(track.name)
             if rule is not None:
@@ -924,6 +1110,8 @@ class Motion:
         for n, name, value in changes:
             if name == 'translate' and value is not None:
                 self._carry(n, value)
+            elif name in ('scale', 'rotate', 'opacity') and value is not None:
+                self._resize(n, name, value)
             self.design.set(n, name, value)
 
     def _carry(self, n, value):
@@ -937,6 +1125,22 @@ class Motion:
                     track = self._declare(track, index, 'translate', theme_design.moved_by(
                         track.keys[index].values['translate'], new[0] - old[0], new[1] - old[1]))
 
+    def _resize(self, n, name, value):
+        """What an element does in the middle goes by its own look: as much
+        bigger, turned or seen through as before."""
+        old, new = (_amount(text) for text in (self.design.declared(n, name) or PLAIN[name], value))
+        if old is None or new is None or old == new:
+            return
+        for id_ in [t.id for t in self.of(n, MID, name=name) if not t.locked]:
+            track = self._own(self.track(id_))
+            for index in range(len(track.keys)):
+                was = _amount(track.keys[index].values.get(name))
+                if was is None or name != 'rotate' and not old:
+                    continue
+                now = was + new - old if name == 'rotate' else was / old * new
+                now = min(1, now) if name == 'opacity' else now
+                track = self._declare(track, index, name, f'{round(now, 4):g}' + ('deg' if name == 'rotate' else ''))
+
     # --- ready-made ----------------------------------------------------------------------
     def preset(self, n, part, name, each=WHOLE, counts=None):
         """One of PRESETS in the place of what moves the element in this part;
@@ -944,6 +1148,8 @@ class Motion:
         self.clear(n, part)
         if not name:
             return []
+        if part == MID:
+            return self._middle_preset(n, name, each)
         kind = PRESETS[name]
         if kind.get('each'):
             each = kind['each']
@@ -975,6 +1181,35 @@ class Motion:
             begin = length - some if part == OUT else 0
             found.append(self.add(n, part, (names,), keys, some, begin, step, each))
         return found
+
+
+    def _middle_preset(self, n, name, each):
+        kind = MIDDLES[name]
+        if kind['kind'] == DRIFT:
+            each = WHOLE
+        prop, keys = kind['track']
+        own = (self.design.declared(n, prop) if each == WHOLE else '') or PLAIN[prop]
+        written = []
+        for at, value, ease in keys:
+            if value is None:
+                written.append((at, {}, ease))
+                continue
+            if prop == 'translate':
+                value = theme_design.moved_by(own, *value) if each == WHOLE else \
+                    ' '.join(f'{round(one / 60, 3):g}em' if one else '0' for one in value)
+            elif prop in ('scale', 'rotate', 'opacity'):
+                was = _amount(own)
+                if was is None:
+                    raise NotDone('its own look is not a number')
+                value = f'{was + value:g}deg' if prop == 'rotate' else f'{round(was * value, 4):g}'
+            written.append((at, {prop: value}, ease))
+        return [self.add(n, MID, (prop,), written, kind.get('length', 0), 0, 90 if each else 0, each, 'linear')]
+
+
+def _amount(text):
+    """The number of a scale, an opacity or an angle in degrees."""
+    found = re.fullmatch(r'(-?(?:\d+\.?\d*|\.\d+))(?:deg)?', (text or '').strip())
+    return float(found.group(1)) if found else None
 
 
 def _backwards(keys):
@@ -1090,4 +1325,20 @@ PRESETS = {
     'wipe_top': {'tracks': _wipe('-40px', '-40px', '100%', '-40px')},
     'wipe_bottom': {'tracks': _wipe('100%', '-40px', '-40px', '-40px')},
     'typewriter': {'tracks': [('opacity', [(0, '0', 'steps(1, end)')])], 'each': CHAR, 'length': 1, 'step': 40},
+}
+_BOTH = 'ease-in-out'
+# Those of the middle: a loop's round, or a drift from the intro to the outro,
+# from and to the layer's own look. A scale and an opacity are times its own, a
+# rotate and a translate (px, or in 60ths of an em for words and letters) added.
+MIDDLES = {
+    'pulse': {'kind': LOOP, 'length': 1200, 'track': ('scale', [(0, None, _BOTH), (50, 1.08, _BOTH)])},
+    'blink': {'kind': LOOP, 'length': 1000, 'track': ('opacity', [(0, None, _BOTH), (50, 0.15, _BOTH)])},
+    'float': {'kind': LOOP, 'length': 2400, 'track': ('translate', [(0, None, _BOTH), (50, (0, -14), _BOTH)])},
+    'sway': {'kind': LOOP, 'length': 2400, 'track': ('rotate', [(0, None, _OUT), (25, 3, _BOTH), (75, -3, 'ease-in')])},
+    'spin': {'kind': LOOP, 'length': 4000, 'track': ('rotate', [(0, 0, ''), (100, 360, '')])},
+    'zoom_in': {'kind': DRIFT, 'track': ('scale', [(100, 1.1, '')])},
+    'zoom_out': {'kind': DRIFT, 'track': ('scale', [(0, 1.1, '')])},
+    'drift_left': {'kind': DRIFT, 'track': ('translate', [(100, (-80, 0), '')])},
+    'drift_right': {'kind': DRIFT, 'track': ('translate', [(100, (80, 0), '')])},
+    'fill': {'kind': DRIFT, 'track': ('clip-path', [(0, 'inset(-40px 100% -40px -40px)', ''), (100, PLAIN['clip-path'], '')])},
 }

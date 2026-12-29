@@ -124,23 +124,25 @@ def concat_list(pictures, size, duration, folder):
     for begin, end in zip(times, times[1:]):
         if end <= begin:
             continue
-        showing = tuple(number for number, picture in enumerate(shown)
-                        if float(picture['start']) <= begin and float(picture['end']) >= end)
+        numbers = [number for number, picture in enumerate(shown)
+                   if float(picture['start']) <= begin and float(picture['end']) >= end]
+        # By what is shown: a title that loops shows the same pictures again.
+        showing = tuple((shown[number]['path'], shown[number]['x'], shown[number]['y']) for number in numbers)
         if not showing:
             path = blank_path
         elif showing in frames:
             path = frames[showing]
-        elif len(showing) == 1 and _fills(shown[showing[0]], width, height):
-            path = frames[showing] = shown[showing[0]]['path']
+        elif len(numbers) == 1 and _fills(shown[numbers[0]], width, height):
+            path = frames[showing] = shown[numbers[0]]['path']
         else:
             frame = QImage(width, height, QImage.Format_ARGB32)
             frame.fill(Qt.transparent)
             painter = QPainter(frame)
-            for number in showing:
+            for number in numbers:
                 picture = shown[number]
-                if number not in images:
-                    images[number] = QImage(picture['path'])
-                painter.drawImage(int(picture['x']), int(picture['y']), images[number])
+                if picture['path'] not in images:
+                    images[picture['path']] = QImage(picture['path'])
+                painter.drawImage(int(picture['x']), int(picture['y']), images[picture['path']])
             painter.end()
             path = os.path.join(folder, f'frame{len(frames) + 1:05d}.png')
             # Lighter compression: a quarter faster to write a whole frame

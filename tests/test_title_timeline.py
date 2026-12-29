@@ -121,7 +121,7 @@ def place(editor, one, index=None, time=None):
     """Where a track's key, or a moment of its bar, is in the view."""
     v = view(editor)
     row = next(i for i, r in enumerate(v.rows) if r[0] == 'track' and one.id in [t.id for t in r[2].values()])
-    return QPointF(v.x_of(one.part, one.keys[index].time if index is not None else time), v.row_top(row) + 11).toPoint()
+    return QPointF(v.x_of(one, one.keys[index].time if index is not None else time), v.row_top(row) + 11).toPoint()
 
 
 def pull(editor, start, by, keys=Qt.NoModifier):
@@ -293,7 +293,64 @@ check('no times', still.motion().lengths(), {'in': 0, 'out': 0})
 still.timeline.apply_preset('in', 'fade')
 check('and then some', (still.theme.timing['intro'], [t.names for t in still.motion().of(named(still, 'Role'))]), (700, [('opacity',)]))
 
-for one in (editor, other, still):
+print('the middle')
+moving = opened(START)
+moving.play_button.setChecked(False)
+lengths, name = moving.motion().lengths(), named(moving, 'Name')
+until(lambda: moving.timeline.cost.text() != '', 5)
+check('an export: a frame each of the intro and the outro, and one', (lengths, moving.cost()[0]), ({'in': 900, 'out': 500}, 23 + 1 + 12))
+still_cost = moving.cost()[0]
+moving.choose([name])
+moving.timeline.apply_preset('mid', 'float')
+moving.play_button.setChecked(False)
+settle(moving)
+loop = moving.motion().of(name, 'mid')[0]
+check('a loop of its own', (loop.kind, times(loop), loop.locked), ('loop', [0, 1200, 2400], ''))
+until(lambda: moving.cost() is not None, 5)
+check('more to draw', moving.cost()[0] > still_cost + 40, True)
+check('and said', str(moving.cost()[0]) in moving.timeline.cost.text(), True)
+pull(moving, place(moving, loop, 2), -60)
+settle(moving)
+shorter = moving.motion().of(name, 'mid')[0]
+check('its last key dragged: a shorter round', (times(shorter)[1], times(shorter)[2] < 2400), (1200, True))
+pull(moving, place(moving, shorter, 0), 40)
+check('its first stays', times(moving.motion().of(name, 'mid')[0]), times(shorter))
+moving.show_time((lengths['in'] + 300) / 1000)
+settle(moving)
+before = moving.code.text()
+check('between two keys: a move is of the layer itself', moving.keyed(name, 'translate'), False)
+own = moving.design().declared(name, 'translate') or '0 0'
+moving.attempt([(name, 'translate', '30px 0')], 'test')
+settle(moving)
+moved = moving.motion().of(name, 'mid')[0]
+check('and what it does goes along', (moving.design().declared(name, 'translate'), moved.keys[1].values), ('30px 0', {'translate': '30px -14px'}))
+moving.timeline.show_key(moved, moved.keys[1].time)
+settle(moving)
+check('on a key: the key', (moving.keyed(name, 'translate'), moving.key_state(name, 'translate')), (True, 'key'))
+moving.attempt([(name, 'translate', '30px -50px')], 'test')
+settle(moving)
+check('changed there', (moving.design().declared(name, 'translate'), moving.motion().of(name, 'mid')[0].keys[1].values),
+      ('30px 0', {'translate': '30px -50px'}))
+moving.toggle_key(name, 'opacity', 'mid')
+settle(moving)
+check('a key button: a loop of a property', (moving.motion().of(name, 'mid', name='opacity')[0].kind, moving.timeline.selected[1]), ('loop', 1))
+role = named(moving, 'Role')
+moving.choose([role])
+moving.timeline.apply_preset('mid', 'zoom_in')
+moving.play_button.setChecked(False)
+settle(moving)
+drift = moving.motion().of(role, 'mid')[0]
+moving.timeline.set_length('in', lengths['in'] + 200)
+settle(moving)
+check('a drift stays from end to end', (moving.motion().of(role, 'mid')[0].kind, times(moving.motion().of(role, 'mid')[0])), ('drift', [0, 100]))
+moving.timeline.apply_preset('mid', 'pulse', 'char')
+moving.play_button.setChecked(False)
+settle(moving)
+check('by letter, for a text', [(t.each, t.kind, t.step > 0) for t in moving.motion().of(role, 'mid', 'char')], [('char', 'loop', True)])
+moving.timeline.apply_preset('mid', '')
+check('taken out', [t for t in moving.motion().tracks() if t.part == 'mid' and t.n == role], [])
+
+for one in (editor, other, still, moving):
     one.play_button.setChecked(False)
     one.done(0)
 print('FAILED: %s' % fails if fails else 'ALL PASS')

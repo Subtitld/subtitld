@@ -383,16 +383,14 @@ exit take, in milliseconds.
   class `theme-out` to `<html>`. Animations that start because of that class
   (`.theme-out .card { animation: … }`) have their clock start at the
   outro's start.
-- **Between them,** the cue should be still. When a video is exported,
-  Subtitld draws a picture for every frame of the intro and outro, but only
-  **one** picture for the middle. Something still moving after the intro
-  freezes in the export. A slow loop in the middle is the one thing a
-  theme cannot do.
+- **Between them,** the cue is still, or keeps moving: see
+  [A moving middle](#a-moving-middle). A still middle is **one** picture in
+  an exported video; the intro and outro are a picture for every frame.
 - In Subtitld's timeline, the intro and outro show as shaded ends of the
   cue. A cue shorter than intro plus outro is marked in red.
-- **`"sung"`** is the one exception to a still middle: in a subtitle timed
-  word by word, how long your theme moves a word once it is sung. Subtitld
-  draws a picture a frame through each word's first `sung` ms. See
+- **`"sung"`** is for a subtitle timed word by word: how long your theme
+  moves a word once it is sung. Subtitld draws a picture a frame through
+  each word's first `sung` ms. See
   [Sung words](#sung-words-karaoke).
 
 A full example:
@@ -412,8 +410,36 @@ Keep the last staggered word's delay plus its duration within the intro.
 Here, with four words, that is 150 + 3 × 60 + 350 = 680 ms, so the intro
 should be at least 700.
 
+### A moving middle
+
+Two kinds of animation go on between the intro and the outro:
+
+```css
+/* A loop: starts when the intro (600 ms) ends, and repeats. */
+.dot { animation: pulse 1000ms 600ms infinite; }
+/* A drift: once, from the end of the intro to the start of the outro
+   (600 + 400 ms), however long the cue is. */
+.bar { animation: fill calc(var(--cue-duration, 4000ms) - 1000ms) 600ms linear both; }
+
+@keyframes pulse { 50% { scale: 1.2; } }
+@keyframes fill  { from { scale: 0 1; } }
+```
+
+- An element with an outro of its own needs the loop in that list too, or it
+  stops when the outro begins. Put it first, and leave out the outro's
+  starting key: it then starts from wherever the loop is.
+  `.theme-out .dot { animation: pulse 1000ms 600ms infinite, dot-out 400ms both; }`
+- An exported video draws one round of a loop and uses it again, and every
+  frame of a drift. A short loop costs little; a drift in a long cue, or two
+  loops of lengths that rarely meet, take longer.
+- Subtitld 26.12 and older show a moving middle in the preview, but export
+  one still picture of it. So do formats that hold pictures, such as PGS:
+  make the look at the end of the intro one that works by itself.
+- In a subtitle timed word by word, the middle moves only as `sung` says.
+
 `--cue-time` and `--cue-duration` are on the page too. With `calc()` they can
-place something along the cue's length without an animation.
+place something along the cue's length without an animation. A theme that
+uses `--cue-time` is drawn at every frame in an exported video.
 
 ## What a theme may not contain
 
@@ -727,7 +753,7 @@ words, and each word's delay follows its `--i`.
 
 The intro must cover the last word: with ten words at 120 ms, that is
 9 × 120 + 200 = 1280 ms. Words beyond the intro still light up in the
-preview, but freeze in an exported video. Pick an intro for the longest
+preview, and from Subtitld 27.01 in an exported video. Pick an intro for the longest
 lines you expect, or keep the step short.
 
 ### Sung words (karaoke)
@@ -906,8 +932,8 @@ longest list you plan to use.
 1. `subtitld --check-theme` reports no problems.
 2. The `--preview` sheet looks right at every moment. The intro's first
    frame may be empty; the middle must be complete.
-3. Every animation has `both` fill, and finishes within the intro or within
-   the outro.
+3. Every animation of the intro and the outro has `both` fill, and finishes
+   within it. What moves in the middle is a loop or a drift.
 4. Nothing is cut at the edges: effects stay within 32 px of an element's
    box.
 5. It works with one short line and with two long lines (`--text`), and,

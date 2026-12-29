@@ -4,7 +4,8 @@ layer of the title moves, as it comes in and as it goes.
 `View` draws a row for each property that moves: its bar, from its first key
 to its last, and the keys. The intro and the outro are in scale; the middle
 between them, where the title stands as its layers are, takes a fixed strip
-however long the title lasts. `KeyPanel` has the one selected in numbers, with
+however long the title lasts. What moves there has the whole strip: one round
+of what repeats, or the way of what goes once. `KeyPanel` has the one selected in numbers, with
 the curve it goes on by. Everything is read from the code and changed in it by
 modules.theme_motion, a step of the editor's undo each.
 
@@ -27,13 +28,13 @@ from subtitld.interface import keyframe_widgets, theme
 from subtitld.interface.subtitle_style_panel import paint_color
 from subtitld.interface.translation import _
 from subtitld.modules import theme_design, theme_motion
-from subtitld.modules.theme_motion import CHAR, IN, LINE, OUT, WHOLE, WORD
+from subtitld.modules.theme_motion import CHAR, DRIFT, IN, LINE, LOOP, MID, OUT, WHOLE, WORD
 
 log = logging.getLogger(__name__)
 
 NAMES = 170                     # the width of the names' column
 RULER, ROW = 24, 22
-MIDDLE = 90                     # the strip of the middle
+MIDDLE, MOVING = 90, 220        # the strip of the middle, and with something moving in it
 KEY = 5.0                       # half a key's width
 GRAB = 7
 SNAP = 6                        # pixels
@@ -84,6 +85,13 @@ class View(QWidget):
         self.drag = None
 
     # --- where everything is ------------------------------------------------------
+    def strip(self):
+        """The width of the middle."""
+        if self.drag and self.drag.get('strip'):
+            return self.drag['strip']
+        moving = any(track.part == MID for row in self.rows if row[0] == 'track' for track in row[2].values())
+        return max(MIDDLE, min(MOVING, (self.width() - NAMES) * 0.45)) if moving else MIDDLE
+
     def set_rows(self, rows):
         self.rows = rows
         self.setMinimumHeight(RULER + ROW * len(rows) + 8)
@@ -95,13 +103,18 @@ class View(QWidget):
         if self.drag and self.drag.get('scale'):
             return self.drag['scale']
         lengths = self.timeline.lengths()
-        room = max(60, self.width() - NAMES - MIDDLE - 26)
+        strip = self.strip()
+        room = max(60, self.width() - NAMES - strip - 26)
         by = room / max(200, lengths[IN] + lengths[OUT])
-        return by, NAMES + 8, NAMES + 8 + lengths[IN] * by, NAMES + 8 + lengths[IN] * by + MIDDLE
+        return by, NAMES + 8, NAMES + 8 + lengths[IN] * by, NAMES + 8 + lengths[IN] * by + strip
 
-    def x_of(self, part, time):
-        by, start, _middle, leaves = self.scale()
-        return (start if part == IN else leaves) + time * by
+    def by_of(self, track):
+        """Pixels to a unit of a track's own time."""
+        return self.strip() / max(1, track.length) if track.part == MID else self.scale()[0]
+
+    def x_of(self, track, time):
+        _by, start, middle, leaves = self.scale()
+        return {IN: start, MID: middle, OUT: leaves}[track.part] + time * self.by_of(track)
 
     def x_at(self, seconds):
         """Where a moment of the whole title is."""
@@ -112,7 +125,7 @@ class View(QWidget):
             return start + time * by
         if time >= whole - lengths[OUT]:
             return leaves + (time - whole + lengths[OUT]) * by
-        return middle + MIDDLE * (time - lengths[IN]) / max(1, whole - lengths[IN] - lengths[OUT])
+        return middle + self.strip() * (time - lengths[IN]) / max(1, whole - lengths[IN] - lengths[OUT])
 
     def seconds_at(self, x):
         lengths, whole = self.timeline.lengths(), self.timeline.editor.length() * 1000
@@ -122,7 +135,7 @@ class View(QWidget):
         elif x >= leaves:
             time = whole - lengths[OUT] + (x - leaves) / by
         else:
-            time = lengths[IN] + (x - middle) / MIDDLE * (whole - lengths[IN] - lengths[OUT])
+            time = lengths[IN] + (x - middle) / self.strip() * (whole - lengths[IN] - lengths[OUT])
         return max(0, min(whole, time)) / 1000
 
     def above(self):
@@ -157,7 +170,7 @@ class View(QWidget):
         if self.rows[row][0] == 'track':
             near = []
             for track in self.rows[row][2].values():
-                near += [(abs(self.x_of(track.part, t) - x), track, i) for i, t in enumerate(self._times(track))]
+                near += [(abs(self.x_of(track, t) - x), track, i) for i, t in enumerate(self._times(track))]
             near = [one for one in near if one[0] <= GRAB]
             if near:
                 # Of two on top of each other, the one selected, else the nearer.
@@ -165,7 +178,7 @@ class View(QWidget):
                 _far, track, index = (chosen or sorted(near, key=lambda one: one[0]))[0]
                 return 'key', track, index
             for track in self.rows[row][2].values():
-                if self.x_of(track.part, track.start) <= x <= self.x_of(track.part, self._tail(track)):
+                if self.x_of(track, track.begin) <= x <= self.x_of(track, self._tail(track)):
                     return 'bar', track
         return 'row', row
 
@@ -237,9 +250,15 @@ class View(QWidget):
         chosen_track, chosen_key = self.timeline.selected
         mine = chosen_track == track.id
         color = QColor('#7d8b97') if track.locked else QColor(BAR)
-        a, b = self.x_of(track.part, times[0]), self.x_of(track.part, times[-1])
+        a, b = self.x_of(track, times[0]), self.x_of(track, times[-1])
+        if track.part == MID:
+            # Where the time shown is in it, and how long a round takes.
+            now = self.timeline.editor.in_track(track)
+            painter.setPen(QPen(theme.color('#e8505a'), 1.4))
+            if now is not None and track.kind == LOOP:
+                painter.drawLine(QPointF(a + now * self.by_of(track), y - 8), QPointF(a + now * self.by_of(track), y + 8))
         if track.step and not track.locked:
-            tail = self.x_of(track.part, times[-1] + self._tail(track) - track.end)
+            tail = self.x_of(track, times[-1] + self._tail(track) - track.end)
             painter.setPen(Qt.NoPen)
             faint = QColor(color)
             faint.setAlpha(60)
@@ -253,7 +272,7 @@ class View(QWidget):
         if track.locked:
             return
         for index, (key, time) in enumerate(zip(track.keys, times)):
-            x = self.x_of(track.part, time)
+            x = self.x_of(track, time)
             path = QPainterPath()
             size = KEY + (1.5 if mine and index == chosen_key else 0)
             path.addPolygon([QPointF(x, y - size), QPointF(x + size, y), QPointF(x, y + size), QPointF(x - size, y)])
@@ -294,7 +313,7 @@ class View(QWidget):
             self.timeline.select(track.id, found[2] if what == 'key' else -1)
             if self.timeline.can_change() and not track.locked:
                 self.drag = {'what': what, 'track': track.id, 'index': found[2] if what == 'key' else -1, 'part': track.part,
-                             'from': event.position().x(), 'was': [key.time for key in track.keys], 'moved': False}
+                             'kind': track.kind, 'by': self.by_of(track), 'strip': self.strip(), 'from': event.position().x(), 'was': [key.time for key in track.keys], 'moved': False}
         self.update()
 
     def mouseMoveEvent(self, event):
@@ -314,7 +333,7 @@ class View(QWidget):
         drag['moved'] = True
         if not drag.get('scale'):
             drag['scale'] = self.scale()
-        by = (x - drag['from']) / drag['scale'][0]
+        by = (x - drag['from']) / drag.get('by', drag['scale'][0])
         free = bool(event.modifiers() & Qt.ShiftModifier)
         if drag['what'] == 'edge':
             value = drag['was'] + (by if drag['part'] == IN else -by)
@@ -322,7 +341,10 @@ class View(QWidget):
             said = drag['length']
         else:
             was, index = drag['was'], drag['index']
-            if index < 0:
+            fixed = drag['part'] == MID and (index <= 0 or drag['kind'] == DRIFT and index == len(was) - 1)
+            if fixed:
+                said = was[max(0, index)]       # a round has no other start, a drift goes from end to end
+            elif index < 0:
                 moved = max(-was[0], by)
                 by = moved if free else self._held(was[0] + moved, drag) - was[0]
                 drag['times'] = [t + by for t in was]
@@ -334,14 +356,20 @@ class View(QWidget):
                 at = at if free else max(low, min(high, self._held(at, drag)))
                 drag['times'] = [*was[:index], at, *was[index + 1:]]
                 said = at
-        QToolTip.showText(event.globalPosition().toPoint(), f'{round(said)} ms', self)
+        QToolTip.showText(event.globalPosition().toPoint(), f'{round(said)} {"%" if drag.get("kind") == DRIFT else "ms"}', self)
         self.update()
 
     def _held(self, time, drag):
         """A moment held to what is near it: the time shown, another key, the
         part's own ends; else to tens of milliseconds."""
-        reach = SNAP / drag['scale'][0]
+        reach = SNAP / drag['by']
         part, moment = drag['part'], self.timeline.editor.moment()
+        if part == MID:
+            track = self.timeline.editor.motion().track(drag['track'])
+            now = self.timeline.editor.in_track(track) if track else None
+            if now is not None and abs(now - time) <= reach:
+                return now
+            return round(time) if drag['kind'] == DRIFT else round(time / 10) * 10
         near = [0, self.timeline.lengths()[part]] + ([moment[1]] if moment and moment[0] == part else [])
         near += [key.time for track in self.timeline.tracks() if track.part == part and track.id != drag['track'] and not track.locked
                  for key in track.keys]
@@ -364,9 +392,8 @@ class View(QWidget):
         if found and found[0] == 'bar' and not found[1].locked and self.timeline.can_change():
             self.drag = None
             track = found[1]
-            by, start, _middle, leaves = self.scale()
-            time = (event.position().x() - (start if track.part == IN else leaves)) / by
-            self.timeline.add_key(track, round(time / 10) * 10)
+            time = (event.position().x() - self.x_of(track, 0)) / self.by_of(track)
+            self.timeline.add_key(track, round(time) if track.kind == DRIFT else round(time / 10) * 10)
         elif found and found[0] == 'key':
             track = found[1]
             self.timeline.show_key(track, track.keys[found[2]].time)
@@ -525,6 +552,16 @@ class KeyPanel(QScrollArea):
             button.clicked.connect(lambda: self.timeline.show_code())
             self.grid.addWidget(button, self.grid.rowCount(), 0, 1, 2)
             return
+        if key is None and track.part == MID:
+            self._note(_('title_timeline.drift_note' if track.kind == DRIFT else 'title_timeline.loop_note'))
+            if track.kind == LOOP:
+                self._time(_('title_timeline.round'), lambda track, _key: track.length, self.timeline.set_lasting, 20)
+                self._time(_('title_timeline.starts'), lambda track, _key: track.start, self.timeline.set_from,
+                           -self.timeline.lengths()[IN])
+                if track.each:
+                    self._time(_('title_timeline.between'), lambda track, _key: track.step,
+                               lambda value: self.timeline.edit(lambda motion, track: motion.set_step(track, value)))
+            return
         if key is None:
             self._time(_('title_timeline.starts'), lambda track, _key: track.start, self.timeline.set_start)
             self._time(_('title_timeline.lasts'), lambda track, _key: track.length, self.timeline.set_lasting, 1)
@@ -532,7 +569,9 @@ class KeyPanel(QScrollArea):
                 self._time(_('title_timeline.between'), lambda track, _key: track.step,
                            lambda value: self.timeline.edit(lambda motion, track: motion.set_step(track, value)))
             return
-        self._time(_('keyframes.time'), lambda _track, key: key.time, self.timeline.set_key_time)
+        drift = track.kind == DRIFT
+        if not (track.part == MID and index == 0 or drift and last):
+            self._time(_('keyframes.time'), lambda _track, key: key.time, self.timeline.set_key_time, unit='%' if drift else 'ms')
         if key.values:
             for name in track.names:
                 if name in key.values:
@@ -557,11 +596,11 @@ class KeyPanel(QScrollArea):
         control.setAccessibleName(label)
         return control
 
-    def _time(self, label, read, write, low=0):
+    def _time(self, label, read, write, low=0, unit='ms'):
         spin = QSpinBox()
-        spin.setRange(low, theme_motion.MOST)
-        spin.setSingleStep(10)
-        spin.setSuffix(' ms')
+        spin.setRange(low, theme_motion.MOST if unit == 'ms' else 100)
+        spin.setSingleStep(10 if unit == 'ms' else 1)
+        spin.setSuffix(f' {unit}')
         spin.setKeyboardTracking(False)
         spin.setButtonSymbols(QSpinBox.NoButtons)
         spin.valueChanged.connect(lambda value: self.filling or write(value))
@@ -704,17 +743,26 @@ class Timeline(QWidget):
         self.setObjectName('title_timeline')
         self.selected = (None, -1)              # (a track's id or None, a key's place in it or -1)
         self.in_button = QPushButton(_('title_timeline.animate_in'))
+        self.middle_button = QPushButton(_('title_timeline.animate_middle'))
         self.out_button = QPushButton(_('title_timeline.animate_out'))
         head = QHBoxLayout()
         head.setSpacing(8)
-        for button, part, name in ((self.in_button, IN, 'title_timeline_in'), (self.out_button, OUT, 'title_timeline_out')):
+        for button, part, name in ((self.in_button, IN, 'title_timeline_in'), (self.middle_button, MID, 'title_timeline_middle'),
+                                   (self.out_button, OUT, 'title_timeline_out')):
             button.setObjectName(name)
             button.setAutoDefault(False)
             menu = QMenu(button)
             menu.aboutToShow.connect(lambda menu=menu, part=part: self._offer(menu, part))
             button.setMenu(menu)
             head.addWidget(button)
+        # What an export will have to draw.
+        self.cost = QLabel()
+        self.cost.setObjectName('title_timeline_cost')
+        self.cost.setProperty('class', 'units_label')
+        self.cost.setToolTip(_('title_timeline.cost_tip'))
         head.addStretch(1)
+        head.addWidget(self.cost)
+        head.addSpacing(10)
         self.spins = {}
         for part, word in ((IN, 'title_timeline.intro'), (OUT, 'title_timeline.outro')):
             label = QLabel(_(word))
@@ -816,10 +864,22 @@ class Timeline(QWidget):
             spin.setValue(self.lengths()[part])
         self.filling = False
         one = len(self.editor.chosen) == 1
-        for button in (self.in_button, self.out_button):
+        for button in (self.in_button, self.middle_button, self.out_button):
             button.setEnabled(one and self.editor.ok)
             button.setToolTip('' if one else _('title_timeline.choose_layer'))
         self.keys.refresh()
+        self.show_cost()
+
+    def show_cost(self):
+        """How many pictures an export draws, when the page has said what moves."""
+        editor = self.editor
+        if editor.preview.playing:
+            return                          # the pictures come as they can
+        found = editor.cost()
+        if found:
+            self.cost.setText(_('title_timeline.cost').format(pictures=found[0], seconds=max(1, round(found[1]))))
+        elif editor.theme is None or not editor.theme.timing:
+            self.cost.setText('')
 
     def _show_rows(self):
         wanted = (list(self.editor.chosen), self.selected[0])
@@ -861,10 +921,13 @@ class Timeline(QWidget):
         if track.locked:
             return _('title_timeline.locked_loop' if track.locked == 'loop' else 'title_timeline.locked')
         if found[0] == 'bar':
+            if track.part == MID:
+                return f'{track_name(track)}\n{_("title_timeline.drift_note" if track.kind == DRIFT else "title_timeline.loop_note")}' \
+                    + (f' {round(track.length)} ms' if track.kind == LOOP else '')
             return f'{track_name(track)}\n{round(track.start)} – {round(track.end)} ms'
         key = track.keys[found[2]]
         values = '\n'.join(f'{property_name(name)}: {value}' for name, value in key.values.items())
-        return f'{round(key.time)} ms\n{values or _("title_timeline.own_look")}'
+        return f'{round(key.time)} {"%" if track.kind == DRIFT else "ms"}\n{values or _("title_timeline.own_look")}'
 
     # --- changes -------------------------------------------------------------------------
     def edit(self, does, id_=None, index=None):
@@ -895,8 +958,11 @@ class Timeline(QWidget):
     def set_start(self, value):
         self.edit(lambda motion, track: motion.set_times(track, [key.time - track.start + value for key in track.keys]))
 
+    def set_from(self, value):
+        self.edit(lambda motion, track: motion.set_from(track, value))
+
     def set_lasting(self, value):
-        self.edit(lambda motion, track: motion.set_times(track, [track.start + key.at * value for key in track.keys]))
+        self.edit(lambda motion, track: motion.set_times(track, [track.begin + key.at * value for key in track.keys]))
 
     def set_key_time(self, value):
         index = self.selected[1]
@@ -918,7 +984,11 @@ class Timeline(QWidget):
         if track is None or track.locked or not self.can_change():
             return False
         if index >= 0:
-            self.set_key_time(track.keys[index].time + by)
+            self.set_key_time(track.keys[index].time + (by / 10 if track.kind == DRIFT else by))
+        elif track.part == MID:
+            if track.kind == DRIFT:
+                return False
+            self.set_from(track.start + by)
         else:
             self.set_start(max(0, track.start + by))
         return True
@@ -939,6 +1009,10 @@ class Timeline(QWidget):
     def show_key(self, track, time):
         """The moment of a key, shown."""
         start = 0 if track.part == IN else self.editor.length() * 1000 - self.lengths()[OUT]
+        if track.part == MID:
+            # Short of the outro, which has the moment it starts at.
+            start, middle = self.lengths()[IN], self.editor.middle()
+            time = min(middle - 1, time / 100 * middle if track.kind == DRIFT else max(0, track.start) + min(time, track.length - 1))
         self.editor.show_time((start + time) / 1000)
 
     def show_code(self):
@@ -972,6 +1046,9 @@ class Timeline(QWidget):
         n = self.editor.chosen[0]
         motion = self.editor.motion()
         inside = [m for m in motion._holders() if self.layer_of(m) == n]
+        if part == MID:
+            self._offer_middle(menu, n, inside)
+            return
         ways = [(WHOLE, None)] + ([(LINE, 'title_timeline.by_line'), (WORD, 'title_timeline.by_word'),
                                    (CHAR, 'title_timeline.by_char')] if inside else [])
         for each, word in ways:
@@ -989,6 +1066,22 @@ class Timeline(QWidget):
         action = menu.addAction(_('title_timeline.preset_none'), lambda: self.apply_preset(part, ''))
         action.setEnabled(bool([t for t in self.tracks() if t.part == part and self.layer_of(t.n) == n]))
 
+    def _offer_middle(self, menu, n, inside):
+        for kind, word in ((LOOP, 'title_timeline.repeat'), (DRIFT, 'title_timeline.once')):
+            menu.addSeparator()
+            menu.addAction(_(word)).setEnabled(False)       # what the ones below do
+            ways = [(WHOLE, None)] + ([(LINE, 'title_timeline.by_line'), (WORD, 'title_timeline.by_word'),
+                                       (CHAR, 'title_timeline.by_char')] if inside and kind == LOOP else [])
+            for each, said in ways:
+                into = menu.addMenu(_(said)) if said else menu
+                for name, one in theme_motion.MIDDLES.items():
+                    if one['kind'] == kind:
+                        into.addAction(_(f'title_timeline.preset_{name}'),
+                                       lambda name=name, each=each: self.apply_preset(MID, name, each))
+        menu.addSeparator()
+        action = menu.addAction(_('title_timeline.preset_none'), lambda: self.apply_preset(MID, ''))
+        action.setEnabled(bool([t for t in self.tracks() if t.part == MID and self.layer_of(t.n) == n]))
+
     def apply_preset(self, part, name, each=WHOLE):
         n = self.editor.chosen[0]
         motion = self.editor.motion()
@@ -1001,7 +1094,8 @@ class Timeline(QWidget):
             for one in {n, *inside} - {on}:
                 motion.clear(one, part)
             made.extend(track.id for track in motion.preset(on, part, name, each, self.editor.count))
-            motion.fit(part, self.editor.count)
+            if part != MID:
+                motion.fit(part, self.editor.count)
         self.editor.change(does)
         self.selected = (made[0], -1) if made else (None, -1)
         self.refresh()
@@ -1011,5 +1105,10 @@ class Timeline(QWidget):
     def play(self, part):
         """The part just changed, once, in the preview."""
         editor, lengths = self.editor, self.lengths()
+        if part == MID:
+            loops = [t.length for t in self.tracks() if t.id == self.selected[0] and t.kind == LOOP]
+            most = editor.middle() / 1000
+            editor.play_once(lengths[IN] / 1000, min(most, loops[0] * 2 / 1000) if loops else most)
+            return
         start = 0 if part == IN else max(0, editor.length() - lengths[OUT] / 1000 - 0.2)
         editor.play_once(start, lengths[part] / 1000 + 0.3)

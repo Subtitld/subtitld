@@ -486,11 +486,11 @@ class DesignPanel(QWidget):
         button.setIconSize(QSize(keyframe_widgets.ICON_SIZE, keyframe_widgets.ICON_SIZE))
 
         def pressed():
-            if self.editor.moment() is not None:
+            if self.editor.moment(layer.n, name) is not None:
                 self.editor.toggle_key(layer.n, name)
                 return
             menu = QMenu(button)
-            for part, word in (('in', 'title_timeline.animate_in'), ('out', 'title_timeline.animate_out')):
+            for part, word in (('in', 'title_timeline.animate_in'), ('mid', 'title_timeline.repeat'), ('out', 'title_timeline.animate_out')):
                 menu.addAction(_(word), lambda part=part: self.editor.toggle_key(layer.n, name, part))
             menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
         button.clicked.connect(pressed)
@@ -499,7 +499,7 @@ class DesignPanel(QWidget):
             shown = {'': keyframe_widgets.OFF, 'track': keyframe_widgets.BETWEEN, 'key': keyframe_widgets.ON_KEY}[state]
             button.setIcon(keyframe_widgets._icon(shown, theme.ink('#c6d6e2'), self.devicePixelRatioF()))
             tip = _({'': 'keyframes.animate', 'track': 'keyframes.add_key', 'key': 'keyframes.remove_key'}[state]
-                    if self.editor.moment() is not None else 'title_timeline.animate_tip')
+                    if self.editor.moment(layer.n, name) is not None else 'title_timeline.animate_tip')
             button.setToolTip(tip)
             button.setAccessibleName(f'{label}: {tip}')
         self.controls[button] = (lambda _design, _box: self.editor.key_state(layer.n, name), fill)

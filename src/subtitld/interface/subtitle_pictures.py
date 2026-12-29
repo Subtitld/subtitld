@@ -13,7 +13,9 @@ time, so a long film does not hold all its pictures at once.
 A cue whose theme is animated (modules.themes: an intro and an outro) is
 drawn once settled, after its intro: a picture for a file. For a video
 (`fps` given), its intro and outro a picture a frame, the time between
-them one picture: a theme holds still between its intro and its outro.
+them one picture, from when nothing moves any more. Where something does go
+on (a loop, a slow zoom: the page says so, modules.theme_moves), a picture a
+frame there too, those of a loop drawn once and shown again each round.
 Unless the cue is timed word by word: then a picture from each word's
 start, and a picture a frame while a word moves as it is sung (the
 theme's timing "sung"). So too, in a video, a timed subtitle in a style
@@ -27,6 +29,7 @@ too between its intro and its outro. A picture for a file cannot move: it
 shows the cue's base values, as a format with no animation writes them.
 """
 
+import itertools
 import os
 import re
 import time
@@ -35,7 +38,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
 from subtitld.interface import subtitle_renderer
-from subtitld.modules import cue_kinds, keyframes, markup, stacking, subtitle_styles, themes
+from subtitld.modules import cue_kinds, keyframes, markup, stacking, subtitle_styles, theme_moves, themes
 from subtitld.modules.segment import text_of, timed_pieces
 
 BATCH = 8                    # subtitles sent to the helper at once
@@ -43,7 +46,7 @@ VIDEO_QUALITY = 80           # a video's pictures, gone once it is written: Qt's
 WAIT = 60.0                  # seconds one batch may take before it is given up on
 
 
-def moments(segment, fps=None, style_id=None):
+def moments(segment, fps=None, style_id=None, moves=None):
     """[(the moment drawn, from, until)] in seconds: the pictures a cue is,
     each drawn at its moment and shown from `from` to `until`. One, over
     the whole cue, unless its theme is animated: then the one settled
@@ -51,7 +54,8 @@ def moments(segment, fps=None, style_id=None):
     outro and one for the time between. For a video (`fps`), a subtitle
     timed word by word is a picture from each word's start too, and a frame
     each while a word wipes or pops in (still()). `style_id`: the style every
-    subtitle is drawn in, as draw() takes it."""
+    subtitle is drawn in, as draw() takes it. `moves`: what goes on after
+    the intro (modules.theme_moves), nothing when None."""
     start, end = float(segment['start']), float(segment['end'])
     timing = themes.animation(segment, style_id)
     if not timing and not (fps and ((timed_pieces(segment) and cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE)
@@ -74,10 +78,19 @@ def moments(segment, fps=None, style_id=None):
         still(segment, style_id, out, frames)
         return out
     leaving = max(settled, end - timing[1])
+    if moves and not _timed(segment):
+        if theme_moves.goes_on(moves):
+            frames(start, end)
+            return out
+        settled = min(leaving, max(settled, start + theme_moves.settled(moves, timing[0] * 1000, fps)))
     frames(start, settled)
     middle(settled, leaving, segment, style_id, out, frames)
     frames(leaving, end)
     return out
+
+
+def _timed(segment):
+    return cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE and bool(timed_pieces(segment))
 
 
 def middle(first, last, segment, style_id, out, frames):
@@ -190,9 +203,21 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
     pictures = []
     try:
         style = renderer._style()
-        drawable = [(segment, moment) for segment in segments if markup.plain(text_of(segment)).strip()
-                    for moment in moments(segment, fps, style_id)
+        told = [segment for segment in segments if markup.plain(text_of(segment)).strip()]
+
+        def within(segment, moves=None):
+            return [moment for moment in moments(segment, fps, style_id, moves)
                     if span is None or (moment[2] > span[0] and moment[1] < span[1])]
+
+        def drawable():
+            for first in range(0, len(told), BATCH):
+                group = told[first:first + BATCH]
+                found = _moves(renderer, group, within, style_id, wait) if fps else {}
+                for segment in group:
+                    for moment in within(segment, found.get(id(segment))):
+                        yield segment, moment
+        shots, number = drawable(), 0
+        made = {}                   # key -> (its place, path, width, height) of those written, for a video
         cues = [segment for segment in segments if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE
                 and markup.plain(text_of(segment)).strip()]
         # A video shows one that follows another a little early once that one is gone.
@@ -203,8 +228,10 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
             if places.get(id(segment), False) is False:
                 places[id(segment)] = renderer.measure(segment, style)
             return places[id(segment)]
-        for first in range(0, len(drawable), BATCH):
-            batch = drawable[first:first + BATCH]
+        while True:
+            batch = list(itertools.islice(shots, BATCH))
+            if not batch:
+                break
             unplaced = {id(segment): segment for segment, _moment in batch
                         if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE and id(segment) not in shifts}
             keys = [renderer._job(segment, at, *style)[0] for segment, (at, _from, _until) in batch]
@@ -214,32 +241,39 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
                     found = stacking.shifts(list(unplaced.values()), cues, measure)
                     shifts.update({cue: shift for cue, shift in found.items() if shift is not None})
                     unplaced = {cue: segment for cue, segment in unplaced.items() if cue not in shifts}
-                if not unplaced and all(key in renderer.cache for key in keys):
+                if not unplaced and all(key in renderer.cache or key in made for key in keys):
                     break
                 if time.monotonic() > deadline:
                     raise RuntimeError('The renderer did not draw the subtitles in time')
-                for segment, (at, _from, _until) in batch:
-                    renderer.layers([segment], at)
-                loop = QEventLoop()
-                QTimer.singleShot(20, loop.quit)
-                loop.exec()
+                for (segment, (at, _from, _until)), key in zip(batch, keys):
+                    if key not in made:
+                        renderer.layers([segment], at)
+                _wait_a_little()
             # Two subtitles that show the same text the same way share a
             # key, and a layer: taken out of the cache once both are written.
-            for number, ((segment, (_at, begin, until)), key) in enumerate(zip(batch, keys), start=first + 1):
-                rect, image = renderer.cache[key]
-                if rect is None or image is None:
+            for (segment, (_at, begin, until)), key in zip(batch, keys):
+                number += 1
+                if key in made:
+                    rect, image, path, width, height = made[key]
+                else:
+                    rect, image = renderer.cache[key]
+                    path = None
+                if rect is None:
                     continue
                 begin = max(begin, waits.get(id(segment), begin))
                 if until <= begin:
                     continue
                 shift = shifts.get(id(segment), (0.0, 0.0))
-                path = os.path.join(folder, f'{stem}{number:05d}.png')
-                if not image.save(path, 'PNG', VIDEO_QUALITY if fps else -1):
-                    raise OSError(f'Could not write {path}')
+                if path is None:
+                    path, width, height = os.path.join(folder, f'{stem}{number:05d}.png'), image.width(), image.height()
+                    if not image.save(path, 'PNG', VIDEO_QUALITY if fps else -1):
+                        raise OSError(f'Could not write {path}')
+                    if fps:
+                        made[key] = (rect, None, path, width, height)
                 picture = {'start': begin, 'end': until, 'path': path,
                            'x': int(round((rect.x() + shift[0]) * renderer.size[0])),
                            'y': int(round((rect.y() + shift[1]) * renderer.size[1])),
-                           'width': image.width(), 'height': image.height(),
+                           'width': width, 'height': height,
                            # The words it shows, which a player may speak or
                            # show in place of the picture.
                            'alt': markup.plain(markup.split_lead(text_of(segment))[1]).strip()}
@@ -253,12 +287,43 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
                     picture['title'] = True
                 pictures.append(picture)
             for key in set(keys):
-                image = renderer.cache.pop(key)[1]
+                image = renderer.cache.pop(key, (None, None))[1]
                 if image is not None:
                     renderer.bytes -= image.sizeInBytes()
     finally:
         renderer.close()
     return pictures
+
+
+def _wait_a_little():
+    loop = QEventLoop()
+    QTimer.singleShot(20, loop.quit)
+    loop.exec()
+
+
+def _moves(renderer, segments, within, style_id, wait):
+    """{id(segment): what moves in it after its intro}, for the animated
+    ones: told with the first picture of each, which is drawn anyway."""
+    asked = {}
+    for segment in segments:
+        if themes.animation(segment, style_id) and not _timed(segment):
+            first = next(iter(within(segment)), None)
+            if first is not None:
+                asked[id(segment)] = (segment, first[0])
+    found, deadline = {}, time.monotonic() + wait
+    while True:
+        for one, (segment, at) in asked.items():
+            moves = renderer.moves_of(segment, at)
+            if moves is not None:
+                found[one] = moves
+        if len(found) == len(asked):
+            return found
+        if time.monotonic() > deadline:
+            raise RuntimeError('The renderer did not draw the subtitles in time')
+        for one, (segment, at) in asked.items():
+            if one not in found:
+                renderer.layers([segment], at)
+        _wait_a_little()
 
 
 def rgba(path):
