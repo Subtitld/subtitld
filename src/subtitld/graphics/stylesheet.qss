@@ -5388,7 +5388,8 @@ QFrame#review_thread {
 }
 
 /* ---- The title editor (interface/title_editor.py): Save, while the code is broken. */
-#title_editor #dialog_bottom QPushButton[class="accept_button"]:disabled {
+#title_editor #dialog_bottom QPushButton[class="accept_button"]:disabled,
+#title_share #dialog_bottom QPushButton[class="accept_button"]:disabled {
     color: rgba(30, 43, 54, 90);
 }
 
@@ -5476,4 +5477,16 @@ QScrollArea#title_timeline_area {
     font-weight: 700;
     color: #ffffff;
     padding: 0 0 2px 0;
+}
+
+/* ---- Share on subtitld.cc (interface/title_share.py): its longer texts are
+   typed in fields like its one-line ones. */
+#title_share QPlainTextEdit {
+    border: 0;
+    border-radius: 3px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #324350, stop:1 #445b6c);
+    padding: 2px;
+    font-size: 11px;
+    color: #b8cee0;
+    selection-background-color: #566f84;
 }

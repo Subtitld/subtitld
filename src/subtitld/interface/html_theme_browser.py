@@ -5,7 +5,8 @@ Drawn as the timeline's themes are (interface/timeline_theme_browser.py), from t
 in its own tab of the Interface panel beside the Timeline tab: Subtitles and Titles. Each holds, first,
 every theme of its kind there is here, Subtitld's own first: Use (or a quiet In use mark for the one drawn
 with: the project's subtitle style, or the theme new titles get), a pencil that opens it in the title
-editor (interface/title_editor.py), and for one installed from subtitld.cc
+editor (interface/title_editor.py), for one made here an arrow that sends it to subtitld.cc
+(interface/title_share.py), and for one installed from subtitld.cc
 an update when subtitld.cc has a newer version, the globe to its page, the heart with its likes, and the
 trash and the flag (to report a problem) while the pointer is on the card. Then, under its head, the public
 themes on subtitld.cc not installed here, popular, new or most liked, or by name, each with Install; an
@@ -89,6 +90,7 @@ def installed_info(theme):
         'url': url,
         'options': False,
         'editable': True,
+        'shareable': own,
         'removable': removable,
         'state': 'in_use' if theme_store.file_in_use(theme.id) else 'use',
         'update': listed['version'] if listed and version and listed['version'] > version else None,
@@ -208,6 +210,9 @@ class HtmlThemeBrowser(ThemeBrowser):
                 return
             if in_use and self.kind == 'subtitle':
                 self.used.emit()
+        elif action == 'share':
+            if not title_editor.share_theme(info['theme_id'], self.window()):
+                return
         elif action == 'remove':
             # One made here is nowhere else.
             if info['theme_id'].startswith(themes.OWN) and not title_editor.ask(

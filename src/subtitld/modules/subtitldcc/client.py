@@ -266,6 +266,55 @@ class Client:
         body = {"reason": reason, "details": details, "version": version, "client": client}
         return self.request("POST", f"/themes/{share_id}/reports", json_body=body)
 
+    # Publishing a subtitle or title theme (signed in, "publish" scope): send it, ask until it is drawn, then
+    # publish it as a new theme or as the next version of one.
+
+    def send_theme(self, filename: str, data: bytes, *, target: str | None = None) -> dict:
+        """Send a subtitle or title theme (HTML) to be checked and drawn by subtitld.cc. ``target`` makes it
+        the next version of that share ID. Answers at once: ask ``theme_upload`` until its "status" is no
+        longer "checking" but "ready", "blocked" (see "error" and "problems") or "failed"."""
+        form = {"target": target} if target else {}
+        return self.request("POST", "/theme-uploads", form=form, files={"file": (filename, data)})
+
+    def theme_upload(self, upload_id: str) -> dict:
+        return self.request("GET", f"/theme-uploads/{upload_id}")
+
+    def theme_upload_preview(self, upload_id: str) -> bytes:
+        """The preview subtitld.cc drew of a theme sent to it (PNG), before it is published."""
+        return self.request("GET", f"/theme-uploads/{upload_id}/preview", raw=True)
+
+    def discard_theme(self, upload_id: str) -> None:
+        self.request("DELETE", f"/theme-uploads/{upload_id}")
+
+    def publish_theme(self, upload_id: str, *, idempotency_key: str | None = None, **fields) -> dict:
+        """Publish a "ready" upload as a new theme: {"theme", "version"}. ``fields``: owner, title,
+        description, font_licenses ({family: one of /meta "font_licenses"})."""
+        key = idempotency_key or str(uuid.uuid4())
+        return self.request(
+            "POST", "/themes", json_body={"upload_id": upload_id, **fields}, idempotency_key=key
+        )
+
+    def new_theme_version(
+        self,
+        share_id: str,
+        upload_id: str,
+        *,
+        parent: int,
+        changelog: str,
+        font_licenses: dict | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict:
+        """Publish the next version of a theme. Raises ApiError "version_conflict" (with body["latest"]) if
+        someone published since ``parent``."""
+        body = {
+            "upload_id": upload_id,
+            "parent": parent,
+            "changelog": changelog,
+            "font_licenses": font_licenses or {},
+        }
+        key = idempotency_key or str(uuid.uuid4())
+        return self.request("POST", f"/themes/{share_id}/versions", json_body=body, idempotency_key=key)
+
     # --- Quality presets (public; no sign-in needed, but for likes and reports) ---------------------------
 
     def presets(

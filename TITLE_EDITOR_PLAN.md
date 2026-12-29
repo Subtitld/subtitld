@@ -194,7 +194,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
 4. **Timeline.** *Built 2026-12-28, see below.* Tracks, keys, eases, intro and outro, and presets (fade,
    slide, wipe, typewriter, by line, word or letter).
 5. **A moving middle.** *Built 2026-12-28, see below.*
-6. **Sharing.** The site's upload API, publishing, new versions and remix.
+6. **Sharing.** *Built 2026-12-28, not on the site yet, see below.* The site's upload API, publishing, new versions and remix.
    Site changes go to draft first, and to production only when the user
    says so.
 7. **Advanced drawing.** Vector paths and the pen, masks, path drawing,
@@ -441,6 +441,40 @@ Left out, and known:
   on the same property does not blend with a loop: it jumps there.
 - A drift goes from the intro's end to the outro's start; one written for
   part of that is locked. Subtitles timed word by word move as before.
+
+## Milestone 6: what was built (2026-12-28)
+
+- **Share** in the editor, and an arrow on the card of a theme made here,
+  open one window (`interface/title_share.py`, `modules/theme_share.py`):
+  sign in, what it is, the site's own picture of it, publish, its link.
+  Nothing is sent before Continue, and nothing is public before Publish.
+- **What becomes public** is said before anything is sent: the licence, the
+  words in the file and how many pictures it has.
+- **Where it came from is a line in the file**,
+  `<meta name="subtitld-origin" content="Xk3pQ9aZ2bT/v3">`. 26.12 passes over
+  it, where it refuses an unknown key in the manifest. A copy of a theme from
+  subtitld.cc gets the line, and so does a file once it is published. If the
+  person may publish to that theme, Share offers its next version, or a new
+  theme; if not, it is a remix, and the site credits the other theme.
+- **The site** (repository subtitld.cc, branch `theme-sharing`): API
+  `/theme-uploads`, `/themes` and `/themes/{id}/versions`. An upload answers
+  at once; a process of its own checks and draws it. `/meta` says whether the
+  site can do it, and Subtitld says so plainly when it cannot.
+- A publish tried again is the same publish. A new version names the one it
+  follows, so two people cannot overwrite each other unseen.
+
+Checked against the real site and its database, run on this computer: a new
+theme, the same file again (refused), its next version, and another person's
+remix, with its line on the page. A theme took about 10 s to check and draw.
+
+Left out, and known:
+
+- The site must be put up before the app can share: until then the window
+  says subtitld.cc can't receive themes yet.
+- The site's preview video holds the middle for 1.6 s, so a longer loop is
+  cut. Its drawing needs a Subtitld that has the moving middle.
+- Published from the editor and then cancelled, the theme here does not know
+  its page: the window says to save it.
 
 ## A moving middle
 

@@ -135,6 +135,13 @@ QWidget#scope_footer[corner_tab="true"] QWidget#scope_footer_row {
     color: rgba(255, 255, 255, 128);
 }
 
+/* Save in the title editor and Continue in its Share, while there is
+   something to do first. */
+#title_editor #dialog_bottom QPushButton[class="accept_button"]:disabled,
+#title_share #dialog_bottom QPushButton[class="accept_button"]:disabled {
+    color: rgba(255, 255, 255, 128);
+}
+
 #find_replace_dialog #dialog_bottom QPushButton[class="find_replace_tab_button"][segment="last"] {
     border-left: 1px solid rgba(255, 255, 255, 70);
 }

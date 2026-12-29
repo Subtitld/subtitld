@@ -40,13 +40,13 @@ from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor, QTextDoc
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
-from subtitld.interface import animation_dialog, theme, utils
+from subtitld.interface import animation_dialog, theme, title_share, utils
 from subtitld.interface.left_panel_plaintext import DEFAULT_FONT, DEFAULT_SIZE, DEFAULT_THEME, Editor, Highlighter
 from subtitld.interface.title_canvas import SHAPES, Canvas
 from subtitld.interface.title_design import DesignPanel
 from subtitld.interface.title_timeline import Timeline
 from subtitld.interface.translation import _
-from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_moves, theme_store, themes, title_themes
+from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_moves, theme_share, theme_store, themes, title_themes
 from subtitld.modules.segment import Segment, text_of
 
 log = logging.getLogger(__name__)
@@ -297,6 +297,11 @@ class TitleEditor(utils.SimpleDialog):
         head.setSpacing(8)
         head.addWidget(self._label('title_editor.name'))
         head.addWidget(self.name_edit, 1)
+        self.share_button = QPushButton(_('title_share.share'))
+        self.share_button.setObjectName('title_editor_share')
+        self.share_button.setToolTip(_('title_share.share_tip'))
+        self.share_button.clicked.connect(self.share)
+        head.addWidget(self.share_button)
         self.code = CodeEditor()
         self.code.setPlainText(folded)
         self.start = self.code.text()
@@ -444,7 +449,7 @@ class TitleEditor(utils.SimpleDialog):
         self.content.layout().addWidget(stack)
         self.accept_button.setText(_('title_editor.save'))
         # Enter in a field is the field's, not Save.
-        for button in (self.accept_button, self.reject_button, self.play_button):
+        for button in (self.accept_button, self.reject_button, self.play_button, self.share_button):
             button.setAutoDefault(False)
             button.setDefault(False)
 
@@ -490,6 +495,7 @@ class TitleEditor(utils.SimpleDialog):
     def _typed(self):
         self.ok = False                 # until it is checked
         self.accept_button.setEnabled(False)
+        self.share_button.setEnabled(False)
         self.check_timer.start()
 
     def check(self):
@@ -527,6 +533,7 @@ class TitleEditor(utils.SimpleDialog):
         self.accept_button.setEnabled(self.ok)
         self.accept_button.setToolTip('' if self.ok else _('title_editor.broken'))
         self.name_edit.setEnabled(self.ok)
+        self.share_button.setEnabled(self.ok)
         if self.ok:
             self.theme = read
             if not self.name_edit.hasFocus():
@@ -1178,12 +1185,16 @@ class TitleEditor(utils.SimpleDialog):
         self.slider.setValue(int(at % self.length() * 1000))
 
     # --- Save and Cancel -----------------------------------------------------------
-    def accept(self):
+    def _settle_code(self):
+        """What is still being typed or tried, in the code and checked."""
         self.flush()
         if self.check_timer.isActive():
             self.check()
         if self.name_edit.hasFocus():
             self._rename()
+
+    def accept(self):
+        self._settle_code()
         if not self.ok:
             return
         self.play_button.setChecked(False)
@@ -1192,6 +1203,17 @@ class TitleEditor(utils.SimpleDialog):
             self.preview.renderer.patch = None      # hidden while designing: it is there all the same
         self.picture = self.preview.still(self._middle())
         super().accept()
+
+    def share(self):
+        """The design as it is now, sent to subtitld.cc; once published, the
+        code says as what, so the next time it is its next version."""
+        self._settle_code()
+        if not self.ok:
+            return
+        self.play_button.setChecked(False)
+        published = title_share.share(self.text(), self)
+        if published:
+            self._write(published.replace('\r\n', '\n'))
 
     def reject(self):
         """Closed without saving; asked first when that loses something."""
@@ -1236,7 +1258,7 @@ def _background(window):
 
 def _named(theme, name):
     """A theme's file under a name of its own, for a version of it."""
-    return theme_doc.set_manifest(theme.html, 'name', _('title_editor.edited_name').format(name=name))
+    return theme_doc.set_manifest(theme_share.copied(theme), 'name', _('title_editor.edited_name').format(name=name))
 
 
 def edit_title(title, window=None):
@@ -1301,6 +1323,16 @@ def new_title(window=None):
     editor = TitleEditor(html, 'title', background=_background(window), window=window, new=True)
     editor.set_scope(_('title_editor.scope_new'))
     return _save(editor).id if animation_dialog.run(editor, window) else None
+
+
+def share_theme(theme_id, window=None):
+    """Share on the card of one of the user's own themes. Whether it was
+    published."""
+    html = title_share.share(themes.available()[theme_id].html, window)
+    if html is None:
+        return False
+    themes.save_own(html, theme_id)
+    return True
 
 
 def _save(editor, theme_id=None):
