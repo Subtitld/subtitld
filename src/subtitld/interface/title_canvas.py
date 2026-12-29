@@ -17,7 +17,7 @@ from PySide6.QtCore import QEventLoop, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from subtitld.interface import subtitle_renderer
+from subtitld.interface import subtitle_renderer, title_pen
 from subtitld.interface.translation import _
 from subtitld.modules import session, theme_design, themes
 
@@ -176,6 +176,8 @@ class Canvas(Preview):
         self.hover = -1
         self.drag = None                # {'what', 'from', 'handle', 'moved'}
         self.live = {}                  # the boxes as the drag has them
+        self.pen = None                 # what has the mouse and the keys instead (interface/title_pen.py)
+        self.way = None                 # the path the layer selected moves along, on the stage
         self.guides = []                # [(x of the stage or None, y or None)] held to
 
     # --- places --------------------------------------------------------------
@@ -231,7 +233,7 @@ class Canvas(Preview):
 
     def _handles(self):
         """The handles of the one element selected."""
-        if len(self.chosen) != 1 or self.chosen[0] in self.locked:
+        if self.pen is not None or len(self.chosen) != 1 or self.chosen[0] in self.locked:
             return []
         layer = next((one for one in self.layers if one.n == self.chosen[0]), None)
         if layer is None or self.box(layer.n) is None:
@@ -248,7 +250,7 @@ class Canvas(Preview):
             left, top, right, bottom = self.safe_area()
             painter.setPen(QPen(SAFE, 1, Qt.DashLine))
             painter.drawRect(QRectF(self.on_screen((left, top)), self.on_screen((right, bottom))))
-        if self.hover >= 0 and self.hover not in self.chosen and self.box(self.hover):
+        if self.pen is None and self.hover >= 0 and self.hover not in self.chosen and self.box(self.hover):
             painter.setPen(QPen(QColor(SELECTED.red(), SELECTED.green(), SELECTED.blue(), 150), 1))
             painter.drawPolygon(self._outline(self.box(self.hover)))
         for n in self.chosen:
@@ -271,6 +273,10 @@ class Canvas(Preview):
                 else:
                     painter.drawRect(QRectF(spot.x() - HANDLE, spot.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
             painter.setBrush(Qt.NoBrush)
+        if self.way is not None and self.pen is None:
+            title_pen.paint_line(painter, self, self.way, dashed=True)
+        if self.pen is not None:
+            self.pen.paint(painter)
         painter.setPen(QPen(GUIDE, 1))
         area = self.picture_rect()
         for x, y in self.guides:
@@ -326,6 +332,9 @@ class Canvas(Preview):
     def mousePressEvent(self, event):
         if not self.active or event.button() != Qt.LeftButton:
             return
+        if self.pen is not None:
+            self.pen.press(event)
+            return
         position = event.position()
         handle = self.handle_at(position)
         if handle is None:
@@ -346,6 +355,10 @@ class Canvas(Preview):
         self.drag = {'leaves': n if handle is None and leaves else -1, 'what': what, 'handle': handle, 'from': self.on_stage(position), 'moved': None}
 
     def mouseMoveEvent(self, event):
+        if self.pen is not None:
+            if self.active:
+                self.pen.move(event)
+            return
         position = event.position()
         if self.drag is None:
             if self.active:
@@ -387,6 +400,10 @@ class Canvas(Preview):
         self.update()
 
     def mouseReleaseEvent(self, event):
+        if self.pen is not None:
+            if event.button() == Qt.LeftButton:
+                self.pen.release(event)
+            return
         if self.drag is None or event.button() != Qt.LeftButton:
             return
         drag, self.drag, self.guides = self.drag, None, []
@@ -397,6 +414,10 @@ class Canvas(Preview):
         self.update()
 
     def mouseDoubleClickEvent(self, event):
+        if self.pen is not None:
+            if self.active and event.button() == Qt.LeftButton:
+                self.pen.double(event)
+            return
         n = self.element_at(event.position()) if self.active else -1
         if n >= 0:
             self.opened.emit(n)
@@ -446,6 +467,8 @@ class Canvas(Preview):
 
     # --- the keyboard ------------------------------------------------------------
     def keyPressEvent(self, event):
+        if self.pen is not None and self.active and self.pen.key(event):
+            return
         by = 10 if event.modifiers() & Qt.ShiftModifier else 1
         steps = {Qt.Key_Left: (-by, 0), Qt.Key_Right: (by, 0), Qt.Key_Up: (0, -by), Qt.Key_Down: (0, by)}
         if self.active and self.chosen and self.drag is None:

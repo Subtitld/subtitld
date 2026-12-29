@@ -104,6 +104,8 @@
   const after = n => new Promise(done => frames(n, done));
   // A theme that works something out from the time itself moves all along.
   const by_time = document.documentElement.outerHTML.includes('var(' + '--cue-time');
+  // A text painted by one gradient that runs on from letter to letter.
+  const by_place = document.documentElement.outerHTML.includes('var(' + '--text-width');
   // A job this one takes the place of may still be waiting on a frame or a
   // font: the one asked for last is the one that answers.
   let latest = 0;
@@ -266,6 +268,7 @@
       await after(1);
       if (mine !== latest) return;
     }
+    if (by_place) for (const el of stage.querySelectorAll('[data-slot]')) placed(el);
 
     // For the title editor: every numbered element as the theme has it with
     // nothing moving, before its animations are held.
@@ -381,7 +384,8 @@
     'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'white-space', 'overflow',
     'text-overflow', 'border-radius', 'border-width', 'border-style', 'border-color', 'padding-left', 'padding-top', 'gap',
     'flex-direction', 'align-items', 'justify-content', 'object-fit', 'margin-left', 'margin-right', 'margin-top',
-    'margin-bottom', 'z-index', 'clip-path'];
+    'margin-bottom', 'z-index', 'clip-path', 'filter', 'mask-image', 'offset-path', 'offset-distance', 'offset-rotate',
+    'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-dashoffset'];
   function inspect(scale) {
     const found = {}, turns = new Map();
     const turn = el => {
@@ -404,6 +408,9 @@
       for (const name of LOOKED_AT) base[name] = style.getPropertyValue(name);
       const around = el.getBoundingClientRect(), above = el.parentElement.closest(`[${MARK}]`);
       let m = turn(el), w = el.offsetWidth, h = el.offsetHeight;
+      if (w === undefined && el.tagName.toLowerCase() === 'svg' && !el.ownerSVGElement) {
+        w = parseFloat(style.width) || undefined; h = parseFloat(style.height) || 0;
+      }
       if (w === undefined || style.display === 'inline') {
         m = new DOMMatrix(); w = around.width / scale; h = around.height / scale;
       }
@@ -414,6 +421,23 @@
       };
     }
     return found;
+  }
+
+  // Where each word and letter of a slot is in it (--at-x, --at-y), and how big
+  // it is (--text-width, --text-height), with nothing moving: a background as
+  // big as the text, put there, is one background behind all of them.
+  function placed(el) {
+    const pieces = el.querySelectorAll('.word, .char');
+    if (!pieces.length || el.offsetWidth === undefined) return;
+    el.style.setProperty('--text-width', `${el.offsetWidth}px`);
+    el.style.setProperty('--text-height', `${el.offsetHeight}px`);
+    for (const piece of pieces) {
+      let x = 0, y = 0, at = piece;
+      while (at && at !== el && at !== el.offsetParent) { x += at.offsetLeft; y += at.offsetTop; at = at.offsetParent; }
+      if (at !== el) { x -= el.offsetLeft; y -= el.offsetTop; }
+      piece.style.setProperty('--at-x', `${x}px`);
+      piece.style.setProperty('--at-y', `${y}px`);
+    }
   }
 
   // A theme's slots filled for a cue: job.slots {key: html, a picture's
@@ -561,6 +585,26 @@
     }
   }
 
+  // How far outside its box an element's filter and shadows draw, in CSS
+  // pixels: a blur to three times its radius as a filter counts it, half as
+  // far for a shadow's, which counts it double.
+  function reach(el) {
+    const style = getComputedStyle(el);
+    let most = 0;
+    if (style.filter !== 'none') {
+      for (const [, blur] of style.filter.matchAll(/\bblur\(([\d.]+)px\)/g)) most += 3 * blur;
+      for (const [, x, y, blur] of style.filter.matchAll(/drop-shadow\([^)]*\)? ?(-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px\)/g)) {
+        most += Math.max(Math.abs(x), Math.abs(y)) + 3 * blur;
+      }
+    }
+    if (style.boxShadow !== 'none') {
+      for (const [, x, y, blur, more] of style.boxShadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px (-?[\d.]+)px(?! inset)/g)) {
+        most = Math.max(most, Math.max(Math.abs(x), Math.abs(y)) + 1.5 * blur + Number(more));
+      }
+    }
+    return most;
+  }
+
   function measure(job, scale) {
     const cue = stage.querySelector('.cue');
     if (!cue) return null;
@@ -570,16 +614,24 @@
     let box = cue.getBoundingClientRect();
     let [left, top, right, bottom] = cue.classList.contains('subtitld-free')
       ? [Infinity, Infinity, -Infinity, -Infinity] : [box.left, box.top, box.right, box.bottom];
+    // What all of them have room for is `pad`; one that draws further out
+    // than that takes what it needs, and so does what it is in.
+    const pad = job.pad * 1080 * scale, height = 1080 * scale;
+    const further = new Map(), wider = el => {
+      if (!el || el === stage) return 0;
+      if (!further.has(el)) further.set(el, reach(el) + (el === cue ? 0 : wider(el.parentElement)));
+      return further.get(el);
+    };
     for (const el of cue.querySelectorAll('*')) {
       const r = el.getBoundingClientRect();
       if (r.width || r.height) {
-        left = Math.min(left, r.left); top = Math.min(top, r.top);
-        right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+        const more = Math.max(0, wider(el) * scale * Math.max(1, el.offsetWidth ? r.width / scale / el.offsetWidth : 1) - pad);
+        left = Math.min(left, r.left - more); top = Math.min(top, r.top - more);
+        right = Math.max(right, r.right + more); bottom = Math.max(bottom, r.bottom + more);
       }
     }
     // Nothing of it anywhere: not laid out (an empty cue has a place all the same).
     if (job.html && right <= left && bottom <= top) return null;
-    const pad = job.pad * 1080 * scale, height = 1080 * scale;
     left = Math.max(0, Math.floor(left - pad)); top = Math.max(0, Math.floor(top - pad));
     right = Math.min(innerWidth, Math.ceil(right + pad)); bottom = Math.min(height, Math.ceil(bottom + pad));
     return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;

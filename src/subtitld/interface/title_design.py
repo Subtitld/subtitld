@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
 
 from subtitld.interface import keyframe_widgets, theme
 from subtitld.interface.subtitle_style_panel import field_control, paint_color
+from subtitld.interface.title_effects import EffectRows
 from subtitld.interface.translation import _
 from subtitld.modules import theme_design, theme_motion, title_themes
 
@@ -100,7 +101,7 @@ def layer_name(design, layer):
     return own.replace('-', ' ').replace('_', ' ').capitalize() if own else kind_name(layer.kind)
 
 
-class DesignPanel(QWidget):
+class DesignPanel(EffectRows, QWidget):
     def __init__(self, editor):
         super().__init__(editor)
         self.setObjectName('title_editor_design')
@@ -116,6 +117,8 @@ class DesignPanel(QWidget):
         for kind in NEW:
             self.add_menu.addAction(kind_name(kind), lambda kind=kind: self.add(kind))
         self.add_menu.addAction(kind_name('picture') + '…', self.add_picture)
+        self.add_menu.addSeparator()
+        self.add_menu.addAction(theme.icon('title_pen.svg'), _('title_effects.pen'), lambda: self.editor.draw('shape'))
         self.add_button.setMenu(self.add_menu)
         self.layer_button = QPushButton(_('title_design.layer'))
         self.layer_button.setObjectName('title_design_layer')
@@ -374,7 +377,7 @@ class DesignPanel(QWidget):
         cut = self._cut_by(box)
         signature = (tuple(chosen), cut, layer.kind if layer else '', layer.slot if layer else '', box is not None,
                      box and box['base']['position'], box and box['base']['display'], parent is not None,
-                     tuple(sorted(box['held'])) if box else (),
+                     tuple(sorted(box['held'])) if box else (), self.effects_of(design, layer, box) if box else (),
                      tuple(bool(design.setting(layer.n, name)) for name in theme_design.BINDABLE) if layer else
                      tuple((f['key'], f.get('type'), design.can_remove_field(f['key'])) for f in design.fields()),
                      design.manifest().get('ignores_position') is True)
@@ -555,8 +558,11 @@ class DesignPanel(QWidget):
             spin.setSuffix(f' {unit}')
 
         def changed(value):
-            if not self.filling:
-                self._try(layer, name, label, value, write(value))
+            if self.filling:
+                return
+            changes = write(value)
+            if changes is not None:             # (None: it saw to it itself)
+                self._try(layer, name, label, value, changes)
         spin.valueChanged.connect(changed)
         self.controls[spin] = (lambda _design, box: read(box['base'], box) if box else 0, spin.setValue)
         self._row(label, spin, name, lambda base: self._as(name, read(base, self.canvas.boxes[layer.n])), layer, tip, moves)
@@ -654,8 +660,13 @@ class DesignPanel(QWidget):
             self._type_rows(layer)
         if layer.kind == theme_design.GROUP:
             self._group_rows(layer)
-        if layer.kind != theme_design.DRAWING:
+        if layer.kind == theme_design.DRAWING:
+            self._drawing_rows(design, layer)
+        else:
             self._look_rows(layer)
+        self._effect_rows(layer)
+        self._mask_rows(layer)
+        self._way_rows(layer)
 
     def _slot_rows(self, design, layer):
         """Whether people fill it in, and what it is called where they do."""
@@ -829,7 +840,10 @@ class DesignPanel(QWidget):
         self._choice(_('title_design.weight'), [(str(w), str(w)) for w in WEIGHTS],
                      lambda _design, box: box['base']['font-weight'],
                      lambda value, design: design.set(n, 'font-weight', value), layer)
-        self._color(_('units.color'), 'color', layer)
+        if 'letters' in self._fills(layer):
+            self._gradient_rows(layer, 'letters', lambda: self._color(_('units.color'), 'color', layer))
+        else:
+            self._color(_('units.color'), 'color', layer)
         self._choice(_('title_design.text_align'),
                      [('left', _('units.left')), ('center', _('units.center')), ('right', _('units.right'))],
                      lambda _design, box: {'start': 'left', 'end': 'right'}.get(box['base']['text-align'], box['base']['text-align']),
@@ -885,7 +899,9 @@ class DesignPanel(QWidget):
     def _look_rows(self, layer):
         n = layer.n
         self._heading(_('title_design.look'))
-        if layer.kind != theme_design.IMAGE:
+        if 'box' in self._fills(layer):
+            self._gradient_rows(layer, 'box', lambda: self._color(_('title_design.fill'), 'background-color', layer, 'background'))
+        elif layer.kind != theme_design.IMAGE and self._gradient(self.editor.design(), layer, 'letters') is None:
             self._color(_('title_design.fill'), 'background-color', layer, 'background')
 
         def pixels(name):

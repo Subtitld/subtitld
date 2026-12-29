@@ -40,13 +40,14 @@ from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor, QTextDoc
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
-from subtitld.interface import animation_dialog, theme, title_share, utils
+from subtitld.interface import animation_dialog, theme, title_pen, title_share, utils
 from subtitld.interface.left_panel_plaintext import DEFAULT_FONT, DEFAULT_SIZE, DEFAULT_THEME, Editor, Highlighter
 from subtitld.interface.title_canvas import SHAPES, Canvas
 from subtitld.interface.title_design import DesignPanel
 from subtitld.interface.title_timeline import Timeline
 from subtitld.interface.translation import _
-from subtitld.modules import history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_motion, theme_moves, theme_share, theme_store, themes, title_themes
+from subtitld.modules import (history, plaintext, session, subtitle_styles, theme_design, theme_doc, theme_drawing, theme_effects, theme_motion,
+                              theme_moves, theme_path, theme_share, theme_store, themes, title_themes)
 from subtitld.modules.segment import Segment, text_of
 
 log = logging.getLogger(__name__)
@@ -334,6 +335,7 @@ class TitleEditor(utils.SimpleDialog):
         column.addWidget(self.problems)
 
         self.preview = Canvas(background)
+        self.pen_of = None              # (what the pen draws, the layer it is of or -1)
         self.chosen = []                # the elements selected, by number (modules.theme_design)
         self.pending = None             # a value being tried: {'source', 'changes', 'apply'}
         self.start_boxes = None         # what the page said of the elements when a drag began
@@ -669,6 +671,7 @@ class TitleEditor(utils.SimpleDialog):
             self.flush()
         if not self.ok:
             return
+        changes = theme_drawing.followed(self.design(), changes, self.preview.boxes)
         # The keys these are, while the time shown is the one they were made at.
         keyed = {one[:2]: self.moment(*one[:2]) for one in changes if self.keyed(*one[:2])}
         self.pending = {'source': source, 'changes': changes, 'keyed': keyed,
@@ -925,6 +928,9 @@ class TitleEditor(utils.SimpleDialog):
         if more:
             numbers = [n for n in self.chosen if n not in numbers] + [n for n in numbers if n not in self.chosen]
         self.chosen = [n for n in numbers if any(layer.n == n for layer in self.preview.layers)]
+        if self.pen_of is not None and self.pen_of[1] not in (-1, *self.chosen[:1]):
+            self.preview.pen.leave()
+        self._show_way()
         chosen = self.timeline.selected[0]
         if chosen and self.timeline.layer_of(chosen[0]) not in self.chosen:
             self.timeline.selected = (None, -1)
@@ -949,6 +955,9 @@ class TitleEditor(utils.SimpleDialog):
         """An element pressed twice: its text, to type."""
         self.views.setCurrentIndex(0)
         self.choose([n])
+        if theme_drawing.path(self.design(), n) is not None:
+            self.edit_points('shape', n)
+            return
         text = self.panel.findChild(QPlainTextEdit, 'title_design_text')
         if text is not None:
             text.setFocus()
@@ -965,6 +974,8 @@ class TitleEditor(utils.SimpleDialog):
     def _view_changed(self, index):
         self.flush()
         self._show_timeline()
+        if self.pen_of is not None:
+            self.preview.pen.leave()
         if index == 1 and self.chosen and self.ok:
             element = self.design().elements[self.chosen[-1]]
             self.cursor_timer.stop()
@@ -987,6 +998,146 @@ class TitleEditor(utils.SimpleDialog):
         if found and self.chosen != found[-1:]:
             self.chosen = found[-1:]
             self.panel.show_chosen()
+
+    # --- Design: the pen ----------------------------------------------------------------
+    def after_change(self, does):
+        """Something to do once the change being made is written."""
+        QTimer.singleShot(0, self, does)
+
+    def _in_box(self, n):
+        """(a place in a layer's own box on the stage, and back): two
+        functions, for the layer as it is with nothing moving."""
+        home = self.preview.boxes[n]['home']
+        middle = home['w'] / 2, home['h'] / 2
+
+        def out(point):
+            x, y = theme_design._times(home['m'], (point[0] - middle[0], point[1] - middle[1]))
+            return home['c'][0] + x, home['c'][1] + y
+
+        def back(point):
+            x, y = theme_design._back(home['m'], (point[0] - home['c'][0], point[1] - home['c'][1]))
+            return x + middle[0], y + middle[1]
+        return out, back
+
+    def pen_path(self, what, n):
+        """A drawing's points ('shape'), a mask's or a way's, on the stage;
+        None when there are none to hold."""
+        design, box = self.design(), self.preview.boxes.get(n)
+        if box is None:
+            return None
+        if what == 'mask':
+            mask = self.panel._mask(design, n, box)
+            path = theme_effects.fitted(theme_effects.replace(mask, kind=theme_effects.DRAWN), box['home']['w'], box['home']['h']).path \
+                if mask is not None and mask.path is not None else None
+        else:
+            path = theme_drawing.path(design, n) if what == 'shape' else theme_drawing.way_of(design, n)
+        return theme_path.changed(path, self._in_box(n)[0]) if path is not None else None
+
+    def _show_way(self):
+        """The path the layer selected moves along, on the picture."""
+        one = self.chosen[0] if len(self.chosen) == 1 and self.has_layers() else -1
+        self.preview.way = self.pen_path('way', one) if one >= 0 else None
+        self.preview.update()
+
+    def draw(self, what, n=-1):
+        """The pen, to draw: a drawing more ('shape'), or the mask or the way
+        of layer `n`."""
+        self.flush()
+        if not self.ok or not self.has_layers() or what != 'shape' and n not in self.preview.boxes:
+            return
+        path = None
+        if what == 'way':
+            start = theme_path.Path((theme_path.Node(self._way_start(n)),))
+            path = theme_path.changed(start, self._in_box(n)[0])
+        self._take_pen(what, n, title_pen.Pen(self.preview, path, True, 1 if what == 'way' else 0, what != 'way'))
+
+    def _way_start(self, n):
+        way = theme_drawing.way_of(self.design(), n)
+        return way.nodes[0].at if way is not None else (0.0, 0.0)
+
+    def edit_points(self, what, n):
+        self.flush()
+        self.choose([n])
+        path = self.pen_path(what, n) if self.ok else None
+        if path is None:
+            return
+        self._take_pen(what, n, title_pen.Pen(self.preview, path, False, 1 if what == 'way' else 0))
+
+    def _take_pen(self, what, n, pen):
+        if self.pen_of is not None:
+            self.preview.pen.leave()
+        self.play_button.setChecked(False)
+        if not self.in_middle():
+            self.show_time(self._middle())      # where the layers are as they are
+        self.preview.pen, self.pen_of = pen, (what, n)
+        pen.tried.connect(self._pen_tried)
+        pen.done.connect(self._pen_done)
+        pen.left.connect(self._pen_left)
+        self.say(_('title_effects.pen_draw' if pen.drawing else 'title_effects.pen_points'))
+        self.preview.hover = -1
+        self.preview.setFocus()
+        self.preview.update()
+
+    def _pen_left(self):
+        if self.preview.pen is not None:
+            self.preview.pen.deleteLater()
+        self.preview.pen = self.pen_of = None
+        self.preview.setCursor(Qt.ArrowCursor)
+        self.say(_('title_editor.works' if self.ok else 'title_editor.broken'))
+        self._show_way()
+
+    def _pen_changes(self, path, trying=False):
+        what, n = self.pen_of
+        design, box = self.design(), self.preview.boxes[n]
+        own = theme_path.changed(path, self._in_box(n)[1])
+        if what == 'shape':
+            return [(theme_drawing.path_number(design, n), 'd', theme_path.css(own))] if trying else \
+                theme_drawing.redrawn(design, n, self.preview.boxes, own)
+        if what == 'way':
+            turning = theme_drawing.way_of(design, n) is not None and theme_drawing.turns(design, n)
+            return theme_drawing.way_changes(design, n, box, own, turning)
+        mask = self.panel._mask(design, n, box)
+        return [(n, 'mask-image', theme_effects.css_mask(theme_effects.Mask(
+            theme_effects.DRAWN, own, max(1.0, box['home']['w']), max(1.0, box['home']['h']),
+            mask.soft if mask is not None and mask.path is not None else 0.0, mask is not None and mask.out)))]
+
+    def _pen_tried(self, path):
+        self.attempt(self._pen_changes(path, True), ('pen', *self.pen_of))
+        self.try_timer.stop()           # not while the mouse is down
+
+    def _pen_done(self, path):
+        what, n = self.pen_of
+        self._drop_tried()
+        if what == 'shape' and n < 0:
+            self.pen_of = (what, -1)
+            self.change(lambda design: [theme_drawing.add(design, path, _('title_effects.drawing'), self.panel._holder(design),
+                                                          self.preview.boxes)])
+            return
+        changes = self._pen_changes(path)
+        if what == 'mask':
+            changes.append((n, 'mask-size', '100% 100%'))
+        box, (out, back) = self.preview.boxes[n], self._in_box(n)
+        self.change(lambda design: theme_motion.Motion(design).apply(changes))
+        if what == 'shape':
+            # Its box goes round what it is now: known before the page says it.
+            left, top, right, bottom = theme_path.bounds(theme_path.changed(path, back))
+            home = {**box['home'], 'c': list(out(((left + right) / 2, (top + bottom) / 2))), 'w': max(1.0, right - left),
+                    'h': max(1.0, bottom - top)}
+            self.preview.boxes = {**self.preview.boxes, n: {**box, 'home': home, 'at': dict(home)}}
+
+    def _follow_pen(self):
+        """The points held as the file has them, when something else changed it."""
+        self._show_way()
+        pen = self.preview.pen
+        if pen is None or pen.drawing or pen.held is not None:
+            return
+        path = self.pen_path(*self.pen_of) if self.chosen == [self.pen_of[1]] else None
+        if path is None:
+            pen.leave()
+            return
+        if len(path.nodes) != len(pen.path.nodes):
+            pen.chosen = -1
+        pen.path = path
 
     # --- Design: the mouse and the arrows --------------------------------------------------
     def _gesture(self, what, data, boxes):
@@ -1064,6 +1215,7 @@ class TitleEditor(utils.SimpleDialog):
                 self.preview.update()
         elif self.pending is None and self.start_boxes is None:
             self.preview.set_boxes(boxes)
+            self._follow_pen()
             self.panel.show_properties()
 
     def _show_active(self):

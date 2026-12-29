@@ -197,7 +197,7 @@ description, fonts' licences, a preview, publish. Then a link to its page.
 6. **Sharing.** *Built 2026-12-28, not on the site yet, see below.* The site's upload API, publishing, new versions and remix.
    Site changes go to draft first, and to production only when the user
    says so.
-7. **Advanced drawing.** Vector paths and the pen, masks, path drawing,
+7. **Advanced drawing.** *Built 2026-12-28, see below.* Vector paths and the pen, masks, path drawing,
    motion paths, gradients, blur and the other filters.
 8. **Built-ins and docs.** The built-in titles rewritten in the structure
    as starting points, drawing as they do today; the structure in
@@ -475,6 +475,42 @@ Left out, and known:
   cut. Its drawing needs a Subtitld that has the moving middle.
 - Published from the editor and then cancelled, the theme here does not know
   its page: the window says to save it.
+
+## Milestone 7: what was built (2026-12-28)
+
+- **The pen** (`interface/title_pen.py`, `modules/theme_path.py`): Add, Draw
+  with the pen. Click for corners, drag for curves; the points and handles of
+  a drawing can be held afterwards. A drawing is an `<svg>` with one `<path>`
+  and no `viewBox`; sizing it rewrites its points, so its line keeps its
+  thickness. Other SVG pictures can be placed and sized, as before.
+- **Path drawing**: "Draw the line", in and out. The path has
+  `pathLength="1"`, and what moves is `stroke-dashoffset`.
+- **Motion paths**: `offset-path`, starting where the layer is, so 0% is the
+  layer's own look. "Along its path" comes in by it, leaves by it, or goes
+  along it while the title is shown.
+- **Gradients**, linear and radial, for boxes, drawings and the letters of a
+  title. Chromium does not paint `background-clip: text` on letters that move,
+  so each smallest piece paints its own part of one gradient; `host.js` tells
+  it where it is.
+- **Effects**: blur, brightness, contrast, saturation, hue, grayscale, sepia,
+  invert, glow or shadow. `filter` is one track. Its keys are given the same
+  filters in the same order, or Chromium would not go smoothly between them.
+- **Masks** use `mask-image`, which leaves `clip-path` to the wipes: ellipse,
+  rounded rectangle, diamond, star, drawn with the pen, or fading to a side;
+  soft or turned inside out.
+- **Not cut at 32 px any more**: the renderer works out how far the filters
+  and shadows of a layer reach. 26.12 still cuts there, so `AUTHORING.md`
+  still says to stay within 32 px.
+
+26.12's own checker takes a file with these effects in it.
+
+Left out, and known:
+
+- 26.12 does not say where a letter is, so a gradient on letters that are
+  drawn one by one is not one gradient there.
+- A gradient, a mask's shape and a drawing's points cannot be animated.
+- A drawing is one path: no holes and no joining of shapes.
+- One path per layer, for coming in, the middle and leaving.
 
 ## A moving middle
 

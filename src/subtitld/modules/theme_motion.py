@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from subtitld.modules import keyframes, theme_design, theme_doc
+from subtitld.modules import keyframes, theme_design, theme_doc, theme_drawing, theme_effects
 from subtitld.modules.theme_design import split_top
 
 IN, MID, OUT = 'in', 'mid', 'out'
@@ -51,7 +51,8 @@ COUNTED = {LINE: 'lines', WORD: 'words', CHAR: 'chars'}
 EASE = 'animation-timing-function'
 # What a property is with nothing said of it.
 PLAIN = {'translate': '0 0', 'rotate': '0deg', 'scale': '1', 'opacity': '1', 'clip-path': 'inset(-40px -40px -40px -40px)',
-         'letter-spacing': '0px', 'border-radius': '0px'}
+         'letter-spacing': '0px', 'border-radius': '0px', 'filter': 'none', 'stroke-dashoffset': '0', 'offset-distance': '0%',
+         'fill-opacity': '1', 'stroke-width': '1px'}
 MOST = 60000                    # an intro's or outro's length (modules.themes.MAX_TIMING)
 NEAR = 8                        # a key this near the moment is the one meant
 
@@ -832,7 +833,21 @@ class Motion:
         return self._declare(track, other, name, value) if both else track
 
     def set_value(self, track, index, name, value):
-        return self._say(self._own(track), index, name, value)
+        return self._evened(self._say(self._own(track), index, name, value), name)
+
+    def _evened(self, track, name):
+        """Filters turn into each other only when the keys, and the layer's own
+        look, have the same ones in the same order."""
+        if track is None or name != 'filter':
+            return track
+        keys = [i for i, key in enumerate(track.keys) if 'filter' in key.values]
+        said = self.design.declared(track.n, 'filter') if track.each == WHOLE else ''
+        was = [said, *(track.keys[i].values['filter'] for i in keys)]
+        now = theme_effects.even(was, said)
+        for i, one, other in zip(keys, was[1:], now[1:]):
+            if one != other:
+                track = self._declare(track, i, 'filter', other)
+        return track
 
     def set_ease(self, track, index, ease):
         """How the track goes on from a key to the next."""
@@ -891,13 +906,13 @@ class Motion:
             near = self.key_near(track, time, 0.6)
         if near >= 0:
             for name, value in values.items():
-                track = self._say(track, near, name, value)
+                track = self._evened(self._say(track, near, name, value), name)
             return track, near
         # The part of the curve it cuts goes on as it was, near enough.
         before = [k for k in track.keys if k.time < time][-1]
         more = [(EASE, before.ease)] if before.ease else []
         self._stop(track, (time - track.begin) / track.length * 100, [*values.items(), *more])
-        track = self.track(track.id)
+        track = self._evened(self.track(track.id), 'filter' if 'filter' in values else '')
         return track, self.key_near(track, time, 0.6 + track.length / 10000)
 
     def remove_key(self, track, index):
@@ -1113,6 +1128,9 @@ class Motion:
             elif name in ('scale', 'rotate', 'opacity') and value is not None:
                 self._resize(n, name, value)
             self.design.set(n, name, value)
+            if name == 'filter':
+                for id_ in [t.id for t in self.of(n, name='filter') if not t.locked]:
+                    self._evened(self._own(self.track(id_)), 'filter')
 
     def _carry(self, n, value):
         old, new = (_two(text) for text in (self.design.declared(n, 'translate') or '0 0', value))
@@ -1148,6 +1166,9 @@ class Motion:
         self.clear(n, part)
         if not name:
             return []
+        if name == 'along' and theme_drawing.way_of(self.design, n) is None:
+            # From its place, which is where the way starts whatever its size.
+            theme_drawing.start_way(self.design, n)
         if part == MID:
             return self._middle_preset(n, name, each)
         kind = PRESETS[name]
@@ -1168,11 +1189,16 @@ class Motion:
         own = self.design.declared(n, 'translate') if each == WHOLE else ''
         found = []
         for names, keys in kind['tracks']:
+            if names == 'fill-opacity' and self.design.declared(n, 'fill') in ('', 'none'):
+                continue
             written = []
             for at, value, ease in keys:
                 if names == 'translate':
                     x, y = value
                     value = theme_design.moved_by(own, x * 120, y * 120) if not each else f'{x * 0.6:g}em {y * 0.6:g}em'.replace('0em', '0')
+                elif names == 'filter' and each == WHOLE:
+                    said = self.design.declared(n, 'filter')
+                    value = theme_effects.even([said, value], said)[1]
                 written.append((at, value, ease))
             if part == OUT:
                 written = _backwards(written)
@@ -1185,6 +1211,8 @@ class Motion:
 
     def _middle_preset(self, n, name, each):
         kind = MIDDLES[name]
+        if name == 'along' and theme_drawing.way_of(self.design, n).closed:
+            kind = {**kind, 'length': 4000, 'track': ('offset-distance', [(0, '0%', ''), (100, '100%', '')])}
         if kind['kind'] == DRIFT:
             each = WHOLE
         prop, keys = kind['track']
@@ -1243,6 +1271,8 @@ def between(name, one, other, share):
         a, b = theme_design.hex_color(one), theme_design.hex_color(other)
         mixed = [round(max(0, min(255, int(a[i:i + 2], 16) + (int(b[i:i + 2], 16) - int(a[i:i + 2], 16)) * share))) for i in (1, 3, 5, 7)]
         return theme_design.css_color('#' + ''.join(f'{v:02x}' for v in mixed))
+    if name == 'filter':
+        one, other = theme_effects.even([one, other])
     if name == 'translate':
         one, other = (text if len(split_top(text, ' ')) > 1 else f'{text} 0' for text in
                       ('0 0' if text in ('none', '') else text for text in (one, other)))
@@ -1311,7 +1341,8 @@ def _wipe(top, right, bottom, left):
 
 
 # Each as it comes in; it goes out the same way back. A translate is in steps
-# of 120 px, or of 0.6 em for lines, words and letters.
+# of 120 px, or of 0.6 em for lines, words and letters. `whole`: not for lines,
+# words or letters; `drawn`: only for a drawing of the pen's.
 PRESETS = {
     'fade': {'tracks': [_FADE]},
     'slide_left': {'tracks': [('translate', [(0, (-1, 0), _SOFT)]), _FADE]},
@@ -1324,6 +1355,11 @@ PRESETS = {
     'wipe_right': {'tracks': _wipe('-40px', '-40px', '-40px', '100%')},
     'wipe_top': {'tracks': _wipe('-40px', '-40px', '100%', '-40px')},
     'wipe_bottom': {'tracks': _wipe('100%', '-40px', '-40px', '-40px')},
+    'iris': {'tracks': [('clip-path', [(0, 'circle(0% at 50% 50%)', _SOFT), (100, 'circle(150% at 50% 50%)', '')])]},
+    'blur': {'tracks': [('filter', [(0, 'blur(24px)', _OUT)]), _FADE]},
+    'along': {'tracks': [('offset-distance', [(0, '100%', _SOFT)])], 'whole': True, 'length': 900},
+    'draw': {'tracks': [('stroke-dashoffset', [(0, '1', 'ease-in-out')]),
+                        ('fill-opacity', [(0, '0', ''), (60, '0', _OUT)])], 'whole': True, 'length': 1000, 'drawn': True},
     'typewriter': {'tracks': [('opacity', [(0, '0', 'steps(1, end)')])], 'each': CHAR, 'length': 1, 'step': 40},
 }
 _BOTH = 'ease-in-out'
@@ -1336,6 +1372,8 @@ MIDDLES = {
     'float': {'kind': LOOP, 'length': 2400, 'track': ('translate', [(0, None, _BOTH), (50, (0, -14), _BOTH)])},
     'sway': {'kind': LOOP, 'length': 2400, 'track': ('rotate', [(0, None, _OUT), (25, 3, _BOTH), (75, -3, 'ease-in')])},
     'spin': {'kind': LOOP, 'length': 4000, 'track': ('rotate', [(0, 0, ''), (100, 360, '')])},
+    'along': {'kind': LOOP, 'length': 3000, 'whole': True,
+              'track': ('offset-distance', [(0, None, 'ease-in-out'), (50, '100%', 'ease-in-out')])},
     'zoom_in': {'kind': DRIFT, 'track': ('scale', [(100, 1.1, '')])},
     'zoom_out': {'kind': DRIFT, 'track': ('scale', [(0, 1.1, '')])},
     'drift_left': {'kind': DRIFT, 'track': ('translate', [(100, (-80, 0), '')])},

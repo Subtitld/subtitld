@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QGridLay
 from subtitld.interface import keyframe_widgets, theme
 from subtitld.interface.subtitle_style_panel import paint_color
 from subtitld.interface.translation import _
-from subtitld.modules import theme_design, theme_motion
+from subtitld.modules import theme_design, theme_drawing, theme_effects, theme_motion
 from subtitld.modules.theme_motion import CHAR, DRIFT, IN, LINE, LOOP, MID, OUT, WHOLE, WORD
 
 log = logging.getLogger(__name__)
@@ -44,7 +44,9 @@ PROPERTIES = {'translate': 'title_timeline.place', 'scale': 'title_timeline.scal
               'opacity': 'video_layer.place_opacity', 'color': 'units.color', 'background-color': 'title_design.fill',
               'font-size': 'units.size', 'letter-spacing': 'title_design.letter_spacing',
               'border-radius': 'title_design.corners', 'border-color': 'title_design.border_color',
-              'clip-path': 'title_timeline.wipe', 'transform': 'title_timeline.movement'}
+              'clip-path': 'title_timeline.wipe', 'transform': 'title_timeline.movement', 'filter': 'title_effects.effects',
+              'stroke-dashoffset': 'title_effects.drawn', 'offset-distance': 'title_effects.along', 'fill': 'title_design.fill',
+              'stroke': 'title_effects.line_color', 'stroke-width': 'title_effects.line_width', 'fill-opacity': 'title_effects.fill_seen'}
 EASES = ('linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out')
 EASE_WORDS = {'linear': 'keyframes.ease_linear', 'ease': 'keyframes.ease_ease', 'ease-in': 'keyframes.ease_in',
               'ease-out': 'keyframes.ease_out', 'ease-in-out': 'keyframes.ease_in_out'}
@@ -641,8 +643,16 @@ class KeyPanel(QScrollArea):
                          lambda number: write(f'{number:g}deg'), -3600, 3600, '°')
         elif kind == 'share':
             self._number(property_name(name), lambda key: float(key.values.get(name, '1')) * 100,
-                         lambda number: write(f'{number / 100:g}'), 0 if name == 'opacity' else -1000, 100 if name == 'opacity' else 1000, '%',
+                         lambda number: write(f'{number / 100:g}'), 0 if 'opacity' in name else -1000, 100 if 'opacity' in name else 1000, '%',
                          0, 5)
+        elif kind == 'drawn':
+            self._number(property_name(name), lambda key: 100 * (1 - float(key.values.get(name, '0').removesuffix('px'))),
+                         lambda number: write(f'{round(1 - number / 100, 3):g}'), 0, 100, '%', 0, 5)
+        elif kind == 'way':
+            self._number(property_name(name), lambda key: float(key.values.get(name, '0%').rstrip('%')),
+                         lambda number: write(f'{number:g}%'), 0, 100, '%', 0, 5)
+        elif kind.startswith('filters'):
+            self._filters(name, value, write)
         elif kind == 'length':
             self._number(property_name(name), lambda key: theme_design.as_px(key.values.get(name, '0')) or 0,
                          lambda number: write(theme_design.px(number)), -999, 999, 'px')
@@ -674,6 +684,23 @@ class KeyPanel(QScrollArea):
             edit.editingFinished.connect(done)
             self.fills.append(lambda _track, key: edit.isModified() or edit.setText(key.values.get(name, '')))
             self._line(property_name(name), edit)
+
+    def _filters(self, name, value, write):
+        """A number for each filter a key has; a shadow is as the layer's is."""
+        for one, _amount in theme_effects.filters(value):
+            usual, low, high, unit = theme_effects.FILTERS[one] or (0, 0, 200, 'px')
+            by, shadow = 100 if unit == '%' else 1, one == 'drop-shadow'
+
+            def read(key, one=one, by=by, shadow=shadow, usual=usual):
+                found = dict(theme_effects.filters(key.values.get(name, '')) or []).get(one)
+                return (found[0][2] if shadow else found) * by if found is not None else usual * by
+
+            def changed(number, one=one, by=by, shadow=shadow):
+                found = theme_effects.filters(self.timeline.chosen_key().values.get(name, '')) or []
+                write(theme_effects.css_filters([(other, amount if other != one else ((*amount[0][:2], number), amount[1]) if shadow
+                                                  else number / by) for other, amount in found]))
+            self._number(_(f'title_effects.{one.replace("-", "_")}'), read, changed, low * by, high * by, '°' if unit == 'deg' else unit,
+                         1 if unit == 'px' else 0, 5 if unit == '%' else 1)
 
     def _ease(self, track, index):
         combo = QComboBox()
@@ -726,7 +753,14 @@ def _shape(name, text):
             and all(one.group(2) or float(one.group(1)) == 0 for one in found) else ''
     if name == 'rotate':
         return 'angle' if re.fullmatch(r'-?(?:\d+\.?\d*|\.\d+)deg|0', text) else ''
-    if name in ('opacity', 'scale'):
+    if name == 'filter':
+        found = theme_effects.filters(text)
+        return 'filters ' + ' '.join(one for one, _amount in found) if found else ''
+    if name == 'stroke-dashoffset':
+        return 'drawn' if re.fullmatch(r'-?(?:\d+\.?\d*|\.\d+)(?:px)?', text) else ''
+    if name == 'offset-distance':
+        return 'way' if re.fullmatch(r'-?(?:\d+\.?\d*|\.\d+)%', text) else ''
+    if name in ('opacity', 'scale', 'fill-opacity'):
         return 'share' if re.fullmatch(r'-?(?:\d+\.?\d*|\.\d+)', text) else ''
     if theme_design.hex_color(text):
         return 'color'
@@ -1049,12 +1083,13 @@ class Timeline(QWidget):
         if part == MID:
             self._offer_middle(menu, n, inside)
             return
+        drawn = theme_drawing.path_number(self.editor.design(), n) >= 0
         ways = [(WHOLE, None)] + ([(LINE, 'title_timeline.by_line'), (WORD, 'title_timeline.by_word'),
                                    (CHAR, 'title_timeline.by_char')] if inside else [])
         for each, word in ways:
             into = menu.addMenu(_(word)) if word else menu
             for name, kind in theme_motion.PRESETS.items():
-                if kind.get('each'):
+                if kind.get('each') or each and kind.get('whole') or kind.get('drawn') and not drawn:
                     continue
                 into.addAction(_(f'title_timeline.preset_{name}'),
                                lambda name=name, each=each: self.apply_preset(part, name, each))
@@ -1075,7 +1110,7 @@ class Timeline(QWidget):
             for each, said in ways:
                 into = menu.addMenu(_(said)) if said else menu
                 for name, one in theme_motion.MIDDLES.items():
-                    if one['kind'] == kind:
+                    if one['kind'] == kind and not (each and one.get('whole')):
                         into.addAction(_(f'title_timeline.preset_{name}'),
                                        lambda name=name, each=each: self.apply_preset(MID, name, each))
         menu.addSeparator()

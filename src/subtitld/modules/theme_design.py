@@ -44,13 +44,15 @@ SHORTHANDS = {
     'margin-left': ('margin',), 'margin-right': ('margin',), 'margin-top': ('margin',), 'margin-bottom': ('margin',),
     'border-width': ('border',), 'border-style': ('border',), 'border-color': ('border',),
     'font-family': ('font',), 'font-size': ('font',), 'font-weight': ('font',), 'line-height': ('font',),
-    'font-style': ('font',), 'overflow': (), 'gap': ()}
+    'font-style': ('font',), 'overflow': (), 'gap': (), 'background-image': ('background',), 'mask-image': ('mask',),
+    'mask-size': ('mask',), 'offset-path': ('offset',), 'offset-rotate': ('offset',)}
 # What "let people change this" can make a setting of: the field's type, and its limits.
 BINDABLE = {
     'color': ('color', {}), 'background-color': ('color', {}), 'border-color': ('color', {}), 'font-family': ('font', {}),
     'font-size': ('int', {'min': 4, 'max': 400, 'unit': 'px'}), 'border-radius': ('int', {'min': 0, 'max': 540, 'unit': 'px'}),
     'border-width': ('int', {'min': 0, 'max': 100, 'unit': 'px'}), 'gap': ('int', {'min': 0, 'max': 400, 'unit': 'px'}),
-    'opacity': ('number', {'min': 0, 'max': 1, 'step': 0.05})}
+    'opacity': ('number', {'min': 0, 'max': 1, 'step': 0.05}), 'fill': ('color', {}), 'stroke': ('color', {}),
+    'stroke-width': ('int', {'min': 0, 'max': 200, 'unit': 'px'})}
 _KEY = re.compile(r'[^a-z0-9]+')
 
 
@@ -248,6 +250,15 @@ def bounds(box):
     """(left, top, right, bottom) of a box as it is turned."""
     points = corners(box)
     return (min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points))
+
+
+def _pointed(text, ids):
+    """Markup or CSS with what points at ids (url(#…), href="#…") pointing at
+    their new names."""
+    def new(match):
+        return match.group(1) + ids.get(match.group(2), match.group(2)) + match.group(3)
+    text = re.sub(r'(url\(\s*["\']?#)([\w-]+)(["\']?\s*\))', new, text)
+    return re.sub(r'(\bhref\s*=\s*["\']#)([\w-]+)(["\'])', new, text)
 
 
 # --- the design --------------------------------------------------------
@@ -544,7 +555,11 @@ class Design:
     # --- properties ------------------------------------------------------
     def set(self, n, name, value):
         """Property `name` of `n`, nothing of any other element's; None takes
-        out what the element itself has for it."""
+        out what the element itself has for it. `d`, a path's points as CSS
+        has them, is its attribute."""
+        if name == 'd':
+            self.set_attribute(n, 'd', value[value.index('"') + 1:value.rindex('"')])
+            return
         found = self.winner(n, name)
         if value is None:
             while found is not None and found[2] and found[0].name == name:
@@ -673,15 +688,21 @@ class Design:
         if not sized[0]:
             wider = 0
         # Where its middle goes by itself, and where it has to.
-        grows = []
-        for near, far in (('left', 'right'), ('top', 'bottom')):
-            free = base.get('position') in ('absolute', 'fixed')
-            has = [free and self.declared(n, side) not in ('', 'auto') for side in (near, far)]
-            grows.append(0 if all(has) else -1 if has[1] else 1)
+        grows = self.grows(n, base)
         turned = _back(home['p'], (home['m'][0], home['m'][1])), _back(home['p'], (home['m'][2], home['m'][3]))
         want = _times((*turned[0], *turned[1]), (handle[0] * wider / 2, handle[1] * taller / 2))
         shift = self._shift(n, base, want[0] - grows[0] * wider / 2, want[1] - grows[1] * taller / 2)
         return changes + shift
+
+    def grows(self, n, base):
+        """Which way `n` grows across and down when it is made bigger: 1 to
+        the right or down, -1 to the left or up, 0 to both sides."""
+        found = []
+        for near, far in (('left', 'right'), ('top', 'bottom')):
+            free = base.get('position') in ('absolute', 'fixed')
+            has = [free and self.declared(n, side) not in ('', 'auto') for side in (near, far)]
+            found.append(0 if all(has) else -1 if has[1] else 1)
+        return found
 
     def turn(self, n, boxes, degrees):
         """`n` turned by so many degrees more, clockwise."""
@@ -1031,6 +1052,7 @@ class Design:
         for name, table in (('id', ids), ('data-slot', slots)):
             for old, new in table.items():
                 markup = re.sub(rf'''(\s{name}\s*=\s*)(["']?){re.escape(old)}\2(?=[\s/>])''', rf'\g<1>"{new}"', markup)
+        markup = _pointed(markup, ids)
         rules = self._of_ids(set(ids))
         tracks = {}
         for track in self._tracks_of(rules):
@@ -1042,7 +1064,7 @@ class Design:
         copies = []
         for rule in rules:
             text = re.sub(r'#([\w-]+)', lambda m: '#' + ids.get(m.group(1), m.group(1)), self.text[rule.start:rule.body_start]) \
-                + self.text[rule.body_start:rule.body_end + 1]
+                + _pointed(self.text[rule.body_start:rule.body_end + 1], ids)
             for old, new in tracks.items():
                 text = re.sub(rf'(?<![\w-]){re.escape(old)}(?![\w-])', new, text)
             copies.append(text)

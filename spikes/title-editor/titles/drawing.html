@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spike drawing</title>
+<script type="application/json" id="subtitld-theme">
+{
+  "format": 1,
+  "id": "spike.drawing",
+  "kind": "title",
+  "name": "Spike drawing",
+  "version": "26.12.1",
+  "min_subtitld": "26.12",
+  "ignores_position": true,
+  "timing": {"intro": 1000, "outro": 500},
+  "slice": "chars",
+  "slots": [{"key": "main", "type": "text", "label": "Name"}],
+  "fields": []
+}
+</script>
+<style>
+  .free { position: absolute; }
+  /* Text filled by a gradient, its letters moving. */
+  #name { left: 200px; top: 100px; margin: 0; font: 700 90px "Montserrat"; color: #fff;
+    background-image: linear-gradient(90deg, #ff3d6e 0%, #ffd23d 100%); background-clip: text; -webkit-text-fill-color: transparent; }
+  #name .word, #name .char { display: inline-block; }
+  #name .char { animation: name-char 400ms both; animation-delay: calc(var(--i) * 40ms); }
+  /* A line drawn on, its fill after it. */
+  #line { left: 200px; top: 300px; width: 400px; height: 200px; overflow: visible; fill: #2266ff; stroke: #ffffff; stroke-width: 12px;
+    stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: line-draw 1000ms linear both; }
+  /* In along a path that starts where the layer is. */
+  #dot { left: 900px; top: 300px; width: 80px; height: 40px; background: #3ddc84; offset-path: path("M 0 0 C 100 -200 300 -200 400 0");
+    offset-anchor: 0 0; offset-rotate: 0deg; animation: dot-way 1000ms linear both; }
+  #dart { left: 900px; top: 600px; width: 80px; height: 40px; background: #dc843d; offset-path: path("M 40 20 C 140 -180 340 -180 440 20");
+    offset-rotate: auto 63.435deg; animation: dot-way 1000ms linear both; }
+  /* Filters, moving; and a glow that reaches far. */
+  #soft { left: 200px; top: 600px; width: 200px; height: 100px; background: #ffffff; filter: brightness(0.8);
+    animation: soft-in 1000ms linear both; }
+  #glow { left: 500px; top: 600px; width: 100px; height: 100px; background: #ffffff; filter: drop-shadow(0 0 40px #ff00ff); }
+  /* Masks: a shape that goes with the box, and one with a wipe over it. */
+  #cut { left: 1300px; top: 100px; width: 300px; height: 200px; background-image: radial-gradient(circle at 50% 50%, #ffffff 0%, #0033aa 100%);
+    mask-image: url("data:image/svg+xml,%3Csvg id='ellipse' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cfilter id='s' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3Cpath d='M 50 8 C 90 8 90 92 50 92 C 10 92 10 8 50 8 Z' filter='url(%23s)'/%3E%3C/svg%3E");
+    mask-size: 100% 100%; animation: cut-wipe 1000ms linear both; }
+  #fan { left: 1300px; top: 400px; width: 300px; height: 200px; overflow: visible; }
+  @keyframes name-char { 0% { translate: 0 0.5em; opacity: 0; } }
+  @keyframes line-draw { 0% { stroke-dashoffset: 1; } }
+  @keyframes dot-way { 0% { offset-distance: 100%; } }
+  @keyframes soft-in { 0% { filter: brightness(0.8) blur(20px); } }
+  @keyframes cut-wipe { 0% { clip-path: inset(-40px 100% -40px -40px); } 100% { clip-path: inset(-40px -40px -40px -40px); } }
+</style>
+</head>
+<body>
+  <h1 class="free" id="name" data-slot="main">Maria Souza</h1>
+  <svg class="free" id="line"><path pathLength="1" d="M 0 100 C 100 -100 300 300 400 100 L 200 200 Z"/></svg>
+  <div class="free" id="dot"></div>
+  <div class="free" id="dart"></div>
+  <div class="free" id="soft"></div>
+  <div class="free" id="glow"></div>
+  <div class="free" id="cut"></div>
+  <svg class="free" id="fan"><defs><linearGradient id="fan-fill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><path d="M 0 0 L 300 0 L 150 200 Z" fill="url(#fan-fill)"/></svg>
+</body>
+</html>
