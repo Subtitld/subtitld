@@ -826,7 +826,9 @@ class PatchPainter(QObject):
         steps = video_layer_builtin.live_settings(cue, previews=previews, into=into)
         frames = video_layer_builtin.video_frames(cue, steps, into if first is None else (frame - first) / rate,
                                                   width, height, rate, gone)
-        marker = tuple((number, id(image) if image is not None else None, exact)
+        # (Qt's own number for a picture: the address of one let go is soon
+        # another's, and what was drawn from the first passed for the second.)
+        marker = tuple((number, image.cacheKey() if image is not None else None, exact)
                        for number, (image, exact) in sorted(frames.items()))
         key = ('timed', repr(steps), width, height, marker)
         image = self.live_images.get(key)
