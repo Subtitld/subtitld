@@ -2826,5 +2826,6 @@
     "screen_text_review.copying": "Copiando o visual…",
     "screen_text_review.not_copied": "Não foi possível copiar o visual. O tema de título atual será usado.",
     "screen_text_review.still_copying": "Títulos ainda sendo copiados: {count}",
-    "screen_text_review.add": "Adicionar ao projeto"
+    "screen_text_review.add": "Adicionar ao projeto",
+    "preview.fallback_player": "Reproduzindo com o player reserva: as camadas de vídeo podem piscar. O player próprio do Subtitld não está disponível aqui."
 }

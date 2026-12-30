@@ -2825,5 +2825,6 @@
     "screen_text_review.copying": "Copia dell’aspetto…",
     "screen_text_review.not_copied": "Non è stato possibile copiare l’aspetto. Si usa il tema dei titoli attuale.",
     "screen_text_review.still_copying": "Titoli ancora in copia: {count}",
-    "screen_text_review.add": "Aggiungi al progetto"
+    "screen_text_review.add": "Aggiungi al progetto",
+    "preview.fallback_player": "Riproduzione con il lettore di riserva: i livelli video possono sfarfallare. Il lettore di Subtitld non è disponibile qui."
 }

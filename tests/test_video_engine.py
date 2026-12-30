@@ -185,26 +185,17 @@ os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
 check('off by the environment', video_engine.enabled(), False)
 del os.environ['SUBTITLD_VIDEO_ENGINE']
 session.CONFIG = {}
-# Nothing asked: the engine where its FFmpeg decodes AV1 by itself, which
-# PySide6's own does not (the engine decodes with no GPU's help).
-by_default = library.decodes('av1')
-check('by default, where its FFmpeg decodes AV1 by itself', video_engine.enabled(), by_default)
+check('by default, wherever its library is', video_engine.enabled(), True)
+check('no fallback to speak of', video_engine.fallback(), None)
 check('H.264 is decoded by any', library.decodes('h264'), True)
 check('a format FFmpeg has no name for', library.decodes('no-such-format'), None)
-check('said in a line', video_engine.said(),
-      'the video engine' if by_default else "Qt's: the video engine's FFmpeg decodes no AV1 by itself")
-session.CONFIG = {'video_engine': 'off'}
-check('off by the setting', video_engine.enabled(), False)
-check('and said so', video_engine.said(), "Qt's, as asked")
-session.CONFIG = {'video_engine': 'on'}
-check('on by the setting', video_engine.enabled(), True)
-check('and said so', video_engine.said(), 'the video engine, as asked')
-for kept in (True, False):
+check('said in a line', video_engine.said(), 'the video engine')
+for kept in ('off', 'on', True, False):
     session.CONFIG = {'video_engine': kept}
-    check(f'a {kept} kept from before it was the default says nothing', video_engine.enabled(), by_default)
+    check(f'the setting there was says nothing any more ({kept})', video_engine.enabled(), True)
 os.environ['SUBTITLD_VIDEO_ENGINE'] = '0'
-session.CONFIG = {'video_engine': 'on'}
-check('the environment before the setting', video_engine.enabled(), False)
+check('asked for, the old player is no fallback', (video_engine.fallback(), video_engine.said()),
+      (None, "Qt's, as asked"))
 del os.environ['SUBTITLD_VIDEO_ENGINE']
 
 print('the preview on the engine')

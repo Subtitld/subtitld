@@ -2825,5 +2825,6 @@
     "screen_text_review.copying": "Đang sao chép kiểu dáng…",
     "screen_text_review.not_copied": "Không thể sao chép kiểu dáng. Chủ đề tiêu đề hiện tại được dùng.",
     "screen_text_review.still_copying": "Tiêu đề còn đang sao chép: {count}",
-    "screen_text_review.add": "Thêm vào dự án"
+    "screen_text_review.add": "Thêm vào dự án",
+    "preview.fallback_player": "Đang phát bằng trình phát dự phòng: các lớp video có thể nhấp nháy. Trình phát riêng của Subtitld không dùng được ở đây."
 }

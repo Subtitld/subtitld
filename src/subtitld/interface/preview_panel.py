@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QVBoxLayout, QGraphicsScene, QGraphicsView, QFrame, QGraphicsOpacityEffect, QSizePolicy, QRubberBand
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget, QGraphicsScene, QGraphicsView, QFrame, QGraphicsOpacityEffect, QSizePolicy, QRubberBand
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt, QRect, QRectF, QPoint, QPointF, QSize, QMargins, QMarginsF, Signal, QTimer, QEvent, QByteArray, QBuffer, QIODevice
 from PySide6.QtGui import QPainter, QPainterPath, QPen, QColor, QFont, QBrush, QImage, QPolygonF
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QMediaMetaData
@@ -73,9 +73,9 @@ class PlayerWidget(QWidget):
         widget.setLayout(QVBoxLayout())
         widget.layout().setContentsMargins(0, 0, 0, 0)
 
-        # The picture's player: our own engine, which is the default where it
-        # plays all QMediaPlayer does, or QMediaPlayer, which answers the same
-        # calls and stays behind a switch for a release (modules.video_engine).
+        # The picture's player: our own engine, or, where its library is not,
+        # QMediaPlayer, which answers the same calls (modules.video_engine)
+        # and paints a frame with whichever video layers have come.
         # The engine plays no sound: it follows the sound engine's clock.
         widget._engine = video_engine.enabled()
         logging.getLogger(__name__).debug("The preview's player: %s", video_engine.said())
@@ -467,6 +467,7 @@ class PlayerWidget(QWidget):
             widget._graphics_video_item.videoSink().videoFrameChanged.connect(widget._on_video_frame)
             widget._frames.ready.connect(widget._graphics_video_item.update)
 
+        widget._fallback_notice = None if widget._engine else widget._make_fallback_notice()
         widget.layout().addWidget(widget._graphics_view, 1)
 
         # The subtitle on screen can be dragged where it should be.
@@ -476,6 +477,46 @@ class PlayerWidget(QWidget):
 
         QTimer.singleShot(0, widget._force_resize_update)
     
+    # -- playing without the video engine ----------------------------------
+    def _make_fallback_notice(widget):
+        """A line over the picture where the preview is QMediaPlayer's and
+        nobody asked for it, shown once the project has a video layer (the
+        ones it may miss a frame of): None when it is not. Not a dialog: it
+        is in nobody's way, and its button puts it away."""
+        why = video_engine.fallback()
+        if why is None:
+            return None
+        logging.getLogger(__name__).warning("The preview plays with Qt's player: %s", why)
+        notice = QWidget(widget)
+        notice.setObjectName('preview_fallback_notice')
+        notice.setAttribute(Qt.WA_StyledBackground)
+        notice.setLayout(QHBoxLayout())
+        notice.layout().setContentsMargins(12, 6, 6, 6)
+        text = QLabel(_('preview.fallback_player'), notice)
+        text.setWordWrap(True)
+        text.setToolTip(why)
+        notice.layout().addWidget(text, 1)
+        hide = QPushButton(_('title_bar.close'), notice)
+        hide.setCursor(Qt.PointingHandCursor)
+        hide.clicked.connect(widget._drop_fallback_notice)
+        notice.layout().addWidget(hide, 0, Qt.AlignVCenter)
+        notice.hide()
+        widget.layout().addWidget(notice)
+        return notice
+
+    def _drop_fallback_notice(widget):
+        notice, widget._fallback_notice = widget._fallback_notice, None
+        if notice is not None:
+            notice.hide()
+            notice.deleteLater()
+
+    def _look_at_fallback(widget):
+        """The notice shown once there is a video layer to miss."""
+        notice = widget._fallback_notice
+        if notice is not None and notice.isHidden() \
+                and cue_kinds.picture_layers(getattr(session.SUBTITLE, 'segments', None) or []):
+            notice.show()
+
     # -- the picture's player, for the rest of the app --------------------
     def is_playing(widget):
         """Whether the picture is playing (between play() and the picture
@@ -622,6 +663,7 @@ class PlayerWidget(QWidget):
 
     def position_changed(widget, position):
         session.SUBTITLE.position = position / 1000.0
+        widget._look_at_fallback()
         widget.update_subtitle_layer()
         if canvas.is_audio():
             # No frames come to paint the subtitles of the moment: the canvas is drawn again.

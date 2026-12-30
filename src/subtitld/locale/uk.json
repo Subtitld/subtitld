@@ -2825,5 +2825,6 @@
     "screen_text_review.copying": "Копіюється вигляд…",
     "screen_text_review.not_copied": "Не вдалося скопіювати вигляд. Використовується поточна тема заголовків.",
     "screen_text_review.still_copying": "Заголовки, які ще копіюються: {count}",
-    "screen_text_review.add": "Додати до проєкту"
+    "screen_text_review.add": "Додати до проєкту",
+    "preview.fallback_player": "Використовується запасний програвач: відеошари можуть мерехтіти. Власний програвач Subtitld тут недоступний."
 }

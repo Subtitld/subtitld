@@ -2825,5 +2825,6 @@
     "screen_text_review.copying": "見た目をコピー中…",
     "screen_text_review.not_copied": "見た目をコピーできませんでした。現在のタイトルテーマを使います。",
     "screen_text_review.still_copying": "コピー中のタイトル：{count}",
-    "screen_text_review.add": "プロジェクトに追加"
+    "screen_text_review.add": "プロジェクトに追加",
+    "preview.fallback_player": "代替プレーヤーで再生しています。動画レイヤーがちらつくことがあります。Subtitld 独自のプレーヤーはここでは使えません。"
 }

@@ -2825,5 +2825,6 @@
     "screen_text_review.copying": "Uiterlijk overnemen…",
     "screen_text_review.not_copied": "Het uiterlijk kon niet worden overgenomen. Het huidige titelthema wordt gebruikt.",
     "screen_text_review.still_copying": "Titels die nog worden overgenomen: {count}",
-    "screen_text_review.add": "Aan het project toevoegen"
+    "screen_text_review.add": "Aan het project toevoegen",
+    "preview.fallback_player": "Er wordt afgespeeld met de reservespeler: videolagen kunnen flikkeren. De eigen speler van Subtitld is hier niet beschikbaar."
 }

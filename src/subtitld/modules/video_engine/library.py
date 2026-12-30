@@ -24,6 +24,8 @@ import glob
 import os
 import sys
 
+from subtitld.modules.video_engine import source_build
+
 BILINEAR_FAST, BILINEAR, BICUBIC, AREA = range(4)
 # How an untagged picture's colours are read: as the preview reads the
 # video's, or as the `ffmpeg` program does (a Video element's render).
@@ -134,7 +136,11 @@ def load():
     if _state['tried']:
         return _state['lib']
     _state['tried'] = True
-    for path in _candidates():
+    paths = list(_candidates())
+    if paths and not os.environ.get('SUBTITLD_VIDEO_LIBRARY'):
+        # Run from the source, it is built the first time (source_build.py).
+        source_build.ensure(paths[0])
+    for path in paths:
         if not os.path.isfile(path):
             continue
         try:
@@ -214,7 +220,8 @@ def load():
         _state['path'] = path
         return lib
     if _state['error'] is None:
-        _state['error'] = 'the library is not built (packaging/video-engine/build.sh)'
+        _state['error'] = 'the library is not built (packaging/video-engine/build.sh)' + (
+            f': {source_build.problem()}' if source_build.problem() else '')
     return None
 
 
