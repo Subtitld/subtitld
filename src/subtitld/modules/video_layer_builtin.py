@@ -684,11 +684,11 @@ def ensure_copies(cue):
             video_layer_copies.ensure(path, settings)
 
 
-def video_frames(cue, steps, into, width, height, rate):
+def video_frames(cue, steps, into, width, height, rate, gone=None):
     """{index in `steps`: (QImage or None, whether it is the very frame)}
     of the Video steps of `cue`'s pile `into` seconds from its start, at
     their boxes' sizes on a `width` x `height` picture; frames not decoded
-    yet are asked for."""
+    yet are asked for. `gone` is Reader.frame's."""
     from subtitld.modules import video_layer_copies, video_layer_media
     out = {}
     for number, (effect_id, settings) in enumerate(steps):
@@ -702,7 +702,7 @@ def video_frames(cue, steps, into, width, height, rate):
             continue
         path, settings = video_layer_copies.find(path, settings)
         found = video_layer_media.reader(path, settings, rate, box[2:])
-        out[number] = found.frame(video_layer_media.frame_index(seconds, rate))
+        out[number] = found.frame(video_layer_media.frame_index(seconds, rate), gone)
     return out
 
 

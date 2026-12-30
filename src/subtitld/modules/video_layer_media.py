@@ -446,6 +446,7 @@ class Reader:
         self.lock = threading.Condition()
         self.images = OrderedDict()      # index -> QImage
         self.wanted = None               # the index last asked for
+        self.due = None                  # playing, the earliest still to be shown (`frame`)
         self.closed = False
         self.failed = False
         self.engine = False              # decoded by the video engine's decoder
@@ -458,7 +459,11 @@ class Reader:
             self.closed = True
             self.lock.notify_all()
 
-    def frame(self, index):
+    def frame(self, index, gone=None):
+        """(Frame `index` or the nearest before it decoded, whether it is
+        the very one). `gone`: playing, how many frames before it are still
+        to be shown; those earlier are not decoded, should this be behind.
+        None: not playing, or not known."""
         index = max(0, int(index))
         with self.lock:
             if index in self.images:
@@ -467,6 +472,7 @@ class Reader:
             else:
                 before = [key for key in self.images if key <= index]
                 found = self.images[max(before)] if before else None
+            self.due = max(0, index - max(0, int(gone))) if gone is not None else None
             if self.wanted != index:
                 self.wanted = index
                 self.lock.notify_all()
@@ -541,17 +547,34 @@ class Reader:
         # Past the file's last frame there is only that frame again.
         last = int(duration * self.rate) if duration > 0 else 0
         next_index = None
+
+        def going():
+            """Playing: the first frame from the one due on that is not
+            decoded; None when enough are. In order, however many of them
+            are asked for at once: a file is quick to read forwards alone."""
+            end = min(self.due + ahead, max(self.due, last))
+            return next((index for index in range(self.due, end + 1) if index not in self.images), None)
+
+        def idle():
+            if self.wanted is None:
+                return True
+            if self.due is not None:
+                return going() is None and self.wanted in self.images
+            return self.wanted in self.images and (
+                next_index is None or next_index > min(self.wanted + ahead, max(self.wanted, last)))
+
         while True:
             with self.lock:
-                while not self.closed and (self.wanted is None or (
-                        self.wanted in self.images and (next_index is None or next_index > min(
-                            self.wanted + ahead, max(self.wanted, last))))):
+                while not self.closed and idle():
                     self.lock.wait()
                 if self.closed:
                     return
                 wanted = self.wanted
                 missing = wanted not in self.images
-            if next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
+                first = going() if self.due is not None else None
+            if first is not None:
+                next_index = first
+            elif next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
                 next_index = wanted
             if next_index in self.images:
                 next_index += 1
@@ -561,9 +584,14 @@ class Reader:
             at = max(0.0, (next_index + 0.5) / self.rate - 1e-6)
             while decoder.frame_at(at, pixels, image.bytesPerLine(), wait_ms=100) is None:
                 with self.lock:
-                    # Asked for elsewhere meanwhile: there first.
-                    if self.closed or (self.wanted not in self.images and (
-                            self.wanted < next_index or self.wanted > next_index + ahead)):
+                    # Asked for elsewhere meanwhile, or gone by: there first.
+                    if self.closed:
+                        break
+                    if self.due is not None:
+                        if not self.due <= next_index <= self.due + ahead and next_index != self.wanted:
+                            break
+                    elif self.wanted not in self.images and (
+                            self.wanted < next_index or self.wanted > next_index + ahead):
                         break
             else:
                 del pixels

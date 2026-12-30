@@ -20,7 +20,10 @@ frame one of whose layers has not come is not shown. Paused, the frame out is th
 under the position, exactly and whole; until it is, the one before stays.
 Playing, the picture holds the last whole frame while a later one waits
 for a layer, and the sound goes on: `late` counts the frames that were not
-there at their time, `held` how long the picture stood for them.
+there at their time, `held` for how long they were not. Where that goes on,
+the machine having more to do than time for, frames are passed over and
+the picture goes on with those that can be whole (Compositor._play):
+`longest` is the longest it stood still.
 
 A dragged playhead asks for places faster than a video with keyframes
 seconds apart gives their frames: `scrub` sends the picture alone to a
@@ -246,6 +249,9 @@ class Player(QObject):
         self.late = 0                   # frames that were not whole at their time, while playing
         self.held = 0.0                 # seconds the picture stood for them
         self.gave_up = 0                # frames shown without a layer that never came
+        self.longest = 0.0              # the longest the picture stood between two frames, playing, in seconds
+        self._out_at = None             # when the frame out came, while playing
+        self._jumped_to = 0.0           # where the last jump went
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.setInterval(TICK_MS)
@@ -601,6 +607,9 @@ class Player(QObject):
         if self._held_since is not None:
             self.held += time.perf_counter() - self._held_since
             self._held_since = None
+        if self._out_at is not None:
+            self.longest = max(self.longest, time.perf_counter() - self._out_at)
+            self._out_at = None
         self._state = QMediaPlayer.PausedState
         self.playbackStateChanged.emit(self._state)
         # The frame of where it stopped, should the one out be another.
@@ -616,7 +625,7 @@ class Player(QObject):
         return int(round(seconds * 1000))
 
     def setPosition(self, milliseconds):
-        self._position = max(0.0, milliseconds / 1000)
+        self._position = self._jumped_to = max(0.0, milliseconds / 1000)
         self._anchor = (self._position, time.perf_counter())
         self._quick = self._chasing = False
         self._next = None
@@ -813,6 +822,7 @@ class Player(QObject):
         compositor.aim(at, playing, rate, quick=self._quick)
         whole, looked_at, due = compositor.take(at)
         if not playing:
+            self._out_at = None
             # The frame of this very place, and nothing else.
             exact = whole is not None and looked_at == at and due is not None and whole.seconds == due
             if exact and whole is not self._whole:
@@ -826,7 +836,12 @@ class Player(QObject):
         if whole is not None and whole is not out:
             # A jump is followed by the frame of where it landed; else the
             # picture goes on, to the newest frame that is whole.
-            if on_time if (self._jumped or out is None) else whole.seconds >= out.seconds:
+            # (Behind, the first frame after a jump is one after where it landed.)
+            if (on_time or whole.seconds >= self._jumped_to) if (self._jumped or out is None) \
+                    else whole.seconds >= out.seconds:
+                if self._out_at is not None:
+                    self.longest = max(self.longest, now - self._out_at)
+                self._out_at = now
                 self._put_out(whole)
         if on_time:
             self._settling = False
@@ -875,6 +890,8 @@ class Player(QObject):
         counts = self._decoder.stats() if self._decoder is not None else {}
         counts['late'] = self.late
         counts['held_ms'] = round(self.held * 1000, 1)
+        counts['longest_ms'] = round(self.longest * 1000, 1)
+        counts['passed'] = self._compositor.passed if self._compositor is not None else 0
         counts['gave_up'] = self.gave_up + (self._compositor.gave_up if self._compositor is not None else 0)
         counts['made'] = self._compositor.made if self._compositor is not None else 0
         return counts

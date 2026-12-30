@@ -167,11 +167,13 @@ class _Structure:
 class Scene:
     """What is laid over the picture, as the project stood when this was
     made: the same object for as long as nothing changed. `plan` and
-    `prepare` may be asked from any thread, one at a time."""
-    __slots__ = ('painter', 'structure', 'draft', 'stamp')
+    `prepare` may be asked from any thread, one at a time. `due`: playing,
+    the earliest frame still to be shown (the engine says it); None: not."""
+    __slots__ = ('painter', 'structure', 'draft', 'stamp', 'due')
 
     def __init__(self, painter, structure, draft, stamp):
         self.painter, self.structure, self.draft, self.stamp = painter, structure, draft, stamp
+        self.due = None
 
     def plan(self, frame, playing=False, shown=None):
         """The Plan of frame `frame` (PatchPainter.plan)."""
@@ -562,7 +564,8 @@ class PatchPainter(QObject):
                 key = ('live', repr(steps), self._live_size())
             elif video_layer_builtin.timed(cue):
                 found, key, exact = self._timed(cue, frame, rate, firsts[id(cue)] if firsts is not None else None,
-                                                structure.previews)
+                                                structure.previews,
+                                                None if scene.due is None else frame - scene.due)
                 pending = pending or not exact
             elif draft is not None and draft[0] == cue.get('id') \
                     and self._drafted(draft, store, frame) is not None:
@@ -811,7 +814,7 @@ class PatchPainter(QObject):
             self.live_images.move_to_end(item)
         return (QRectF(0, 0, 1, 1), image, (0, 0, width, height))
 
-    def _timed(self, cue, frame, rate, first=None, previews=True):
+    def _timed(self, cue, frame, rate, first=None, previews=True, gone=None):
         """A pile with a Video, drawn for `frame` at the live size: (patch,
         its key, whether every Video's frame in it is the very one). A
         file's frame not decoded yet is asked for (`ready` when it comes);
@@ -822,7 +825,7 @@ class PatchPainter(QObject):
         into = frame / rate - float(cue.get('start') or 0.0)
         steps = video_layer_builtin.live_settings(cue, previews=previews, into=into)
         frames = video_layer_builtin.video_frames(cue, steps, into if first is None else (frame - first) / rate,
-                                                  width, height, rate)
+                                                  width, height, rate, gone)
         marker = tuple((number, id(image) if image is not None else None, exact)
                        for number, (image, exact) in sorted(frames.items()))
         key = ('timed', repr(steps), width, height, marker)

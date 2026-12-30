@@ -82,6 +82,14 @@ HOLD_LIMIT = 3.0
 # in seconds, though nothing says they changed, and the frame shown looked
 # at again as often: whatever was not told is put right within it.
 LOOK_AGAIN = 1.0
+# Playing with more to do than there is time for (see Compositor._chase):
+# the frame due not whole for this long, in seconds, one ahead is made
+# instead; and one later than this is passed over for one ahead again.
+BEHIND_AFTER = 0.12
+LATE_LIMIT = 0.25
+# Playing, a layer is given up on after this many times `hold_limit`: a slow
+# machine takes long over a frame, and must not have it shown without one.
+PLAYING_HOLDS = 4
 
 log = logging.getLogger(__name__)
 FIRST_BY = 0.0005       # a frame this much after the place asked is the file's first, not the place's own
@@ -302,6 +310,19 @@ class Compositor:
         self.first = None
         self.failed = False
         self.made = 0
+        # Falling behind (on this object's own thread):
+        # the place of the frame being made in place of the one due (None:
+        # keeping up), the first one made since, when it was picked, and
+        # how long the last one took; since when the frame due is not
+        # whole; and whether a layer was given up on, playing, and has not
+        # come since.
+        self.chase = None
+        self.chase_first = None
+        self.chase_since = self.chase_lead = 0.0
+        self.chase_cost = 0.2
+        self.behind_since = None
+        self.starved = False
+        self.passed = 0                 # times frames were passed over
         self.thread = threading.Thread(target=self._run, name='video-engine-compositor', daemon=True)
         self.thread.start()
         self.planner = threading.Thread(target=self._plan_ahead, name='video-engine-planner', daemon=True)
@@ -482,19 +503,17 @@ class Compositor:
                     # on the planner's thread, from now, while this one
                     # makes the frame due.
                     with self.cond:
-                        self.ahead = (scene, at, rate, playing)
+                        start = self._from(at, playing)
+                        # Playing, the frames before this one are of no use
+                        # any more: a layer's file behind passes over them.
+                        scene.due = video_layers.frame_of(start, rate) if playing else None
+                        self.ahead = (scene, start, rate, playing)
                         self.asking.notify()
-                seconds, again = self._make(at, rate, serial, WAIT_MS, due=True, quick=quick)
-                if seconds is not None and playing:
-                    step = 1.0 / self.decoder.rate if self.decoder.rate > 0 else 1.0 / rate
-                    for _number in range(AHEAD):
-                        with self.cond:
-                            if self.closed or self.serial != serial:
-                                break
-                        after, again = self._make(seconds + step * 1.5, rate, serial, WAIT_MS)
-                        if after is None:
-                            break
-                        seconds = max(after, seconds + step * 0.5)
+                if playing:
+                    again = self._play(at, rate, serial)
+                else:
+                    self.chase = self.behind_since = None
+                    _seconds, again = self._make(at, rate, serial, WAIT_MS, due=True, quick=quick)
                 if again:
                     # The decoder has not the frame yet: asked again, without
                     # waiting to be told.
@@ -504,6 +523,89 @@ class Compositor:
                 self.failed = True
                 if self.came is not None:
                     self.came()
+
+    def _from(self, at, playing):
+        """The place frames are made from: playback's, or, behind it, the
+        one being made in its place."""
+        if not playing or self.chase is None:
+            return at
+        step = 1.0 / self.decoder.rate if self.decoder.rate > 0 else 1.0 / self.rate
+        # One picked and not made yet is kept to for longer: another picked
+        # in its place throws away what was done for it. (Playback gone
+        # back leaves it further ahead than it was ever picked.)
+        # And with the frames going on, a little late is better than what a
+        # jump costs (up to a keyframe's distance decoded for nothing).
+        late = max(LATE_LIMIT, 1.2 * self.chase_cost) if self.chase_first is not None \
+            else PLAYING_HOLDS * self.hold_limit
+        if self.chase < at - late or self.chase > at + max(self.chase_lead, AHEAD * step) + 0.25:
+            self._pick(at, step)
+        return self.chase
+
+    def _pick(self, at, step):
+        """Pick the frame to make in place of the one due: as far ahead as
+        the last one took, so it is there at its time."""
+        now = time.perf_counter()
+        lead = min(1.0, max(2 * step, 1.2 * self.chase_cost))
+        self.chase, self.chase_first, self.chase_since, self.chase_lead = at + lead, None, now, lead
+        self.passed += 1
+
+    def _play(self, at, rate, serial):
+        """Playing: the frame due and those ahead made whole. True when the
+        decoder has to be asked again.
+
+        With more to do than there is time for (a video or a layer's file
+        that decodes slower than it plays, another program at work), the
+        frame due is never there: by the time its layers are, another is,
+        and the picture would stand still for as long as that lasts. So
+        once it has not been whole for BEHIND_AFTER, one ahead is picked
+        and kept to until it is whole however late, then
+        those after it, until they come later than a jump ahead would take
+        (or LATE_LIMIT) and one ahead is picked again. The picture
+        goes on with fewer frames, each of them whole."""
+        step = 1.0 / self.decoder.rate if self.decoder.rate > 0 else 1.0 / rate
+        if self.chase is None:
+            seconds, again = self._make(at, rate, serial, WAIT_MS, due=True)
+            if seconds is not None:
+                self.behind_since = None
+                for _number in range(AHEAD):
+                    with self.cond:
+                        if self.closed or self.serial != serial:
+                            break
+                    after, again = self._make(seconds + step * 1.5, rate, serial, WAIT_MS)
+                    if after is None:
+                        break
+                    seconds = max(after, seconds + step * 0.5)
+                return again
+            now = time.perf_counter()
+            if self.behind_since is None:
+                self.behind_since = now
+            if now - self.behind_since < BEHIND_AFTER:
+                return again
+            self._pick(at, step)
+            return True
+        with self.cond:
+            if serial == self.serial:
+                self.due = (at, None)
+        again = False
+        for _number in range(AHEAD):
+            with self.cond:
+                if self.closed or self.serial != serial:
+                    return False
+            if self.chase_first is not None and self.chase > at + (AHEAD + 1) * step:
+                break
+            seconds, again = self._make(self.chase, rate, serial, WAIT_MS)
+            if seconds is None:
+                break
+            if self.chase_first is None:
+                self.chase_first = seconds
+                took = time.perf_counter() - self.chase_since
+                self.chase_cost = min(1.0, 0.3 * self.chase_cost + 0.7 * took)
+            self.chase = max(seconds, self.chase - step * 0.5) + step * 1.5
+        if self.chase_first is not None and self.chase_first <= at and self.chase > at + 3 * step \
+                and self.decoder.has(at):
+            # Caught up: the frame due is made already, and more.
+            self.chase = self.behind_since = None
+        return again
 
     def _plan_ahead(self):
         """The planner's thread: the layers of the frames about to be made
@@ -554,7 +656,7 @@ class Compositor:
         with self.cond:
             size, serial = self.size, self.serial
         last = number + (AHEAD + 2 if playing else 1)
-        for wanted in range(max(0, number - 1), last + 1):
+        for wanted in range(max(0, number if playing and self.chase is not None else number - 1), last + 1):
             with self.cond:
                 if self.closed or self.serial != serial or self.scene is not scene or self.ahead is not None:
                     return
@@ -613,7 +715,14 @@ class Compositor:
             # a wait of some time ago is not this one.
             going = held is not None and held.since is not None and now - held.at < (1.5 if held.forced else 0.5)
             since = held.since if going else now
-        forced = plan.pending and now - since > self.hold_limit
+        with self.cond:
+            playing = self.playing
+            if not plan.pending:
+                self.starved = False
+            limit = self.hold_limit * (PLAYING_HOLDS if playing else 1)
+            forced = plan.pending and (now - since > limit or (self.starved and playing))
+            if forced and playing:
+                self.starved = True         # its next frames are not waited for as long again
         layers = Layers(plan.key, plan.pending and not forced, tuple(as_layer(item) for item in plan.items))
         layers.scene, layers.size, layers.waits = scene, size, plan.pending
         layers.since, layers.forced, layers.nudged, layers.at = since, forced, nudged, now
