@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Video vrstvy",
     "export_dialog.burn_subtitles": "Titulky",
     "export_dialog.burn_titles": "Nadpisy",
+    "export_dialog.video_audio_speeches": "Dabing",
     "export_dialog.video_layers_left_out": "Video vrstvy nevytvořené nebo zastaralé se vynechají: {count}",
     "video_layer.renders_title": "Rendery videovrstev",
     "video_layer.clear_unused": "Vymazat nepoužívané",

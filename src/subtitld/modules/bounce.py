@@ -337,32 +337,80 @@ class CaptionsThread(QThread):
     carries (output_path, success, error_message)."""
     captions_finished = Signal(str, bool, str)
 
-    def __init__(self, output_path, container, options=None, parent=None):
+    def __init__(self, output_path, container, options=None, parent=None, audio_engine=None):
         super().__init__(parent)
         self._output_path = output_path
         self._container = container
         self._options = dict(options or {})
+        self._audio_engine = audio_engine
 
     def run(self):
+        folder = None
         try:
             from subtitld.modules import burned_video
             video = (session.VIDEO or {}).get('filepath')
             if not video and not burned_video.is_alpha(self._container):
                 raise ValueError('No video loaded to write captions into')
+            sound = None
+            if self._options.get('audio') in VIDEO_AUDIO and not burned_video.is_alpha(self._container):
+                folder = tempfile.mkdtemp(prefix='subtitld_sound_')
+                sound = os.path.join(folder, 'sound.wav')
+                bounce(sound, 'WAV', self._options['audio'], audio_engine=self._audio_engine,
+                       include_background=bool(self._options.get('audio_background')))
             write_captioned_video(video, self._output_path, self._container, self._options,
                                   session.SUBTITLE.segments, session.VIDEO,
-                                  session.SUBTITLE.language or '')
-            self.captions_finished.emit(self._output_path, True, '')
+                                  session.SUBTITLE.language or '', sound=sound)
+            error = ''
         except Exception as exc:
-            self.captions_finished.emit(self._output_path, False, str(exc))
+            error = str(exc) or exc.__class__.__name__
+        finally:
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+        self.captions_finished.emit(self._output_path, not error, error)
+
+
+# What a video export's sound can be besides the video's own: those of
+# bounce()'s modes that make one file.
+VIDEO_AUDIO = ('mixdown', 'background_only', 'vocals_only')
+
+
+def _with_sound(video, sound, folder, container, duration=None):
+    """`video` written in `folder` with the sound file `sound` in place of
+    its own, its picture copied: what the writers that copy a video's sound
+    are given. The sound is in a codec the file they write takes."""
+    # An MP4's clock is kept by a QuickTime file; Matroska takes the rest.
+    quicktime = os.path.splitext(str(video))[1].lower() in ('.mp4', '.mov', '.m4v', '.3gp')
+    out = os.path.join(folder, 'video.mov' if quicktime else 'video.mkv')
+    codec = {'MXF': ['pcm_s16le'], 'AVI XSUB': ['libmp3lame', '-b:a', '192k']}.get(container, ['aac', '-b:a', '192k'])
+    cut = ['-t', f'{duration:.6f}'] if duration else []
+    run = subprocess.run([str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin',
+                          '-i', str(video)] + cut + ['-i', str(sound), '-map', '0:v'] +
+                         ([] if quicktime else ['-map', '0:t?']) +
+                         ['-map', '1:a:0', '-c', 'copy', '-c:a'] + codec + [out],
+                         capture_output=True, startupinfo=session.STARTUPINFO, check=False)
+    if run.returncode != 0:
+        said = (run.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+        raise RuntimeError(said[0] if said else 'FFmpeg could not put the sound in the video')
+    return out
 
 
 def write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
-                          layer_offset=0.0):
+                          layer_offset=0.0, sound=None):
     """`_write_captioned_video`, and then, where asked, the chapter marks
-    as the file's chapters (modules.chapters)."""
-    _write_captioned_video(video, output, container, options, segments, info, language, layer_segments,
-                           layer_offset)
+    as the file's chapters (modules.chapters). `sound`, a sound file, is
+    the video's sound in place of its own."""
+    from subtitld.modules import burned_video
+    folder = None
+    try:
+        if sound and not burned_video.is_burned(container):
+            folder = tempfile.mkdtemp(prefix='subtitld_sound_')
+            video = _with_sound(video, sound, folder, container, float(info.get('duration') or 0) or None)
+            sound = None
+        _write_captioned_video(video, output, container, options, segments, info, language, layer_segments,
+                               layer_offset, sound)
+    finally:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
     if (options or {}).get('chapters'):
         from subtitld.modules import chapters
         chapters.embed(output, segments, duration=float(info.get('duration') or 0) or None,
@@ -370,7 +418,7 @@ def write_captioned_video(video, output, container, options, segments, info, lan
 
 
 def _write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
-                           layer_offset=0.0):
+                           layer_offset=0.0, sound=None):
     """Write `video` out as `output` with `segments` in it: as closed
     captions, or (soft_subtitles) as a track of their own. `info` is what
     is known of the video (session.VIDEO's 'framerate', 'duration', 'width'
@@ -427,7 +475,7 @@ def _write_captioned_video(video, output, container, options, segments, info, la
                                      duration=duration, quality=options.get('quality'), style_id=options.get('style'),
                                      codec=options.get('video_codec'), still=still, layers=layers,
                                      layer_colors=layer_colors, layer_offset=layer_offset,
-                                     subtitles=with_subtitles or with_titles)
+                                     subtitles=with_subtitles or with_titles, sound=sound)
         finally:
             if still:
                 try:
@@ -480,10 +528,11 @@ def _write_tracks(video, output, container, options, segments, info, original):
         ffmpeg=session.FFMPEG_EXECUTABLE, startupinfo=session.STARTUPINFO)
 
 
-def captioned_video_async(output_path, container, options=None, on_done=None, parent=None):
+def captioned_video_async(output_path, container, options=None, on_done=None, parent=None, audio_engine=None):
     """Spawn a CaptionsThread, wire `on_done(path, ok, error)` and keep a
-    reference so the thread survives until it is done."""
-    thread = CaptionsThread(output_path, container, options, parent=parent)
+    reference so the thread survives until it is done. `audio_engine` mixes
+    the speeches, where the options' 'audio' asks for them (VIDEO_AUDIO)."""
+    thread = CaptionsThread(output_path, container, options, parent=parent, audio_engine=audio_engine)
 
     def _cleanup(path, success, error):
         if on_done is not None:
@@ -501,9 +550,12 @@ def captioned_video_async(output_path, container, options=None, on_done=None, pa
 def wait_for_bounce_threads():
     """Block until every in-flight bounce thread finishes. Call before
     exit so an export-in-progress doesn't lose its output file when the
-    window closes."""
+    window closes. This thread's events go on meanwhile: an export has the
+    video layers made on it (video_layer_render.make_full)."""
+    from PySide6.QtCore import QCoreApplication
     for thread in list(_active_bounce_threads):
         try:
-            thread.wait()
+            while not thread.wait(50):
+                QCoreApplication.processEvents()
         except RuntimeError:
             pass

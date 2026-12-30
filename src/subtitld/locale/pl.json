@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Warstwy wideo",
     "export_dialog.burn_subtitles": "Napisy",
     "export_dialog.burn_titles": "Tytuły",
+    "export_dialog.video_audio_speeches": "Dubbing",
     "export_dialog.video_layers_left_out": "Warstwy wideo niewygenerowane lub nieaktualne zostaną pominięte: {count}",
     "video_layer.renders_title": "Rendery warstw wideo",
     "video_layer.clear_unused": "Wyczyść nieużywane",

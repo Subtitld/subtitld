@@ -183,7 +183,7 @@ panel.choose('MP4')
 config = panel.get_config()
 check('MP4 first, with no codec to choose',
       (config['format'], panel.tracks_codec_combo.isHidden(), config['captions']),
-      ('MP4', True, {'subtitle_codec': 'srt', 'translations': False, 'forced': False}))
+      ('MP4', True, {'subtitle_codec': 'srt', 'translations': False, 'forced': False, 'audio': 'original'}))
 panel.choose('MKV')
 panel.tracks_codec_combo.combobox.setCurrentIndex(1)
 panel._refresh_tracks()
@@ -191,7 +191,7 @@ panel.tracks_translations.setChecked(True)
 config = panel.get_config()
 check('Matroska: SRT or ASS, and a track for each translation',
       (config['format'], panel.tracks_codec_combo.isHidden(), config['captions']),
-      ('MKV', False, {'subtitle_codec': 'ass', 'translations': True, 'forced': False}))
+      ('MKV', False, {'subtitle_codec': 'ass', 'translations': True, 'forced': False, 'audio': 'original'}))
 again = _VideoPanel()
 check('remembered, on its own tab', (again.video_pages.currentWidget() is again.tracks_panel,
                                      again.get_config()['format'], again.get_config()['captions']['subtitle_codec']),

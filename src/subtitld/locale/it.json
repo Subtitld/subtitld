@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Livelli video",
     "export_dialog.burn_subtitles": "Sottotitoli",
     "export_dialog.burn_titles": "Titoli",
+    "export_dialog.video_audio_speeches": "Voci doppiate",
     "export_dialog.video_layers_left_out": "I livelli video non generati o non aggiornati vengono esclusi: {count}",
     "video_layer.renders_title": "Render dei livelli video",
     "video_layer.clear_unused": "Cancella quelli inutilizzati",

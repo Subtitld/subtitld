@@ -1445,7 +1445,7 @@ class _VideoPanel(QWidget):
     the picture, or drawn alone on a clear video."""
     changed = Signal()                                         # a choice the export is made with
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, has_background=False, has_vocals=False):
         super().__init__(parent)
 
         self.setLayout(QVBoxLayout())
@@ -1667,6 +1667,7 @@ class _VideoPanel(QWidget):
                       self.video_layers_check, self.burn_subtitles_check, self.burn_titles_check):
             check.toggled.connect(self.changed)
         self.layout().addWidget(self.video_pages, 0)
+        self._build_audio(remembered, has_background, has_vocals)
         # The chapter marks as the video's chapters (modules.chapters), in
         # the files that hold chapters.
         self._has_chapters = bool(chapters.marks_for(session.SUBTITLE.segments, [cue_kinds.DEFAULT_CATEGORY]))
@@ -1676,6 +1677,56 @@ class _VideoPanel(QWidget):
         self.layout().addWidget(self.chapters_check)
         self._refresh_chapters()
 
+    def _build_audio(self, remembered, has_background, has_vocals):
+        """The video's sound: its own, or one of the audio tab's mixes that
+        make one file (bounce.VIDEO_AUDIO). The still shows none of it, so
+        these choices do not draw it again."""
+        self._has_background = has_background
+        self.audio_combo = utils.LabeledComboBox()
+        self.audio_combo.setLabel(_('export_dialog.category_audio'))
+        combobox = self.audio_combo.combobox
+        combobox.addItem(_('export_dialog.project_audio_original'), 'original')
+        if any(segment.get('dubbing') for segment in session.SUBTITLE.segments):
+            combobox.addItem(_('export_dialog.video_audio_speeches'), 'mixdown')
+        for mode, here, why in (('background_only', has_background, 'background_unavailable'),
+                                ('vocals_only', has_vocals, 'vocals_unavailable')):
+            combobox.addItem(_(f'export_audio_dialog.mode_{mode}'), mode)
+            if not here:
+                item = combobox.model().item(combobox.count() - 1)
+                item.setEnabled(False)
+                item.setToolTip(_(f'export_audio_dialog.{why}'))
+        found = combobox.findData(remembered.get('audio'))
+        if found >= 0 and combobox.model().item(found).isEnabled():
+            combobox.setCurrentIndex(found)
+        self.layout().addWidget(self.audio_combo)
+        self.audio_background = QCheckBox(_('export_dialog.project_audio_background'))
+        self.audio_background.setToolTip(_('export_audio_dialog.include_background'))
+        self.audio_background.setObjectName('export_dialog_audio_background')
+        self.audio_background.setChecked(has_background and bool(remembered.get('audio_background', True)))
+        self.audio_background.setEnabled(has_background)
+        if not has_background:
+            self.audio_background.setToolTip(_('export_audio_dialog.background_unavailable'))
+        self.layout().addWidget(self.audio_background)
+        # A shared project's dub clips still on their way (as in the audio tab).
+        from subtitld.modules import collab_service
+        self._dubs_missing = collab_service.dubs_status()['missing']
+        self.audio_missing = QLabel(_('export_audio_dialog.dubs_missing').format(count=self._dubs_missing))
+        self.audio_missing.setWordWrap(True)
+        self.audio_missing.setProperty('class', 'widget_label')
+        self.layout().addWidget(self.audio_missing)
+        combobox.currentIndexChanged.connect(self._refresh_audio)
+        self._refresh_audio()
+
+    def _refresh_audio(self, *_args):
+        """The sound's choices: none for the subtitles alone on a clear
+        video, which has no sound; the background's with the speeches."""
+        if not hasattr(self, 'audio_combo'):
+            return
+        offered = not burned_video.is_alpha(self._container())
+        speeches = offered and self.audio_combo.combobox.currentData() == 'mixdown'
+        self.audio_combo.setVisible(offered)
+        self.audio_background.setVisible(speeches)
+        self.audio_missing.setVisible(speeches and bool(self._dubs_missing))
 
     def choose(self, export):
         """Show the choices that make `export` (a key of
@@ -1729,6 +1780,7 @@ class _VideoPanel(QWidget):
         """The options of the way chosen: the captions', a subtitle track's,
         or those of the subtitles drawn in the picture."""
         self._refresh_chapters()
+        self._refresh_audio()
         self._ways[self._video_file()] = self.way_combo.combobox.currentData()
         container = self._container()
         if burned_video.is_burned(container):
@@ -1841,6 +1893,10 @@ class _VideoPanel(QWidget):
         container, choices = self._choices()
         if self._chapters_offered():
             choices['chapters'] = self.chapters_check.isChecked()
+        if not burned_video.is_alpha(container):
+            choices['audio'] = self.audio_combo.combobox.currentData()
+            if choices['audio'] == 'mixdown' and self._has_background:
+                choices['audio_background'] = self.audio_background.isChecked()
         return container, choices
 
     def _choices(self):
@@ -2505,7 +2561,7 @@ class ExportDialog(utils.SimpleDialog):
 
         self.subtitles_panel = _SubtitlesPanel()
         self.audio_panel = _AudioPanel(has_background=has_background, has_vocals=has_vocals)
-        self.video_panel = _VideoPanel()
+        self.video_panel = _VideoPanel(has_background=has_background, has_vocals=has_vocals)
         self.documents_panel = _DocumentsPanel()
         self.marks_panel = _MarksPanel()
         self.project_panel = _ProjectPanel()

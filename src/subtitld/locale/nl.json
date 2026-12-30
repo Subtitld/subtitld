@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Videolagen",
     "export_dialog.burn_subtitles": "Ondertitels",
     "export_dialog.burn_titles": "Titels",
+    "export_dialog.video_audio_speeches": "Nagesynchroniseerde stemmen",
     "export_dialog.video_layers_left_out": "Videolagen die niet gemaakt of verouderd zijn, worden weggelaten: {count}",
     "video_layer.renders_title": "Renders van videolagen",
     "video_layer.clear_unused": "Ongebruikte wissen",

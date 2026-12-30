@@ -1183,14 +1183,24 @@ def needs_full(segments, video_path, rate=None):
 
 
 class _FullMaker(QObject):
-    """Starts (and stops) a full-size job on the GUI thread for make_full()."""
+    """Starts (and stops) a full-size job on the GUI thread for make_full().
+    It lives there, whichever thread makes it: a job is a QObject of the
+    thread it is made on, and an export's thread runs no events, so the
+    add-on would never be asked nor the job's end heard."""
     start = Signal(object)
     stop = Signal(object)
 
     def __init__(self):
         super().__init__()
+        from PySide6.QtCore import QCoreApplication
+        app = QCoreApplication.instance()
+        if app is not None:
+            self.moveToThread(app.thread())
         self.start.connect(self._start)
-        self.stop.connect(lambda job: job.cancel())
+        self.stop.connect(self._stop)
+
+    def _stop(self, job):
+        job.cancel()
 
     def _start(self, asked):
         cue, segments, answer, finished = asked

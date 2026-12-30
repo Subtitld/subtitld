@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "ビデオレイヤー",
     "export_dialog.burn_subtitles": "字幕",
     "export_dialog.burn_titles": "タイトル",
+    "export_dialog.video_audio_speeches": "吹き替え音声",
     "export_dialog.video_layers_left_out": "未作成または古いビデオレイヤーは含まれません: {count}",
     "video_layer.renders_title": "ビデオレイヤーのレンダー",
     "video_layer.clear_unused": "未使用を削除",

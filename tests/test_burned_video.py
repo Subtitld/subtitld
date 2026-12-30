@@ -167,7 +167,8 @@ else:
           (listed(codecs), panel.video_pages.currentWidget() is panel.burn_panel, panel.quality_row.isHidden(),
            panel.alpha_options.isHidden(), panel.export_choices(), panel.style_combo.isEnabled()),
           (['h264', 'hevc'], True, False, True,
-           ('BURN MP4', {'video_codec': 'h264', 'style_override': False, 'quality': 'balanced'}), False))
+           ('BURN MP4', {'video_codec': 'h264', 'style_override': False, 'quality': 'balanced',
+                         'audio': 'original'}), False))
     panel.style_override.setChecked(True)
     check('one style for all, when asked', (panel.style_combo.isEnabled(), panel.export_choices()[1].get('style')),
           (True, 'subtitld.classic'))

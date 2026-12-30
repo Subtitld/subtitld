@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Capas de vídeo",
     "export_dialog.burn_subtitles": "Subtítulos",
     "export_dialog.burn_titles": "Títulos",
+    "export_dialog.video_audio_speeches": "Voces dobladas",
     "export_dialog.video_layers_left_out": "Las capas de vídeo sin generar o desactualizadas se dejan fuera: {count}",
     "video_layer.renders_title": "Renderizados de las capas de vídeo",
     "video_layer.clear_unused": "Limpiar los no usados",

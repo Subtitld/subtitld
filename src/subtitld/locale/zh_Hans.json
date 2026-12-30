@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "视频图层",
     "export_dialog.burn_subtitles": "字幕",
     "export_dialog.burn_titles": "标题",
+    "export_dialog.video_audio_speeches": "配音",
     "export_dialog.video_layers_left_out": "未生成或已过时的视频图层不会包含：{count}",
     "video_layer.renders_title": "视频图层渲染",
     "video_layer.clear_unused": "清除未使用的",

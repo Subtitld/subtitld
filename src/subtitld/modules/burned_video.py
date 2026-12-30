@@ -178,7 +178,7 @@ def _quoted(path):
 
 def write_video(output, container, segments, video=None, size=None, fps=None, duration=None, quality=None,
                 style_id=None, codec=None, still=None, layers=None, layer_colors=None, layer_offset=0.0,
-                subtitles=True):
+                subtitles=True, sound=None):
     """Write `output`: `video` with `segments` burned into its picture, or
     (an alpha container) the subtitles alone on a clear picture `size`
     (width, height) at `fps`, `duration` seconds long; the picture in
@@ -189,7 +189,8 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
     under the subtitles, in the video's colours `layer_colors`, the video
     starting `layer_offset` seconds into the media they were made for;
     `subtitles` False leaves the subtitles and titles out (the video and its
-    layers alone). Raises ValueError for a burn-in without a video, or with
+    layers alone); `sound`, a sound file, is the video's sound in place of
+    its own. Raises ValueError for a burn-in without a video, or with
     nothing to burn in, RuntimeError when the subtitles cannot be drawn or
     FFmpeg cannot write."""
     from subtitld.interface import subtitle_pictures
@@ -201,6 +202,13 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
     if duration is None:
         duration = max([float(segment['end']) for segment in segments or []] + [1.0])
     folder = tempfile.mkdtemp(prefix='subtitld_burn_')
+
+    def sound_of(inputs, own):
+        """The arguments that take the sound: the input `sound` is, added
+        after `inputs`, and the map of it; without one, `own`."""
+        if not sound:
+            return [], ['-map', own]
+        return ['-t', f'{float(duration):.6f}', '-i', str(sound)], ['-map', f'{inputs.count("-i")}:a:0']
     try:
         # An animated theme a frame at a time, at the picture's rate.
         pictures = subtitle_pictures.draw(segments, size, os.path.join(folder, 'drawn'), style_id=style_id, fps=fps,
@@ -229,19 +237,24 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
                 number = 2 if layer_list else 1
                 graph += [f'[{number}:v]format=rgba[subtitles]', f'{last}[subtitles]overlay=eof_action=pass[out]']
                 last = '[out]'
-            command = inputs + ['-filter_complex', ';'.join(graph), '-map', last, '-map', '0:a?'] + holder['audio']
+            added, mapped = sound_of(inputs, '0:a?')
+            command = inputs + added + ['-filter_complex', ';'.join(graph), '-map', last] + mapped + holder['audio']
         elif holder['alpha']:
             command = overlay + ['-vf', f'fps={fps:.6f}', '-t', f'{float(duration):.3f}']
         elif still:
             # Sound alone: the canvas, held for the sound's length, is the picture.
-            command = ['-loop', '1', '-framerate', f'{fps:.6f}', '-t', f'{float(duration):.3f}', '-i', str(still),
-                       '-i', str(video)] + overlay + [
+            inputs = ['-loop', '1', '-framerate', f'{fps:.6f}', '-t', f'{float(duration):.3f}', '-i', str(still),
+                      '-i', str(video)] + overlay
+            added, mapped = sound_of(inputs, '1:a:0?')
+            command = inputs + added + [
                 '-filter_complex', '[2:v]format=rgba[subtitles];[0:v:0][subtitles]overlay=eof_action=pass[out]',
-                '-map', '[out]', '-map', '1:a:0?', '-t', f'{float(duration):.3f}'] + holder['audio']
+                '-map', '[out]'] + mapped + ['-t', f'{float(duration):.3f}'] + holder['audio']
         else:
-            command = ['-i', str(video)] + overlay + [
+            inputs = ['-i', str(video)] + overlay
+            added, mapped = sound_of(inputs, '0:a?')
+            command = inputs + added + [
                 '-filter_complex', '[1:v]format=rgba[subtitles];[0:v:0][subtitles]overlay=eof_action=pass[out]',
-                '-map', '[out]', '-map', '0:a?'] + holder['audio']
+                '-map', '[out]'] + mapped + holder['audio']
         _run(command + video_arguments(container, codec, quality) + ['-f', holder['format'], str(output)])
         if not os.path.isfile(output) or not os.path.getsize(output):
             raise RuntimeError('FFmpeg could not write the video')

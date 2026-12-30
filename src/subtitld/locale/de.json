@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Videoebenen",
     "export_dialog.burn_subtitles": "Untertitel",
     "export_dialog.burn_titles": "Titel",
+    "export_dialog.video_audio_speeches": "Synchronstimmen",
     "export_dialog.video_layers_left_out": "Nicht erstellte oder veraltete Videoebenen werden weggelassen: {count}",
     "video_layer.renders_title": "Renderings der Videoebenen",
     "video_layer.clear_unused": "Unbenutzte löschen",

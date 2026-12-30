@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "Lapisan video",
     "export_dialog.burn_subtitles": "Subtitle",
     "export_dialog.burn_titles": "Judul",
+    "export_dialog.video_audio_speeches": "Suara sulih",
     "export_dialog.video_layers_left_out": "Lapisan video yang belum dibuat atau usang tidak disertakan: {count}",
     "video_layer.renders_title": "Render lapisan video",
     "video_layer.clear_unused": "Hapus yang tidak dipakai",

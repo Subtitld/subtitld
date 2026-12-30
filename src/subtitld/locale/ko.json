@@ -2432,6 +2432,7 @@
     "export_dialog.video_layers": "비디오 레이어",
     "export_dialog.burn_subtitles": "자막",
     "export_dialog.burn_titles": "타이틀",
+    "export_dialog.video_audio_speeches": "더빙 음성",
     "export_dialog.video_layers_left_out": "만들지 않았거나 오래된 비디오 레이어는 빠집니다: {count}",
     "video_layer.renders_title": "비디오 레이어 렌더",
     "video_layer.clear_unused": "사용하지 않는 것 지우기",

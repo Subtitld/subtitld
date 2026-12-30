@@ -639,7 +639,8 @@ def toppanel_export_button_clicked(self):
                 })
             _finish_export(path, success, error)
 
-        _bounce.captioned_video_async(filepath, fmt, captions, on_done=_on_captions_done, parent=self)
+        _bounce.captioned_video_async(filepath, fmt, captions, on_done=_on_captions_done, parent=self,
+                                       audio_engine=getattr(self.preview_panel_player, '_audio_device', None))
         return
 
     if category in ('audio', 'video'):
@@ -706,7 +707,8 @@ def toppanel_export_quick_button_clicked(self):
         # A video with its captions in it, written again: off the main
         # thread, since FFmpeg rewrites the whole file.
         from subtitld.modules import bounce as _bounce
-        _bounce.captioned_video_async(filepath, info['format'], info.get('captions') or {}, parent=self)
+        _bounce.captioned_video_async(filepath, info['format'], info.get('captions') or {}, parent=self,
+                                       audio_engine=getattr(self.preview_panel_player, '_audio_device', None))
         return
 
     if category in ('audio', 'video'):
