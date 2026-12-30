@@ -42,7 +42,7 @@ import math
 from PySide6.QtCore import QEventLoop, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QShortcut)
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGroupBox, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QGroupBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from subtitld.interface import keyframe_widgets, theme, utils
@@ -1216,20 +1216,28 @@ def edit(cue, window=None, path=None, at=None):
 
 def run(dialog, window=None):
     """Show `dialog` above `window`, movable, and wait for OK or Cancel,
-    `window` disabled meanwhile. Whether it was OK."""
+    `window` disabled meanwhile. Opened from a modal dialog (a title's
+    settings), it is above that one, which waits too. Whether it was OK."""
     dialog.setWindowModality(Qt.NonModal)
+    # A modal dialog blocks every window that is not its own: this one has
+    # to be the dialog's, not the main window's, or neither could be closed.
+    under = QApplication.activeModalWidget()
+    if under is dialog or under is window:
+        under = None
     if window is not None:
         # The look is the main window's stylesheet, which a window of its
         # own does not inherit.
         dialog.setStyleSheet(window.styleSheet())
         theme.notifier.changed.connect(dialog._restyle)
         dialog.winId()
-        window_handle, own = window.windowHandle(), dialog.windowHandle()
+        window_handle, own = (under or window).windowHandle(), dialog.windowHandle()
         if window_handle is not None and own is not None:
             own.setTransientParent(window_handle)       # above it, on its screen, not attached
         middle = window.frameGeometry().center()
         dialog.move(middle.x() - dialog.width() // 2, middle.y() - dialog.height() // 2)
         window.setEnabled(False)
+    if under is not None:
+        under.setEnabled(False)
     loop = QEventLoop()
     dialog.finished.connect(loop.quit)
     dialog.show()
@@ -1244,4 +1252,6 @@ def run(dialog, window=None):
                 theme.notifier.changed.disconnect(dialog._restyle)
             except (RuntimeError, TypeError):
                 pass
+        if under is not None:
+            under.setEnabled(True)
     return dialog.result() == AnimationDialog.Accepted
