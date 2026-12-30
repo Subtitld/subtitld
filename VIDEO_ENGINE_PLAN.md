@@ -821,7 +821,7 @@ That project's first 8.6 s (257 frames), the preview offscreen at 1280 ×
 | | before | now |
 |---|---|---|
 | all processors, the copy made | | 255 shown, 66 ms at the longest |
-| four processors, no copy | 94 to 97 shown, 5.0 s | 130 to 154 shown, 1.2 to 1.9 s |
+| four processors, no copy | 94 to 97 shown, 5.0 s | 117 to 154 shown, 1.2 to 1.9 s |
 | two processors, no copy | not measured | 63 shown, 1.4 s |
 
 `tests/test_reliable_playback.py` holds it: on a file made slow, the code
