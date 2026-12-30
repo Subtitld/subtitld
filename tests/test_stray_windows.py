@@ -97,8 +97,9 @@ check('their cards', len(window._speakers_list_widgets), 2)
 check('windows shown', watch.take(), [])
 
 print('every program is started with its console window hidden on Windows')
-# Never run on Windows: Haiku's package manager, the AppImage's desktop entry.
-ELSEWHERE = {'platforms.py', 'appimage_integration.py'}
+# Never run on Windows: Haiku's package manager, the AppImage's desktop entry,
+# the video engine built from a checkout.
+ELSEWHERE = {'platforms.py', 'appimage_integration.py', 'source_build.py'}
 launches, bare, gathered = 0, [], set()
 for path in sorted(SRC.rglob('*.py')):
     if path.name in ELSEWHERE:
@@ -118,7 +119,7 @@ for path in sorted(SRC.rglob('*.py')):
             bare.append(f'{path.name}:{node.lineno}')
 check('launches found', launches > 40, True)
 check('without startupinfo', bare, [])
-check('given it among their options', sorted(gathered), ['process.py', 'scrub_copy.py'])
+check('given it among their options', sorted(gathered), ['process.py', 'scrub_copy.py', 'video_layer_copies.py'])
 
 window.left_panel_global_addons_panel.shutdown()
 window.preview_panel_player._audio_device.shutdown()

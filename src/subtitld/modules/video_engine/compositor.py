@@ -82,7 +82,7 @@ HOLD_LIMIT = 3.0
 # in seconds, though nothing says they changed, and the frame shown looked
 # at again as often: whatever was not told is put right within it.
 LOOK_AGAIN = 1.0
-# Playing with more to do than there is time for (see Compositor._chase):
+# Playing with more to do than there is time for (see Compositor._play):
 # the frame due not whole for this long, in seconds, one ahead is made
 # instead; and one later than this is passed over for one ahead again.
 BEHIND_AFTER = 0.12
@@ -320,6 +320,7 @@ class Compositor:
         self.chase_first = None
         self.chase_since = self.chase_lead = 0.0
         self.chase_cost = 0.2
+        self.chase_at = 0.0             # where playback was when this was last looked at
         self.behind_since = None
         self.starved = False
         self.passed = 0                 # times frames were passed over
@@ -535,9 +536,11 @@ class Compositor:
         # back leaves it further ahead than it was ever picked.)
         # And with the frames going on, a little late is better than what a
         # jump costs (up to a keyframe's distance decoded for nothing).
+        # Playback gone elsewhere, neither is of use.
         late = max(LATE_LIMIT, 1.2 * self.chase_cost) if self.chase_first is not None \
             else PLAYING_HOLDS * self.hold_limit
-        if self.chase < at - late or self.chase > at + max(self.chase_lead, AHEAD * step) + 0.25:
+        gone, self.chase_at = at - self.chase_at, at
+        if gone > 1.0 or self.chase < at - late or self.chase > at + max(self.chase_lead, AHEAD * step) + 0.25:
             self._pick(at, step)
         return self.chase
 
@@ -547,6 +550,7 @@ class Compositor:
         now = time.perf_counter()
         lead = min(1.0, max(2 * step, 1.2 * self.chase_cost))
         self.chase, self.chase_first, self.chase_since, self.chase_lead = at + lead, None, now, lead
+        self.chase_at = at
         self.passed += 1
 
     def _play(self, at, rate, serial):
@@ -558,7 +562,7 @@ class Compositor:
         frame due is never there: by the time its layers are, another is,
         and the picture would stand still for as long as that lasts. So
         once it has not been whole for BEHIND_AFTER, one ahead is picked
-        and kept to until it is whole however late, then
+        and kept to until it is whole, however late, then
         those after it, until they come later than a jump ahead would take
         (or LATE_LIMIT) and one ahead is picked again. The picture
         goes on with fewer frames, each of them whole."""
