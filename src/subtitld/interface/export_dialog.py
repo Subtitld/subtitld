@@ -1581,9 +1581,11 @@ class _VideoPanel(QWidget):
         self.style_override.toggled.connect(self.style_combo.setEnabled)
         self.burn_panel.layout().addWidget(self.style_override)
         # Burned in, the video layers made go in the picture too
-        # (modules.video_layer_export); without the subtitles, the video and
-        # its layers alone.
+        # (modules.video_layer_export). What is burned in is chosen by kind:
+        # the layers, the subtitles, the titles.
         self._has_video_layers = video_layer_export.has_layers(session.SUBTITLE.segments)
+        self._has_subtitles = bool(cue_kinds.subtitles(session.SUBTITLE.segments))
+        self._has_titles = bool(cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE))
         self.video_layers_check = QCheckBox(_('export_dialog.video_layers'))
         self.video_layers_check.setObjectName('export_dialog_video_layers')
         self.video_layers_check.setChecked(bool(remembered.get('video_layers', True)))
@@ -1592,12 +1594,18 @@ class _VideoPanel(QWidget):
         self.burn_subtitles_check.setObjectName('export_dialog_burn_subtitles')
         self.burn_subtitles_check.setChecked(bool(remembered.get('subtitles', True)))
         self.burn_panel.layout().addWidget(self.burn_subtitles_check)
+        self.burn_titles_check = QCheckBox(_('export_dialog.burn_titles'))
+        self.burn_titles_check.setObjectName('export_dialog_burn_titles')
+        # One choice once, for both: what was chosen then stands for the titles.
+        self.burn_titles_check.setChecked(bool(remembered.get('titles', remembered.get('subtitles', True))))
+        self.burn_panel.layout().addWidget(self.burn_titles_check)
         self.video_layers_note = QLabel()
         self.video_layers_note.setWordWrap(True)
         self.video_layers_note.setObjectName('export_dialog_video_layers_note')
         self.burn_panel.layout().addWidget(self.video_layers_note)
         self.video_layers_check.toggled.connect(self._refresh_video_layers)
         self.burn_subtitles_check.toggled.connect(self._refresh_video_layers)
+        self.burn_titles_check.toggled.connect(self._refresh_video_layers)
         self.quality_row = QWidget()
         line = QHBoxLayout(self.quality_row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -1656,7 +1664,7 @@ class _VideoPanel(QWidget):
                       self.style_combo, self.quality_combo, self.alpha_size_combo, self.alpha_fps_combo):
             combo.combobox.currentIndexChanged.connect(self.changed)
         for check in (self.captions_teletext, self.tracks_translations, self.tracks_forced, self.style_override,
-                      self.video_layers_check, self.burn_subtitles_check):
+                      self.video_layers_check, self.burn_subtitles_check, self.burn_titles_check):
             check.toggled.connect(self.changed)
         self.layout().addWidget(self.video_pages, 0)
         # The chapter marks as the video's chapters (modules.chapters), in
@@ -1747,22 +1755,47 @@ class _VideoPanel(QWidget):
     def _video_layers_offered(self):
         return self._has_video_layers and not burned_video.is_alpha(self._container())
 
+    def _burn_offered(self):
+        """The kinds to choose from, option: its check. Those the project
+        has and the file takes; one alone is not asked."""
+        found = {}
+        if self._video_layers_offered():
+            found['video_layers'] = self.video_layers_check
+        if self._has_subtitles:
+            found['subtitles'] = self.burn_subtitles_check
+        if self._has_titles:
+            found['titles'] = self.burn_titles_check
+        return found if len(found) > 1 else {}
+
+    def burns(self, option):
+        """Whether what `option` names ('video_layers', 'subtitles',
+        'titles') goes in the picture."""
+        check = self._burn_offered().get(option)
+        return check is None or check.isChecked()
+
     def _refresh_video_layers(self, *_args):
-        """The video layers' choices, where there are layers to burn in; the
-        subtitles may be left out only while the layers are in, and those
+        """The choices of what is burned in, where there is one to make. One
+        kind stays in: the last one ticked cannot be unticked. The layers
         left out (not made, or out of date) are counted."""
-        offered = self._video_layers_offered()
-        self.video_layers_check.setVisible(offered)
-        self.burn_subtitles_check.setVisible(offered)
-        layers_on = offered and self.video_layers_check.isChecked()
-        self.burn_subtitles_check.setEnabled(layers_on)
+        offered = self._burn_offered()
+        ticked = [check for check in offered.values() if check.isChecked()]
+        if offered and not ticked:
+            # Chosen in another project, or for another file: the text goes in.
+            check = offered.get('subtitles') or offered['titles']
+            check.blockSignals(True)
+            check.setChecked(True)
+            check.blockSignals(False)
+            ticked = [check]
+        for check in (self.video_layers_check, self.burn_subtitles_check, self.burn_titles_check):
+            check.setVisible(check in offered.values())
+            check.setEnabled(ticked != [check])
+        layers_on = self._video_layers_offered() and self.burns('video_layers')
         missing = video_layer_export.left_out(session.SUBTITLE.segments, (session.VIDEO or {}).get('filepath')) \
             if layers_on else 0
         self.video_layers_note.setText(_('export_dialog.video_layers_left_out').format(count=missing))
         self.video_layers_note.setVisible(bool(missing))
-        burn_subtitles = not offered or not layers_on or self.burn_subtitles_check.isChecked()
-        self.style_combo.setVisible(burn_subtitles)
-        self.style_override.setVisible(burn_subtitles)
+        self.style_combo.setVisible(self.burns('subtitles'))
+        self.style_override.setVisible(self.burns('subtitles'))
 
     def _codec_chosen(self, *_args):
         """A quality for the codecs that take one; lossless and fixed-rate
@@ -1820,9 +1853,7 @@ class _VideoPanel(QWidget):
             # its own theme, or the project's.
             if self.style_override.isChecked():
                 choices['style'] = self.style_combo.combobox.currentData() or subtitle_styles.DEFAULT_STYLE
-            if self._video_layers_offered():
-                choices['video_layers'] = self.video_layers_check.isChecked()
-                choices['subtitles'] = not choices['video_layers'] or self.burn_subtitles_check.isChecked()
+            choices.update((option, check.isChecked()) for option, check in self._burn_offered().items())
             if burned_video.is_alpha(container):
                 size = str(self.alpha_size_combo.combobox.currentData() or '{}x{}'.format(*burned_video.DEFAULT_SIZE))
                 width, height = (int(value) for value in size.split('x'))
@@ -2876,11 +2907,18 @@ class ExportDialog(utils.SimpleDialog):
     def _video_cue(self):
         """What the video export's still is taken at: the subtitle or title
         under the timeline's cursor, else the next after it, else the last
-        before it; with none, the cursor itself (the video alone)."""
+        before it, of those burned in; without either, a video layer; with
+        none, the cursor itself (the video alone)."""
         position = float(session.SUBTITLE.position or 0)
-        drawn = sorted((segment for segment in session.SUBTITLE.segments
-                        if cue_kinds.draws_text(segment) and markup.plain(text_of(segment)).strip()),
-                       key=lambda segment: float(segment.get('start', 0)))
+        segments = session.SUBTITLE.segments
+        drawn = [segment for segment in segments
+                 if cue_kinds.draws_text(segment) and markup.plain(text_of(segment)).strip()]
+        if burned_video.is_burned(self.video_panel.export_choices()[0]):
+            burns = self.video_panel.burns
+            drawn = [segment for segment in drawn if burns('titles' if cue_kinds.kind_of(segment) == cue_kinds.TITLE
+                                                              else 'subtitles')] \
+                or ([] if burns('subtitles') and burns('titles') else cue_kinds.of_kind(segments, cue_kinds.VIDEO))
+        drawn.sort(key=lambda segment: float(segment.get('start', 0)))
         under = [segment for segment in drawn if float(segment['start']) <= position < float(segment['end'])]
         after = [segment for segment in drawn if float(segment['start']) > position]
         before = [segment for segment in drawn if float(segment['end']) <= position]

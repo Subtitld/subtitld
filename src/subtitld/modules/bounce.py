@@ -381,7 +381,8 @@ def _write_captioned_video(video, output, container, options, segments, info, la
     ('video_layers'); `layer_segments` are the project's cues they are
     worked out from, when `segments` are not (the dialog's preview shifts
     them), and `layer_offset` where in the media `video` starts. The
-    options' 'subtitles' False leaves the subtitles and titles out."""
+    options' 'subtitles' False leaves the subtitles out, and 'titles' the
+    titles (both, when only 'subtitles' is said)."""
     from subtitld.modules import burned_video, cue_kinds, embedded_captions, export_options, soft_subtitles
     options = dict(options or {})
     if burned_video.is_burned(container):
@@ -401,8 +402,10 @@ def _write_captioned_video(video, output, container, options, segments, info, la
             layer_colors = video_layers.picture_colors(media)
         # Titles are burned in with the subtitles; marks and video layers draw no text
         # (modules.cue_kinds).
-        segments = [segment for segment in segments or [] if cue_kinds.draws_text(segment)] \
-            if options.get('subtitles', True) else []
+        with_subtitles = bool(options.get('subtitles', True))
+        with_titles = bool(options.get('titles', with_subtitles))
+        segments = [segment for segment in segments or [] if cue_kinds.draws_text(segment)
+                    and (with_titles if cue_kinds.kind_of(segment) == cue_kinds.TITLE else with_subtitles)]
         # The subtitles in the picture, drawn in a style: over the video, or
         # alone on a clear picture the video's size (or the size asked for).
         alpha = burned_video.is_alpha(container)
@@ -424,7 +427,7 @@ def _write_captioned_video(video, output, container, options, segments, info, la
                                      duration=duration, quality=options.get('quality'), style_id=options.get('style'),
                                      codec=options.get('video_codec'), still=still, layers=layers,
                                      layer_colors=layer_colors, layer_offset=layer_offset,
-                                     subtitles=bool(options.get('subtitles', True)))
+                                     subtitles=with_subtitles or with_titles)
         finally:
             if still:
                 try:

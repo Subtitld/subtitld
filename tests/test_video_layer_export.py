@@ -191,10 +191,12 @@ check('its choices, and the layers left out', (panel.video_layers_check.isVisibl
 check('both, at first', {k: v for k, v in panel.export_choices()[1].items() if k in ('video_layers', 'subtitles')},
       {'video_layers': True, 'subtitles': True})
 panel.burn_subtitles_check.setChecked(False)
+check('the last one ticked stays', (panel.video_layers_check.isEnabled(), panel.burn_subtitles_check.isEnabled()),
+      (False, True))
 check('the video and its layers alone', (panel.export_choices()[1]['subtitles'], panel.style_override.isVisible()),
       (False, False))
 panel.video_layers_check.setChecked(False)
-check('no layers: the subtitles go in, not asked', (panel.burn_subtitles_check.isEnabled(),
+check('neither (from another project): the subtitles go in', (panel.burn_subtitles_check.isEnabled(),
                                                     panel.export_choices()[1]['subtitles'],
                                                     panel.video_layers_note.isVisible()), (False, True, False))
 panel.choose('ALPHA MKV')
