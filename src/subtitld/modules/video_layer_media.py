@@ -19,7 +19,9 @@ The preview draws a layer's frames as it is shown (`reader(...)`, one per
 file and size, kept a few at a time): a `Reader` decodes them on a thread
 of its own, ahead of the one asked for while it plays, starting again
 where one is asked for out of its way, and says `hub.ready` as they come.
-Until one has come, the frame decoded nearest before it is shown. A
+Until one has come, the frame decoded nearest before it is shown. A file
+much larger than it is shown is read from a smaller copy, once there is
+one (modules.video_layer_copies). A
 render reads them in order (`frames(...)`).
 
 With the video engine on (modules.video_engine), a Reader decodes with
@@ -411,6 +413,17 @@ def reader(path, settings, rate, size):
             _key, old = _readers.popitem(last=False)
             old.close()
     return found
+
+
+def copied(path):
+    """The file at `path` has its preview copy now (video_layer_copies): its
+    readers are let go, and what waited on them asks again."""
+    with _readers_lock:
+        for key in [key for key in _readers if key[0] == str(path)]:
+            _readers.pop(key).close()
+    if hub is not None:
+        hub.ready.emit()
+        hub.came.emit()
 
 
 def close_all():

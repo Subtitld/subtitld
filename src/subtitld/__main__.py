@@ -471,6 +471,8 @@ class Window(_MainWindowBase):
         proxy.cancel_all_proxy_encodes()
         from subtitld.modules import scrub_copy
         scrub_copy.cancel_all()
+        from subtitld.modules import video_layer_copies
+        video_layer_copies.cancel_all()
         proxy.wait_for_proxy_threads()
 
         if hasattr(self, 'record_controller'):

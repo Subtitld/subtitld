@@ -673,12 +673,23 @@ def timed(cue):
         and all(video_layer_media.resolve(item.get('settings') or {}) for item in videos)
 
 
+def ensure_copies(cue):
+    """The files of `cue`'s Videos that are heavy to play have their preview
+    copies made (modules.video_layer_copies)."""
+    from subtitld.modules import video_layer_chain, video_layer_copies, video_layer_media
+    for item in video_layer_chain.active(cue):
+        settings = item.get('settings') or {}
+        path = video_layer_media.resolve(settings) if item['id'] == VIDEO else None
+        if path:
+            video_layer_copies.ensure(path, settings)
+
+
 def video_frames(cue, steps, into, width, height, rate):
     """{index in `steps`: (QImage or None, whether it is the very frame)}
     of the Video steps of `cue`'s pile `into` seconds from its start, at
     their boxes' sizes on a `width` x `height` picture; frames not decoded
     yet are asked for."""
-    from subtitld.modules import video_layer_media
+    from subtitld.modules import video_layer_copies, video_layer_media
     out = {}
     for number, (effect_id, settings) in enumerate(steps):
         if effect_id != VIDEO:
@@ -689,6 +700,7 @@ def video_frames(cue, steps, into, width, height, rate):
         if seconds is None or box is None or not path:
             out[number] = (None, True)
             continue
+        path, settings = video_layer_copies.find(path, settings)
         found = video_layer_media.reader(path, settings, rate, box[2:])
         out[number] = found.frame(video_layer_media.frame_index(seconds, rate))
     return out

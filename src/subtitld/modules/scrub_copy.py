@@ -256,12 +256,12 @@ def cancel_all():
         maker.cancel()
 
 
-def prune(keep=None, limit=LIMIT_BYTES):
-    """The copies kept under `limit` bytes, the least recently used going
-    first (never `keep`)."""
+def prune(keep=None, limit=LIMIT_BYTES, suffix=SUFFIX):
+    """The copies whose names end in `suffix` kept under `limit` bytes, the
+    least recently used going first (never `keep`)."""
     folder = str(session.PATH_SUBTITLD_DATA_PROXY)
     try:
-        names = [name for name in os.listdir(folder) if name.endswith(SUFFIX)]
+        names = [name for name in os.listdir(folder) if name.endswith(suffix)]
     except OSError:
         return
     found = []

@@ -409,6 +409,7 @@ class PatchPainter(QObject):
             held = self._copies.get(id(cue))
             if held is None or held[0] is not cue or held[1] != part:
                 held = (cue, part, _copied(cue))
+                video_layer_builtin.ensure_copies(held[2])
             kept[id(cue)] = held
             copies.append(held[2])
         self._copies = kept
