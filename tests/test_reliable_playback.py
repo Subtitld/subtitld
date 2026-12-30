@@ -21,6 +21,7 @@ import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['SUBTITLD_VIDEO_ENGINE'] = '1'
+os.environ['SUBTITLD_BAKES'] = '0'       # the layers laid as they play (test_video_layer_bakes has the other)
 _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())

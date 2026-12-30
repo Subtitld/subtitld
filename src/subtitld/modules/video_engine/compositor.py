@@ -48,6 +48,12 @@ Two more sources of the picture under the layers (M3):
 - Sound alone has no picture but its canvas: a `Still` stands in for the
   decoder, every frame the same picture, so the layers over a canvas are
   never missing either.
+
+And one that has the layers in it: playing, a stretch baked in the
+background (modules.video_layer_bakes; the scene's `baked(number)` says
+which has a frame) gives its frames whole, nothing asked and nothing laid.
+The video is decoded along with it, for the frames' times and to be there
+where the bake ends.
 """
 
 import ctypes
@@ -55,6 +61,7 @@ import logging
 import math
 import threading
 import time
+from collections import OrderedDict
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
@@ -90,6 +97,10 @@ LATE_LIMIT = 0.25
 # Playing, a layer is given up on after this many times `hold_limit`: a slow
 # machine takes long over a frame, and must not have it shown without one.
 PLAYING_HOLDS = 4
+# Bakes kept open (the one playing and the next), and how long before its
+# time the next one is opened, in seconds.
+BAKES_OPEN = 3
+BAKE_AHEAD = 1.0
 
 log = logging.getLogger(__name__)
 FIRST_BY = 0.0005       # a frame this much after the place asked is the file's first, not the place's own
@@ -172,13 +183,14 @@ class Layers:
     """What is laid over one frame: `key`, the same for the same pictures
     in the same places; `pending` while one is still on its way. Asked of
     a scene, also what it was asked of and when (see Compositor._planned)."""
-    __slots__ = ('key', 'pending', 'layers', 'scene', 'size', 'waits', 'since', 'forced', 'nudged', 'at')
+    __slots__ = ('key', 'pending', 'layers', 'scene', 'size', 'waits', 'since', 'forced', 'nudged', 'at', 'bake')
 
     def __init__(self, key=(), pending=False, layers=()):
         self.key, self.pending, self.layers = key, pending, layers
         self.scene = self.size = self.since = None
         self.waits = self.forced = False
         self.nudged, self.at = 0, 0.0
+        self.bake = None                # a bake with the frame and its layers in it (Compositor._baked)
 
 
 class Bare:
@@ -198,6 +210,14 @@ BARE = Bare()
 class _Unread:
     """A frame's layers that could not be asked for: on their way, as far as is known."""
     items, pending, key = (), True, ('unread',)
+
+
+class _Baked:
+    """A frame whose layers are on it already, in `bake`."""
+    items, pending = (), False
+
+    def __init__(self, bake, number):
+        self.key = ('baked', bake.path, number)
 
 
 class Whole:
@@ -324,6 +344,10 @@ class Compositor:
         self.behind_since = None
         self.starved = False
         self.passed = 0                 # times frames were passed over
+        # Bakes being played (modules.video_layer_bakes), on this object's
+        # own thread: path -> its decoder, the one last used last.
+        self.bakes = OrderedDict()
+        self.from_bakes = 0             # frames made from one
         self.thread = threading.Thread(target=self._run, name='video-engine-compositor', daemon=True)
         self.thread.start()
         self.planner = threading.Thread(target=self._plan_ahead, name='video-engine-planner', daemon=True)
@@ -466,6 +490,9 @@ class Compositor:
         if self.quick_decoder is not None:
             self.quick_decoder.close()
             self.quick_decoder = None
+        for decoder in self.bakes.values():
+            decoder.close()
+        self.bakes.clear()
 
     def _stir(self):
         self.stirred = True
@@ -511,6 +538,8 @@ class Compositor:
                         self.ahead = (scene, start, rate, playing)
                         self.asking.notify()
                 if playing:
+                    if scene is not None:
+                        self._next_bake(at, rate, self.size)
                     again = self._play(at, rate, serial)
                 else:
                     self.chase = self.behind_since = None
@@ -640,7 +669,15 @@ class Compositor:
             return
         self.prepared_at = now
         try:
-            scene.prepare(video_layers.frame_of(at, rate))
+            number = video_layers.frame_of(at, rate)
+            scene.prepare(number)
+            here = self._baked(scene, number)
+            if here is not None and here.end - number <= rate * BAKE_AHEAD and self._baked(scene, here.end) is None:
+                # Out of a bake into layers laid as they play: theirs are made ready too.
+                with self.cond:
+                    size = self.size
+                for wanted in range(here.end, here.end + 3):
+                    scene.plan(wanted, False, size)
             back = self.back
             if back is not None:
                 with self.cond:
@@ -686,6 +723,8 @@ class Compositor:
             while True:
                 now = time.perf_counter()
                 held = self.plans.get(number)
+                if held is not None and held.bake is not None and (not self.playing or not held.bake.ready()):
+                    held = None         # paused, a frame is its layers laid on the video's own
                 nudged = self.nudged
                 if held is not None and held.scene is scene and held.size == size and (
                         now - held.at < LOOK_AGAIN if not held.waits else
@@ -709,10 +748,11 @@ class Compositor:
         """`_planned`, once the layers have to be asked for: with no lock
         held, it may take a moment."""
         try:
-            plan = scene.plan(number, ahead, size) or BARE
+            bake = self._baked(scene, number)
+            plan = _Baked(bake, number) if bake is not None else scene.plan(number, ahead, size) or BARE
         except Exception:               # what it reads went away under it: nothing, and asked again
             log.exception('video engine: a frame\'s layers')
-            plan = _Unread
+            bake, plan = None, _Unread
         since = None
         if plan.pending:
             # How long it has waited, while it was asked about all along:
@@ -730,6 +770,7 @@ class Compositor:
         layers = Layers(plan.key, plan.pending and not forced, tuple(as_layer(item) for item in plan.items))
         layers.scene, layers.size, layers.waits = scene, size, plan.pending
         layers.since, layers.forced, layers.nudged, layers.at = since, forced, nudged, now
+        layers.bake = bake
         with self.cond:
             if forced and not (held is not None and held.forced):
                 self.gave_up += 1
@@ -741,6 +782,67 @@ class Compositor:
                         :len(self.plans) - 3 * (AHEAD + 4)]:
                     del self.plans[old]
         return layers
+
+    def _baked(self, scene, number):
+        """The bake to play frame `number` from, or None: playing, where
+        `scene` has one."""
+        with self.cond:
+            if not self.playing:
+                return None
+        find = getattr(scene, 'baked', None)
+        return find(number) if find is not None else None
+
+    def _from_bake(self, bake, number, pixels, stride, size):
+        """Frame `number` out of `bake`, into `pixels`: whether it is there
+        (it is being decoded, else). One that cannot be read is not asked
+        again."""
+        decoder = self._bake_decoder(bake, size)
+        if decoder is None:
+            return False
+        try:
+            return decoder.frame_at(bake.seconds(number), pixels, stride, WAIT_MS) is not None
+        except RuntimeError:
+            self._bake_broken(bake)
+            return False
+
+    def _bake_decoder(self, bake, size):
+        decoder = self.bakes.get(bake.path)
+        if decoder is None:
+            try:
+                decoder = library.Decoder(bake.path, size=size, start=0.0)
+            except Exception:
+                self._bake_broken(bake)
+                return None
+            self.bakes[bake.path] = decoder
+            while len(self.bakes) > BAKES_OPEN:
+                self.bakes.popitem(last=False)[1].close()
+        else:
+            self.bakes.move_to_end(bake.path)
+        if decoder.size != size:
+            decoder.set_output(size)
+        return decoder
+
+    def _bake_broken(self, bake):
+        from subtitld.modules import video_layer_bakes
+        log.warning('video engine: %s cannot be read', bake.path)
+        video_layer_bakes.broken(bake)
+        decoder = self.bakes.pop(bake.path, None)
+        if decoder is not None:
+            decoder.close()
+
+    def _next_bake(self, at, rate, size):
+        """Playing: the bake about to start is opened and its first frame
+        decoded before its time."""
+        scene = self.scene
+        number = video_layers.frame_of(at, rate)
+        here, bake = self._baked(scene, number), self._baked(scene, number + int(rate * BAKE_AHEAD))
+        if bake is not None and bake is not here and number < bake.first and bake.path not in self.bakes:
+            decoder = self._bake_decoder(bake, size)
+            if decoder is not None:
+                try:
+                    decoder.showing(bake.seconds(bake.first))
+                except RuntimeError:
+                    self._bake_broken(bake)
 
     def _copy(self, at):
         """The scrub copy's decoder for a quick look at `at`, or None: when
@@ -824,7 +926,11 @@ class Compositor:
         image = QImage(width, height, QImage.Format_RGB32)
         stride = image.bytesPerLine()
         pixels = library.pixels(image)
-        if decoder.frame_at(at, pixels, stride) != seconds:
+        if plan.bake is not None:
+            if not self._from_bake(plan.bake, number, pixels, stride, size):
+                return None, True
+            self.from_bakes += 1
+        elif decoder.frame_at(at, pixels, stride) != seconds:
             return None, True       # another size or place meanwhile
         for layer in plan.layers:
             if not layer.lay(pixels, width, height, stride):

@@ -831,6 +831,39 @@ What it leaves: a jump in a file whose keyframes are far apart decodes from
 the one before, which is what the second or so standing still is; a video
 that is itself too heavy has the proxy, as before.
 
+## Baked stretches
+
+2026-12-30, the user's idea: the parts of the video with a video element
+rendered in the background, and played from there.
+
+- **What.** The frames of the layers that cost something to show (a Video,
+  a render, a blur; not Fill, Shapes and Image alone), the video and all its
+  layers in one, in pieces of 5 s at most. Not the subtitles or titles.
+- **When.** Two seconds after the layers were last changed, from the
+  playhead on. By a process of its own, which rests while the video plays.
+- **Up to date.** A piece is named by all its frames are made of. Change a
+  layer and its pieces are played live at once and baked again; undo, and
+  the old ones are found. None is made with a layer whose render is not.
+- **Playing only.** Paused or scrubbed, a frame is still the video's own
+  with its layers laid on it: the bake is compressed (on a real project 0.3
+  to 1.1 levels of 255 off on average).
+- **Room.** 4 GB at most, beside the scrub copies and switched off with
+  them; none with under 2 GB free. `SUBTITLD_BAKES=0` for one run.
+
+The project of "Reliable playback": 8 pieces, 6 MB, 9 s to make. On four
+processors its first 8.6 s then play whole, 257 frames of 257 and 62 ms at
+the longest, where they stood still for 1.2 to 1.9 s.
+
+Two faults found on the way, both of them in what plays live:
+
+- **Another frame's picture.** What was drawn of a Video was kept by its
+  frame's address in memory, given to another once it was let go: 6 jumps
+  in 400 showed an old picture (`tests/test_video_layer_own_frame.py`).
+- **Frames late.** The player told the window of the position, which took up
+  to 24 ms, and then showed the frame of the time before. The frame is first
+  now, and the sound's clock, 8 ms off this way and that, is followed
+  evenly (`tests/test_video_engine_clock.py`).
+
 ## Decisions to make
 
 1. **How FFmpeg is reached.** Recommended: the small C library above.

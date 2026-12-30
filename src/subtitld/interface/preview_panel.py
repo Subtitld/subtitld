@@ -33,6 +33,7 @@ from subtitld.modules import subtitle_styles
 from subtitld.modules import audioengine #AudaspaceAudioDevice
 from subtitld.modules import appearance
 from subtitld.modules import video_engine
+from subtitld.modules import video_layer_bakes
 from subtitld.modules import video_layers
 from subtitld.modules.segment import text_of
     
@@ -417,6 +418,9 @@ class PlayerWidget(QWidget):
             widget._video_layer_patches.ready.connect(widget._media_player.nudge)
             widget._video_layer_patches.came.connect(widget._media_player.nudge)
             widget._video_layer_patches.changed.connect(widget._media_player.changed)
+            # Stretches with layers are baked in the background, and played from there.
+            widget._video_layer_patches.baker = video_layer_bakes.Baker(
+                widget._video_layer_patches.scene, lambda: not widget.is_paused(), widget)
         widget._subtitle_renderer = None
         if subtitle_renderer.available():
             widget._subtitle_renderer = subtitle_renderer.SubtitleRenderer(widget)

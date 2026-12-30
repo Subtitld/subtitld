@@ -78,7 +78,7 @@ import threading
 from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 
-from subtitld.modules import (cue_kinds, session, video_layer_blur, video_layer_builtin, video_layer_chain,
+from subtitld.modules import (cue_kinds, session, video_layer_bakes, video_layer_blur, video_layer_builtin, video_layer_chain,
                               video_layer_masks, video_layer_place, video_layer_render, video_layer_store,
                               video_layers)
 from subtitld.modules.video_engine import compositor as composing
@@ -161,7 +161,7 @@ class _Structure:
     render keys and their masks' mattes by the copies' ids, the store and
     what was being tried (`previews`)."""
     __slots__ = ('stamp', 'segments', 'rate', 'fingerprint', 'store', 'keys', 'mattes', 'previews', 'live_keys',
-                 'moving')
+                 'moving', 'parts')
 
 
 class Scene:
@@ -169,11 +169,12 @@ class Scene:
     made: the same object for as long as nothing changed. `plan` and
     `prepare` may be asked from any thread, one at a time. `due`: playing,
     the earliest frame still to be shown (the engine says it); None: not."""
-    __slots__ = ('painter', 'structure', 'draft', 'stamp', 'due')
+    __slots__ = ('painter', 'structure', 'draft', 'stamp', 'due', 'found')
 
     def __init__(self, painter, structure, draft, stamp):
         self.painter, self.structure, self.draft, self.stamp = painter, structure, draft, stamp
         self.due = None
+        self.found = None               # its pieces (`pieces`)
 
     def plan(self, frame, playing=False, shown=None):
         """The Plan of frame `frame` (PatchPainter.plan)."""
@@ -182,6 +183,23 @@ class Scene:
     def prepare(self, frame, seconds=1.0):
         """The layers about to start after `frame` made ready (PatchPainter.prepare)."""
         self.painter._prepare(self, frame, seconds)
+
+    def pieces(self):
+        """The stretches of it that are, or can be, baked (modules.video_layer_bakes)."""
+        if self.found is None:
+            self.found = video_layer_bakes.pieces(self.structure) if self.draft is None else []
+        return self.found
+
+    def baked(self, number):
+        """The bake that has frame `number` with its layers on it, or None."""
+        if not video_layer_bakes.enabled():
+            return None
+        return video_layer_bakes.find(self.pieces(), number)
+
+    def past(self):
+        """Whether the layers are others by now."""
+        now = self.painter._structure
+        return now is not self.structure and (now is None or now.stamp[:3] != self.structure.stamp[:3])
 
 
 class PatchPainter(QObject):
@@ -246,6 +264,7 @@ class PatchPainter(QObject):
         # has come: the engine's player, told without waiting for the
         # window's thread (`came` says the same there).
         self.wake = None
+        self.baker = None               # told of each new scene (video_layer_bakes.Baker)
         video_layer_render.hub.changed.connect(self._renders_changed)
         self.size = None                # the preview renders' (width, height), with the fingerprint
         self.own_size = None            # the video's own (width, height)
@@ -259,6 +278,8 @@ class PatchPainter(QObject):
 
     def close(self):
         self.closed = True
+        if self.baker is not None:
+            self.baker.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
         from subtitld.modules import video_layer_media
         video_layer_media.close_all()
@@ -367,6 +388,12 @@ class PatchPainter(QObject):
         self.ready.emit()
         self.changed.emit()
 
+    def know(self, path, fingerprint, size):
+        """The open video's fingerprint and its picture's (width, height),
+        from one who has them: nothing is worked out, and all is known at once."""
+        self.fingerprint_for, self.fingerprint, self.own_size = path, fingerprint, size
+        self.size = video_layers.render_size(*size)
+
     def _known(self):
         """Layers asked about before the fingerprint was known were told "not made": asked again."""
         from subtitld.modules import video_layer_render
@@ -401,6 +428,8 @@ class PatchPainter(QObject):
         scene = self._scene
         if scene is None or scene.structure is not structure or scene.draft is not draft or scene.stamp != making:
             scene = self._scene = Scene(self, structure, draft, making)
+            if self.baker is not None:
+                self.baker.touch()
         return scene
 
     def _build(self, stamp, cues, parts, moving):
@@ -422,6 +451,8 @@ class PatchPainter(QObject):
         structure.stamp, structure.segments, structure.rate, structure.moving = stamp, copies, rate, moving
         structure.fingerprint = fingerprint
         structure.previews = {uid: dict(settings) for uid, settings in video_layer_builtin._previewing.items()}
+        # (what of each layer its bakes are made of: not which object it is)
+        structure.parts = {id(copied): part[1:] for copied, part in zip(copies, parts)}
         structure.keys, structure.mattes, structure.store, mattes = {}, {}, None, {}
         if fingerprint:
             structure.keys = video_layers.keys(copies, fingerprint, rate)

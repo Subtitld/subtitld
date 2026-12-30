@@ -16,6 +16,12 @@ if '--title-look-worker' in sys.argv[1:]:
     from subtitld.modules import title_from_look
     sys.exit(title_from_look.main())
 
+# Stretches of the preview with their video layers in them, made beside the
+# window (modules.video_layer_bakes).
+if '--video-layer-bake-worker' in sys.argv[1:]:
+    from subtitld.modules import video_layer_bakes
+    sys.exit(video_layer_bakes.main())
+
 # A package's check of itself: does its Qt show these videos' picture?
 # (modules/video_check). Nothing else of Subtitld is loaded either.
 if sys.argv[1:2] == ['--video-check']:

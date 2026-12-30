@@ -119,7 +119,7 @@ for path in sorted(SRC.rglob('*.py')):
             bare.append(f'{path.name}:{node.lineno}')
 check('launches found', launches > 40, True)
 check('without startupinfo', bare, [])
-check('given it among their options', sorted(gathered), ['process.py', 'scrub_copy.py', 'video_layer_copies.py'])
+check('given it among their options', sorted(gathered), ['process.py', 'scrub_copy.py', 'video_layer_bakes.py', 'video_layer_copies.py'])
 
 window.left_panel_global_addons_panel.shutdown()
 window.preview_panel_player._audio_device.shutdown()
