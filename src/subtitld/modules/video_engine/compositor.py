@@ -97,6 +97,11 @@ LATE_LIMIT = 0.25
 # Playing, a layer is given up on after this many times `hold_limit`: a slow
 # machine takes long over a frame, and must not have it shown without one.
 PLAYING_HOLDS = 4
+# Playing, a layer whose very picture is late but which has an earlier one
+# (a Video's frame, its file slow to decode) is waited for this long, in
+# seconds; then the frame goes out with that one. Else the whole picture
+# stood still for seconds, the sound going on.
+NEAR_HOLD = 0.15
 # Bakes kept open (the one playing and the next), and how long before its
 # time the next one is opened, in seconds.
 BAKES_OPEN = 3
@@ -183,12 +188,14 @@ class Layers:
     """What is laid over one frame: `key`, the same for the same pictures
     in the same places; `pending` while one is still on its way. Asked of
     a scene, also what it was asked of and when (see Compositor._planned)."""
-    __slots__ = ('key', 'pending', 'layers', 'scene', 'size', 'waits', 'since', 'forced', 'nudged', 'at', 'bake')
+    __slots__ = ('key', 'pending', 'layers', 'scene', 'size', 'waits', 'since', 'forced', 'near', 'nudged', 'at',
+                 'bake')
 
     def __init__(self, key=(), pending=False, layers=()):
         self.key, self.pending, self.layers = key, pending, layers
         self.scene = self.size = self.since = None
         self.waits = self.forced = False
+        self.near = False               # given up on for an earlier picture of its own (NEAR_HOLD)
         self.nudged, self.at = 0, 0.0
         self.bake = None                # a bake with the frame and its layers in it (Compositor._baked)
 
@@ -343,6 +350,7 @@ class Compositor:
         self.chase_at = 0.0             # where playback was when this was last looked at
         self.behind_since = None
         self.starved = False
+        self.near_late = False          # playing, a frame went out with an earlier picture of a layer (NEAR_HOLD)
         self.passed = 0                 # times frames were passed over
         # Bakes being played (modules.video_layer_bakes), on this object's
         # own thread: path -> its decoder, the one last used last.
@@ -725,11 +733,16 @@ class Compositor:
                 held = self.plans.get(number)
                 if held is not None and held.bake is not None and (not self.playing or not held.bake.ready()):
                     held = None         # paused, a frame is its layers laid on the video's own
+                if held is not None and held.near and not self.playing:
+                    held = None         # with their very pictures
                 nudged = self.nudged
                 if held is not None and held.scene is scene and held.size == size and (
                         now - held.at < LOOK_AGAIN if not held.waits else
-                        # (one given up on is looked for less often)
-                        held.nudged == nudged and now - held.at < (1.0 if held.forced else ASK_AGAIN)):
+                        # (one given up on is looked for less often; and a frame that
+                        # goes out with an earlier picture keeps it: each one decoded
+                        # is a nearer one, and it would be made again for all of them)
+                        (held.near or held.nudged == nudged)
+                        and now - held.at < (1.0 if held.forced else ASK_AGAIN)):
                     return held
                 if number not in self.planning or self.closed:
                     break
@@ -762,17 +775,25 @@ class Compositor:
         with self.cond:
             playing = self.playing
             if not plan.pending:
-                self.starved = False
+                self.starved = self.near_late = False
             limit = self.hold_limit * (PLAYING_HOLDS if playing else 1)
-            forced = plan.pending and (now - since > limit or (self.starved and playing))
-            if forced and playing:
+            near = playing and plan.pending and getattr(plan, 'near', False)
+            if near:
+                # Its file behind, the next frames do not each wait as long
+                # again: until one's very picture is here when asked for.
+                forced = self.near_late or now - since > NEAR_HOLD
+                self.near_late = forced
+            else:
+                forced = plan.pending and (now - since > limit or (self.starved and playing))
+            if forced and playing and not near:
                 self.starved = True         # its next frames are not waited for as long again
         layers = Layers(plan.key, plan.pending and not forced, tuple(as_layer(item) for item in plan.items))
         layers.scene, layers.size, layers.waits = scene, size, plan.pending
         layers.since, layers.forced, layers.nudged, layers.at = since, forced, nudged, now
+        layers.near = near and forced
         layers.bake = bake
         with self.cond:
-            if forced and not (held is not None and held.forced):
+            if forced and not near and not (held is not None and held.forced):
                 self.gave_up += 1
             self.plans[number] = layers
             if len(self.plans) > 6 * (AHEAD + 4):

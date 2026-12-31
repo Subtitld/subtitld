@@ -157,13 +157,16 @@ def near(color, want):
     return all(abs(a - b) <= 3 for a, b in zip(color, want))
 
 
-def wrong():
-    """The frames shown that are not whole: (number, the file's colour, the store's)."""
+def wrong(late=False):
+    """The frames shown that are not whole: (number, the file's colour, the
+    store's). `late`: the file's picture may be an earlier one of its own."""
     out = []
     for _when, number, left, right in seen:
         inside = FIRST <= number < END
         want = ((255, 2 * (number - FIRST), 0), (0, 2 * (number - FIRST), 255)) if inside else ((64, 64, 64),) * 2
-        if not (near(left, want[0]) and near(right, want[1])):
+        own = near(left, want[0]) or (late and inside and near((left[0], 0, left[2]), (255, 0, 0))
+                                      and left[1] <= want[0][1] + 3)
+        if not (own and near(right, want[1])):
             out.append((number, left, right))
     return out
 
@@ -198,22 +201,55 @@ check('nearly all of them shown', count >= 130, True)
 check('the picture never stands still', still < 0.35, True)
 check('no layer given up on', media.stats()['gave_up'], 0)
 
-print('one that does not: the file decodes at two thirds of the speed it plays')
-slow['seconds'] = 0.05
-count, still = play(0.0, 5.0)
-print(f'  {count} frames, the longest standstill {still * 1000:.0f} ms')
-check('every frame shown is whole', wrong(), [])
-check('the picture goes on', (count >= 60, still < 1.3), (True, True))
-check('close to where playback is, a second behind at most', seen[-1][1] >= 118, True)
-numbers = [item[1] for item in seen]
-check('in order, none twice', numbers == sorted(set(numbers)), True)
-check('no layer given up on', media.stats()['gave_up'], 0)
+def behind():
+    """Of the frames shown, how far the file's picture is behind, at most (in frames)."""
+    return max(number - FIRST - left[1] / 2 for _when, number, left, _right in seen if FIRST <= number < END)
+
+
+# The picture does not wait for the file: it goes on with the file's picture
+# before, and never with none (what is under it would flicker through). It
+# stood still for seconds, the sound going on (2026-12-30).
+for title, seconds in (('two thirds of the speed it plays', 0.05), ('a tenth of it', 0.3)):
+    print(f'one that does not: the file decodes at {title}')
+    slow['seconds'] = seconds
+    count, still = play(0.0, 5.0)
+    print(f'  {count} frames, the longest standstill {still * 1000:.0f} ms, the file {behind():.0f} frames behind at most')
+    check('every frame shown has the file on it, its own picture or one before', wrong(late=True), [])
+    check('the picture goes on', (count >= 90, still < 0.7), (True, True))
+    check('where playback is', seen[-1][1] >= 135, True)
+    numbers = [item[1] for item in seen]
+    check('in order, none twice', numbers == sorted(set(numbers)), True)
+    check('no layer given up on', media.stats()['gave_up'], 0)
+    player.seek(100.5 / RATE)
+    del seen[:]
+    wait(8, lambda: seen and seen[-1][1] == 100)
+    wait(0.5)
+    check('paused, its very own picture', (seen[-1][1], wrong()), (100, []))
 
 print('and a jump while it plays so')
+slow['seconds'] = 0.05
 count, still = play(0.6, 3.0, jump=2.6)
 print(f'  {count} frames, the longest standstill {still * 1000:.0f} ms')
-check('every frame shown is whole', wrong(), [])
-check('the picture goes on from there', (sum(number >= 78 for number in [item[1] for item in seen]) >= 10, still < 1.3),
+check('every frame shown has the file on it', wrong(late=True), [])
+check('the picture goes on from there', (sum(number >= 78 for number in [item[1] for item in seen]) >= 20, still < 1.0),
       (True, True))
 check('no layer given up on', media.stats()['gave_up'], 0)
+
+print('a reader left behind (the preview was another size) leaves the computer to the one asked')
+player.pause()
+video_layer_media.close_all()
+wait(0.5)
+left = video_layer_media.reader(film, settings, RATE, (160, 90))
+left.frame(0)
+wait(0.15)
+used = video_layer_media.reader(film, settings, RATE, (80, 90))
+until = time.monotonic() + 1.5
+number = 0
+while time.monotonic() < until:
+    used.frame(number, 0)
+    number += 1
+    wait(0.03)
+kept = len(left.images)
+check('it stopped decoding ahead', kept <= 12, True)
+check('asked again, it goes on', (wait(3, lambda: left.frame(40)[1]), len(left.images) > kept), (True, True))
 done()

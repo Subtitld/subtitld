@@ -116,11 +116,12 @@ class Plan:
     engine, what its compositor lays as it is (a Layer that fades or shows
     through a mask, an Effect worked out on the frame); `pending` while a
     layer's picture for it is still on its way; `key`, the same for the
-    same pictures in the same places."""
-    __slots__ = ('items', 'pending', 'key')
+    same pictures in the same places. `near`: pending, with each picture on
+    its way (a Video's frame) having an earlier one of its own in `items`."""
+    __slots__ = ('items', 'pending', 'key', 'near')
 
-    def __init__(self, items=(), pending=False, key=()):
-        self.items, self.pending, self.key = items, pending, key
+    def __init__(self, items=(), pending=False, key=(), near=False):
+        self.items, self.pending, self.key, self.near = items, pending, key, near
 
 
 NOTHING = Plan()
@@ -228,6 +229,7 @@ class PatchPainter(QObject):
         # One at a time walks the layers of a frame (the engine's thread,
         # or the window's when it paints them itself).
         self.walking = threading.RLock()
+        self.missing = False            # the last plan walked: a layer on its way has no picture at all yet
         self.images = OrderedDict()     # (key, frame) -> (QRectF of 0..1, QImage, (x, y, w, h)) or None
         self.masked = OrderedDict()     # (key, frame, the matte's number) -> the patch through its matte, or None
         self.placed = OrderedDict()     # (key, frame, placement) -> the patch where it is laid, or None
@@ -497,12 +499,14 @@ class PatchPainter(QObject):
 
     def _plan(self, scene, frame, playing, shown):
         with self.walking:
+            self.missing = False
             found, pending = self._walk(scene, None, int(frame), playing, shown,
                                         on_frame=self.engine and engine_library.on_frame())
             if not found and not pending:
                 return NOTHING
             items = tuple(self._item(entry) for _key, entry in found)
-            return Plan(items, pending, (self.shown_size, tuple(key for key, _found in found)))
+            return Plan(items, pending, (self.shown_size, tuple(key for key, _found in found)),
+                        pending and not self.missing)
 
     @staticmethod
     def _item(entry):
@@ -594,10 +598,11 @@ class PatchPainter(QObject):
                 found = self._live(cue, steps)
                 key = ('live', repr(steps), self._live_size())
             elif video_layer_builtin.timed(cue):
-                found, key, exact = self._timed(cue, frame, rate, firsts[id(cue)] if firsts is not None else None,
-                                                structure.previews,
-                                                None if scene.due is None else frame - scene.due)
+                found, key, exact, begun = self._timed(
+                    cue, frame, rate, firsts[id(cue)] if firsts is not None else None, structure.previews,
+                    None if scene.due is None else frame - scene.due)
                 pending = pending or not exact
+                self.missing = self.missing or not begun
             elif draft is not None and draft[0] == cue.get('id') \
                     and self._drafted(draft, store, frame) is not None:
                 # A selection being dragged: the frame as made with it there.
@@ -621,7 +626,7 @@ class PatchPainter(QObject):
                                                  key=key) == video_layer_render.READY \
                     or video_layer_render.frame_made(key, frame)
                 if found is None and ready and not read:
-                    pending = True
+                    pending = self.missing = True
                 if found is None and not ready:
                     # Being made: its glimpse of this frame, if one was made
                     # first (video_layer_render: the frame on screen first).
@@ -637,7 +642,7 @@ class PatchPainter(QObject):
                         if found or not read:
                             key = previous
                         if found is None and not read:
-                            pending = True
+                            pending = self.missing = True
                 # Until the frame is read (just asked for, or a render just
                 # made), what was drawn for it before, if that was its render
                 # or the one before: the picture does not blink.
@@ -847,8 +852,8 @@ class PatchPainter(QObject):
 
     def _timed(self, cue, frame, rate, first=None, previews=True, gone=None):
         """A pile with a Video, drawn for `frame` at the live size: (patch,
-        its key, whether every Video's frame in it is the very one). A
-        file's frame not decoded yet is asked for (`ready` when it comes);
+        its key, whether every Video's frame in it is the very one, whether
+        each has one, that or an earlier). A file's frame not decoded yet is asked for (`ready` when it comes);
         the one decoded nearest before it shows meanwhile. `first`, the
         layer's first frame when frames are gone by: the file starts on it,
         as in its render."""
@@ -871,7 +876,8 @@ class PatchPainter(QObject):
         else:
             self.live_images.move_to_end(key)
         exact = all(very for _image, very in frames.values())
-        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height)), key, exact
+        begun = all(very or picture is not None for picture, very in frames.values())
+        return (QRectF(0, 0, 1, 1), image, (0, 0, width, height)), key, exact, begun
 
     def _laid(self, cue, key, frame, found, placed=None, amount=None):
         """A patch where its layer is laid at `frame`, as opaque as it is
