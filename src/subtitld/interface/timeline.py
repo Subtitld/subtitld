@@ -297,6 +297,7 @@ class WaveformManager:
     def __init__(self, samples=None, filepath=None):
         self.samples = None
         self.filepath = filepath  # Store filepath for cache key
+        self.cache_file = None    # where it is cached, settled when it was loaded (a stem's: see stem_waveforms)
         self.levels = {}  # zoom_key -> (mins, maxs, samples_per_bucket)
         self.workers = {}  # zoom_key -> worker thread
         self.cache_dir = os.path.join(session.PATH_SUBTITLD_USER_CACHE, 'waveform')
@@ -310,6 +311,8 @@ class WaveformManager:
 
     def _cache_path(self):
         """Get the unified cache file path."""
+        if self.cache_file:
+            return self.cache_file
         if not self.cache_dir or not self.filepath:
             return None
         cache_key = utils.get_cache_key(self.filepath)
@@ -951,8 +954,13 @@ class Timeline(QWidget):
             manager = WaveformManager(filepath=path)
             manager.on_change = widget._waveforms_changed
             widget.stem_managers[kind] = manager
-            # The cache too is read by the loader: this runs while the timeline paints.
+            # The cache too is read by the loader: this runs while the timeline paints. Its name is
+            # the file's as it is now: a stem separated again takes the same place, and the old one's
+            # waveform, saved a moment later, went under the new one's name. (Those saved so by 26.12
+            # are left behind by the "stem" in it.)
             cache_path = manager._cache_path()
+            if cache_path:
+                cache_path = manager.cache_file = cache_path.replace('_waveform.npy', '_stem_waveform.npy')
             if not os.path.isfile(path) and not (cache_path and os.path.exists(cache_path)):
                 continue
             thread = AudioLoaderThread(parent=widget)
@@ -969,6 +977,23 @@ class Timeline(QWidget):
             return
         # Decoded samples are saved with their first level, a moment later (_on_level_ready).
         manager.adopt(samples, levels)
+        widget._waveforms_changed()
+
+    def forget_stems(widget):
+        """The sound was separated again, into the same files: their
+        waveforms go, and are loaded anew the next time they are drawn."""
+        for manager in widget.stem_managers.values():
+            if manager._cache_save_timer is not None:
+                manager._cache_save_timer.stop()
+        # Kept until the levels still being worked out for them end (see close_project).
+        widget._retired_waveforms = [manager for manager in getattr(widget, '_retired_waveforms', [])
+                                     + list(widget.stem_managers.values()) if manager.workers]
+        widget.stem_managers = {}
+        # The tiles are known by their levels' ids, which new ones may take.
+        widget._waveform_tiles.clear()
+        vtimeline = getattr(widget.window(), 'vtimeline_panel', None)
+        if vtimeline is not None:
+            vtimeline.canvas._waveform_tiles.clear()
         widget._waveforms_changed()
 
     def _forget_stem_thread(widget, thread):
@@ -4095,7 +4120,9 @@ class Timeline(QWidget):
         becomes available (either via the fast-path cache hit on reopen
         or after live separation finishes). Re-runs the background-onset
         pass against vocals so plosives stop competing with music
-        transients in the spectral-flux output."""
+        transients in the spectral-flux output, and draws the waveforms
+        of the new stems."""
+        widget.forget_stems()
         widget._load_or_compute_background_onsets()
 
     def _dub_hit_at_position(widget, pos, handle_only=False, edge=None):
