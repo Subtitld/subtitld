@@ -11,6 +11,7 @@ Each subclass is intentionally thin — the heavy lifting lives in
 
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import secrets
@@ -33,12 +34,15 @@ from subtitld.modules.addons.process import AddonProcess, DEFAULT_IDLE_GC_SEC
 from subtitld.modules.addons.provider import (
     ASRProvider,
     AudioSeparatorProvider,
+    CameraProvider,
     MediaDownloadProvider,
     OCRProvider,
     TASK_ASR_TRANSCRIBE,
     TASK_ASR_ALIGN,
     TASK_ASR_STREAM,
     TASK_AUDIO_SEPARATE,
+    TASK_CAMERA_LIST,
+    TASK_CAMERA_RECORD,
     TASK_MEDIA_DOWNLOAD,
     TASK_OCR_RECOGNIZE,
     TASK_TTS_SYNTHESIZE,
@@ -1380,3 +1384,113 @@ class AddonMediaDownloadProvider(_AddonProviderMixin, MediaDownloadProvider):
         if self._process is not None:
             self._process.cancel(req.id)
         self.error.emit(protocol.ErrorCode.CANCELLED, 'cancelled')
+
+
+class AddonCameraProvider(_AddonProviderMixin, CameraProvider):
+    """Camera recording backed by a subprocess add-on.
+
+    Protocol. ``camera.list``, with nothing asked::
+
+        result:   {cameras: [{id, name}]}
+
+    ``camera.record``, one at a time::
+
+        request:  {camera, width, height, fps, output_path, preview_width, preview_fps}
+        partial:  {live: {width, height, fps}}      # the camera gives pictures
+        partial:  {preview: <base64 JPEG>}          # all along
+        host:     {type: 'camera.begin', data: {at}}    # then
+        host:     {type: 'camera.stop', data: {at}}
+        result:   {path, width, height, fps, frames, duration, skipped}
+
+    ``camera`` is an id of the list, '' for the first one; the size and rate
+    are what is wished for, and ``live`` says what there is. The camera
+    warms up and is seen before anything is recorded. ``at`` is a moment
+    (Unix time): the file's first frame is that of ``begin``'s, up to three
+    seconds gone by or still to come, as what is being heard is only known
+    once the video plays. The file has a steady rate from then to ``stop``'s
+    moment, whatever the camera did, and no sound. Cancelled, no file is left.
+    """
+
+    def __init__(self, addon_id: str, manifest: dict, exe_path: str | Path,
+                 parent: QObject | None = None):
+        CameraProvider.__init__(self, parent)
+        _AddonProviderMixin.__init__(self, addon_id, manifest, exe_path)
+        self._take = None
+
+    def list_cameras(self) -> None:
+        try:
+            req = self._ensure_process().request(TASK_CAMERA_LIST, {}, timeout=15)
+        except Exception as exc:
+            log.warning('%s could not list the cameras: %s', self._addon_id, exc)
+            self.cameras_found.emit([])
+            return
+
+        def on_result(data: dict) -> None:
+            found = data.get('cameras') if isinstance(data, dict) else None
+            self.cameras_found.emit([
+                {'id': str(camera['id']), 'name': str(camera.get('name') or camera['id'])}
+                for camera in (found if isinstance(found, list) else [])
+                if isinstance(camera, dict) and camera.get('id')])
+
+        def on_error(code: str, message: str) -> None:
+            log.warning('%s could not list the cameras: [%s] %s', self._addon_id, code, message)
+            self.cameras_found.emit([])
+
+        req.result.connect(on_result, Qt.QueuedConnection)
+        req.error.connect(on_error, Qt.QueuedConnection)
+
+    def open(self, params: dict) -> None:  # noqa: A003
+        self.cancel()
+        try:
+            req = self._ensure_process().request(TASK_CAMERA_RECORD, dict(params))
+        except Exception as exc:
+            self.error.emit(protocol.ErrorCode.INTERNAL, str(exc))
+            return
+        self._take = req
+
+        # Frames of a recording cancelled since are not heard.
+        def on_partial(data: dict) -> None:
+            if req is not self._take or not isinstance(data, dict):
+                return
+            if isinstance(data.get('live'), dict):
+                self.live.emit(dict(data['live']))
+            if isinstance(data.get('preview'), str):
+                try:
+                    self.preview.emit(base64.b64decode(data['preview']))
+                except ValueError:
+                    pass
+
+        def on_result(data: dict) -> None:
+            if req is not self._take:
+                return
+            self._take = None
+            path = data.get('path') if isinstance(data, dict) else None
+            if not path or not os.path.isfile(path):
+                self.error.emit(protocol.ErrorCode.INTERNAL, f'{self._addon_id} wrote no file')
+                return
+            self.recorded.emit(dict(data))
+
+        def on_error(code: str, message: str) -> None:
+            if req is not self._take:
+                return
+            self._take = None
+            self.error.emit(str(code), str(message))
+
+        req.partial.connect(on_partial, Qt.QueuedConnection)
+        req.result.connect(on_result, Qt.QueuedConnection)
+        req.error.connect(on_error, Qt.QueuedConnection)
+
+    def _say(self, step: str, at: float) -> None:
+        if self._take is not None and self._process is not None:
+            self._process.stream_send(self._take.id, protocol.make_camera_moment(self._take.id, step, at))
+
+    def begin(self, at: float) -> None:
+        self._say('begin', at)
+
+    def stop(self, at: float) -> None:
+        self._say('stop', at)
+
+    def cancel(self) -> None:
+        req, self._take = self._take, None
+        if req is not None and self._process is not None:
+            self._process.cancel(req.id)

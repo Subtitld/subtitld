@@ -276,6 +276,10 @@ class PlayerWidget(QWidget):
                                                  area.height() * video_rect.height()), image)
                     painter.restore()
 
+                # What the camera sees, where its recording goes (interface.camera_recording).
+                if outer._live_camera is not None:
+                    outer._live_camera.paint_live(painter, video_rect)
+
                 # The subtitles of the very frame painted, as their styles render them.
                 renderer = outer._subtitle_renderer
                 if renderer is not None:
@@ -399,6 +403,7 @@ class PlayerWidget(QWidget):
                 # The box to track from, or a tracked subtitle's path.
                 outer._track_overlay.paint(painter, video_rect)
 
+        widget._live_camera = None      # the controls of a recording with the camera, while they are open
         widget._graphics_video_item = graphicsvideoitem()
         # The subtitles on screen, where they were drawn (for the pointer to
         # take them), and one being dragged to a place of its own or just dropped.

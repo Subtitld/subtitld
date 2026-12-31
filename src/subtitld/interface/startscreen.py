@@ -475,8 +475,10 @@ def _close_project(self):
     """Nothing open, nothing of it left for the next project, and the start
     screen up. What a project leaves running, its video and sound in the
     player, its waveform and the loads behind it, stops here."""
+    from subtitld.interface import camera_recording
     from subtitld.modules import collab_service
 
+    camera_recording.let_go(self)
     session.persist_current_playback_position()
     recent_cards.remember(self, look_ahead=True)
     session.CONFIG.save()

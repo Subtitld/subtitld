@@ -203,6 +203,9 @@ class VideoLayerPanel(QWidget):
         self.pile_scroll.setFrameShape(QScrollArea.NoFrame)
         self.pile_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.pile_scroll.setWidget(self.pile)
+        # Not the desktop's own colour behind it: on a light one, the dark theme's words were lost.
+        self.pile.setAutoFillBackground(False)
+        self.pile_scroll.viewport().setAutoFillBackground(False)
         self.layout().addWidget(self.pile_scroll, 1)
         # Under it, where the layer is laid.
         self.layout().addWidget(self.place_box)

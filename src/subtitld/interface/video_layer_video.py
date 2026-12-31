@@ -80,11 +80,13 @@ def describe(settings):
 class VideoEditor(QWidget):
     """Video's settings; `changed(settings)` after a change (another file,
     Loop), `own_size_asked(settings)` for the layer to take the file's own
-    size, `fit_length_asked(settings)` for it to be as long as the file."""
+    size, `fit_length_asked(settings)` for it to be as long as the file,
+    `record_asked()` for a recording made with the camera to take its place."""
 
     changed = Signal(dict)
     own_size_asked = Signal(dict)
     fit_length_asked = Signal(dict)
+    record_asked = Signal()
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -118,7 +120,10 @@ class VideoEditor(QWidget):
         self.own_size_button = QPushButton(_('video_layer.image.own_size'), objectName='video_layer_video_own_size')
         self.own_size_button.setToolTip(_('video_layer.video.own_size_tip'))
         self.own_size_button.clicked.connect(lambda: self.own_size_asked.emit(dict(self.settings)))
-        for button in (self.replace_button, self.own_size_button):
+        self.record_button = QPushButton(_('camera.record_again'), objectName='video_layer_video_record')
+        self.record_button.setToolTip(_('camera.record_again_tip'))
+        self.record_button.clicked.connect(self.record_asked)
+        for button in (self.replace_button, self.record_button, self.own_size_button):
             button.setCursor(Qt.PointingHandCursor)
             buttons.addWidget(button)
         buttons.addStretch(1)
