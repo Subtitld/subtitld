@@ -179,7 +179,13 @@ def pieces():
 
 
 print('the layers are baked, by a helper')
+patches.scene().pieces()
+check('to be rendered, for the timeline to show', patches.rendering(), [(0.5, 4.5, False)])
+told = []
+baker.changed.connect(lambda: told.append(patches.rendering()))
 check('done', baked(), True)
+check('said to be made while it is, and then nothing left',
+      ([(0.5, 4.5, True)] in told, patches.rendering(), told[-1:]), (True, [], [[]]))
 check('all of their frames', pieces(), [(15, 135, True)])
 folder_of = Path(str(session.PATH_SUBTITLD_DATA_PROXY))
 check('nothing left half made', [path.name for path in folder_of.iterdir() if path.name.endswith('.part')], [])
@@ -194,6 +200,7 @@ player.seek(0.0)
 player.play()
 wait(3.0)
 check('not done while it plays', (baker.process is not None, path.exists()), (True, False))
+check('it waits then, it is not being made', patches.rendering(), [(0.5, 4.5, False)])
 player.pause()
 check('done after', (wait(20, lambda: not baker.busy()), pieces()), (True, [(15, 135, True)]))
 
@@ -280,5 +287,6 @@ print('switched off with the scrub copies')
 session.CONFIG['scrub_copies'] = False
 count, still = play(1.0, 1.0)
 check('not played', came_from_bakes(), 0)
+check('and nothing said to be rendered', patches.rendering(), [])
 baker.close()
 done()

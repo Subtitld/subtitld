@@ -519,6 +519,15 @@ class PatchPainter(QObject):
             return composing.Layer(area.x(), area.y(), area.width(), area.height(), image, entry[3], entry[4])
         return (area.x(), area.y(), area.width(), area.height(), image)
 
+    def rendering(self):
+        """[(start, end, whether it is this moment)] in seconds: the
+        stretches still to be baked for smooth playback, for the timeline's
+        line. As last worked out; nothing is worked out for it."""
+        scene, baker = self._scene, self.baker
+        if baker is None or scene is None or not scene.found:
+            return []
+        return [(piece.first / piece.rate, piece.end / piece.rate, now) for piece, now in baker.waiting(scene.found)]
+
     def prepare(self, frame, seconds=1.0):
         """The layers that start within `seconds` after frame `frame` have
         their first frames asked for now, so they are here when their time

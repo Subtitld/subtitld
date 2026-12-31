@@ -184,13 +184,16 @@ class Baker(QObject):
     whether the video is; `touch()` says they may have changed. On the
     window's thread; what takes time is on one of its own."""
     _over = Signal()
+    # What is baked, being baked or waiting is not what it was (`waiting`): from any thread.
+    changed = Signal()
 
     def __init__(self, scene, playing=lambda: False, parent=None):
         super().__init__(parent)
         self.scene, self.playing = scene, playing
         self.closed = False
         self.process = None
-        self.job = ()                   # the paths the helper is making
+        self.job = ()                   # the paths the helper is making, in order
+        self.without = frozenset()      # the paths of those there is no room for
         self.lock = threading.Lock()
         self.looking = False
         self.again = False
@@ -209,7 +212,28 @@ class Baker(QObject):
             self.timer.start()
 
     def _feel(self):
-        self.rest = bool(self.playing())
+        rest = bool(self.playing())
+        if rest != self.rest:
+            self.rest = rest
+            self.changed.emit()
+
+    def waiting(self, found):
+        """[(a Piece, whether it is being made this moment)] of those of
+        `found` (pieces()) still to be made, for the timeline to show. Not
+        those that will not be: that failed, or there is no room for."""
+        if self.closed or not enabled():
+            return []
+        making = None
+        if self.process is not None and not self.rest:
+            making = next((path for path in self.job if path not in _made and path not in _failed), None)
+        return [(piece, piece.path == making) for piece in found
+                if not piece.ready() and piece.path not in _failed and piece.path not in self.without]
+
+    def _say(self):
+        try:
+            self.changed.emit()
+        except RuntimeError:                # the window is gone
+            pass
 
     def close(self):
         self.closed = True
@@ -252,6 +276,7 @@ class Baker(QObject):
     def _ended(self):
         self.looking = False
         self.pulse.stop()
+        self.changed.emit()
         if self.again:
             self.again = False
             self.touch()
@@ -276,7 +301,8 @@ class Baker(QObject):
         wanted, total = [], 0
         here = int(position * scene.structure.rate)
         # From the playhead on, then what is before it; as many as there is room for.
-        for piece in sorted(found, key=lambda piece: (piece.end <= here, piece.first)):
+        ordered, without = sorted(found, key=lambda piece: (piece.end <= here, piece.first)), frozenset()
+        for number, piece in enumerate(ordered):
             if piece.ready():
                 try:
                     os.utime(piece.path)    # those of this project are kept longest
@@ -286,15 +312,18 @@ class Baker(QObject):
                     _made.discard(piece.path)
             total += (piece.end - piece.first) / piece.rate * BYTES_A_SECOND
             if total > LIMIT_BYTES:
+                without = frozenset(one.path for one in ordered[number:])
                 break
             if piece.path not in _failed:
                 wanted.append(piece)
+        self.without = without
         if not wanted or self.closed:
             return False
         folder = str(session.PATH_SUBTITLD_DATA_PROXY)
         os.makedirs(folder, exist_ok=True)
         if shutil.disk_usage(folder).free < FREE_BYTES:
             log.info('video layers: not baked, the disk is nearly full')
+            self.without = frozenset(piece.path for piece in found)
             return False
         batch = wanted[:BATCH]
         structure = scene.structure
@@ -302,6 +331,7 @@ class Baker(QObject):
                'rate': structure.rate, 'fingerprint': structure.fingerprint, 'segments': structure.segments,
                'ffmpeg': str(session.FFMPEG_EXECUTABLE), 'encoder': scrub_copy.encoder(),
                'pieces': [(piece.first, piece.end, piece.path) for piece in batch]}
+        self.job = tuple(piece.path for piece in batch)
         answered = self._run(pickle.dumps(job, pickle.HIGHEST_PROTOCOL), scene)
         if answered is None:
             return True                     # stopped: the layers changed
@@ -333,6 +363,7 @@ class Baker(QObject):
                                                       stderr=subprocess.DEVNULL, env=environment, **options)
         watching = threading.Thread(target=self._watch, args=(process, scene), daemon=True)
         watching.start()
+        self._say()
         try:
             # (Its end of the pipe is held open: closed, this program is gone, and it stops.)
             process.stdin.write(len(job).to_bytes(8, 'big') + job)
@@ -344,6 +375,7 @@ class Baker(QObject):
                 elif word == 'failed':
                     _failed.add(path)
                     log.info('video layers: not baked: %s', path)
+                self._say()
         except OSError:
             pass
         finally:
