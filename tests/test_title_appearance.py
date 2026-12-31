@@ -113,6 +113,54 @@ check('one picture for every moment', len({renderer._job(moving, at, *style)[0] 
 check('known to be one', renderer._carried_only(moving, *style), True)
 x, y, a = drawn(title(title_transform={'on': True, 'x': 5}, offset={'x': 10.0}), 2.0)
 near('on top of its own move', x - x0, 0.15, 0.005)
+
+# A theme laid over the whole picture, as the titles made in the original's
+# look are: its picture was the whole stage, taken for one cut at the edge,
+# and drawn again for every frame of the keys (2026-12-30).
+from subtitld.modules import themes
+WHOLE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Whole</title>
+<script type="application/json" id="subtitld-theme">{"format": 1, "id": "local.whole", "kind": "title", "name": "Whole",
+"version": "1", "author": "", "licence": "CC0-1.0", "description": "Over the whole picture.",
+"slots": [{"key": "main", "type": "text", "label": "Text", "default": "Text"}], "ignores_position": true}</script><style>
+:root { --color-1: #ffffff; } body { margin: 0; } #stage { position: absolute; inset: 0; }
+#text1 { position: absolute; margin: 0; left: 0; width: 1920px; top: 900px; text-align: center; font: 60px sans-serif; color: var(--color-1); }
+</style></head><body><div id="stage"><p id="text1" data-slot="main">Text</p></div></body></html>'''
+whole = themes.add_local(WHOLE).id
+large = title(title_theme=whole)
+x0, y0, a0 = drawn(large, 2.0)
+rect, image = renderer.layers([large], 2.0)[0]
+check('its picture is its text, not the whole stage', (image.width() < 600, image.height() < 80), (True, True))
+near('where the text is', y0, 930 / 1080, 0.02)
+keyframes.store(large, FADES)
+x, y, a = drawn(large, 2.0)
+near('keys on it: half faded in', a / a0, 0.5)
+near('and a quarter of its way', x - x0, 0.05, 0.005)
+check('one picture for all of it', renderer._carried_only(large, *style), True)
+before = renderer.stats['rendered']
+for step in range(100):
+    renderer.layers([large], 1.0 + step / 25)
+wait_for(lambda: False, 1)
+check('nothing rendered again as it plays', renderer.stats['rendered'] - before, 0)
+page_key, page_job = renderer._job(large, 3.0, *style, carried=False)
+renderer._enqueue(page_key, page_job, first=True)
+renderer.schedule()
+wait_for(lambda: page_key in renderer.cache)
+page_rect = renderer.cache[page_key][0]
+mine = renderer.layers([large], 3.0)[0][0]
+check('where the page itself draws it, to a pixel', (abs(page_rect.center().x() - mine.center().x()) * 1280 <= 1.5,
+                                                      abs(page_rect.center().y() - mine.center().y()) * 720 <= 1.5), (True, True))
+edge = QImage(200, 100, QImage.Format_ARGB32_Premultiplied)
+edge.fill(0)
+for px in range(0, 60):
+    edge.setPixel(px, 50, 0xffffffff)
+from PySide6.QtCore import QRectF
+kept = subtitle_renderer.trimmed((QRectF(0, 0, 1, 1), edge))
+check('one that is cut at the edge still is', (kept[0].left(), kept[1].width(), renderer._whole(kept)), (0.0, 60, False))
+edge.fill(0)
+blank = (QRectF(0, 0, 1, 1), edge)
+check('one with nothing on it stays a picture', subtitle_renderer.trimmed(blank) is blank, True)
+small = (QRectF(0.6, 0.6, 0.4, 0.4), edge)
+check('a line of text at the edge is left as it is', subtitle_renderer.trimmed(small) is small, True)
 renderer.close()
 
 print('in a video')
