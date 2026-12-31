@@ -11,7 +11,8 @@ Frames are BGRA, premultiplied where the file's picture is see-through:
 what a QImage calls ARGB32_Premultiplied (RGB32 for one that is not), and
 turned as the file says its picture is shown (a phone's video held
 upright). `blend` lays such a picture over another, stretched where it has
-to be, without Qt and with the other threads running.
+to be, without Qt and with the other threads running. `Decoder.set_key`
+and `key_picture` make a green screen's colour see-through.
 
 Also here, as they need the same FFmpeg and nothing else: `picture` (a
 PNG's pixels, decoded with the other threads running, which Qt's own
@@ -46,6 +47,17 @@ class Info(ctypes.Structure):
                 ('codec', ctypes.c_char * 32), ('pix_fmt', ctypes.c_char * 32),
                 ('file_start_us', ctypes.c_int64), ('sar_num', ctypes.c_int32), ('sar_den', ctypes.c_int32),
                 ('alpha', ctypes.c_int32), ('transposed', ctypes.c_int32)]
+
+
+class Key(ctypes.Structure):
+    """A screen's colour to be made see-through (subtitld_video.c, "the
+    key"): the colour, 0 to 255 each; the shares of it, 0 to 1, below which
+    a pixel is all kept and above which it is all gone; how much of its
+    light on what is kept is taken away, 0 to 1; and whether what is kept
+    is shown instead, white on black."""
+    _fields_ = [('red', ctypes.c_float), ('green', ctypes.c_float), ('blue', ctypes.c_float),
+                ('low', ctypes.c_float), ('high', ctypes.c_float), ('spill', ctypes.c_float),
+                ('matte', ctypes.c_int32)]
 
 
 class NoVideo(Exception):
@@ -210,6 +222,13 @@ def load():
             _state['on_frame'] = True
         except AttributeError:
             _state['on_frame'] = False
+        try:
+            lib.sv_set_key.argtypes = [ctypes.c_void_p, ctypes.POINTER(Key)]
+            lib.sv_key.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(Key),
+                                   ctypes.c_int]
+            _state['keys'] = True
+        except AttributeError:          # a library built before it
+            _state['keys'] = False
         # FFmpeg's own messages stay out of the console unless debugging.
         try:
             from subtitld.modules import console
@@ -292,6 +311,20 @@ def on_frame():
     (`blur`, `soften`, `bounds`, `place`, a `blend` faded or through a
     mask): one built before them does not."""
     return load() is not None and bool(_state.get('on_frame'))
+
+
+def keys():
+    """Whether the library makes a screen's colour see-through (`Key`): one
+    built before that does not."""
+    return load() is not None and bool(_state.get('keys'))
+
+
+def key_picture(picture, width, height, stride, key, threads=2):
+    """A picture keyed where it stands: BGRA not premultiplied (a QImage's
+    ARGB32), which is then premultiplied (ARGB32_Premultiplied). `picture`
+    is `pixels()` or a writable buffer. False when it could not be. The
+    other threads run meanwhile."""
+    return load().sv_key(picture, int(width), int(height), int(stride), ctypes.byref(key), int(threads)) == 0
 
 
 BLUR, PIXELATE = 0, 1
@@ -512,6 +545,12 @@ class Decoder:
         if self.lib.sv_set_output(self.handle, size[0], size[1], self.scaler, self.ahead, self.behind) != 0:
             raise ValueError(f'output {size}')
         self.size = size
+
+    def set_key(self, key):
+        """Frames come keyed by `key` (a Key) from now on, see-through where
+        the screen was; as they are with None. The ones decoded are made
+        again from what they were decoded to."""
+        self.lib.sv_set_key(self.handle, ctypes.byref(key) if key is not None else None)
 
     def showing(self, seconds, wait_ms=0):
         """The time of the frame showing at `seconds`, if it is decoded;

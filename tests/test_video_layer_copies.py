@@ -123,7 +123,7 @@ for name, source, by in pairs:
 
 print('who reads it')
 asked = []
-kept, media.reader = media.reader, lambda path, *rest: asked.append(path) or kept(path, *rest)
+kept, media.reader = media.reader, lambda path, *rest, **more: asked.append(path) or kept(path, *rest, **more)
 builtin.video_frames(cue, builtin.live_settings(cue), 0.1, 640, 360, 30.0)
 check('the preview: the copy', asked, [copies.find(clear, settings[clear])[0]])
 media.reader = kept

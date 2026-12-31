@@ -134,6 +134,9 @@ def options(effect, settings):
         if effect.id == video_layer_builtin.VIDEO:
             from subtitld.modules import video_layer_media
             return video_layer_media.video_settings(settings)
+        if effect.id == video_layer_builtin.KEY:
+            from subtitld.modules import video_layer_key
+            return video_layer_key.clean(settings)
         return dict(settings)
     out = {}
     for fld in effect.settings if effect else ():

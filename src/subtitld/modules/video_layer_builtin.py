@@ -55,7 +55,8 @@ layer; it loops, or shows nothing once it ends. Its settings
     {'path': '/…/intro.webm', 'name': 'intro.webm', 'fingerprint': '…',
      'width': 1280, 'height': 720, 'duration': 4.0, 'fps': 30.0,
      'frames': 120, 'alpha': True, 'reader': 'ffmpeg' | 'qt',
-     'codec': 'vp9', 'vp9_alpha': True, 'loop': False}
+     'codec': 'vp9', 'vp9_alpha': True, 'loop': False,
+     'key': {...}}                                # as it is drawn, not kept: Remove green screen's (video_layer_key)
 
 The preview draws it frame by frame at the size it shows it (`timed`,
 `video_frames`), from a reader decoding ahead; where the file is not on
@@ -81,7 +82,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from subtitld.modules import keyframes
+from subtitld.modules import keyframes, video_layer_key
 
 FILL = 'subtitld/fill'
 COLOR, LINEAR, RADIAL = 'color', 'linear', 'radial'
@@ -428,7 +429,7 @@ def light(effect_id, settings, key=False):
         from subtitld.modules import video_layer_blur
         return dict(video_layer_blur.blur_settings(settings), made=2)
     if effect_id == VIDEO and key and isinstance(settings, dict):
-        return {name: value for name, value in settings.items() if name not in ('path', 'name')}
+        return {name: value for name, value in video_layer_key.light(settings).items() if name not in ('path', 'name')}
     if effect_id != IMAGE or not isinstance(settings, dict) or 'data' not in settings:
         return settings
     out = {key: value for key, value in settings.items() if key != 'data'}
@@ -701,12 +702,13 @@ def video_frames(cue, steps, into, width, height, rate, gone=None):
             out[number] = (None, True)
             continue
         path, settings = video_layer_copies.find(path, settings)
-        found = video_layer_media.reader(path, settings, rate, box[2:])
+        found = video_layer_media.reader(path, settings, rate, box[2:], owner=(cue.get('id') or id(cue), number))
         out[number] = found.frame(video_layer_media.frame_index(seconds, rate), gone)
     return out
 
 
 BLUR = 'subtitld/blur'
+KEY = video_layer_key.EFFECT           # in the pile's Video, whatever draws or makes it
 LIVE = (FILL, SHAPES, IMAGE)
 # Worked out by the video engine on the frame itself, as it makes it
 # (modules.video_engine.compositor.Effect): nothing is read from a render
@@ -772,9 +774,8 @@ def live_settings(cue, previews=True, into=None):
     # (`previews` may be the ones to draw with: those of a moment kept, for
     # a thread that draws while they change.)
     tried = previews if isinstance(previews, dict) else _previewing if previews else {}
-    for item in video_layer_chain.active(cue):
-        settings = tried.get(str(item.get('uid')), item.get('settings'))
-        settings = with_region(item['id'], light(item['id'], settings), cue.get('region'))
+    for item in video_layer_chain.active(cue, tried):
+        settings = with_region(item['id'], light(item['id'], item.get('settings')), cue.get('region'))
         out.append((item['id'], settings))
     return out if into is None else steps_at(cue, out, into)
 
@@ -819,6 +820,8 @@ def effects():
             Effect(id=IMAGE, name=_('video_layer.effect.image'), needs_region=False, builtin=True,
                    reads_picture=False),
             Effect(id=VIDEO, name=_('video_layer.effect.video'), needs_region=False, builtin=True,
+                   reads_picture=False),
+            Effect(id=KEY, name=_('video_layer.effect.key'), needs_region=False, builtin=True,
                    reads_picture=False),
             Effect(id=BLUR, name=_('video_layer.effect.blur'), needs_region=True, builtin=True,
                    reads_picture=True, selection=True, settings=video_layer_blur.fields())]

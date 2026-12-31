@@ -20,6 +20,8 @@
  *                  0: not decoded yet (it is being; ask again), < 0: failed
  *   int        sv_has(decoder, time_us)        whether that frame is decoded (nothing asked)
  *   void       sv_stats(decoder, int64_t[4])   seeks, decoded, converted, retries
+ *   int        sv_set_key(decoder, &key)       a screen's colour taken out of its frames (below), NULL: none
+ *   int        sv_key(pixels, width, height, stride, &key, threads)   the same, of one BGRA picture
  *   void       sv_close(decoder)
  *   unsigned   sv_linked(void)                 the libavcodec running, as avcodec_version() has it
  *   int        sv_decodes(name)                whether a format ("av1") is decoded here with no GPU's help
@@ -65,6 +67,7 @@
  * "dav1d" as sv_open_with's decoder, it is used whatever FFmpeg has.
  */
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -120,10 +123,32 @@ typedef struct SvInfo {
  * program does (BT.601), which is how a Video element's render is made. */
 enum { SV_COLORS_PREVIEW = 0, SV_COLORS_FFMPEG = 1 };
 
+/* A green (or blue) screen's colour, to be made see-through ("the key",
+ * below): the colour as shown, red, green and blue, 0 to 255; how much of
+ * it a pixel holds, 0 to 1, below which it is all kept (`low`) and above
+ * which it is all gone (`high`); how much of the light the screen threw on
+ * what is before it is taken away (`spill`, 0 to 1); and `matte`, to see
+ * what is kept (white) and what is not (black) in the picture's place. */
+typedef struct SvKey {
+    float red, green, blue;
+    float low, high, spill;
+    int32_t matte;
+} SvKey;
+
+/* `raw`: the frame as decoded, kept where a key is on so that another key
+ * needs no decoding; `key`: which of the decoder's keys `image` was made
+ * with (SvDecoder.key_number). */
 typedef struct Slot {
     int64_t pts;
-    AVFrame *image;
+    AVFrame *image, *raw;
+    int key;
 } Slot;
+
+/* A swscale context and what it is for. */
+typedef struct Scaler {
+    struct SwsContext *sws;
+    int made[10];
+} Scaler;
 
 typedef struct SvDecoder {
     AVFormatContext *format;
@@ -146,6 +171,10 @@ typedef struct SvDecoder {
     int sws_key[8];
     AVBufferPool *pool;
     int pool_size;
+    /* For the key: the frame in planes of 8 bits, keyed at its own size,
+     * and what makes one of the other. */
+    AVFrame *planes, *keyed;
+    Scaler to_planes, to_size;
 
     pthread_t thread;
     pthread_mutex_t lock;
@@ -157,6 +186,9 @@ typedef struct SvDecoder {
     int out_w, out_h, scaler, ahead, behind;
     int64_t wanted, first_pts;
     int ask, resized, stop, eof, failed, started;
+    /* The key, whether there is one, and its number: another each time. */
+    SvKey key;
+    int key_on, key_number, rekey;
     int64_t stats[4];
 
     /* The decoding thread's own. */
@@ -197,10 +229,16 @@ static int ahead_count(SvDecoder *d)
     return n;
 }
 
+static void free_slot(Slot *slot)
+{
+    av_frame_free(&slot->image);
+    av_frame_free(&slot->raw);
+}
+
 static void clear_slots(SvDecoder *d)
 {
     for (int i = 0; i < d->count; i++)
-        av_frame_free(&d->slots[i].image);
+        free_slot(&d->slots[i]);
     d->count = 0;
 }
 
@@ -226,23 +264,32 @@ static void trim_slots(SvDecoder *d)
     if (drop <= 0)
         return;
     for (int i = 0; i < drop; i++)
-        av_frame_free(&d->slots[i].image);
+        free_slot(&d->slots[i]);
     memmove(d->slots, d->slots + drop, sizeof(Slot) * (d->count - drop));
     d->count -= drop;
 }
 
-static void push_slot(SvDecoder *d, int64_t pts, AVFrame *image)
+/* `image` kept as the frame at `pts`, made with key `key`, and `raw`, what
+ * it was made of (NULL: not kept): both are the slot's from here on. */
+static void push_slot(SvDecoder *d, int64_t pts, AVFrame *image, AVFrame *raw, int key)
 {
-    if (!image)
+    if (!image) {
+        /* No memory to key it: said, or it would be waited for, for ever. */
+        if (d->key_on)
+            d->failed = 1;
+        av_frame_free(&raw);
         return;
+    }
     trim_slots(d);
     if (d->count == d->capacity) {
-        av_frame_free(&d->slots[0].image);
+        free_slot(&d->slots[0]);
         memmove(d->slots, d->slots + 1, sizeof(Slot) * (d->count - 1));
         d->count--;
     }
     d->slots[d->count].pts = pts;
     d->slots[d->count].image = image;
+    d->slots[d->count].raw = raw;
+    d->slots[d->count].key = key;
     d->count++;
 }
 
@@ -397,17 +444,592 @@ static void turn_into(const SvDecoder *d, const AVFrame *src, AVFrame *dst)
     }
 }
 
-static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int scaler)
+/* ------------------------------------------------------------- the key */
+/* A screen's colour made see-through (chroma key). What a pixel holds of
+ * the screen is measured, not whether it is like it: a pixel is some of
+ * the screen and some of what is before it, so at a hair, a soft edge or a
+ * moving hand the screen's share is somewhere between, and taking that
+ * share of the screen's own colour away leaves the rest as it was, already
+ * multiplied by how much of it there is.
+ *
+ * The share is worked out on the colour alone (Cb and Cr): how far the
+ * pixel goes the screen's way, less how far it goes beside it, over how
+ * far the screen itself goes. Skin, or a grey, does not go that way at all.
+ *
+ * No screen is lit evenly. Its colour is not the one picked but a map of
+ * it over the picture, MAP_W by MAP_H, worked out from each frame alone (so
+ * a frame is the same however it is come to): in each cell, the pixels
+ * that are the screen; where it is hidden, what it is around.
+ *
+ * Most files keep one colour for four pixels. It is put back with the
+ * brightness for a guide, which has every pixel: a pixel takes its colour
+ * from the neighbours as bright as it is. */
+enum { MAP_W = 32, MAP_H = 18, MAP_BINS = 64, KEY_BANDS = 8 };
+
+typedef struct KeyMap {
+    float y[MAP_H][MAP_W], u[MAP_H][MAP_W], v[MAP_H][MAP_W];
+} KeyMap;
+
+/* A picture as the key reads it: planes of 8 bits (`a` NULL: opaque), the
+ * colour ones smaller by `sx` and `sy` halvings; or `bgra` in their place.
+ * A colour's numbers from the plane's: (y - y_from) * y_by, (u - 128) * c_by. */
+typedef struct KeyJob {
+    const uint8_t *y, *u, *v, *bgra;
+    int ys, us, vs, bs;
+    int w, h, sx, sy;
+    float y_from, y_by, c_by, kr, kb;
+    const SvKey *key;
+    const KeyMap *map;
+    uint8_t *out;
+    int os;
+    int from, to, failed;
+} KeyJob;
+
+static inline float least(float a, float b) { return a < b ? a : b; }
+static inline float most(float a, float b) { return a > b ? a : b; }
+
+/* Red's and blue's share of brightness in a matrix (SWS_CS_*). */
+static void matrix_shares(int matrix, float *kr, float *kb)
+{
+    *kr = matrix == SWS_CS_ITU709 ? 0.2126f : matrix == SWS_CS_BT2020 ? 0.2627f : 0.299f;
+    *kb = matrix == SWS_CS_ITU709 ? 0.0722f : matrix == SWS_CS_BT2020 ? 0.0593f : 0.114f;
+}
+
+static void key_color(const KeyJob *j, float r, float g, float b, float *y, float *u, float *v)
+{
+    *y = j->kr * r + (1 - j->kr - j->kb) * g + j->kb * b;
+    *u = (b - *y) / (2 * (1 - j->kb));
+    *v = (r - *y) / (2 * (1 - j->kr));
+}
+
+/* The colour at a place of the colour planes, and the brightness there. */
+static inline void key_sample(const KeyJob *j, int x, int y, float *py, float *pu, float *pv)
+{
+    if (j->bgra) {
+        const uint8_t *p = j->bgra + (size_t)y * j->bs + (size_t)x * 4;
+        key_color(j, p[2], p[1], p[0], py, pu, pv);
+        return;
+    }
+    *py = (j->y[(size_t)(y << j->sy) * j->ys + (x << j->sx)] - j->y_from) * j->y_by;
+    *pu = (j->u[(size_t)y * j->us + x] - 128) * j->c_by;
+    *pv = (j->v[(size_t)y * j->vs + x] - 128) * j->c_by;
+}
+
+/* The screen's colour over the picture. */
+static void key_map(const KeyJob *j, KeyMap *map)
+{
+    const int cw = j->bgra ? j->w : j->w >> j->sx, ch = j->bgra ? j->h : j->h >> j->sy;
+    float ky, ku, kv, over, value[MAP_H][MAP_W];
+    unsigned char seen[MAP_H][MAP_W], done[MAP_H][MAP_W];
+    float rank[MAP_W * MAP_H], best = 0;
+    int from[MAP_W * MAP_H], seed = -1;
+
+    key_color(j, j->key->red, j->key->green, j->key->blue, &ky, &ku, &kv);
+    over = 1 / most(ku * ku + kv * kv, 1);
+    memset(seen, 0, sizeof(seen));
+    memset(done, 0, sizeof(done));
+    for (int cy = 0; cy < MAP_H; cy++)
+        for (int cx = 0; cx < MAP_W; cx++) {
+            const int x0 = cx * cw / MAP_W, x1 = (cx + 1) * cw / MAP_W;
+            const int y0 = cy * ch / MAP_H, y1 = (cy + 1) * ch / MAP_H;
+            const int stepx = FFMAX(1, (x1 - x0) / 14), stepy = FFMAX(1, (y1 - y0) / 14);
+            int bins[MAP_BINS] = {0}, asked = 0, green = 0, count = 0, at, left;
+            float sy = 0, su = 0, sv = 0, high, y, u, v;
+
+            for (int py = y0; py < y1; py += stepy)
+                for (int px = x0; px < x1; px += stepx) {
+                    float share;
+                    key_sample(j, px, py, &y, &u, &v);
+                    share = (u * ku + v * kv - fabsf(u * kv - v * ku)) * over;
+                    asked++;
+                    if (share > 0.25f) {
+                        bins[FFMIN(MAP_BINS - 1, (int)(share * MAP_BINS / 2))]++;
+                        green++;
+                    }
+                }
+            map->y[cy][cx] = ky;
+            map->u[cy][cx] = ku;
+            map->v[cy][cx] = kv;
+            value[cy][cx] = 1;
+            if (!asked || green * 7 < asked)
+                continue;
+            /* The screen is what goes its way furthest there, but for the
+             * tenth that is noise; the rest is mixed with something. */
+            for (at = MAP_BINS - 1, left = green / 10; at > 0 && left >= bins[at]; at--)
+                left -= bins[at];
+            high = (at + 0.5f) * 2 / MAP_BINS;
+            if (high < 0.45f)
+                continue;
+            for (int py = y0; py < y1; py += stepy)
+                for (int px = x0; px < x1; px += stepx) {
+                    float share;
+                    key_sample(j, px, py, &y, &u, &v);
+                    share = (u * ku + v * kv - fabsf(u * kv - v * ku)) * over;
+                    if (share > high * 0.85f) {
+                        sy += y;
+                        su += u;
+                        sv += v;
+                        count++;
+                    }
+                }
+            if (count * 7 < asked)
+                continue;
+            map->y[cy][cx] = sy / count;
+            map->u[cy][cx] = su / count;
+            map->v[cy][cx] = sv / count;
+            value[cy][cx] = (su * ku + sv * kv) / count * over;
+            seen[cy][cx] = 1;
+            if (value[cy][cx] > best) {
+                best = value[cy][cx];
+                seed = cy * MAP_W + cx;
+            }
+        }
+    if (seed < 0)
+        return;                     /* no screen in this frame: the colour picked, all over */
+    /* From the brightest cell on, neighbour by neighbour, the ones most like
+     * the screen first: one where it is hidden, or much duller than beside
+     * it (something greenish worn, not the screen), takes its neighbour's. */
+    /* (`rank` and `from`: of a cell beside one that is done, how near the
+     * front it stands, and which of those beside it.) */
+    for (int i = 0; i < MAP_W * MAP_H; i++)
+        rank[i] = -1;
+    for (int at = seed; at >= 0;) {
+        static const int way[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        const int x = at % MAP_W, y = at / MAP_W, hidden = at != seed && rank[at] < 1;
+
+        if (hidden) {
+            const int fx = from[at] % MAP_W, fy = from[at] / MAP_W;
+            map->y[y][x] = map->y[fy][fx];
+            map->u[y][x] = map->u[fy][fx];
+            map->v[y][x] = map->v[fy][fx];
+            value[y][x] = value[fy][fx];
+        }
+        done[y][x] = 1;
+        for (int i = 0; i < 4; i++) {
+            int nx = x + way[i][0], ny = y + way[i][1], next = ny * MAP_W + nx;
+            float here;
+            if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H || done[ny][nx])
+                continue;
+            here = seen[ny][nx] && value[ny][nx] >= 0.72f * value[y][x] ? 1 + value[ny][nx] : 0.1f * value[y][x];
+            if (here > rank[next]) {
+                rank[next] = here;
+                from[next] = at;
+            }
+        }
+        at = -1;
+        for (int i = 0; i < MAP_W * MAP_H; i++)
+            if (rank[i] >= 0 && !done[i / MAP_W][i % MAP_W] && (at < 0 || rank[i] > rank[at]))
+                at = i;
+    }
+    /* Its cells run into one another. */
+    for (int pass = 0; pass < 2; pass++) {
+        float (*planes[3])[MAP_W] = {map->y, map->u, map->v};
+        for (int c = 0; c < 3; c++) {
+            float was[MAP_H][MAP_W];
+            memcpy(was, planes[c], sizeof(was));
+            for (int y = 0; y < MAP_H; y++)
+                for (int x = 0; x < MAP_W; x++) {
+                    int l = FFMAX(0, x - 1), r = FFMIN(MAP_W - 1, x + 1);
+                    int t = FFMAX(0, y - 1), b = FFMIN(MAP_H - 1, y + 1);
+                    planes[c][y][x] = (was[t][l] + was[t][r] + was[b][l] + was[b][r]
+                        + 2 * (was[t][x] + was[b][x] + was[y][l] + was[y][r]) + 4 * was[y][x]) / 16;
+                }
+        }
+    }
+}
+
+/* A row of the map as wide as the picture, between its cells' middles. */
+static void map_row(float (*plane)[MAP_W], int y, int w, int h, float *out)
+{
+    float down = most(0, least(MAP_H - 1, (y + 0.5f) * MAP_H / h - 0.5f));
+    int t = FFMIN(MAP_H - 2, (int)down);
+    float part = down - t, cells[MAP_W];
+
+    for (int c = 0; c < MAP_W; c++)
+        cells[c] = plane[t][c] + (plane[t + 1][c] - plane[t][c]) * part;
+    for (int c = -1; c < MAP_W; c++) {
+        /* From the middle of cell c to the middle of the next. */
+        int from = c < 0 ? 0 : (int)(((int64_t)(2 * c + 1) * w) / (2 * MAP_W));
+        int to = c == MAP_W - 1 ? w : (int)(((int64_t)(2 * c + 3) * w) / (2 * MAP_W));
+        float a = cells[FFMAX(c, 0)], b = cells[FFMIN(c + 1, MAP_W - 1)], step = (b - a) / FFMAX(1, to - from);
+        for (int x = from; x < to; x++)
+            out[x] = a + step * (x - from);
+    }
+}
+
+/* Loops of their own, their rows told apart (`restrict`), so the compiler
+ * takes several pixels at a time: three times as fast. */
+
+/* A row's colour, two pixels for each of `cw` samples: the first stands
+ * where the sample does, the second between it and the next. Of the
+ * samples around them, in this row of samples and (as much as `far`) in the
+ * one beside it, those as bright as the pixel (`bright`) count for more.
+ * `n`: brightness, Cb and Cr of the one row, then of the other, each `step`
+ * after the last. */
+static void guide_row(int cw, int step, float by, float far, const float *restrict bright, const float *restrict n,
+                      float *restrict u, float *restrict v)
+{
+    const float *l0 = n, *a0 = l0 + step, *b0 = a0 + step, *l1 = b0 + step, *a1 = l1 + step, *b1 = a1 + step;
+    const float near = 1 - far, zero = 128 * by;
+
+    for (int x = 0; x < cw; x++) {
+        float d0 = l0[x] - bright[2 * x], d1 = l1[x] - bright[2 * x];
+        float w0 = near / (20 + d0 * d0), w1 = far / (20 + d1 * d1), all = by / (w0 + w1);
+        float e0 = l0[x] - bright[2 * x + 1], e1 = l0[x + 1] - bright[2 * x + 1];
+        float e2 = l1[x] - bright[2 * x + 1], e3 = l1[x + 1] - bright[2 * x + 1];
+        float v0 = near / (20 + e0 * e0), v1 = near / (20 + e1 * e1);
+        float v2 = far / (20 + e2 * e2), v3 = far / (20 + e3 * e3), sum = by / (v0 + v1 + v2 + v3);
+
+        u[2 * x] = (w0 * a0[x] + w1 * a1[x]) * all - zero;
+        v[2 * x] = (w0 * b0[x] + w1 * b1[x]) * all - zero;
+        u[2 * x + 1] = (v0 * a0[x] + v1 * a0[x + 1] + v2 * a1[x] + v3 * a1[x + 1]) * sum - zero;
+        v[2 * x + 1] = (v0 * b0[x] + v1 * b0[x + 1] + v2 * b1[x] + v3 * b1[x + 1]) * sum - zero;
+    }
+}
+
+/* A row of samples for it, and the brightness where they stand (`w` wide). */
+static void sample_row(int cw, int w, const uint8_t *restrict y, const uint8_t *restrict u,
+                       const uint8_t *restrict v, float *restrict l, float *restrict a, float *restrict b)
+{
+    for (int x = 0; x < w / 2; x++)
+        l[x] = y[2 * x];
+    if (w & 1)
+        l[cw - 1] = y[w - 1];
+    for (int x = 0; x < cw; x++)
+        a[x] = u[x];
+    for (int x = 0; x < cw; x++)
+        b[x] = v[x];
+    l[cw] = l[cw - 1];
+    a[cw] = a[cw - 1];
+    b[cw] = b[cw - 1];
+}
+
+/* How soon a pixel that holds some of the screen is taken for a mix of it
+ * and something else (take_row): at an eighth of the screen's colour, all.
+ * More, and greenish clothes go; less, and skin blurred over a green
+ * screen keeps a green rim. */
+#define MIX 8.0f
+
+/* What the rows below are worked out with. */
+typedef struct KeyNumbers {
+    float low, over, spill, red_v, green_u, green_v, blue_u;
+} KeyNumbers;
+
+/* A row keyed: `y`, `u`, `v` its colour, `ky`, `ku`, `kv` the screen's,
+ * `a` how much of it there is (0 to 1); red, green and blue out, and how
+ * much of it is kept, in `y`'s place. */
+static void take_row(int w, const KeyNumbers *numbers, float *restrict y, const float *restrict u,
+                     const float *restrict v, const float *restrict ky, const float *restrict ku,
+                     const float *restrict kv, const float *restrict a, float *restrict r, float *restrict g,
+                     float *restrict b)
+{
+    const float low = numbers->low, over = numbers->over, spill = numbers->spill;
+    const float red_v = numbers->red_v, green_u = numbers->green_u, green_v = numbers->green_v;
+    const float blue_u = numbers->blue_u;
+
+    for (int x = 0; x < w; x++) {
+        float su = ku[x], sv = kv[x], one = 1 / (su * su + sv * sv + 1e-3f);
+        float along = (u[x] * su + v[x] * sv) * one, beside = fabsf(u[x] * sv - v[x] * su) * one;
+        /* A colour beside the screen's (a yellow one, for a green) is one of
+         * its own, not the screen's; but in a pixel known to be a mix, it is
+         * what is in front, skin say, that takes it aside, and the less it
+         * is let count the nearer the share is to the true one. */
+        float mixed = least(1, most(0, along - beside) * MIX);
+        float gone = least(1, most(0, (along - beside * (1 - mixed) - low) * over));
+        float light = y[x] - gone * ky[x], pu = u[x] - gone * su, pv = v[x] - gone * sv;
+        /* What still goes the screen's way is its light on what is kept. */
+        float extra = most(0, (pu * su + pv * sv) * one - fabsf(pu * sv - pv * su) * one * (1 - mixed)) * spill;
+        float kept = 255 * (1 - gone);
+
+        pu -= extra * su;
+        pv -= extra * sv;
+        r[x] = least(kept, most(0, light + red_v * pv)) * a[x];
+        g[x] = least(kept, most(0, light - green_u * pu - green_v * pv)) * a[x];
+        b[x] = least(kept, most(0, light + blue_u * pu)) * a[x];
+        y[x] = kept * a[x];
+    }
+}
+
+/* The colour of a row's pixels, from colour planes smaller than it. */
+static void colors_row(const KeyJob *j, int y, const float *bright, float *room, float *u, float *v)
+{
+    const int w = j->w, cw = AV_CEIL_RSHIFT(w, j->sx), ch = AV_CEIL_RSHIFT(j->h, j->sy);
+    /* The colour's row this is in, and the one it is nearer to of the two beside. */
+    const int row = y >> j->sy, other = j->sy ? FFMAX(0, FFMIN(ch - 1, (y & 1) ? row + 1 : row - 1)) : row;
+    const float far = j->sy ? 0.25f : 0;
+    const uint8_t *u0 = j->u + (size_t)row * j->us, *u1 = j->u + (size_t)other * j->us;
+    const uint8_t *v0 = j->v + (size_t)row * j->vs, *v1 = j->v + (size_t)other * j->vs;
+    const uint8_t *y0 = j->y + (size_t)(row << j->sy) * j->ys, *y1 = j->y + (size_t)(other << j->sy) * j->ys;
+    const int step = cw + 1;
+
+    if (!j->sx) {
+        for (int x = 0; x < w; x++) {
+            u[x] = (u0[x] - 128) * j->c_by;
+            v[x] = (v0[x] - 128) * j->c_by;
+        }
+        return;
+    }
+    sample_row(cw, w, y0, u0, v0, room, room + step, room + 2 * (size_t)step);
+    sample_row(cw, w, y1, u1, v1, room + 3 * (size_t)step, room + 4 * (size_t)step, room + 5 * (size_t)step);
+    guide_row(cw, step, j->c_by, far, bright, room, u, v);
+}
+
+static void *key_rows(void *arg)
+{
+    KeyJob *j = arg;
+    const int w = j->w;
+    const float red_v = 2 * (1 - j->kr), blue_u = 2 * (1 - j->kb), kg = 1 - j->kr - j->kb;
+    const KeyNumbers numbers = {j->key->low, 1 / most(j->key->high - j->key->low, 0.02f), j->key->spill, red_v,
+                                2 * j->kb * (1 - j->kb) / kg, 2 * j->kr * (1 - j->kr) / kg, blue_u};
+    /* Rows as wide as the picture and one more, for one an odd number wide. */
+    const int step = w + 1;
+    float *room = malloc(sizeof(float) * ((size_t)step * 14 + 16));
+    float *restrict py = room, *restrict pu, *restrict pv, *restrict ky, *restrict ku, *restrict kv, *restrict pa;
+    float *restrict r, *restrict g, *restrict b;
+
+    if (!room) {
+        j->failed = 1;
+        return NULL;
+    }
+    pu = py + step; pv = pu + step; ky = pv + step; ku = ky + step; kv = ku + step; pa = kv + step;
+    r = pa + step; g = r + step; b = g + step;
+    for (int x = 0; x < w; x++)
+        pa[x] = 1;
+    for (int y = j->from; y < j->to; y++) {
+        uint8_t *restrict out = j->out + (size_t)y * j->os;
+
+        map_row(((KeyMap *)j->map)->y, y, w, j->h, ky);
+        map_row(((KeyMap *)j->map)->u, y, w, j->h, ku);
+        map_row(((KeyMap *)j->map)->v, y, w, j->h, kv);
+        if (j->bgra) {
+            const uint8_t *in = j->bgra + (size_t)y * j->bs;
+            const float u_by = 1 / blue_u, v_by = 1 / red_v, kr = j->kr, kb = j->kb;
+            for (int x = 0; x < w; x++) {
+                float blue = in[4 * x], green = in[4 * x + 1], red = in[4 * x + 2];
+                py[x] = kr * red + kg * green + kb * blue;
+                pu[x] = (blue - py[x]) * u_by;
+                pv[x] = (red - py[x]) * v_by;
+                pa[x] = in[4 * x + 3] * (1 / 255.0f);
+            }
+        } else {
+            const uint8_t *in = j->y + (size_t)y * j->ys;
+            for (int x = 0; x < w; x++)
+                py[x] = in[x];
+            py[w] = in[w - 1];
+            colors_row(j, y, py, b + step, pu, pv);
+            for (int x = 0; x < w; x++)
+                py[x] = (py[x] - j->y_from) * j->y_by;
+        }
+        take_row(w, &numbers, py, pu, pv, ky, ku, kv, pa, r, g, b);
+        if (j->key->matte)
+            for (int x = 0; x < w; x++) {
+                out[4 * x] = out[4 * x + 1] = out[4 * x + 2] = (uint8_t)(int)(py[x] + 0.5f);
+                out[4 * x + 3] = 255;
+            }
+        else
+            for (int x = 0; x < w; x++) {
+                out[4 * x] = (uint8_t)(int)(b[x] + 0.5f);
+                out[4 * x + 1] = (uint8_t)(int)(g[x] + 0.5f);
+                out[4 * x + 2] = (uint8_t)(int)(r[x] + 0.5f);
+                out[4 * x + 3] = (uint8_t)(int)(py[x] + 0.5f);
+            }
+    }
+    free(room);
+    return NULL;
+}
+
+/* `whole` keyed, by as many as `threads` at once. 0, or -1. */
+static int key_picture(KeyJob *whole, int threads)
+{
+    KeyMap map;
+    KeyJob jobs[KEY_BANDS];
+    pthread_t others[KEY_BANDS];
+    int started[KEY_BANDS] = {0}, failed = 0;
+
+    key_map(whole, &map);
+    whole->map = &map;
+    if (threads < 1 || (int64_t)whole->w * whole->h < 200000)
+        threads = 1;
+    threads = FFMIN(FFMIN(threads, KEY_BANDS), whole->h);
+    for (int i = 0; i < threads; i++) {
+        jobs[i] = *whole;
+        jobs[i].from = (int)((int64_t)whole->h * i / threads);
+        jobs[i].to = (int)((int64_t)whole->h * (i + 1) / threads);
+        jobs[i].failed = 0;
+    }
+    for (int i = 1; i < threads; i++)
+        started[i] = pthread_create(&others[i], NULL, key_rows, &jobs[i]) == 0;
+    key_rows(&jobs[0]);
+    for (int i = 1; i < threads; i++) {
+        if (started[i])
+            pthread_join(others[i], NULL);
+        else
+            key_rows(&jobs[i]);
+    }
+    for (int i = 0; i < threads; i++)
+        failed |= jobs[i].failed;
+    return failed ? -1 : 0;
+}
+
+/* A picture keyed where it stands: BGRA, not premultiplied, in; BGRA,
+ * premultiplied, out. 0, or -1 with no memory for it. */
+SV_API int sv_key(uint8_t *pixels, int width, int height, int stride, const SvKey *key, int threads)
+{
+    KeyJob job = {.bgra = pixels, .bs = stride, .w = width, .h = height, .key = key, .out = pixels, .os = stride};
+
+    if (!pixels || !key || width < 1 || height < 1 || stride < width * 4)
+        return -1;
+    matrix_shares(SWS_CS_ITU709, &job.kr, &job.kb);
+    return key_picture(&job, threads);
+}
+
+/* `scaler` set to make one kind of picture of another; `flags` SWS_*,
+ * `matrix` and `full` how the first's colours are read, `kept` whether the
+ * second keeps them so (else it is red, green and blue as shown). */
+static int set_scaler(Scaler *scaler, int threads, int w, int h, int format, int to_w, int to_h, int to_format,
+                      int flags, int matrix, int full, int kept)
+{
+    const int made[10] = {w, h, format, to_w, to_h, to_format, flags, matrix, full, kept};
+    const int *numbers = sws_getCoefficients(matrix);
+
+    if (scaler->sws && !memcmp(made, scaler->made, sizeof(made)))
+        return 0;
+    sws_freeContext(scaler->sws);
+    scaler->sws = sws_alloc_context();
+    if (!scaler->sws)
+        return -1;
+    av_opt_set_int(scaler->sws, "srcw", w, 0);
+    av_opt_set_int(scaler->sws, "srch", h, 0);
+    av_opt_set_int(scaler->sws, "src_format", format, 0);
+    av_opt_set_int(scaler->sws, "dstw", to_w, 0);
+    av_opt_set_int(scaler->sws, "dsth", to_h, 0);
+    av_opt_set_int(scaler->sws, "dst_format", to_format, 0);
+    av_opt_set_int(scaler->sws, "sws_flags", flags, 0);
+    av_opt_set_int(scaler->sws, "threads", threads, 0);
+    if (sws_init_context(scaler->sws, NULL, NULL) < 0) {
+        sws_freeContext(scaler->sws);
+        scaler->sws = NULL;
+        return -1;
+    }
+    if (!is_rgb(format))
+        sws_setColorspaceDetails(scaler->sws, numbers, full, kept ? numbers : sws_getCoefficients(SWS_CS_ITU709),
+                                 kept ? full : 1, 0, 1 << 16, 1 << 16);
+    memcpy(scaler->made, made, sizeof(made));
+    return 0;
+}
+
+/* `*held` a picture of this size and format to write in, kept from one
+ * frame to the next. */
+static int room_for(AVFrame **held, int w, int h, int format)
+{
+    AVFrame *frame = *held;
+
+    if (frame && frame->width == w && frame->height == h && frame->format == format)
+        return 0;
+    av_frame_free(held);
+    frame = av_frame_alloc();
+    if (!frame)
+        return -1;
+    frame->width = w;
+    frame->height = h;
+    frame->format = format;
+    if (av_frame_get_buffer(frame, 0) < 0) {
+        av_frame_free(&frame);
+        return -1;
+    }
+    *held = frame;
+    return 0;
+}
+
+/* `frame` keyed, at its own size, and then made `out`'s size (BGRA). Keyed
+ * first: made smaller first, the edge's colours would be mixed ones. */
+static int convert_keyed(SvDecoder *d, const AVFrame *frame, const SvKey *key, AVFrame *out, int scaler)
+{
+    static const int flags[] = {SWS_BILINEAR, SWS_BILINEAR, SWS_BICUBIC, SWS_AREA};
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
+    const int w = frame->width, h = frame->height, matrix = matrix_of(d, frame), full = full_range(frame);
+    const int same = out->width == w && out->height == h;
+    AVFrame *to = out;
+    KeyJob job = {.w = w, .h = h, .key = key};
+
+    if (!desc)
+        return -1;
+    if (!same) {
+        if (room_for(&d->keyed, w, h, AV_PIX_FMT_BGRA) < 0)
+            return -1;
+        to = d->keyed;
+    }
+    job.out = to->data[0];
+    job.os = to->linesize[0];
+    if (is_rgb(frame->format) || has_alpha(frame->format) || desc->nb_components < 3 || desc->log2_chroma_w > 1
+        || desc->log2_chroma_h > desc->log2_chroma_w) {
+        /* By way of red, green and blue. */
+        if (set_scaler(&d->to_planes, d->sws_threads, w, h, frame->format, w, h, AV_PIX_FMT_BGRA,
+                       SWS_BICUBIC | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, matrix, full, 0) < 0
+            || sws_scale_frame(d->to_planes.sws, to, frame) < 0)
+            return -1;
+        matrix_shares(SWS_CS_ITU709, &job.kr, &job.kb);
+        job.bgra = to->data[0];
+        job.bs = to->linesize[0];
+    } else {
+        const AVFrame *planes = frame;
+        const int plain = desc->log2_chroma_h ? AV_PIX_FMT_YUV420P : desc->log2_chroma_w ? AV_PIX_FMT_YUV422P
+            : AV_PIX_FMT_YUV444P;
+        const int direct = frame->format == plain || frame->format == AV_PIX_FMT_YUVJ420P
+            || frame->format == AV_PIX_FMT_YUVJ422P || frame->format == AV_PIX_FMT_YUVJ444P;
+
+        if (!direct) {
+            if (room_for(&d->planes, w, h, plain) < 0
+                || set_scaler(&d->to_planes, d->sws_threads, w, h, frame->format, w, h, plain,
+                              SWS_BICUBIC | SWS_ACCURATE_RND, matrix, full, 1) < 0
+                || sws_scale_frame(d->to_planes.sws, d->planes, frame) < 0)
+                return -1;
+            planes = d->planes;
+        }
+        matrix_shares(matrix, &job.kr, &job.kb);
+        job.y = planes->data[0];
+        job.u = planes->data[1];
+        job.v = planes->data[2];
+        job.ys = planes->linesize[0];
+        job.us = planes->linesize[1];
+        job.vs = planes->linesize[2];
+        job.sx = desc->log2_chroma_w;
+        job.sy = desc->log2_chroma_h;
+        job.y_from = full ? 0 : 16;
+        job.y_by = full ? 1 : 255 / 219.0f;
+        job.c_by = full ? 1 : 255 / 224.0f;
+    }
+    if (key_picture(&job, d->sws_threads) < 0)
+        return -1;
+    if (same)
+        return 0;
+    if (set_scaler(&d->to_size, d->sws_threads, w, h, AV_PIX_FMT_BGRA, out->width, out->height, AV_PIX_FMT_BGRA,
+                   flags[scaler < 0 || scaler > 3 ? 1 : scaler] | SWS_FULL_CHR_H_INT | SWS_FULL_CHR_H_INP
+                       | SWS_ACCURATE_RND, SWS_CS_ITU709, 1, 0) < 0
+        || sws_scale_frame(d->to_size.sws, out, to) < 0)
+        return -1;
+    /* Premultiplied still: no colour past how much of it there is. */
+    for (int y = 0; y < out->height; y++) {
+        uint8_t *p = out->data[0] + (size_t)y * out->linesize[0];
+        for (int x = 0; x < out->width; x++, p += 4)
+            for (int c = 0; c < 3; c++)
+                p[c] = p[c] < p[3] ? p[c] : p[3];
+    }
+    return 0;
+}
+
+/* `frame` as it is handed out: w by h, BGRA, keyed by `key` (NULL: not). */
+static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int scaler, const SvKey *key)
 {
     /* Scaled as the file has it, then turned: `w` and `h` are the turned
      * picture's. */
     const int sw = d->transposed ? h : w, sh = d->transposed ? w : h;
-    int key[8] = {frame->width, frame->height, frame->format, matrix_of(d, frame), full_range(frame), sw, sh, scaler};
+    int made[8] = {frame->width, frame->height, frame->format, matrix_of(d, frame), full_range(frame), sw, sh, scaler};
     /* One pool for both: the larger of the two. */
     int size = FFMAX(FFALIGN(w * 4, 64) * h, FFALIGN(sw * 4, 64) * sh) + 64;
     AVFrame *out, *turned;
 
-    if (!d->sws || memcmp(key, d->sws_key, sizeof(key))) {
+    if (!key && (!d->sws || memcmp(made, d->sws_key, sizeof(made)))) {
         static const int flags[] = {SWS_FAST_BILINEAR, SWS_BILINEAR, SWS_BICUBIC, SWS_AREA};
         sws_freeContext(d->sws);
         d->sws = sws_alloc_context();
@@ -427,9 +1049,9 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
             return NULL;
         }
         if (!is_rgb(frame->format))
-            sws_setColorspaceDetails(d->sws, sws_getCoefficients(key[3]), key[4],
+            sws_setColorspaceDetails(d->sws, sws_getCoefficients(made[3]), made[4],
                                      sws_getCoefficients(SWS_CS_ITU709), 1, 0, 1 << 16, 1 << 16);
-        memcpy(d->sws_key, key, sizeof(key));
+        memcpy(d->sws_key, made, sizeof(made));
     }
     if (!d->pool || d->pool_size != size) {
         av_buffer_pool_uninit(&d->pool);
@@ -439,10 +1061,15 @@ static AVFrame *convert(SvDecoder *d, const AVFrame *frame, int w, int h, int sc
     out = blank(d, sw, sh);
     if (!out)
         return NULL;
-    if (sws_scale_frame(d->sws, out, frame) < 0)
-        goto fail;
-    if (has_alpha(frame->format))
-        premultiply(out);
+    if (key) {
+        if (convert_keyed(d, frame, key, out, scaler) < 0)
+            goto fail;
+    } else {
+        if (sws_scale_frame(d->sws, out, frame) < 0)
+            goto fail;
+        if (has_alpha(frame->format))
+            premultiply(out);
+    }
     if (!d->turned)
         return out;
     turned = blank(d, w, h);
@@ -731,30 +1358,83 @@ static int decide(SvDecoder *d)
     return DO_NOTHING;
 }
 
+/* `frame` kept as decoded, for another key to be tried on it: one of a key
+ * now on, no larger than LARGEST_RAW (a decoder holds a score of them). */
+enum { LARGEST_RAW = 2560 * 1440 };
+
+static AVFrame *kept_raw(const AVFrame *frame, int key_on)
+{
+    return key_on && (int64_t)frame->width * frame->height <= LARGEST_RAW ? av_frame_clone(frame) : NULL;
+}
+
 /* The frames held back while skipping, and `last` (or none, at the file's
  * end), converted and kept. Called with the lock held; converts without it. */
 static void finish_skip(SvDecoder *d, AVFrame *last, int64_t last_pts)
 {
     int n = d->ring_count, w = d->out_w, h = d->out_h, scaler = d->scaler;
-    AVFrame *images[66];
+    int key_on = d->key_on, key_number = d->key_number;
+    SvKey key = d->key;
+    AVFrame *images[66], *raws[66];
     int64_t times[66];
 
     pthread_mutex_unlock(&d->lock);
     for (int i = 0; i < n; i++) {
         times[i] = frame_time(d, d->ring[i]);
-        images[i] = convert(d, d->ring[i], w, h, scaler);
+        images[i] = convert(d, d->ring[i], w, h, scaler, key_on ? &key : NULL);
+        raws[i] = kept_raw(d->ring[i], key_on);
     }
     if (last) {
         times[n] = last_pts;
-        images[n] = convert(d, last, w, h, scaler);
+        images[n] = convert(d, last, w, h, scaler, key_on ? &key : NULL);
+        raws[n] = kept_raw(last, key_on);
     }
     pthread_mutex_lock(&d->lock);
     for (int i = 0; i < n + (last ? 1 : 0); i++) {
-        push_slot(d, times[i], images[i]);
+        push_slot(d, times[i], images[i], raws[i], key_number);
         d->stats[2]++;
     }
     clear_ring(d);
     d->skipping = 0;
+}
+
+/* The key was changed: one of the frames kept is made again with it, the
+ * one asked for first, then those after it, then those before. Called with
+ * the lock held; converts without it. (Only the decoding thread, this one,
+ * puts slots in or takes them out.) */
+static void rekey(SvDecoder *d)
+{
+    int first = FFMAX(0, find_slot(d, clamp_time(d, d->wanted))), at = -1;
+    int w = d->out_w, h = d->out_h, scaler = d->scaler, key_on = d->key_on, number = d->key_number;
+    SvKey key = d->key;
+    AVFrame *image;
+
+    for (int i = 0; i < d->count && at < 0; i++) {
+        int slot = (first + i) % d->count;
+        if (d->slots[slot].key != number)
+            at = slot;
+    }
+    if (at < 0) {
+        d->rekey = 0;
+        return;
+    }
+    if (!d->slots[at].raw) {
+        /* Not kept as it was decoded: decoded again. */
+        d->rekey = 0;
+        d->resized = d->ask = 1;
+        return;
+    }
+    pthread_mutex_unlock(&d->lock);
+    image = convert(d, d->slots[at].raw, w, h, scaler, key_on ? &key : NULL);
+    pthread_mutex_lock(&d->lock);
+    d->stats[2]++;
+    if (!image) {
+        d->failed = 1;
+    } else {
+        av_frame_free(&d->slots[at].image);
+        d->slots[at].image = image;
+        d->slots[at].key = number;
+    }
+    pthread_cond_broadcast(&d->came);
 }
 
 static void *run(void *arg)
@@ -778,6 +1458,10 @@ static void *run(void *arg)
                 do_seek(d, goal, goal);
                 pthread_mutex_lock(&d->lock);
             }
+            continue;
+        }
+        if (d->rekey && !d->failed && !d->resized) {
+            rekey(d);
             continue;
         }
         if (!d->started || d->failed || d->eof || (!d->skipping && ahead_count(d) >= d->ahead)) {
@@ -853,12 +1537,14 @@ static void *run(void *arg)
                 av_frame_move_ref(d->ring[d->ring_count++], frame);
             }
         } else {
-            int w = d->out_w, h = d->out_h, scaler = d->scaler;
-            AVFrame *image;
+            int w = d->out_w, h = d->out_h, scaler = d->scaler, key_on = d->key_on, number = d->key_number;
+            SvKey key = d->key;
+            AVFrame *image, *raw;
             pthread_mutex_unlock(&d->lock);
-            image = convert(d, frame, w, h, scaler);
+            image = convert(d, frame, w, h, scaler, key_on ? &key : NULL);
+            raw = kept_raw(frame, key_on);
             pthread_mutex_lock(&d->lock);
-            push_slot(d, pts, image);
+            push_slot(d, pts, image, raw, number);
             d->stats[2]++;
             pthread_cond_broadcast(&d->came);
         }
@@ -929,6 +1615,10 @@ SV_API void sv_close(SvDecoder *d)
     free(d->slots);
     free(d->ring);
     sws_freeContext(d->sws);
+    sws_freeContext(d->to_planes.sws);
+    sws_freeContext(d->to_size.sws);
+    av_frame_free(&d->planes);
+    av_frame_free(&d->keyed);
     av_buffer_pool_uninit(&d->pool);
     av_packet_free(&d->packet);
 #ifdef SV_DAV1D
@@ -1093,6 +1783,31 @@ SV_API int sv_set_output(SvDecoder *d, int width, int height, int scaler, int ah
     return 0;
 }
 
+/* Frames come keyed by `key` from now on (NULL: as they are). Those kept
+ * are made again from what they were decoded to, the one shown first, so a
+ * control being dragged shows at once. */
+SV_API int sv_set_key(SvDecoder *d, const SvKey *key)
+{
+    pthread_mutex_lock(&d->lock);
+    if ((key != NULL) != d->key_on || (key && memcmp(key, &d->key, sizeof(*key)))) {
+        d->key_on = key != NULL;
+        if (key)
+            d->key = *key;
+        d->key_number++;
+        d->rekey = 1;
+        pthread_cond_broadcast(&d->wake);
+    }
+    pthread_mutex_unlock(&d->lock);
+    return 0;
+}
+
+/* Slot i as frames are asked for now: their size, and their key. */
+static int current(const SvDecoder *d, int i)
+{
+    return i >= 0 && d->slots[i].image->width == d->out_w && d->slots[i].image->height == d->out_h
+        && d->slots[i].key == d->key_number;
+}
+
 SV_API int sv_frame_at(SvDecoder *d, int64_t time_us, uint8_t *out, int stride, int wait_ms, int64_t *pts_us)
 {
     struct timespec until;
@@ -1108,7 +1823,7 @@ SV_API int sv_frame_at(SvDecoder *d, int64_t time_us, uint8_t *out, int stride, 
     pthread_mutex_lock(&d->lock);
     for (;;) {
         int i = d->resized ? -1 : find_slot(d, clamp_time(d, time_us));
-        if (i >= 0 && d->slots[i].image->width == d->out_w && d->slots[i].image->height == d->out_h) {
+        if (current(d, i)) {
             const AVFrame *image = d->slots[i].image;
             if (out)
                 for (int y = 0; y < image->height; y++)
@@ -1143,7 +1858,7 @@ SV_API int sv_has(SvDecoder *d, int64_t time_us)
 
     pthread_mutex_lock(&d->lock);
     i = d->resized ? -1 : find_slot(d, clamp_time(d, time_us));
-    has = i >= 0 && d->slots[i].image->width == d->out_w && d->slots[i].image->height == d->out_h;
+    has = current(d, i);
     pthread_mutex_unlock(&d->lock);
     return has;
 }

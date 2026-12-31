@@ -5,7 +5,8 @@ CollapsibleSection), with its on/off switch, its moves up and down and its
 removal on its header, as the audio effects have them; under them the
 button that adds one. Run first to last, top to bottom. Image asks for its
 picture as it is added (interface.video_layer_image), Video for its file
-(interface.video_layer_video).
+(interface.video_layer_video), and Remove green screen for one too on a
+layer with no Video for it to work on (interface.video_layer_key).
 
 Every change is one undo step and says `changed`.
 """
@@ -17,7 +18,8 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from subtitld.interface.translation import _
-from subtitld.modules import history, session, video_layer_builtin, video_layer_chain, video_layer_effects
+from subtitld.modules import history, session, video_layer_builtin, video_layer_chain, video_layer_effects, \
+    video_layer_key
 
 
 def _section():
@@ -40,15 +42,18 @@ def _icon_button(icon, tooltip):
 
 
 def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id='', on_own_size=None,
-                    on_fit_length=None, on_keys=None):
+                    on_fit_length=None, on_keys=None, video=None, into=None):
     """The settings of `effect` for its section: Fill's, Shapes' or Image's
     own editor, or a control for each field an add-on declares.
     `on_set(settings)` with the whole settings after each change;
     `on_preview(settings or None)` while one is tried before it is kept
     (None: it ended with nothing kept); `on_own_size(settings)` when Image's
     or Video's layer is to take its picture's own size, `on_fit_length(
-    settings)` when Video's is to be as long as its file; `on_keys()` after
-    a change to the layer's keys alone (a shape's colour or softness keyed)."""
+    settings)` when Video's is to be as long as its file; `video()`, the
+    settings of the Video Remove green screen works on, or None, and
+    `into()`, how far the playhead is into the layer, in seconds; `on_keys()`
+    after a change to the layer's keys alone (a shape's colour or softness
+    keyed)."""
     if effect is not None and effect.id == video_layer_builtin.FILL:
         from subtitld.interface.video_layer_fill import FillEditor
         editor = FillEditor(settings)
@@ -82,6 +87,14 @@ def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''
             editor.own_size_asked.connect(on_own_size)
         if on_fit_length is not None:
             editor.fit_length_asked.connect(on_fit_length)
+        return editor
+    if effect is not None and effect.id == video_layer_builtin.KEY:
+        from subtitld.interface.video_layer_key import KeyEditor
+        editor = KeyEditor(settings, video=video, into=into)
+        editor.changed.connect(on_set)
+        if on_preview is not None:
+            editor.previewing.connect(on_preview)
+            editor.preview_ended.connect(lambda: on_preview(None))
         return editor
     widget = QWidget()
     layout = QVBoxLayout(widget)
@@ -221,13 +234,26 @@ class EffectPile(QWidget):
                                             lambda settings, uid=entry['uid']: self._preview(uid, settings),
                                             uid=entry['uid'], cue_id=(self.layer() or {}).get('id', ''),
                                             on_own_size=self._own_size, on_fit_length=self._fit_length,
-                                            on_keys=self._keys_changed))
+                                            on_keys=self._keys_changed,
+                                            video=lambda uid=entry['uid']: self._video_of(uid), into=self._into))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
         section.header.clicked.connect(lambda uid=entry['uid'], s=section: self._opened(uid, s.is_expanded()))
         if entry.get('enabled', True) is False:
             section.body.setEnabled(False)
         return section
+
+    def _video_of(self, uid):
+        """The settings of the Video that Remove green screen `uid` works on, or None."""
+        found = video_layer_key.targets(video_layer_chain.effects_of(self.layer())).get(str(uid))
+        return (found.get('settings') or {}) if found is not None else None
+
+    def _into(self):
+        """How far the playhead is into the layer, in seconds; None outside it."""
+        cue, now = self.layer(), float(getattr(session.SUBTITLE, 'position', 0) or 0)
+        if not isinstance(cue, dict) or not float(cue.get('start') or 0) <= now < float(cue.get('end') or 0):
+            return None
+        return now - float(cue.get('start') or 0)
 
     def _opened(self, uid, on):
         (self.open.add if on else self.open.discard)(uid)
@@ -240,7 +266,9 @@ class EffectPile(QWidget):
         for effect in video_layer_effects.available():
             if effect.makes_mask and not mask:
                 continue
-            self.add_menu.addAction(effect.name, lambda effect_id=effect.id: self.add(effect_id))
+            action = self.add_menu.addAction(effect.name, lambda effect_id=effect.id: self.add(effect_id))
+            if effect.id == video_layer_builtin.KEY and not video_layer_key.available():
+                action.setEnabled(False)
 
     # ------------------------------------------------------------ changing
     def _edit(self, change, rebuild=True, region=False, label='', length=None):
@@ -270,11 +298,16 @@ class EffectPile(QWidget):
             self.built_for = self._signature(cue)
         self.changed.emit()
 
-    def add(self, effect_id, settings=None):
-        """Put `effect_id` on top of the pile, its section open. Image asks
+    def add(self, effect_id, settings=None, then=None):
+        """Put `effect_id` on top of the pile, its section open (and the
+        entry `then` on it, in the same undo step). Image asks
         for its picture first (`settings`, when not given) and is not added
         without one; on a layer with no other effect, the layer takes the
-        picture's own size."""
+        picture's own size. Remove green screen on a layer with no Video for
+        it asks for one the same way, and puts both."""
+        if effect_id == video_layer_builtin.KEY:
+            self._add_key(settings)
+            return
         effect = video_layer_effects.get(effect_id)
         region, label, length = False, '', None
         if effect_id in (video_layer_builtin.IMAGE, video_layer_builtin.VIDEO):
@@ -307,7 +340,37 @@ class EffectPile(QWidget):
             settings = video_layer_effects.options(effect, {})
         entry = video_layer_chain.new_entry(effect_id, settings)
         self.open.add(entry['uid'])
-        self._edit(lambda entries: entries.append(entry), region=region, label=label, length=length)
+        more = [then] if then is not None else []
+        self._edit(lambda entries: entries.extend([entry] + more), region=region, label=label, length=length)
+
+    def _add_key(self, settings=None):
+        """Remove green screen on top of the pile, set to the colour of the
+        screen in its Video's file; with the Video, asked for, when the
+        layer has none for it: one undo step."""
+        entry = video_layer_chain.new_entry(video_layer_builtin.KEY)
+        here = video_layer_chain.effects_of(self.layer())
+        video = video_layer_key.targets(here + [entry])[entry['uid']]
+        asked = None
+        if video is None:
+            from subtitld.interface.video_layer_video import ask_video
+            asked = ask_video(self)
+            if not asked:
+                return
+        from subtitld.interface.video_layer_key import KeyEditor, found_in
+        file = asked or video.get('settings') or {}
+        color = None if settings else found_in(file, self._into() if asked is None else 0.0)
+        entry['settings'] = video_layer_key.clean(settings or ({'color': color} if color else {}))
+        self.open.add(entry['uid'])
+        if asked:
+            self.add(video_layer_builtin.VIDEO, asked, then=entry)
+        else:
+            self._edit(lambda entries: entries.append(entry))
+        if settings or color:
+            return
+        section = next((section for section in self.sections if section.property('uid') == entry['uid']), None)
+        editor = section.findChild(KeyEditor) if section is not None else None
+        if editor is not None:
+            editor.say_not_found()
 
     def _fit_length(self, settings):
         """The layer as long as Video `settings`' file, from where it starts, one undo step."""
