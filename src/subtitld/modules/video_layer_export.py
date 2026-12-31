@@ -95,16 +95,37 @@ def has_layers(segments):
     return any(video_layer_chain.has_effects(cue) for cue in cue_kinds.picture_layers(segments or []))
 
 
-def layer_track(layers, size, fps, duration, folder, offset=0.0):
+def picture_area(size, video_size):
+    """Where a video `video_size` lies on a frame `size` of another shape:
+    (x, y, width, height), whole and in the middle. None when it fills the
+    frame, or its size is not known."""
+    if not size or not video_size or not all(video_size):
+        return None
+    width, height = size
+    scale = min(width / video_size[0], height / video_size[1])
+    across, down = video_size[0] * scale, video_size[1] * scale
+    if width - across < 2 and height - down < 2:          # a size rounded to whole pixels
+        return None
+    return ((width - across) / 2, (height - down) / 2, across, down)
+
+
+def layer_track(layers, size, fps, duration, folder, offset=0.0, area=None, early=None,
+                progress=lambda value: None):
     """Write in `folder` the clear picture track of `layers` (ready_layers())
     on frames `size` (width, height) of a video `duration` seconds long that
     starts `offset` seconds into the media, and its concat list: its path,
-    or None when no layer changes any of its frames."""
+    or None when no layer changes any of its frames. `fps` is the rate the
+    layers were made at; `area` (x, y, width, height) where the video's
+    picture lies on a frame of another shape (picture_area()). Each frame
+    is held from `early` seconds before its time (half a frame, else), so
+    that a time a rounding away from it still finds it. `progress` is told
+    how far it is, 0 to 1."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QImage, QPainter
     width, height = int(size[0]), int(size[1])
+    left, top, across, down = area or (0, 0, width, height)
     rate = float(fps)
-    half = 0.5 / rate
+    early = 0.5 / rate if early is None else early
     duration, offset = float(duration), float(offset)
     first_frame = max(0, int(round(offset * rate)) - 1)
     last_frame = int(round((offset + duration) * rate)) + 1
@@ -117,9 +138,10 @@ def layer_track(layers, size, fps, duration, folder, offset=0.0):
     blank_path = os.path.join(folder, 'layers_blank.png')
     blank.save(blank_path, 'PNG')
     entries = []          # (path, start, end) in the clip's time
-    for frame in frames:
-        begin = max(0.0, frame / rate - offset - half)
-        end = min(duration, frame / rate - offset + half)
+    for number, frame in enumerate(frames):
+        progress(number / len(frames))
+        begin = max(0.0, frame / rate - offset - early)
+        end = min(duration, (frame + 1) / rate - offset - early)
         if end <= begin:
             continue
         image = QImage(width, height, QImage.Format_ARGB32)
@@ -146,8 +168,8 @@ def layer_track(layers, size, fps, duration, folder, offset=0.0):
                 picture = layer['matte'].apply(picture, x, y, frame, layer['width'], layer['height'])
                 if picture is None:
                     continue
-            sx, sy = width / layer['width'], height / layer['height']
-            painter.drawImage(QRectF(x * sx, y * sy, w * sx, h * sy), picture)
+            sx, sy = across / layer['width'], down / layer['height']
+            painter.drawImage(QRectF(left + x * sx, top + y * sy, w * sx, h * sy), picture)
             drawn = True
         painter.end()
         if not drawn:
@@ -202,6 +224,18 @@ def to_video_colors(colors):
             f"format=yuva444p")
 
 
+def clear_to_colors(colors, pix_fmt):
+    """The filter that turns a clear picture (RGBA) into `pix_fmt`, a YUV
+    one, by the video's matrix and tagged with it, so that laid over the
+    video it is read as the video is."""
+    space = _COLORSPACES.get(colors['matrix'], 'bt709')
+    tags = f'colorspace={space}:range=tv'
+    if colors['matrix'] in _PRIMARIES:
+        tags += f":color_primaries={_PRIMARIES[colors['matrix']]}:color_trc={_PRIMARIES[colors['matrix']]}"
+    return (f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range=tv,"
+            f"format={pix_fmt},setparams={tags}")
+
+
 # How each kind of clip is written: its encoder and what it is made of.
 CLIP_CODECS = {
     'prores': ['-c:v', 'prores_ks', '-profile:v', '4', '-vendor', 'apl0', '-pix_fmt', 'yuva444p10le'],
@@ -229,12 +263,7 @@ def write_clip(layer, size, rate, path, codec='qtrle', colors=None):
         if codec == 'prores':
             colors = colors or {'matrix': 'bt709', 'range': 'tv'}
             # Tagged in the picture: ProRes keeps the tags its frames carry, not those asked of the output.
-            space = _COLORSPACES.get(colors['matrix'], 'bt709')
-            tags = f'colorspace={space}:range=tv'
-            if colors['matrix'] in _PRIMARIES:
-                tags += f":color_primaries={_PRIMARIES[colors['matrix']]}:color_trc={_PRIMARIES[colors['matrix']]}"
-            command += ['-vf', f"format=rgba,scale=out_color_matrix={colors['matrix']}:out_range=tv,"
-                               f"format=yuva444p10le,setparams={tags}"]
+            command += ['-vf', clear_to_colors(colors, 'yuva444p10le')]
         else:
             command += ['-vf', 'format=rgba']
         command += ['-r', _rate_text(rate), '-fps_mode', 'cfr', '-frames:v', str(count)] + CLIP_CODECS[codec]

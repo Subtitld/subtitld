@@ -59,6 +59,8 @@ QUALITIES = ('small', 'balanced', 'best')
 DEFAULT_QUALITY = 'balanced'
 DEFAULT_SIZE = (1920, 1080)
 DEFAULT_FPS = 25.0
+# The part of the work that is drawing the video layers' frames, where there are any.
+DRAWING = 0.4
 
 
 def codec_of(container, codec=None):
@@ -178,7 +180,7 @@ def _quoted(path):
 
 def write_video(output, container, segments, video=None, size=None, fps=None, duration=None, quality=None,
                 style_id=None, codec=None, still=None, layers=None, layer_colors=None, layer_offset=0.0,
-                subtitles=True, sound=None):
+                layer_rate=None, layer_area=None, subtitles=True, sound=None, progress=None):
     """Write `output`: `video` with `segments` burned into its picture, or
     (an alpha container) the subtitles alone on a clear picture `size`
     (width, height) at `fps`, `duration` seconds long; the picture in
@@ -190,7 +192,11 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
     starting `layer_offset` seconds into the media they were made for;
     `subtitles` False leaves the subtitles and titles out (the video and its
     layers alone); `sound`, a sound file, is the video's sound in place of
-    its own. Raises ValueError for a burn-in without a video, or with
+    its own. On a clear picture the layers are laid too, in the same
+    colours, under the subtitles: `layer_rate` is the rate they were made
+    at, the video's, and `layer_area` where the video lies on a picture of
+    another shape (video_layer_export.picture_area()). `progress` is told
+    how far it is, 0 to 1. Raises ValueError for a burn-in without a video, or with
     nothing to burn in, RuntimeError when the subtitles cannot be drawn or
     FFmpeg cannot write."""
     from subtitld.interface import subtitle_pictures
@@ -216,13 +222,37 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
         listed = concat_list(pictures, size, duration, folder)
         overlay = ['-f', 'concat', '-safe', '0', '-i', listed]
         layer_list = None
-        if layers and not holder['alpha'] and not still:
+        drawn = DRAWING if layers and not still else 0.0
+        if not layers and not subtitles and not still:
+            raise ValueError('Nothing to burn into the video')
+        if layers and not still:
             from subtitld.modules import video_layer_export
-            layer_list = video_layer_export.layer_track(layers, size, fps, duration, folder, offset=layer_offset)
-        if not holder['alpha'] and not still and (layer_list or not subtitles):
+            # A clear picture's frames may come at another rate than the video's: each takes the
+            # layers of the frame the video shows at its time.
+            layer_list = video_layer_export.layer_track(
+                layers, size, layer_rate or fps, duration, folder, offset=layer_offset, area=layer_area,
+                early=min(0.25 / fps, 0.5 / (layer_rate or fps)) if holder['alpha'] else None,
+                progress=lambda value: progress(value * DRAWING) if progress else None)
+        if holder['alpha'] and layer_list:
+            # The layers, sampled at the times of a clear picture's frames (the video's rate may be
+            # another), and the subtitles over them.
+            from subtitld.modules import video_layer_export, video_layers
+            graph = [f'color=c=black@0:s={size[0]}x{size[1]}:r={fps:.6f}:d={float(duration):.3f},format=rgba[clear]',
+                     '[0:v]format=rgba[layers]', '[clear][layers]overlay=format=rgb:eof_action=pass[layered]']
+            last = '[layered]'
+            if subtitles:
+                graph += [f'[1:v]fps={fps:.6f},format=rgba[subtitles]',
+                          f'{last}[subtitles]overlay=format=rgb:eof_action=pass[drawn]']
+                last = '[drawn]'
+            pix_fmt = CODECS[codec_of(container, codec)]['alpha_pix_fmt']
+            if pix_fmt.startswith('yuv'):
+                colors = layer_colors or video_layers.colors_from({'height': size[1]})
+                graph.append(f'{last}{video_layer_export.clear_to_colors(colors, pix_fmt)}[out]')
+                last = '[out]'
+            command = ['-f', 'concat', '-safe', '0', '-i', layer_list] + (overlay if subtitles else []) + [
+                '-filter_complex', ';'.join(graph), '-map', last, '-t', f'{float(duration):.3f}']
+        elif not holder['alpha'] and not still and (layer_list or not subtitles):
             # The video layers under the subtitles, or the video and its layers alone.
-            if not layer_list and not subtitles:
-                raise ValueError('Nothing to burn into the video')
             from subtitld.modules import video_layer_export, video_layers
             inputs, graph, last = ['-i', str(video)], [], '[0:v:0]'
             if layer_list:
@@ -237,6 +267,8 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
                 number = 2 if layer_list else 1
                 graph += [f'[{number}:v]format=rgba[subtitles]', f'{last}[subtitles]overlay=eof_action=pass[out]']
                 last = '[out]'
+            if not graph:                                 # no layer changes these frames
+                graph, last = [f'{last}null[out]'], '[out]'
             added, mapped = sound_of(inputs, '0:a?')
             command = inputs + added + ['-filter_complex', ';'.join(graph), '-map', last] + mapped + holder['audio']
         elif holder['alpha']:
@@ -255,7 +287,8 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
             command = inputs + added + [
                 '-filter_complex', '[1:v]format=rgba[subtitles];[0:v:0][subtitles]overlay=eof_action=pass[out]',
                 '-map', '[out]'] + mapped + holder['audio']
-        _run(command + video_arguments(container, codec, quality) + ['-f', holder['format'], str(output)])
+        _run(command + video_arguments(container, codec, quality) + ['-f', holder['format'], str(output)],
+             duration, (lambda value: progress(drawn + value * (1.0 - drawn))) if progress else None)
         if not os.path.isfile(output) or not os.path.getsize(output):
             raise RuntimeError('FFmpeg could not write the video')
     finally:
@@ -263,9 +296,21 @@ def write_video(output, container, segments, video=None, size=None, fps=None, du
     return output
 
 
-def _run(arguments):
-    run = subprocess.run([str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin']
-                         + arguments, capture_output=True, startupinfo=session.STARTUPINFO, check=False)
+def _run(arguments, duration=None, progress=None):
+    """Run FFmpeg; `progress`, if any, is told how much of `duration`
+    seconds is written, 0 to 1."""
+    command = [str(session.FFMPEG_EXECUTABLE), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin']
+    if progress is not None and duration:
+        command += ['-nostats', '-progress', 'pipe:1']
+    # What it says goes to a file: a full pipe nobody reads would stop it.
+    with tempfile.TemporaryFile() as errors:
+        with subprocess.Popen(command + arguments, stdout=subprocess.PIPE, stderr=errors, stdin=subprocess.DEVNULL,
+                              startupinfo=session.STARTUPINFO) as run:
+            for line in run.stdout:
+                name, _equals, value = line.decode('ascii', 'replace').strip().partition('=')
+                if progress is not None and duration and name == 'out_time_us' and value.isdigit():
+                    progress(min(1.0, int(value) / 1e6 / float(duration)))
+        errors.seek(0)
+        said = errors.read().decode('utf-8', 'replace').strip().splitlines()
     if run.returncode != 0:
-        said = (run.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
         raise RuntimeError(said[0] if said else 'FFmpeg could not write the video')

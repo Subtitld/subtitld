@@ -576,18 +576,27 @@ def toppanel_export_button_clicked(self):
     suggested_dir = os.path.dirname((session.SUBTITLE.filepath or '') or session.VIDEO.get('filepath', ''))
     base = os.path.basename((session.SUBTITLE.filepath or '') or session.VIDEO.get('filepath', '')) or 'subtitle'
     suggested = os.path.join(suggested_dir, os.path.splitext(base)[0] + '.' + extensions[0])
+    # The project is named after its video: an export of the video's own kind
+    # would be offered the video's name, and written over it.
+    beside = os.path.join(suggested_dir, os.path.splitext(base)[0] + '-subtitld.' + extensions[0])
+    if _bounce.is_open_video(suggested):
+        suggested = beside
 
     # Force Qt's own dialog (not the native GTK/portal one): this save picker
     # opens right after the frameless modal ExportDialog is dismissed, and on
     # X11 the native dialog frequently fails to map while that modal grab is
     # still releasing — the symptom being "the export save dialog never shows".
-    filedialog = QFileDialog.getSaveFileName(parent=self, caption=f'Export {fmt}', dir=suggested, filter=file_filter, options=QFileDialog.Option.DontUseNativeDialog)
-    if not filedialog[0]:
-        return
+    while True:
+        filedialog = QFileDialog.getSaveFileName(parent=self, caption=f'Export {fmt}', dir=suggested, filter=file_filter, options=QFileDialog.Option.DontUseNativeDialog)
+        if not filedialog[0]:
+            return
 
-    filepath = filedialog[0]
-    if filepath.rsplit('.', 1)[-1].lower() not in extensions:
-        filepath += f'.{extensions[0]}'
+        filepath = filedialog[0]
+        if filepath.rsplit('.', 1)[-1].lower() not in extensions:
+            filepath += f'.{extensions[0]}'
+        if not _bounce.is_open_video(filepath):
+            break
+        suggested = beside                        # never over the open video: asked again
     selected_extension = filepath.rsplit('.', 1)[-1].lower()
 
     # Tell the user the click "took". The export dialog has already
@@ -596,7 +605,7 @@ def toppanel_export_button_clicked(self):
     # animated. Cleared by `_finish_export` on the worker's done
     # signal. See ExportDialog.enter_processing_state for the swap.
     try:
-        dialog.enter_processing_state(_('export_dialog.processing').format(fmt=fmt))
+        dialog.enter_processing_state(_('export_dialog.processing').format(fmt=os.path.basename(filepath)))
     except Exception:
         # Translation key/dialog gone → fail open, keep the export
         # running headless rather than aborting on a UI glitch.
@@ -640,7 +649,8 @@ def toppanel_export_button_clicked(self):
             _finish_export(path, success, error)
 
         _bounce.captioned_video_async(filepath, fmt, captions, on_done=_on_captions_done, parent=self,
-                                       audio_engine=getattr(self.preview_panel_player, '_audio_device', None))
+                                       audio_engine=getattr(self.preview_panel_player, '_audio_device', None),
+                                       on_progress=dialog.show_progress)
         return
 
     if category in ('audio', 'video'):

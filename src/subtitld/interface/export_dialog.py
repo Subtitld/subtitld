@@ -1580,9 +1580,9 @@ class _VideoPanel(QWidget):
         self.style_override.setObjectName('export_dialog_style_override')
         self.style_override.toggled.connect(self.style_combo.setEnabled)
         self.burn_panel.layout().addWidget(self.style_override)
-        # Burned in, the video layers made go in the picture too
-        # (modules.video_layer_export). What is burned in is chosen by kind:
-        # the layers, the subtitles, the titles.
+        # Burned in or on a clear picture, the video layers made go in too
+        # (modules.video_layer_export). What goes in is chosen by kind: the
+        # layers, the subtitles, the titles.
         self._has_video_layers = video_layer_export.has_layers(session.SUBTITLE.segments)
         self._has_subtitles = bool(cue_kinds.subtitles(session.SUBTITLE.segments))
         self._has_titles = bool(cue_kinds.of_kind(session.SUBTITLE.segments, cue_kinds.TITLE))
@@ -1805,7 +1805,10 @@ class _VideoPanel(QWidget):
             self._refresh_captions()
 
     def _video_layers_offered(self):
-        return self._has_video_layers and not burned_video.is_alpha(self._container())
+        """Burned in, and on a clear picture where there is a video they were made from."""
+        video = session.VIDEO or {}
+        return self._has_video_layers and (not burned_video.is_alpha(self._container())
+                                           or bool(video.get('filepath')) and video.get('kind') != 'audio')
 
     def _burn_offered(self):
         """The kinds to choose from, option: its check. Those the project
@@ -2643,7 +2646,8 @@ class ExportDialog(utils.SimpleDialog):
     # call `finish_processing()` from the thread's done-callback.
     #
     # This keeps the user oriented (the same dialog they clicked Export
-    # in is now showing "Exporting...") instead of a frozen window. The
+    # in is now showing "Exporting...") instead of a frozen window, and,
+    # from the exports that tell it, how far it is (`show_progress`). The
     # placeholder spinner is a vanilla `QProgressBar` in indeterminate
     # mode; when the user ships their custom animation later, drop it
     # in by replacing `_build_processing_widget` — the public API
@@ -2661,7 +2665,9 @@ class ExportDialog(utils.SimpleDialog):
         label.setAlignment(Qt.AlignCenter)
         label.setWordWrap(True)
         label.setProperty('class', 'widget_label')
-        widget.layout().addWidget(label, 0, Qt.AlignCenter)
+        # The window's whole width: centred itself, a label that wraps is
+        # given a narrow column, and its lines were cut.
+        widget.layout().addWidget(label)
         self._processing_label = label
 
         # min=0, max=0 puts the bar into Qt's indeterminate "barber pole"
@@ -2674,9 +2680,20 @@ class ExportDialog(utils.SimpleDialog):
         progress.setFixedHeight(6)
         progress.setMinimumWidth(280)
         widget.layout().addWidget(progress, 0, Qt.AlignCenter)
+        self._processing_bar = progress
 
         widget.layout().addStretch()
         return widget
+
+    def show_progress(self, value) -> None:
+        """How far the export is, 0 to 1: the bar fills, and the label says
+        it. Those that do not know it leave the bar going round."""
+        if self._processing_widget is None:
+            return
+        percent = max(0, min(100, int(value * 100)))
+        self._processing_bar.setRange(0, 100)
+        self._processing_bar.setValue(percent)
+        self._processing_label.setText(f'{self._processing_message} {percent}%')
 
     def enter_processing_state(self, message: str) -> None:
         """Switch the dialog into a busy / processing display: hide the
@@ -2691,7 +2708,9 @@ class ExportDialog(utils.SimpleDialog):
             # processing widget inherits the dialog's content margins.
             self.content.layout().addWidget(self._processing_widget)
 
-        self._processing_label.setText(message or '')
+        self._processing_message = message or ''
+        self._processing_label.setText(self._processing_message)
+        self._processing_bar.setRange(0, 0)
         self._processing_widget.setVisible(True)
 
         self._form_body.setVisible(False)

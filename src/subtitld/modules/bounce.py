@@ -336,6 +336,7 @@ class CaptionsThread(QThread):
     as long as it takes. Mirrors BounceThread's shape, and its signal
     carries (output_path, success, error_message)."""
     captions_finished = Signal(str, bool, str)
+    progressed = Signal(float)                    # 0 to 1, from the exports that know it
 
     def __init__(self, output_path, container, options=None, parent=None, audio_engine=None):
         super().__init__(parent)
@@ -343,6 +344,13 @@ class CaptionsThread(QThread):
         self._container = container
         self._options = dict(options or {})
         self._audio_engine = audio_engine
+        self._told = 0.0
+
+    def _progress(self, value):
+        """Told on every frame: passed on a hundredth at a time, never back."""
+        if value >= self._told + 0.01:
+            self._told = value
+            self.progressed.emit(value)
 
     def run(self):
         folder = None
@@ -351,6 +359,8 @@ class CaptionsThread(QThread):
             video = (session.VIDEO or {}).get('filepath')
             if not video and not burned_video.is_alpha(self._container):
                 raise ValueError('No video loaded to write captions into')
+            if is_open_video(self._output_path):
+                raise ValueError('The export cannot be written over the video that is open')
             sound = None
             if self._options.get('audio') in VIDEO_AUDIO and not burned_video.is_alpha(self._container):
                 folder = tempfile.mkdtemp(prefix='subtitld_sound_')
@@ -359,7 +369,8 @@ class CaptionsThread(QThread):
                        include_background=bool(self._options.get('audio_background')))
             write_captioned_video(video, self._output_path, self._container, self._options,
                                   session.SUBTITLE.segments, session.VIDEO,
-                                  session.SUBTITLE.language or '', sound=sound)
+                                  session.SUBTITLE.language or '', sound=sound,
+                                  progress=self._progress)
             error = ''
         except Exception as exc:
             error = str(exc) or exc.__class__.__name__
@@ -395,7 +406,7 @@ def _with_sound(video, sound, folder, container, duration=None):
 
 
 def write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
-                          layer_offset=0.0, sound=None):
+                          layer_offset=0.0, sound=None, progress=None):
     """`_write_captioned_video`, and then, where asked, the chapter marks
     as the file's chapters (modules.chapters). `sound`, a sound file, is
     the video's sound in place of its own."""
@@ -407,7 +418,7 @@ def write_captioned_video(video, output, container, options, segments, info, lan
             video = _with_sound(video, sound, folder, container, float(info.get('duration') or 0) or None)
             sound = None
         _write_captioned_video(video, output, container, options, segments, info, language, layer_segments,
-                               layer_offset, sound)
+                               layer_offset, sound, progress)
     finally:
         if folder:
             shutil.rmtree(folder, ignore_errors=True)
@@ -418,33 +429,37 @@ def write_captioned_video(video, output, container, options, segments, info, lan
 
 
 def _write_captioned_video(video, output, container, options, segments, info, language='', layer_segments=None,
-                           layer_offset=0.0, sound=None):
+                           layer_offset=0.0, sound=None, progress=None):
     """Write `video` out as `output` with `segments` in it: as closed
     captions, or (soft_subtitles) as a track of their own. `info` is what
     is known of the video (session.VIDEO's 'framerate', 'duration', 'width'
     and 'height'); `language`, what the subtitles are in. The export runs
     it on the whole video, and the export dialog's preview on a few seconds
     of it. Burned in, the video layers made (modules.video_layer_export)
-    are laid in the picture too, unless the options say not to
+    are laid in too (over the video, or on the clear picture), unless the options say not to
     ('video_layers'); `layer_segments` are the project's cues they are
     worked out from, when `segments` are not (the dialog's preview shifts
     them), and `layer_offset` where in the media `video` starts. The
     options' 'subtitles' False leaves the subtitles out, and 'titles' the
-    titles (both, when only 'subtitles' is said)."""
+    titles (both, when only 'subtitles' is said). `progress`, if any, is told
+    how far a burned-in or clear export is, 0 to 1."""
     from subtitld.modules import burned_video, cue_kinds, embedded_captions, export_options, soft_subtitles
     options = dict(options or {})
     if burned_video.is_burned(container):
         layers, layer_colors = None, None
+        made = 0.0                    # the part of the work that was making the layers
         media = info.get('filepath')
-        if not burned_video.is_alpha(container) and options.get('video_layers', True) and media \
-                and info.get('kind') != 'audio':
+        if options.get('video_layers', True) and media and info.get('kind') != 'audio':
             from subtitld.modules import video_layer_export, video_layer_render, video_layers
             # The export makes its layers at the video's own size first; the dialog's preview
             # (with `layer_segments`) shows the preview's.
             full = layer_segments is None
             rate = float(info.get('framerate') or 0) or None
             if full:
-                video_layer_render.make_full(segments or [], media, rate)
+                if video_layer_render.needs_full(segments or [], media, rate):
+                    made = 0.5
+                video_layer_render.make_full(segments or [], media, rate,
+                                             **({'progress': lambda value: progress(value * made)} if progress else {}))
             layers = video_layer_export.ready_layers(layer_segments if layer_segments is not None else segments or [],
                                                      media, rate=rate, full=full)
             layer_colors = video_layers.picture_colors(media)
@@ -459,6 +474,10 @@ def _write_captioned_video(video, output, container, options, segments, info, la
         alpha = burned_video.is_alpha(container)
         size = (options.get('width'), options.get('height')) if alpha and options.get('width') else \
             (info.get('width'), info.get('height')) if info.get('width') else None
+        layer_area = None
+        if layers and alpha:
+            from subtitld.modules import video_layer_export
+            layer_area = video_layer_export.picture_area(size, (info.get('width'), info.get('height')))
         prepared = export_options.prepare(segments, options, clamp=False, keep_timing=True)
         duration = float(info.get('duration') or 0) or None
         # Sound alone: burned over its canvas (modules.canvas), the video made of it.
@@ -475,7 +494,11 @@ def _write_captioned_video(video, output, container, options, segments, info, la
                                      duration=duration, quality=options.get('quality'), style_id=options.get('style'),
                                      codec=options.get('video_codec'), still=still, layers=layers,
                                      layer_colors=layer_colors, layer_offset=layer_offset,
-                                     subtitles=with_subtitles or with_titles, sound=sound)
+                                     layer_rate=float(info.get('framerate') or 0) or None,
+                                     layer_area=layer_area,
+                                     subtitles=with_subtitles or with_titles, sound=sound,
+                                     progress=(lambda value: progress(made + value * (1.0 - made))) if progress
+                                     else None)
         finally:
             if still:
                 try:
@@ -528,10 +551,22 @@ def _write_tracks(video, output, container, options, segments, info, original):
         ffmpeg=session.FFMPEG_EXECUTABLE, startupinfo=session.STARTUPINFO)
 
 
-def captioned_video_async(output_path, container, options=None, on_done=None, parent=None, audio_engine=None):
-    """Spawn a CaptionsThread, wire `on_done(path, ok, error)` and keep a
-    reference so the thread survives until it is done. `audio_engine` mixes
-    the speeches, where the options' 'audio' asks for them (VIDEO_AUDIO)."""
+def is_open_video(path):
+    """Whether `path` is the video that is open: an export written there
+    would destroy the picture it is made from."""
+    video = (session.VIDEO or {}).get('filepath')
+    try:
+        return bool(video) and os.path.exists(path) and os.path.samefile(path, video)
+    except OSError:
+        return False
+
+
+def captioned_video_async(output_path, container, options=None, on_done=None, parent=None, audio_engine=None,
+                          on_progress=None):
+    """Spawn a CaptionsThread, wire `on_done(path, ok, error)` and
+    `on_progress(0 to 1)`, and keep a reference so the thread survives
+    until it is done. `audio_engine` mixes the speeches, where the options'
+    'audio' asks for them (VIDEO_AUDIO)."""
     thread = CaptionsThread(output_path, container, options, parent=parent, audio_engine=audio_engine)
 
     def _cleanup(path, success, error):
@@ -542,6 +577,8 @@ def captioned_video_async(output_path, container, options=None, on_done=None, pa
         thread.deleteLater()
 
     thread.captions_finished.connect(_cleanup, Qt.QueuedConnection)
+    if on_progress is not None:
+        thread.progressed.connect(on_progress, Qt.QueuedConnection)
     _active_bounce_threads.append(thread)
     thread.start()
     return thread

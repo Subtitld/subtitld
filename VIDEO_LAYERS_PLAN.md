@@ -193,8 +193,9 @@ Done in M5 (2026-12-12), modules/video_layer_export.py:
   (mean difference 7.7 against 1.1). The written file carries the tag.
 - The dialog has "Video layers" and "Subtitles and titles"; unticking the
   second is the video-only export (a clean master with its layers). Alpha
-  exports (subtitles alone on a clear picture) leave layers out; layers as
-  clips of their own are M7.
+  exports left layers out until 2026-12-28: they now have the same two
+  choices, the layers on the clear picture in the video's colours, on by
+  default; layers as clips of their own are M7.
 - The export dialog's still shows them too (the clip cut from the video
   starts `layer_offset` seconds into the media).
 
