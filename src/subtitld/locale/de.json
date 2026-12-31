@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Aussehen wird übernommen …",
     "screen_text_review.not_copied": "Das Aussehen konnte nicht übernommen werden. Das aktuelle Titeldesign wird verwendet.",
     "screen_text_review.still_copying": "Titel, die noch übernommen werden: {count}",
-    "screen_text_review.add": "Zum Projekt hinzufügen"
+    "screen_text_review.add": "Zum Projekt hinzufügen",
+    "preview.fallback_player": "Die Wiedergabe nutzt den Ersatzplayer: Videoebenen können flackern. Der eigene Player von Subtitld ist hier nicht verfügbar."
 }

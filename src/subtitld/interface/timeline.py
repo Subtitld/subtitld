@@ -1088,6 +1088,35 @@ class Timeline(QWidget):
                                  timeline_style.time_label(seconds, time_format, framerate))
                 seconds += step
 
+    def _paint_rendering(widget, painter, look, left, right):
+        """A hairline along the top of what shows of the timeline, over the stretches still
+        being rendered for smooth playback (modules.video_layer_bakes):
+        dotted while they wait, a plain line on the one being made; gone
+        once they are."""
+        preview = getattr(widget.window(), 'preview_panel_player', None)
+        patches = getattr(preview, '_video_layer_patches', None)
+        stretches = patches.rendering() if patches is not None else ()
+        if not stretches:
+            return
+        color, wpp = look.color('ruler_tick_color'), widget.width_proportion
+        waits = QColor(color)
+        waits.setAlphaF(color.alphaF() * 0.6)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        for start, end, now in stretches:
+            first, last = max(int(start * wpp), int(left)), min(max(int(start * wpp) + 1, int(end * wpp)), int(right) + 1)
+            if now:
+                painter.fillRect(first, COVERED, max(0, last - first), RENDERING_HEIGHT, color)
+                continue
+            # (Counted from the timeline's start: a strip painted again has its dots where they were.)
+            for x in range(first + -first % 3, last, 3):
+                painter.fillRect(x, COVERED, 1, RENDERING_HEIGHT, waits)
+        painter.restore()
+
+    def rendering_changed(widget):
+        """Only the line is painted again."""
+        widget.update(QRect(0, COVERED, widget.width(), RENDERING_HEIGHT))
+
     def _paint_playhead(widget, painter, look, x):
         """The playhead's line at `x`, its glow, its head and its time."""
         color = look.color('cursor_color')
@@ -2569,6 +2598,8 @@ class Timeline(QWidget):
                 painter.drawLine(xpos, int(tug_y + 8 + y_tug_pos), int(xpos + 8), int(tug_y + 8 + y_tug_pos))
                 # painter.drawLine(xpos, widget.subtitle_y + 8 + y_tug_pos, xpos + 8, widget.subtitle_y + widget.subtitle_height - 8)
                 y_tug_pos += (tug_height - 8) / tug_dashes
+
+        widget._paint_rendering(painter, look, iter_left, iter_right)
 
         # Collaborators in a shared project: their selection, the text they type in and their playhead.
         widget._paint_collaborators(painter)
@@ -4955,6 +4986,8 @@ _LIVE_BAND_RATIO = 0.25          # same band as a committed dub in _paint_body
 
 # The waveform is drawn in tiles this wide, kept up to this many bytes.
 WAVEFORM_TILE = 512
+COVERED = 25                # px at its top that lie under the row of buttons above it (playercontrols)
+RENDERING_HEIGHT = 1        # of the line over what is still being rendered for playback
 WAVEFORM_TILES_BYTES = 32 * 1024 * 1024
 
 _VERTICAL_ALIGNMENT = {'top': Qt.AlignTop, 'center': Qt.AlignVCenter, 'bottom': Qt.AlignBottom}
@@ -5232,6 +5265,9 @@ def load(self):
     self.timeline_widget = Timeline()
     self.timeline_widget.setObjectName('timeline_widget')
     self.timeline_widget.seek.connect(lambda pos: self.preview_panel_player.seek(pos))
+    baker = getattr(getattr(self.preview_panel_player, '_video_layer_patches', None), 'baker', None)
+    if baker is not None:
+        baker.changed.connect(self.timeline_widget.rendering_changed)
     self.timeline_widget.subtitle_clicked.connect(lambda: update_subtitles_panel_subtitle_selected(self))
 
     # Disabled: this used to fire `self.timeline_widget.update()` per

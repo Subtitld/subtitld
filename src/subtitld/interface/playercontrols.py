@@ -1683,7 +1683,7 @@ def load(self):
     self.playercontrols_widget_bottom_line_holder = player_widgets.CroppedRow(self.playercontrols_widget_bottom_line)
     self.playercontrols_widget.layout().addWidget(self.playercontrols_widget_bottom_line_holder, 0)
 
-    self.playercontrols_widget.layout().addSpacing(-25)
+    self.playercontrols_widget.layout().addSpacing(-timeline.COVERED)
 
     timeline.load(self)
     

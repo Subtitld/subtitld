@@ -19,7 +19,9 @@ The preview draws a layer's frames as it is shown (`reader(...)`, one per
 file and size, kept a few at a time): a `Reader` decodes them on a thread
 of its own, ahead of the one asked for while it plays, starting again
 where one is asked for out of its way, and says `hub.ready` as they come.
-Until one has come, the frame decoded nearest before it is shown. A
+Until one has come, the frame decoded nearest before it is shown. A file
+much larger than it is shown is read from a smaller copy, once there is
+one (modules.video_layer_copies). A
 render reads them in order (`frames(...)`).
 
 With the video engine on (modules.video_engine), a Reader decodes with
@@ -38,6 +40,7 @@ import logging
 import os
 import subprocess
 import threading
+import time
 from collections import OrderedDict
 
 from subtitld.modules import session
@@ -51,6 +54,7 @@ QT_FORMATS = ('gif', 'webp')
 READERS_KEPT = 4
 FRAMES_KEPT = 96            # decoded frames a reader keeps
 AHEAD_SECONDS = 1.5         # how far a reader decodes past the frame asked for
+REST_AFTER = 0.2            # a reader not asked for this long, while another is, decodes nothing (seconds)
 QT_BYTES = 600_000_000      # an animation read by Qt is made smaller to keep its frames under this
 EXTENSIONS = ('mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', 'ogv',
               '3gp', 'mxf', 'gif', 'webp', 'apng', 'png')
@@ -413,6 +417,17 @@ def reader(path, settings, rate, size):
     return found
 
 
+def copied(path):
+    """The file at `path` has its preview copy now (video_layer_copies): its
+    readers are let go, and what waited on them asks again."""
+    with _readers_lock:
+        for key in [key for key in _readers if key[0] == str(path)]:
+            _readers.pop(key).close()
+    if hub is not None:
+        hub.ready.emit()
+        hub.came.emit()
+
+
 def close_all():
     with _readers_lock:
         for found in _readers.values():
@@ -425,7 +440,13 @@ class Reader:
     own: `frame(index)` gives frame `index` (counted at the rate) when it is
     decoded, else the nearest one before it decoded, and asks for it. A
     file that cannot be read gives nothing, and says it is the very frame:
-    nothing waits for it."""
+    nothing waits for it.
+
+    One left behind (the preview was another size a moment ago) does not
+    go on decoding beside the one asked now: with a heavy file each would
+    have half the computer, and playback wait for the one it needs."""
+
+    asked_last = 0.0                     # when any reader was asked, by time.monotonic()
 
     def __init__(self, path, settings, rate, size):
         self.path, self.settings, self.rate = str(path), dict(settings), float(rate)
@@ -433,6 +454,8 @@ class Reader:
         self.lock = threading.Condition()
         self.images = OrderedDict()      # index -> QImage
         self.wanted = None               # the index last asked for
+        self.due = None                  # playing, the earliest still to be shown (`frame`)
+        self.asked = time.monotonic()    # when this one was
         self.closed = False
         self.failed = False
         self.engine = False              # decoded by the video engine's decoder
@@ -445,7 +468,11 @@ class Reader:
             self.closed = True
             self.lock.notify_all()
 
-    def frame(self, index):
+    def frame(self, index, gone=None):
+        """(Frame `index` or the nearest before it decoded, whether it is
+        the very one). `gone`: playing, how many frames before it are still
+        to be shown; those earlier are not decoded, should this be behind.
+        None: not playing, or not known."""
         index = max(0, int(index))
         with self.lock:
             if index in self.images:
@@ -454,10 +481,17 @@ class Reader:
             else:
                 before = [key for key in self.images if key <= index]
                 found = self.images[max(before)] if before else None
-            if self.wanted != index:
+            self.due = max(0, index - max(0, int(gone))) if gone is not None else None
+            rested = self._resting()
+            self.asked = Reader.asked_last = time.monotonic()
+            if self.wanted != index or rested:
                 self.wanted = index
                 self.lock.notify_all()
             return found, index in self.images or self.failed
+
+    def _resting(self):
+        """Whether others are asked for frames and this one is not any more."""
+        return Reader.asked_last - self.asked > REST_AFTER
 
     def _keep(self, index, image):
         with self.lock:
@@ -528,17 +562,34 @@ class Reader:
         # Past the file's last frame there is only that frame again.
         last = int(duration * self.rate) if duration > 0 else 0
         next_index = None
+
+        def going():
+            """Playing: the first frame from the one due on that is not
+            decoded; None when enough are. In order, however many of them
+            are asked for at once: a file is quick to read forwards alone."""
+            end = min(self.due + ahead, max(self.due, last))
+            return next((index for index in range(self.due, end + 1) if index not in self.images), None)
+
+        def idle():
+            if self.wanted is None or self._resting():
+                return True
+            if self.due is not None:
+                return going() is None and self.wanted in self.images
+            return self.wanted in self.images and (
+                next_index is None or next_index > min(self.wanted + ahead, max(self.wanted, last)))
+
         while True:
             with self.lock:
-                while not self.closed and (self.wanted is None or (
-                        self.wanted in self.images and (next_index is None or next_index > min(
-                            self.wanted + ahead, max(self.wanted, last))))):
+                while not self.closed and idle():
                     self.lock.wait()
                 if self.closed:
                     return
                 wanted = self.wanted
                 missing = wanted not in self.images
-            if next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
+                first = going() if self.due is not None else None
+            if first is not None:
+                next_index = first
+            elif next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
                 next_index = wanted
             if next_index in self.images:
                 next_index += 1
@@ -548,9 +599,14 @@ class Reader:
             at = max(0.0, (next_index + 0.5) / self.rate - 1e-6)
             while decoder.frame_at(at, pixels, image.bytesPerLine(), wait_ms=100) is None:
                 with self.lock:
-                    # Asked for elsewhere meanwhile: there first.
-                    if self.closed or (self.wanted not in self.images and (
-                            self.wanted < next_index or self.wanted > next_index + ahead)):
+                    # Asked for elsewhere meanwhile, or gone by: there first.
+                    if self.closed or self._resting():
+                        break
+                    if self.due is not None:
+                        if not self.due <= next_index <= self.due + ahead and next_index != self.wanted:
+                            break
+                    elif self.wanted not in self.images and (
+                            self.wanted < next_index or self.wanted > next_index + ahead):
                         break
             else:
                 del pixels

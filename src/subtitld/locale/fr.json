@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Copie de l’apparence…",
     "screen_text_review.not_copied": "L’apparence n’a pas pu être copiée. Le thème de titre actuel est utilisé.",
     "screen_text_review.still_copying": "Titres encore en cours de copie : {count}",
-    "screen_text_review.add": "Ajouter au projet"
+    "screen_text_review.add": "Ajouter au projet",
+    "preview.fallback_player": "Lecture avec le lecteur de secours : les calques vidéo peuvent clignoter. Le lecteur de Subtitld n'est pas disponible ici."
 }

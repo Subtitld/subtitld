@@ -69,9 +69,8 @@ check('the video engine is asked', 'the video engine showed' in said)
 check('the library is named', 'video engine: ' in said and 'running on libavcodec' in said)
 
 print('Which player the preview has here')
-# The engine, where its FFmpeg decodes AV1 by itself (PySide6's own does not).
 HERE = "the preview's player here: "
-by_default = 'the video engine' if library.decodes('av1') else "Qt's: the video engine's FFmpeg decodes no AV1 by itself"
+by_default = 'the video engine'
 check('said first, as it is when nothing is asked', (HERE + by_default + '\n') in said, by_default)
 code, said = run('engine', picture, SUBTITLD_VIDEO_ENGINE='0')
 check('and when the old player is asked for', (HERE + "Qt's, as asked\n") in said and code == 0, code)

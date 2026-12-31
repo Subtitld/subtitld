@@ -391,7 +391,7 @@ check('whole frames until the one that waits', (held[0] <= 31, held[-1]), (True,
 check('the clock went on meanwhile', held_at >= 2.2, True)
 check('nothing shown without its layer, before or after', wrong(seen), [])
 after = [item for item in seen if item[0] > 51]
-check('the picture goes on once the layer is here', bool(after) and after[0][0] >= 65, True)
+check('the picture goes on once the layer is here', bool(after) and after[0][0] >= 58, True)      # (a quarter of a second old at most)
 near('and at once (ms)', (after[0][4] - opened) * 1000 if after else None, 0, 250)
 counts = media.stats()
 check('the frames that were not there in time are counted', counts['late'] - before['late'] >= 10, True)

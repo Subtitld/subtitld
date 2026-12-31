@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Kopiowanie wyglądu…",
     "screen_text_review.not_copied": "Nie udało się skopiować wyglądu. Użyty zostanie bieżący motyw tytułów.",
     "screen_text_review.still_copying": "Tytuły jeszcze kopiowane: {count}",
-    "screen_text_review.add": "Dodaj do projektu"
+    "screen_text_review.add": "Dodaj do projektu",
+    "preview.fallback_player": "Odtwarzanie w odtwarzaczu zastępczym: warstwy wideo mogą migotać. Własny odtwarzacz Subtitld nie jest tu dostępny."
 }

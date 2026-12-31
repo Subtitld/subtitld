@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Копируется вид…",
     "screen_text_review.not_copied": "Не удалось скопировать вид. Используется текущая тема заголовков.",
     "screen_text_review.still_copying": "Заголовки, которые ещё копируются: {count}",
-    "screen_text_review.add": "Добавить в проект"
+    "screen_text_review.add": "Добавить в проект",
+    "preview.fallback_player": "Используется запасной проигрыватель: видеослои могут мерцать. Собственный проигрыватель Subtitld здесь недоступен."
 }

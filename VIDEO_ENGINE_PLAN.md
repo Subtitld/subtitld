@@ -23,6 +23,9 @@ tried on Linux and under Wine, not yet run on either system: see M5). A
 pip install stays on QMediaPlayer. After M5, 2026-12-25: the preview
 hands the engine a scene, and Subtitld's own effects are worked out on
 the frame (see "After M5"; not committed when this was written).
+2026-12-30: QMediaPlayer retired wherever the engine's library is, and the
+engine kept going on a machine that cannot keep up (see "Reliable
+playback").
 
 It follows PERFORMANCE.md ("Should we replace the video engine?") and the
 "Later: proxies and our own playback" section of VIDEO_LAYERS_PLAN.md.
@@ -779,6 +782,87 @@ What it leaves:
 Not in this plan: hardware decoding, the UI for cutting and joining,
 a Video element's sound, add-ons' effects computed live from the picture
 (Subtitld's own are: see "After M5"), HDR tone mapping.
+
+## Reliable playback
+
+2026-12-30. Asked for after a project still flickered between a video layer
+and the video under it. It was played from a checkout of the source, where
+nobody had built the library: the preview was QMediaPlayer's, silently. On
+the engine nothing flickered, but the picture stood still for 5 to 6 of the
+first 9 seconds: its intro is a 3416 × 1920 FFV1 file with transparency,
+which decodes hardly faster than it plays.
+
+- **The engine from the source too.** `source_build.py` builds the library
+  the first time it is asked for, and again when its C source is newer
+  (1.3 s). Where it cannot, a line over the preview says that video layers
+  may flicker, once the project has one.
+- **QMediaPlayer retired where the library is.** `CONFIG['video_engine']`
+  is not read any more, nor whether the library decodes AV1: every package
+  carries one that does. On Windows and macOS the packages' own check
+  played AV1 and H.264 with the engine on the CI's machines (Build run
+  51889070196, 2026-12-26); nobody has yet used it there by hand. Its code
+  stays for a pip install, which has no library, and
+  `SUBTITLD_VIDEO_ENGINE=0` asks for it for one run. Taking it out needs a
+  library in the wheels first.
+- **Preview copies of heavy layers.** `modules/video_layer_copies.py`: a
+  file with 1.5 times the pixels of the project's picture or more (1280 ×
+  720 at least, 1920 × 1080 at most) plays from a copy that size, made in
+  the background: FFV1 where it is see-through, H.264 otherwise. Exports
+  read the file.
+- **Behind, frames are passed over** (`Compositor._play`). The engine
+  waited for the frame due, which was another by the time its layers were
+  there, for ever. Now one ahead is picked and kept to until it is whole,
+  then those after it. A layer's file is decoded forwards from the frame
+  due, not towards the last one asked for.
+
+That project's first 8.6 s (257 frames), the preview offscreen at 1280 ×
+720, before and after; every frame shown whole in all of them:
+
+| | before | now |
+|---|---|---|
+| all processors, the copy made | | 255 shown, 66 ms at the longest |
+| four processors, no copy | 94 to 97 shown, 5.0 s | 117 to 154 shown, 1.2 to 1.9 s |
+| two processors, no copy | not measured | 63 shown, 1.4 s |
+
+`tests/test_reliable_playback.py` holds it: on a file made slow, the code
+before stands still for 2.8 s and fails, this one for 0.3 to 0.9 s.
+
+What it leaves: a jump in a file whose keyframes are far apart decodes from
+the one before, which is what the second or so standing still is; a video
+that is itself too heavy has the proxy, as before.
+
+## Baked stretches
+
+2026-12-30, the user's idea: the parts of the video with a video element
+rendered in the background, and played from there.
+
+- **What.** The frames of the layers that cost something to show (a Video,
+  a render, a blur; not Fill, Shapes and Image alone), the video and all its
+  layers in one, in pieces of 5 s at most. Not the subtitles or titles.
+- **When.** Two seconds after the layers were last changed, from the
+  playhead on. By a process of its own, which rests while the video plays.
+- **Up to date.** A piece is named by all its frames are made of. Change a
+  layer and its pieces are played live at once and baked again; undo, and
+  the old ones are found. None is made with a layer whose render is not.
+- **Playing only.** Paused or scrubbed, a frame is still the video's own
+  with its layers laid on it: the bake is compressed (on a real project 0.3
+  to 1.1 levels of 255 off on average).
+- **Room.** 4 GB at most, beside the scrub copies and switched off with
+  them; none with under 2 GB free. `SUBTITLD_BAKES=0` for one run.
+
+The project of "Reliable playback": 8 pieces, 6 MB, 9 s to make. On four
+processors its first 8.6 s then play whole, 257 frames of 257 and 62 ms at
+the longest, where they stood still for 1.2 to 1.9 s.
+
+Two faults found on the way, both of them in what plays live:
+
+- **Another frame's picture.** What was drawn of a Video was kept by its
+  frame's address in memory, given to another once it was let go: 6 jumps
+  in 400 showed an old picture (`tests/test_video_layer_own_frame.py`).
+- **Frames late.** The player told the window of the position, which took up
+  to 24 ms, and then showed the frame of the time before. The frame is first
+  now, and the sound's clock, 8 ms off this way and that, is followed
+  evenly (`tests/test_video_engine_clock.py`).
 
 ## Decisions to make
 

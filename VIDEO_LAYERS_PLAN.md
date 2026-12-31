@@ -219,7 +219,8 @@ Not in these milestones, but the design leaves room:
 - A paused or scrubbed frame decoded by FFmpeg and composited by us, so a
   still is pixel-exact with no seam.
 - A proxy baked from the layers in the background, played instead of the
-  original while it is current.
+  original while it is current. Done 2026-12-30, by stretches:
+  `modules/video_layer_bakes.py` (VIDEO_ENGINE_PLAN.md, "Baked stretches").
 - Our own FFmpeg-based player (a C wrapper over libav via ctypes, like the
   add-ons' engines) when cutting and joining clips comes: edit lists played
   gaplessly, one clock for video, sound, dubs and stems, layers composited

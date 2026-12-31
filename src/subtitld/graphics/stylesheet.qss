@@ -1769,6 +1769,25 @@ QPushButton#start_screen_open_link_button[position="last"] {
     qproperty-wordWrap: false;
 }
 
+/* Over the picture, in both themes: the preview without the video engine. */
+#preview_fallback_notice {
+    background: #3a2f12;
+    border: none;
+}
+
+#preview_fallback_notice QLabel {
+    color: #f3dfa8;
+    background: transparent;
+}
+
+#preview_fallback_notice QPushButton {
+    color: #f3dfa8;
+    background: transparent;
+    border: 1px solid #8a7434;
+    border-radius: 3px;
+    padding: 4px 10px;
+}
+
 QScrollArea,
 #preview_panel_player QGraphicsView,
 QWidget[class='transparent_panel'] {

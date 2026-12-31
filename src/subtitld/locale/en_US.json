@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Copying the look…",
     "screen_text_review.not_copied": "The look could not be copied. The current title theme is used.",
     "screen_text_review.still_copying": "Titles still being copied: {count}",
-    "screen_text_review.add": "Add to the project"
+    "screen_text_review.add": "Add to the project",
+    "preview.fallback_player": "Playing with the fallback player: video layers may flicker. Subtitld's own player isn't available here."
 }

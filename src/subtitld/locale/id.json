@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Menyalin tampilan…",
     "screen_text_review.not_copied": "Tampilan tidak dapat disalin. Tema judul saat ini digunakan.",
     "screen_text_review.still_copying": "Judul yang masih disalin: {count}",
-    "screen_text_review.add": "Tambahkan ke proyek"
+    "screen_text_review.add": "Tambahkan ke proyek",
+    "preview.fallback_player": "Diputar dengan pemutar cadangan: lapisan video bisa berkedip. Pemutar milik Subtitld tidak tersedia di sini."
 }

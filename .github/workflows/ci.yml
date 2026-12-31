@@ -68,10 +68,10 @@ jobs:
             timeout 300 python "$t" || { echo "::error file=$t::$t failed"; failed=1; }
             echo "::endgroup::"
           done
-          # The preview has two players for one release (modules/video_engine):
-          # the video engine, which the tests above ran with, and QMediaPlayer,
-          # which stays behind the switch and is all a pip install has. The
-          # tests that build the preview, once more with the old one asked for.
+          # The preview plays with the video engine (modules/video_engine), which
+          # the tests above ran with. QMediaPlayer is all a pip install has,
+          # where there is no library: the tests that build the preview, once
+          # more with it asked for.
           grep -lE 'preview_panel|PlayerWidget|productionscreen' tests/test_*.py | grep -v test_video_engine > "$RUNNER_TEMP/preview-tests"
           while read -r t; do
             echo "::group::$t, with QMediaPlayer"

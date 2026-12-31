@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "正在复制外观…",
     "screen_text_review.not_copied": "无法复制外观，将使用当前的标题主题。",
     "screen_text_review.still_copying": "仍在复制的标题：{count}",
-    "screen_text_review.add": "添加到项目"
+    "screen_text_review.add": "添加到项目",
+    "preview.fallback_player": "正在使用备用播放器：视频图层可能会闪烁。Subtitld 自带的播放器在此处不可用。"
 }

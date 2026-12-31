@@ -107,6 +107,7 @@ import statistics
 import time
 from collections import OrderedDict, deque
 
+import numpy
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QRect, QRectF, QTimer, Signal, qVersion
 from PySide6.QtGui import QImage, QPainter
 
@@ -134,6 +135,7 @@ SLOW = 0.05                  # a pace from which the helper is given one job a v
 SOON = 1.5                   # seconds (or SOON_PACES paces): a layer that stays, due this soon, goes before any frame
 SOON_PACES = 6
 CLOSE = 2.5                  # frames: a layer this little older (or two paces) stands in, and the frame is not asked for
+TRIMMED_FROM = 0.5           # of the stage: a layer that covers this much has its empty border cut off
 CARRIES = 32                 # pictures cut or faded for a cue moved or faded as it is drawn, kept
 # What a cue's picture is carried by as it is drawn: all a cue may animate
 # and still be one picture.
@@ -247,6 +249,30 @@ def theme_page(theme, segment=None):
         slots[key] = value
     return {'slots': slots, 'slot_types': types, 'free': theme.ignores_position, 'slice': theme.slice,
             'outro': (theme.timing or {}).get('outro', 0)}
+
+
+def trimmed(layer):
+    """`layer` without the empty border of one that covers most of the stage. A theme
+    laid over the whole picture (a title made in the original's look, one
+    from the title editor) is captured whole, a line of text in it or not:
+    megabytes a frame, and a picture that reaches the edge is taken for one
+    cut there, which cannot be moved or faded as it is drawn (`_whole`)."""
+    rect, image = layer
+    if image is None or rect is None or image.isNull() or rect.width() * rect.height() < TRIMMED_FROM:
+        return layer
+    if image.format() != QImage.Format_ARGB32_Premultiplied:
+        image = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+    width, height = image.width(), image.height()
+    drawn = numpy.frombuffer(image.constBits(), numpy.uint32).reshape(height, image.bytesPerLine() // 4)[:, :width] != 0
+    rows, columns = numpy.flatnonzero(drawn.any(axis=1)), numpy.flatnonzero(drawn.any(axis=0))
+    if not len(rows):
+        return layer                    # nothing on it at this moment: a picture all the same
+    top, bottom, left, right = int(rows[0]), int(rows[-1]) + 1, int(columns[0]), int(columns[-1]) + 1
+    if (right - left) * (bottom - top) == width * height:
+        return layer
+    across, down = rect.width() / width, rect.height() / height
+    return (QRectF(rect.x() + left * across, rect.y() + top * down, (right - left) * across, (bottom - top) * down),
+            image.copy(left, top, right - left, bottom - top))
 
 
 def template_of(style):
@@ -477,7 +503,7 @@ class SubtitleRenderer(QObject):
                 x, y, w, h = rect
                 image = QImage(data, header['w'], header['h'], header['w'] * 4,
                                QImage.Format_ARGB32_Premultiplied).copy()
-                layer = (QRectF(x / width, y / height, w / width, h / height), image)
+                layer = trimmed((QRectF(x / width, y / height, w / width, h / height), image))
                 middle = header.get('middle')
                 if isinstance(middle, (list, tuple)) and len(middle) == 2:
                     self.middles[job['key']] = (float(middle[0]) / width, float(middle[1]) / height)
@@ -544,7 +570,7 @@ class SubtitleRenderer(QObject):
                 self._enqueue_render(key, first=True)
         else:
             self.stats['from_disk'] += 1
-            self._store(key, layer)
+            self._store(key, trimmed(layer))      # (one kept before they were)
         self.schedule()
 
     def _store(self, key, layer):

@@ -2827,5 +2827,6 @@
     "screen_text_review.copying": "Kopíruje se vzhled…",
     "screen_text_review.not_copied": "Vzhled se nepodařilo zkopírovat. Použije se aktuální motiv nadpisů.",
     "screen_text_review.still_copying": "Nadpisy, které se ještě kopírují: {count}",
-    "screen_text_review.add": "Přidat do projektu"
+    "screen_text_review.add": "Přidat do projektu",
+    "preview.fallback_player": "Přehrává se náhradním přehrávačem: videovrstvy mohou blikat. Vlastní přehrávač Subtitldu zde není k dispozici."
 }
