@@ -34,7 +34,7 @@ import os
 import re
 import time
 
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QImage
 
 from subtitld.interface import subtitle_renderer
@@ -298,9 +298,16 @@ def draw(segments, size, folder, stem='', wait=WAIT, style_id=None, fps=None, sp
 
 
 def _wait_a_little():
-    loop = QEventLoop()
-    QTimer.singleShot(20, loop.quit)
-    loop.exec()
+    """What came from the helper taken in, and a moment for more to come.
+
+    No event loop with a timer that ends it: exports and their stills are
+    drawn on threads of their own, and a QObject something is connected to
+    must not be destroyed there. Qt holds a lock of its signals over it and
+    PySide then waits for the GIL, while the main thread, connecting
+    something, may hold the GIL and wait for that lock: Subtitld stood
+    still for good (2026-12-31)."""
+    QCoreApplication.processEvents()
+    time.sleep(0.01)
 
 
 def _moves(renderer, segments, within, style_id, wait):
