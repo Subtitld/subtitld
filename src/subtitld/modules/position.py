@@ -259,6 +259,24 @@ def dragged(place, keypad, dx, dy, safe=(0.1, 0.1)):
     return place._replace(h=h, v=v)
 
 
+def safe_area():
+    """The title-safe area the preview places subtitles by, as the settings
+    have it: fractions of the width and height."""
+    from subtitld.modules import session
+    player = session.CONFIG.get('videoplayer') or {}
+    return player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100
+
+
+def exported(segment, keypad):
+    """The Place a subtitle at `keypad` is written with in a format that has
+    margins and no x and y: its margins with its offset (modules.appearance)
+    added, as near as a margin on the picture gets. A subtitle not moved has
+    its own margins, as they are."""
+    x, y = appearance.offset(segment)
+    place = of(segment)
+    return dragged(place, keypad, x / 100, y / 100, safe_area()) if x or y else place
+
+
 # -- Margins that move -------------------------------------------------------
 
 def at(segment, into):

@@ -903,7 +903,7 @@ def _captions(segments, rate, speaker_changes, build):
                 lead, rest = markup.split_lead(text)
                 text = lead + '>> ' + rest.lstrip()
             speaker = said_by
-        place = position.of(segment)
+        place = position.exported(segment, markup.alignment(text))
         # What CEA-708 says about its window rides along unread: CEA-608 has
         # no windows (modules.cea708).
         pane = segment.get('caption_window')

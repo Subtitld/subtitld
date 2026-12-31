@@ -3455,7 +3455,7 @@ def write(segments, language='en', agents=False, look='clean', preview=None, pro
         if not markup.plain(rest).strip():
             continue
         keypad = markup.alignment(lead)
-        placed = position.of(segment)
+        placed = position.exported(segment, keypad)
         styling = subtitld_look.of(segment)
         widest = max([widest] + [len(line) for line in markup.plain(rest).split('\n')])
         # Opacity belongs to a region, so a subtitle only part shown takes

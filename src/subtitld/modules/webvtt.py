@@ -315,35 +315,56 @@ def format_time(seconds):
     return f'{hours:02d}:{minutes:02d}:{secs:02d}.{millis:03d}'
 
 
-def _settings(keypad, writing=''):
-    """Cue settings that put a subtitle at `keypad`, written down the
-    picture where `writing` says so."""
+def _share(value):
+    """A share of the picture as a cue setting says it: '72.5%', never off it."""
+    return f'{round(min(max(value, 0.0), 100.0), 1):g}%'
+
+
+def _settings(keypad, writing='', place=position.NOWHERE):
+    """Cue settings that put a subtitle at `keypad`, by the margins `place`
+    (modules.position) holds where it holds any, written down the picture
+    where `writing` says so."""
     if writing in _VERTICAL_OUT:
-        return _settings_down(keypad, writing)
+        return _settings_down(keypad, writing, place)
+    across, down = position.as_percent(place.h), position.as_percent(place.v)
+    column, row = (keypad - 1) % 3, (keypad - 1) // 3
     settings = []
-    if keypad >= 7:
-        settings.append('line:0')
-    elif keypad >= 4:
-        settings.append('line:50%,center')
-    if keypad % 3 == 1:
-        settings.append('position:10% align:start')
-    elif keypad % 3 == 0:
-        settings.append('position:90% align:end')
+    if down is not None:
+        settings.append('line:' + (f'{_share(100 - down)},end', f'{_share(50 + down)},center', _share(down))[row])
+    elif row:
+        settings.append(('', 'line:50%,center', 'line:0')[row])
+    if column == 1:
+        if across:
+            settings.append(f'position:{_share(50 + across)} align:center')
+    else:
+        across = 10 if across is None else across
+        settings.append(f'position:{_share(across)} align:start' if column == 0 else
+                        f'position:{_share(100 - across)} align:end')
     return ' '.join(settings)
 
 
-def _settings_down(keypad, writing):
+def _settings_down(keypad, writing, place=position.NOWHERE):
     """_settings for a subtitle written down the picture. The line is
     always given, the far side included, so the file says which side
     without leaning on WebVTT's rule for a cue that gives none."""
+    across, down = position.as_percent(place.h), position.as_percent(place.v)
     column, row = (keypad - 1) % 3, (keypad - 1) // 3
     first = 2 if writing == 'vertical-rl' else 0
-    settings = [f'vertical:{_VERTICAL_OUT[writing]}',
-                'line:0' if column == first else 'line:50%,center' if column == 1 else 'line:-1']
-    if row == 2:
-        settings.append('position:10% align:start')
-    elif row == 0:
-        settings.append('position:90% align:end')
+    if across is None:
+        line = 'line:0' if column == first else 'line:50%,center' if column == 1 else 'line:-1'
+    elif column == 1:
+        # Counted from the side the columns start at; a margin goes right.
+        line = f'line:{_share(50 - across if first == 2 else 50 + across)},center'
+    else:
+        line = f'line:{_share(across)}' if column == first else f'line:{_share(100 - across)},end'
+    settings = [f'vertical:{_VERTICAL_OUT[writing]}', line]
+    if row == 1:
+        if down:
+            settings.append(f'position:{_share(50 + down)} align:center')
+    else:
+        down = 10 if down is None else down
+        settings.append(f'position:{_share(down)} align:start' if row == 2 else
+                        f'position:{_share(100 - down)} align:end')
     return ' '.join(settings)
 
 
@@ -476,7 +497,8 @@ def write(segments, voices=False, video_url=None, numbers=False):
         speaker = str(segment.get('speaker') or '').strip()
         if voices and speaker:
             body = f'<v {_escape(speaker)}>' + body
-        settings = _settings(markup.alignment(lead), position.writing(segment))
+        settings = _settings(markup.alignment(lead), position.writing(segment),
+                             position.exported(segment, markup.alignment(lead)))
         for note in segment.get('note_lines') or []:
             # Its notes before it, a NOTE block each: no blank line in one, no "-->".
             said = [line.strip().replace('-->', '\u2192') for line in str(note).split('\n') if line.strip()]

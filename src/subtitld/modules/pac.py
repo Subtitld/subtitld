@@ -954,7 +954,7 @@ def write(segments, fps=DEFAULT_FPS, code_page='auto', unicode=False, language='
         lines, keypad = _subtitle_lines(str(segment.get('text') or ''))
         if lines:
             subtitles.append((float(segment.get('start', 0)), float(segment.get('end', 0)), lines, keypad,
-                              position.of(segment)))
+                              position.exported(segment, keypad)))
     texts = [''.join(char for char, _style in line) for _s, _e, lines, _k, _p in subtitles for line in lines]
     page = secondary = None
     if not unicode:

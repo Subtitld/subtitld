@@ -659,7 +659,7 @@ def _subtitle_xml(segment, number, rate, standard):
     if not lines:
         return None
     keypad = markup.alignment(lead)
-    across, down = position.margins(position.of(segment), keypad)
+    across, down = position.margins(position.exported(segment, keypad), keypad)
     styling = subtitld_look.of(segment)
     size = int(round(float(styling['size']) * _POINTS_HIGH / 100)) if styling.get('size') else DEFAULT_SIZE
     step = size * 100 / _POINTS_HIGH * _LINE_SPACING

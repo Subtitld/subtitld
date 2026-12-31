@@ -17,9 +17,10 @@ Reading:
   override codes in the text change them as it goes ({\\i1}, {\\b1},
   {\\u1}, {\\s1}, {\\c&H...&}, {\\r} back to the style), and {\\anN} (or
   SSA's {\\aN}) places it. A {\\move} slides it: two keys on each
-  margin that moves (modules.keyframes, modules.position). What Subtitld
-  has no place for ({\\pos}, {\\fad} ...) goes; karaoke codes time it syllable by syllable
-  (modules.karaoke);
+  margin that moves (modules.keyframes, modules.position). A {\\pos} is
+  its x and y (modules.appearance), counted from where its margins alone
+  put it. What Subtitld has no place for ({\\fad} ...) goes; karaoke codes
+  time it syllable by syllable (modules.karaoke);
 - the look a line's style gives it beyond the file's own baseline — the
   style named Default, else the one most lines use — is the subtitle's
   look (modules.look): its font, size, outline, shadow, or the opaque box
@@ -60,7 +61,7 @@ in [Graphics]. modules.substation keeps the lines as they stand.
 import json
 import re
 
-from subtitld.modules import karaoke, keyframes, look as subtitld_look, markup, position, substation
+from subtitld.modules import appearance, karaoke, keyframes, look as subtitld_look, markup, position, substation
 from subtitld.modules.srt import decode
 from subtitld.modules.video_link import web_link
 
@@ -316,32 +317,77 @@ def _style_margins(style, keypad, width, height):
     return across, down
 
 
-def _move(segment, keypad, width, height, style):
-    """The {\\move(...)} for a subtitle whose margins move, or ''."""
-    if not position.moves(segment):
+_POS = re.compile(r'\\pos\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)')
+_OFFSET_PATHS = (appearance.X, appearance.Y)
+
+
+def _standing(style, keypad, width, height, moved):
+    """(across, down) percent a line with no margins of its own is moved
+    from: along an axis its x and y move it (`moved`, two), where the
+    preview shows it, so it lands where it was put; else its style's."""
+    shown = position.margins(position.NOWHERE, keypad, position.safe_area())
+    return [own if away else default for own, default, away in
+            zip(shown, _style_margins(style, keypad, width, height), moved)]
+
+
+def _placing(segment, keypad, width, height, style):
+    """The {\\move(...)} for a subtitle whose margins or x and y move, the
+    {\\pos(...)} for one its x and y move off its place, or ''. Pinned at a
+    point, a line still wraps between its margins, as the preview wraps it."""
+    offset = appearance.offset(segment) != (0.0, 0.0) or appearance.offset_moves(segment)
+    if not offset and not position.moves(segment):
         return ''
     duration = max(0.0, float(segment.get('end', 0)) - float(segment.get('start', 0)))
-    times = sorted({min(max(at, 0.0), duration) for path in position.MARGIN_PATHS.values()
-                    for at in keyframes.key_times(segment, path)})
-    default = _style_margins(style, keypad, width, height)
+    times = sorted({min(max(at, 0.0), duration) for path in (*position.MARGIN_PATHS.values(), *_OFFSET_PATHS)
+                    for at in keyframes.key_times(segment, path)}) or [0.0]
+    default = _standing(style, keypad, width, height,
+                        [appearance.offset(segment)[index] != 0.0 or keyframes.animates(segment, path)
+                         for index, path in enumerate(_OFFSET_PATHS)])
 
     def point(at):
         place = position.at(segment, at)
         found = [position.as_percent(place.h), position.as_percent(place.v)]
-        return _anchor(*(default[index] if value is None else value for index, value in enumerate(found)),
+        x, y = _anchor(*(default[index] if value is None else value for index, value in enumerate(found)),
                        keypad, width, height)
+        right, down = appearance.offset(keyframes.resolved(segment, at))
+        return x + right * width / 100.0, y + down * height / 100.0
 
     points = [point(at) for at in times]
     moving = [index for index in range(len(times) - 1)
               if max(abs(points[index][0] - points[index + 1][0]), abs(points[index][1] - points[index + 1][1])) >= 0.5]
     if not moving:
-        return ''
+        return '\\pos({},{})'.format(*(int(round(value)) for value in points[0])) if offset else ''
     first = last = moving[0]
     while last + 1 in moving:
         last += 1
     (x1, y1), (x2, y2) = points[first], points[last + 1]
     return '\\move({},{},{},{},{},{})'.format(*(int(round(value)) for value in (x1, y1, x2, y2)),
                                              int(round(times[first] * 1000)), int(round(times[last + 1] * 1000)))
+
+
+def _read_pos(segment, event, keypad, width, height, style):
+    """An event's {\\pos} as the subtitle's x and y: how far the point is
+    from where its margins put it. The first one counts, as in players; a
+    {\\move} is _read_move's."""
+    found = None
+    for block in _BLOCK.finditer(event.text or ''):
+        if _MOVE.search(block.group(1)):
+            return
+        found = found or _POS.search(block.group(1))
+    if found is None or style is None:
+        return
+    place = position.of(segment)
+    held = position.as_percent(place.h), position.as_percent(place.v)
+
+    def standing(moved):
+        return _anchor(*(default if own is None else own for own, default in
+                         zip(held, _standing(style, keypad, width, height, moved))), keypad, width, height)
+
+    for path, point, still, shown, size in zip(_OFFSET_PATHS, map(float, found.groups()), standing((False, False)),
+                                               standing((True, True)), (width, height)):
+        # Where its style has it anyway: not moved along this axis.
+        if abs(point - still) >= 0.75:
+            appearance.store(segment, path, round((point - shown) * 100.0 / size, 2))
 
 
 def _read_move(segment, event, keypad, width, height, style):
@@ -468,8 +514,9 @@ def segments_of(subfile):
             rotate=tuple(float(turns.get(axis) or 0) for axis in position.AXES))
         if placed.any():
             position.store(segment, placed)
-        _read_move(segment, event, keypad, width, height, subfile.styles.get(event.style) or
-                   subfile.styles.get('Default'))
+        own_style = subfile.styles.get(event.style) or subfile.styles.get('Default')
+        _read_pos(segment, event, keypad, width, height, own_style)
+        _read_move(segment, event, keypad, width, height, own_style)
         _read_turn(segment, event)
         # Its look: what its style and its opening codes say beyond the
         # file's baseline, so a file of Default lines brings none.
@@ -780,9 +827,9 @@ def write(segments, width=None, height=None, fmt='ass', look='clean', preview=No
         turned = ''.join(f'\\fr{axis}{_turn(degrees)}'
                          for axis, degrees in zip(position.AXES, placed.rotate) if degrees and not (turning and axis == 'z'))
         turned += turning
-        # Margins that move: the first stretch of the motion, as a player
-        # can show it.
-        turned += _move(segment, markup.alignment(lead), width, height, subfile.styles['Default'])
+        # Moved off its place, the point it is pinned at; moving, the first
+        # stretch of the motion, as a player can show it.
+        turned += _placing(segment, markup.alignment(lead), width, height, subfile.styles['Default'])
         if turned:
             text = '{' + turned + '}' + text
         start = float(segment.get('start', 0))

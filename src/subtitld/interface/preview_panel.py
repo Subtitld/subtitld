@@ -1195,10 +1195,11 @@ class PlayerWidget(QWidget):
         return hit
 
     def _subtitle_drag_event(widget, viewport, event):
-        """Moves the subtitle on screen with the pointer: its margins from
-        the edge it is aligned to, or its x and y where it is already moved
-        off its place by them, one undo step per drag. Shift keeps it
-        to one axis; a right click lets it go where it was."""
+        """Moves the subtitle on screen with the pointer: its x and y
+        (modules.appearance), its margins left as they are; a title, which
+        has none, by its margins from the edge it is aligned to. One undo
+        step per drag. Shift keeps it to one axis; a right click lets it go
+        where it was."""
         etype = event.type()
         drag = widget._subtitle_drag
         if etype == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
@@ -1244,9 +1245,9 @@ class PlayerWidget(QWidget):
             delta = delta + drag['stack']
             player = session.CONFIG.get('videoplayer', {})
             safe = (player.get('safe_margin_title_x', 10) / 100, player.get('safe_margin_title_y', 10) / 100)
-            # From where it stands at the playhead: a margin that moves is
-            # keyed there or moved all along (modules.recording), one that
-            # does not gets its place.
+            # From where it stands at the playhead: what moves is keyed
+            # there or moved all along (modules.recording), what does not
+            # gets its place.
             from subtitld.interface import keyframe_widgets
             from subtitld.modules import keyframes
             into = keyframes.time_in(segment, keyframe_widgets.playhead(), keyframe_widgets.frame_rate())
@@ -1257,13 +1258,13 @@ class PlayerWidget(QWidget):
             history.history_append()
             # What moves, by keys or a guide, moves as Record says (modules.recording).
             from subtitld.modules import recording
-            now = keyframes.resolved(segment, into) if keyframes.animates(segment) else segment
-            x, y = appearance.offset(now)
-            if (x, y) != (0.0, 0.0) or appearance.offset_moves(segment):
-                # Moved off its place already (modules.appearance): its
-                # offset follows the pointer, its margins stay.
-                recording.set_offset(segment, x + delta.x() / video.width() * 100,
-                                     y + delta.y() / video.height() * 100, into, safe)
+            if cue_kinds.kind_of(segment) == cue_kinds.SUBTITLE:
+                x, y = appearance.offset(keyframes.resolved(segment, into) if keyframes.animates(segment) else segment)
+                if delta.x():
+                    x = round(x + delta.x() / video.width() * 100, 2)
+                if delta.y():
+                    y = round(y + delta.y() / video.height() * 100, 2)
+                recording.set_offset(segment, x, y, into, safe)
             else:
                 place = subtitle_position.dragged(subtitle_position.at(segment, into), markup.alignment(text_of(segment)),
                                                   delta.x() / video.width(), delta.y() / video.height(), safe)
