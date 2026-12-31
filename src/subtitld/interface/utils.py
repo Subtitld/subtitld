@@ -541,8 +541,11 @@ class SimpleDialog(QDialog):
 
         `before_default` keeps the dialog's default action (OK / Export /
         ...) rightmost, which is where the eye expects it; pass False to
-        place the new button after it instead.
+        place the new button after it instead. It is a label on the tab as
+        the default one is, unless it has a class of its own.
         """
+        if not button.property('class'):
+            button.setProperty('class', 'accept_button')
         layout = self.bottom_right.layout()
         if before_default:
             layout.insertWidget(layout.indexOf(self.accept_button), button)

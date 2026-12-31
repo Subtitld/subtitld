@@ -10,6 +10,7 @@ from subtitld.interface.translation import _
 from subtitld.interface import utils
 from subtitld.interface import spelling_highlighter
 from subtitld.modules import clone_ref
+from subtitld.modules import cue_ids
 from subtitld.modules import cue_kinds
 from subtitld.modules import history
 from subtitld.modules import screen_titles
@@ -179,7 +180,12 @@ class _GenericASRPanel(QWidget):
         # Offset back onto the full timeline when a scope range was used
         # (the provider saw a slice starting at 0).
         offset = getattr(widget, '_scope_offset', 0.0)
+        cue_id = cue_ids.new_id()
+        added = getattr(widget, '_added_live', None)
+        if added is not None:
+            added.add(cue_id)
         session.SUBTITLE.segments.append({
+            'id': cue_id,
             'start': float(segment.get('start', 0.0)) + offset,
             'end': float(segment.get('end', 0.0)) + offset,
             'text': segment.get('text', ''),
@@ -240,8 +246,12 @@ class _GenericASRPanel(QWidget):
                 session.SUBTITLE.segments = merged
             else:
                 # Whole-media run: the transcript is all the subtitles; the
-                # marks and titles stay where they are.
-                merged = [s for s in session.SUBTITLE.segments if not cue_kinds.is_subtitle(s)]
+                # marks and titles stay where they are. Asked to keep the
+                # subtitles there were, only what came in live goes.
+                keep = getattr(widget.window(), '_transcription_keeps', False)
+                live = getattr(widget, '_added_live', None) or ()
+                merged = [s for s in session.SUBTITLE.segments
+                          if not cue_kinds.is_subtitle(s) or (keep and s.get('id') not in live)]
                 merged.extend(segments)
                 merged.sort(key=lambda s: float(s.get('start', 0.0)))
                 session.SUBTITLE.segments = merged
@@ -1463,26 +1473,46 @@ def _check_cloud_account(self, proceed):
     worker.start()
 
 
+# What _ask_replace_or_keep() gives: a dialog's own accepted, and one more.
+REPLACE_SUBTITLES, KEEP_SUBTITLES = 1, 2
+
+
+def _ask_replace_or_keep(self):
+    """Ask what becomes of the subtitles there are: REPLACE_SUBTITLES,
+    KEEP_SUBTITLES (the new ones are added to them), or 0 to not start."""
+    dialog = utils.SimpleDialog(self, title=_('transcription_panel.start_transcription'))
+    dialog.content.layout().addWidget(QLabel(_('transcription_panel.start_transcription_text')))
+    dialog.accept_button.setText(_('transcription_panel.replace_all'))
+    keep_button = QPushButton(_('transcription_panel.keep_and_add'))
+    keep_button.clicked.connect(lambda: dialog.done(KEEP_SUBTITLES))
+    dialog.add_bottom_button(keep_button)
+    dialog.exec()
+    return dialog.result()
+
+
 def _start_transcription(self, scope_range):
     """Clear what a whole-media run replaces, then hand the job to the
     selected engine."""
+    self._transcription_keeps = False
     if scope_range is None:
-        # Whole-media transcription REPLACES all subtitles → confirm when
-        # some already exist, then clear them. Marks and titles stay.
+        # A whole-media transcription replaces all subtitles, or is added to
+        # them: asked when there are some. Marks and titles stay either way.
         if cue_kinds.subtitles(session.SUBTITLE.segments):
-            confirm_dialog = utils.SimpleDialog(self, title=_('transcription_panel.start_transcription'))
-            label = QLabel(_('transcription_panel.start_transcription_text'))
-            confirm_dialog.content.layout().addWidget(label)
-            confirm_dialog.exec()
-            if confirm_dialog.result() != 1:
+            choice = _ask_replace_or_keep(self)
+            if choice not in (REPLACE_SUBTITLES, KEEP_SUBTITLES):
                 return
-        session.SUBTITLE.segments = [s for s in session.SUBTITLE.segments if not cue_kinds.is_subtitle(s)]
-        self.timeline_widget.update()
+            self._transcription_keeps = choice == KEEP_SUBTITLES
+        if not self._transcription_keeps:
+            session.SUBTITLE.segments = [s for s in session.SUBTITLE.segments if not cue_kinds.is_subtitle(s)]
+            self.timeline_widget.update()
     # A scoped (range/selection) run MERGES: it only replaces subtitles
     # inside the range (handled in _on_finished), so no clear / confirm.
 
     engine_panel = _current_engine_panel(self)
     if engine_panel is not None:
+        # The subtitles this run shows as they come, by id: its whole
+        # transcript takes their place when it is done.
+        engine_panel._added_live = set()
         engine_panel.transcript_callback()
     # Switch to running mode right away so the Start button + ALL row vanish
     # the instant the user clicks — don't wait for the engine's (possibly

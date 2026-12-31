@@ -11,8 +11,8 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QStackedWidget
-from PySide6.QtCore import QDir
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget, QVBoxLayout, QStackedWidget
+from PySide6.QtCore import QDir, QTimer
 app = QApplication([])
 from subtitld.modules import session
 from subtitld.modules.segment import Subtitle
@@ -287,11 +287,12 @@ real_panel = lpi._current_engine_panel
 lpi._current_engine_panel = lambda self: None
 real_progress = lpi.global_panel_import_start_transcription_progress_start
 lpi.global_panel_import_start_transcription_progress_start = lambda self: None
-lpi.utils.SimpleDialog = FakeDialog
+real_ask = lpi._ask_replace_or_keep
+lpi._ask_replace_or_keep = lambda self: lpi.REPLACE_SUBTITLES
 try:
     lpi._start_transcription(host, None)
 finally:
-    lpi.utils.SimpleDialog = real_dialog
+    lpi._ask_replace_or_keep = real_ask
     lpi._current_engine_panel = real_panel
     lpi.global_panel_import_start_transcription_progress_start = real_progress
 check('a whole-media run clears only the subtitles', kinds_and_texts(), [('mark', 'Act two'), ('title', 'Lisbon')])
@@ -299,6 +300,56 @@ finished(fake_panel(), [{'start': 0.0, 'end': 5.8, 'text': 'one'}, {'start': 9.0
 check('and its transcript lands around them', kinds_and_texts(),
       [('subtitle', 'one'), ('mark', 'Act two'), ('title', 'Lisbon'), ('subtitle', 'two')])
 check('marks and titles add no speaker', sorted(session.SPEAKERS), ['A'])
+
+print('asked before a whole-media run: replace the subtitles there are, or add to them')
+
+
+def answered(press):
+    """_start_transcription with the real dialog, `press` given it once it
+    shows; the engine's panel, and whether it was started."""
+    panel = fake_panel()
+    panel.window = lambda: host
+    started = []
+    panel.transcript_callback = lambda: started.append(True)
+    lpi._current_engine_panel = lambda self: panel
+    lpi.global_panel_import_start_transcription_progress_start = lambda self: None
+    QTimer.singleShot(0, lambda: press(app.activeModalWidget()))
+    try:
+        lpi._start_transcription(host, None)
+    finally:
+        lpi._current_engine_panel = real_panel
+        lpi.global_panel_import_start_transcription_progress_start = real_progress
+    return panel, bool(started)
+
+
+def button(text):
+    return lambda dialog: next(b for b in dialog.findChildren(QPushButton) if b.text() == _(text)).click()
+
+
+marked_project()
+panel, started = answered(button('transcription_panel.keep_and_add'))
+check('keep and add: started, everything still there', (started, kinds_and_texts()),
+      (True, [('subtitle', 'before'), ('subtitle', 'inside'), ('mark', 'Act two'), ('title', 'Lisbon')]))
+partial(panel, {'start': 3.0, 'end': 4.0, 'text': 'as it com'})
+check('shown as it comes', ('subtitle', 'as it com') in kinds_and_texts(), True)
+session.SUBTITLE.segments.append(cue(20.0, 21.0, 'typed meanwhile'))
+finished(panel, [{'start': 3.0, 'end': 4.0, 'text': 'as it comes'}, {'start': 9.0, 'end': 10.0, 'text': 'two'}])
+check('done: the new ones among the ones there were, none twice', kinds_and_texts(),
+      [('subtitle', 'before'), ('subtitle', 'as it comes'), ('subtitle', 'inside'), ('mark', 'Act two'),
+       ('title', 'Lisbon'), ('subtitle', 'two'), ('subtitle', 'typed meanwhile')])
+
+marked_project()
+panel, started = answered(button('transcription_panel.replace_all'))
+check('replace all: started, the subtitles gone', (started, kinds_and_texts()), (True, [('mark', 'Act two'), ('title', 'Lisbon')]))
+partial(panel, {'start': 3.0, 'end': 4.0, 'text': 'as it com'})
+finished(panel, [{'start': 3.0, 'end': 4.0, 'text': 'as it comes'}])
+check('done: only the transcript, after a run that kept them', kinds_and_texts(),
+      [('subtitle', 'as it comes'), ('mark', 'Act two'), ('title', 'Lisbon')])
+
+marked_project()
+before = kinds_and_texts()
+panel, started = answered(lambda dialog: dialog.reject())
+check('cancel: nothing started, nothing changed', (started, kinds_and_texts()), (False, before))
 
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')

@@ -14,7 +14,7 @@ _xdg = tempfile.mkdtemp()
 for _key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
     os.environ[_key] = os.path.join(_xdg, _key.lower())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QStackedWidget
+from PySide6.QtWidgets import QPushButton, QApplication, QWidget, QVBoxLayout, QStackedWidget
 from PySide6.QtCore import QObject, Signal
 app = QApplication([])
 from subtitld.modules import session
@@ -69,6 +69,10 @@ class FakeDialog:
         self.content = QWidget()
         self.content.setLayout(QVBoxLayout())
         self.reject_button = QWidget()
+        self.accept_button = QPushButton()
+
+    def add_bottom_button(self, button):
+        pass
 
     def exec(self):
         shown.append(self.content.findChildren(QWidget)[0].text())
