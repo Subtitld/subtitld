@@ -31,6 +31,19 @@ from subtitld.modules.addons import installer
 from subtitld.interface import left_panel, startscreen
 from subtitld import __main__ as subtitld_main
 
+# Opening a video, or its panel, asks subtitld.cc, on a thread. Refused here,
+# and waited for at the end (it is tried again a few times): one still at it
+# when the suite ends would abort it (exit 134).
+import urllib.error
+from subtitld.modules import subtitldcc_service
+
+
+def offline(request, timeout):
+    raise urllib.error.URLError('offline in this test')
+
+
+subtitldcc_service._open = offline
+
 QDir.addSearchPath('graphics', str(session.PATH_SUBTITLD_GRAPHICS))
 for font_file in os.listdir(session.PATH_SUBTITLD_GRAPHICS):
     if font_file.endswith('.ttf'):
@@ -154,5 +167,6 @@ for failure in sorted(set(failures)):
 print()
 print('FAILED:' if failures else 'ALL PASS', len(set(failures)) if failures else '')
 window.left_panel_global_addons_panel.shutdown()
+subtitldcc_service.wait_for_calls(30000)
 window.preview_panel_player._audio_device.shutdown()
 sys.exit(1 if failures else 0)

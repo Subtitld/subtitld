@@ -24,6 +24,19 @@ from subtitld.modules.addons import installer
 from subtitld.interface import left_panel, startscreen, translation
 from subtitld import __main__ as subtitld_main
 
+# Opening a video, or its panel, asks subtitld.cc, on a thread. Refused here,
+# and waited for at the end (it is tried again a few times): one still at it
+# when the suite ends would abort it (exit 134).
+import urllib.error
+from subtitld.modules import subtitldcc_service
+
+
+def offline(request, timeout):
+    raise urllib.error.URLError('offline in this test')
+
+
+subtitldcc_service._open = offline
+
 fails = []
 
 
@@ -122,6 +135,7 @@ check('without startupinfo', bare, [])
 check('given it among their options', sorted(gathered), ['process.py', 'scrub_copy.py', 'video_layer_bakes.py', 'video_layer_copies.py'])
 
 window.left_panel_global_addons_panel.shutdown()
+subtitldcc_service.wait_for_calls(30000)
 window.preview_panel_player._audio_device.shutdown()
 print()
 print('FAILED:' if fails else 'ALL PASS', fails if fails else '')
