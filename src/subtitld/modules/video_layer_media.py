@@ -32,6 +32,12 @@ filter picks and reads untagged colours as that program does, so the
 preview shows what the render will. A file it does not read as that
 program does (one turned by its metadata; a WebM's transparency where the
 FFmpeg here has no libvpx) is read by the program as before.
+
+A file whose screen is made see-through (its settings' 'key',
+modules.video_layer_key) is decoded by the engine's decoder in the renders
+too, and in the preview whatever plays it: the key is in that decoder, on
+the frame as the file has it. One it does not read has its frames keyed as
+they come from the program or from Qt.
 """
 
 import bisect
@@ -43,7 +49,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from subtitld.modules import session
+from subtitld.modules import session, video_layer_key
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +60,7 @@ QT_FORMATS = ('gif', 'webp')
 READERS_KEPT = 4
 FRAMES_KEPT = 96            # decoded frames a reader keeps
 AHEAD_SECONDS = 1.5         # how far a reader decodes past the frame asked for
+OWNED = 0.5                 # an owner that has not asked for a reader for this long has left it (seconds)
 REST_AFTER = 0.2            # a reader not asked for this long, while another is, decodes nothing (seconds)
 QT_BYTES = 600_000_000      # an animation read by Qt is made smaller to keep its frames under this
 EXTENSIONS = ('mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', 'ogv',
@@ -186,6 +193,9 @@ def video_settings(settings):
         out[key] = max(0.0, round(_number(settings.get(key)), 4))
     for key in ('alpha', 'vp9_alpha', 'loop'):
         out[key] = bool(settings.get(key))
+    key = video_layer_key.clean(settings.get('key'))
+    if key is not None:
+        out['key'] = key
     return out
 
 
@@ -255,6 +265,68 @@ def _ffmpeg_command(path, settings, rate, size, start=0.0, loop=False, count=Non
     return command + ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-']
 
 
+def _decoder(path, settings, size, keyed=False):
+    """The video engine's decoder for a file, at `size`, where it reads it
+    as the `ffmpeg` program would, with its key; None where it does not, or
+    there is none. `keyed`: only for a file that has a key."""
+    key = video_layer_key.active(settings)
+    if settings.get('reader') == QT or (keyed and key is None):
+        return None
+    if key is not None and not video_layer_key.available():
+        return None
+    try:
+        from subtitld.modules import video_engine
+        from subtitld.modules.video_engine import library
+        if key is None and not video_engine.enabled():
+            return None
+        decoder = library.Decoder(path, scaler=library.BICUBIC, colors=library.COLORS_FFMPEG,
+                                  decoder='libvpx-vp9' if settings.get('vp9_alpha') else None)
+    except Exception as problem:         # no such decoder here, a file it cannot open: the program tries
+        log.info('video layer: %s read by ffmpeg, not the engine: %s', path, problem)
+        return None
+    if decoder.rotation % 360 != 0:
+        decoder.close()
+        return None
+    if key is not None:
+        decoder.set_key(video_layer_key.native(key))
+    decoder.set_output(size)
+    return decoder
+
+
+def _decoder_time(index, rate):
+    """Where the engine's decoder is asked for frame `index`: the one the
+    `fps` filter gives it, the last starting before the middle of its time."""
+    return max(0.0, (index + 0.5) / rate - 1e-6)
+
+
+def _decoded(decoder, settings, rate, count, size, cancelled):
+    """`frames()` from the engine's decoder."""
+    from PySide6.QtGui import QImage
+    from subtitld.modules.video_engine import library
+    held = (None, None)
+    for k in range(count):
+        seconds = clip_time(k / rate, settings)
+        if seconds is None:
+            yield k, None
+            continue
+        index = frame_index(seconds, rate)
+        if held[0] != index:
+            image = QImage(int(size[0]), int(size[1]), QImage.Format_ARGB32_Premultiplied)
+            pixels = library.pixels(image)
+            while decoder.frame_at(_decoder_time(index, rate), pixels, image.bytesPerLine(), wait_ms=100) is None:
+                if cancelled():
+                    return
+            del pixels
+            held = (index, image)
+        if cancelled():
+            return
+        yield k, held[1]
+
+
+class NoKey(RuntimeError):
+    """A file's screen cannot be made see-through here."""
+
+
 class _QtFrames:
     """An animation's frames as Qt reads them, each with the time it starts,
     at `size` (or its own, made smaller to keep under QT_BYTES)."""
@@ -294,12 +366,35 @@ class _QtFrames:
 def frames(settings, rate, first, count, size, path=None, cancelled=lambda: False):
     """The file's frames a layer shows on its `count` frames from layer
     frame 0 (`first` is not used but for the caller), at `size` (width,
-    height): yields (layer frame index from 0, QImage RGBA8888 or None where
-    nothing shows)."""
-    from PySide6.QtGui import QImage
+    height): yields (layer frame index from 0, QImage or None where nothing
+    shows), its screen see-through where it has a key."""
     path = path or resolve(settings)
     if not path:
         raise RuntimeError(f"{settings.get('name') or 'The video file'} is not on this computer")
+    key = video_layer_key.active(settings)
+    if key is None:
+        yield from _plain_frames(settings, rate, count, size, path, cancelled)
+        return
+    if not video_layer_key.available():
+        # Never the screen itself, over the video, in its place.
+        raise NoKey('Removing a green screen needs the video engine, which is not here')
+    decoder = _decoder(path, settings, size, keyed=True)
+    if decoder is not None:
+        try:
+            yield from _decoded(decoder, settings, rate, count, size, cancelled)
+        finally:
+            decoder.close()
+        return
+    last = made = None
+    for k, image in _plain_frames(settings, rate, count, size, path, cancelled):
+        if image is not None and image is not last:
+            last, made = image, video_layer_key.apply(image, key)
+        yield k, (None if image is None else made)
+
+
+def _plain_frames(settings, rate, count, size, path, cancelled):
+    """`frames()` as the `ffmpeg` program or Qt reads them, with no key."""
+    from PySide6.QtGui import QImage
     times = [clip_time(k / rate, settings) for k in range(count)]
     if settings.get('reader') == QT:
         animation = _QtFrames(path, size)
@@ -399,18 +494,32 @@ def signals():
     return hub
 
 
-def reader(path, settings, rate, size):
-    """The Reader of `path` at `size` (width, height) and `rate`, made the
-    first time; the least recent dropped past READERS_KEPT."""
+def reader(path, settings, rate, size, owner=None):
+    """The Reader of `path` at `size` (width, height) and `rate`, with its
+    key, made the first time; the least recent dropped past READERS_KEPT.
+    `owner`: what asks for it (a layer's Video). One that was that owner's
+    alone, with another key, takes this one: a key's control being dragged
+    needs nothing opened."""
     signals()
-    key = (str(path), int(size[0]), int(size[1]), round(float(rate), 4), bool(settings.get('vp9_alpha')),
-           settings.get('reader'))
+    file = (str(path), int(size[0]), int(size[1]), round(float(rate), 4), bool(settings.get('vp9_alpha')),
+            settings.get('reader'))
+    screen = video_layer_key.active(settings)
+    key = file + (repr(screen),)
     with _readers_lock:
         found = _readers.get(key)
         if found is not None:
             _readers.move_to_end(key)
+            found.owners[owner] = time.monotonic()
+            return found
+        other = next((held for held, one in _readers.items()
+                      if held[:-1] == file and one.can_rekey(screen, owner)), None) if owner is not None else None
+        if other is not None:
+            found = _readers[key] = _readers.pop(other)
+            found.set_key(screen, settings)
+            found.owners = {owner: time.monotonic()}
             return found
         found = _readers[key] = Reader(path, settings, rate, size)
+        found.owners[owner] = time.monotonic()
         while len(_readers) > READERS_KEPT:
             _key, old = _readers.popitem(last=False)
             old.close()
@@ -456,6 +565,10 @@ class Reader:
         self.wanted = None               # the index last asked for
         self.due = None                  # playing, the earliest still to be shown (`frame`)
         self.asked = time.monotonic()    # when this one was
+        self.key = video_layer_key.active(settings)
+        self.owners = {}                 # what asked for it -> when, last
+        self.keyed = 0                   # another each time the key is changed
+        self.stale = None                # the last frame shown with the key before, until one with this comes
         self.closed = False
         self.failed = False
         self.engine = False              # decoded by the video engine's decoder
@@ -466,6 +579,27 @@ class Reader:
     def close(self):
         with self.lock:
             self.closed = True
+            self.lock.notify_all()
+
+    def can_rekey(self, key, owner):
+        """Whether this can go on with another key, for `owner`: it is its
+        alone, and both have one (a file with none may be read another
+        way: `_decoder`)."""
+        if self.closed or self.failed or key is None or self.key is None or owner not in self.owners:
+            return False
+        now = time.monotonic()
+        return not any(now - asked < OWNED for other, asked in self.owners.items() if other != owner)
+
+    def set_key(self, key, settings):
+        """The frames kept are another key's: decoded anew with this one,
+        the last of them shown meanwhile."""
+        with self.lock:
+            if self.images:
+                shown = self.wanted if self.wanted in self.images else max(self.images)
+                self.stale = self.images[shown]
+            self.images.clear()
+            self.key, self.settings = key, dict(settings)
+            self.keyed += 1
             self.lock.notify_all()
 
     def frame(self, index, gone=None):
@@ -480,7 +614,7 @@ class Reader:
                 found = self.images[index]
             else:
                 before = [key for key in self.images if key <= index]
-                found = self.images[max(before)] if before else None
+                found = self.images[max(before)] if before else self.stale
             self.due = max(0, index - max(0, int(gone))) if gone is not None else None
             rested = self._resting()
             self.asked = Reader.asked_last = time.monotonic()
@@ -493,9 +627,13 @@ class Reader:
         """Whether others are asked for frames and this one is not any more."""
         return Reader.asked_last - self.asked > REST_AFTER
 
-    def _keep(self, index, image):
+    def _keep(self, index, image, keyed=0):
+        """`keyed`: self.keyed as it was when `image` was asked for."""
         with self.lock:
+            if keyed != self.keyed:
+                return False                    # another key's: not this one's any more
             self.images[index] = image
+            self.stale = None
             self.images.move_to_end(index)
             while len(self.images) > FRAMES_KEPT:
                 self.images.popitem(last=False)
@@ -505,13 +643,14 @@ class Reader:
             hub.ready.emit()
         if self.engine and hub is not None:
             hub.came.emit()
+        return True
 
     def _run(self):
         try:
             if self.settings.get('reader') == QT:
                 self._run_qt()
             else:
-                decoder = self._engine_decoder()
+                decoder = _decoder(self.path, self.settings, self.size)
                 if decoder is not None:
                     self.engine = True
                     try:
@@ -531,25 +670,6 @@ class Reader:
             hub.ready.emit()
             hub.came.emit()
 
-    def _engine_decoder(self):
-        """The video engine's decoder for this file, when the engine is on
-        and reads it as the `ffmpeg` program would; else None."""
-        try:
-            from subtitld.modules import video_engine
-            if not video_engine.enabled():
-                return None
-            from subtitld.modules.video_engine import library
-            decoder = library.Decoder(self.path, scaler=library.BICUBIC, colors=library.COLORS_FFMPEG,
-                                      decoder='libvpx-vp9' if self.settings.get('vp9_alpha') else None)
-        except Exception as problem:     # no such decoder here, a file it cannot open: the program tries
-            log.info('video layer: %s read by ffmpeg, not the engine: %s', self.path, problem)
-            return None
-        if decoder.rotation % 360 != 0:
-            decoder.close()
-            return None
-        decoder.set_output(self.size)
-        return decoder
-
     def _run_engine(self, decoder):
         """Frames from the engine's decoder, decoded straight into the
         pictures handed out. Frame `index` is the one the `fps` filter
@@ -562,6 +682,7 @@ class Reader:
         # Past the file's last frame there is only that frame again.
         last = int(duration * self.rate) if duration > 0 else 0
         next_index = None
+        keyed = 0
 
         def going():
             """Playing: the first frame from the one due on that is not
@@ -587,6 +708,10 @@ class Reader:
                 wanted = self.wanted
                 missing = wanted not in self.images
                 first = going() if self.due is not None else None
+                if keyed != self.keyed:
+                    # The decoder has what they were made of: from the one shown on.
+                    keyed, next_index = self.keyed, None
+                    decoder.set_key(video_layer_key.native(self.key) if self.key is not None else None)
             if first is not None:
                 next_index = first
             elif next_index is None or (missing and wanted < next_index) or wanted > next_index + ahead:
@@ -596,11 +721,11 @@ class Reader:
                 continue
             image = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
             pixels = library.pixels(image)
-            at = max(0.0, (next_index + 0.5) / self.rate - 1e-6)
+            at = _decoder_time(next_index, self.rate)
             while decoder.frame_at(at, pixels, image.bytesPerLine(), wait_ms=100) is None:
                 with self.lock:
                     # Asked for elsewhere meanwhile, or gone by: there first.
-                    if self.closed or self._resting():
+                    if self.closed or self._resting() or keyed != self.keyed:
                         break
                     if self.due is not None:
                         if not self.due <= next_index <= self.due + ahead and next_index != self.wanted:
@@ -610,7 +735,7 @@ class Reader:
                         break
             else:
                 del pixels
-                self._keep(next_index, image)
+                self._keep(next_index, image, keyed)
                 next_index += 1
 
     def _run_qt(self):
@@ -621,10 +746,10 @@ class Reader:
                     self.lock.wait()
                 if self.closed:
                     return
-                index = self.wanted
+                index, key, keyed = self.wanted, self.key, self.keyed
             image = animation.at(index / self.rate)
             if image is not None:
-                self._keep(index, image)
+                self._keep(index, video_layer_key.apply(image, key), keyed)
 
     def _run_ffmpeg(self):
         from PySide6.QtGui import QImage
@@ -642,6 +767,7 @@ class Reader:
                         return
                     wanted = self.wanted
                     missing = wanted not in self.images
+                    key, keyed = self.key, self.keyed
                 # Out of the way of the one decoding: start again where it is asked for. A frame
                 # decoded already, behind where it decodes, is not: it goes on ahead.
                 if process is None or (missing and wanted < next_index) or wanted > next_index + ahead:
@@ -673,7 +799,8 @@ class Reader:
                         if self.closed:
                             return
                     continue
-                self._keep(next_index, QImage(data, width, height, width * 4, QImage.Format_RGBA8888).copy())
+                image = QImage(data, width, height, width * 4, QImage.Format_RGBA8888).copy()
+                self._keep(next_index, video_layer_key.apply(image, key), keyed)
                 next_index += 1
         finally:
             if process is not None:

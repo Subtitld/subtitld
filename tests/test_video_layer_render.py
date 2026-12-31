@@ -74,7 +74,7 @@ effects = video_layer_effects.available()
 check('declared in the manifest', [(e.id, e.name, e.needs_region, e.needs_audio, e.makes_mask) for e in effects],
       [('subtitld/fill', 'Fill', False, False, False), ('subtitld/shapes', 'Shapes', False, False, False),
        ('subtitld/image', 'Image', False, False, False), ('subtitld/video', 'Video', False, False, False),
-       ('subtitld/blur', 'Blur', True, False, False),
+       ('subtitld/key', 'Remove green screen', False, False, False), ('subtitld/blur', 'Blur', True, False, False),
        ('mock-patch/invert', 'Invert', True, False, False), ('mock-patch/listen', 'Listen', False, True, False),
        ('mock-patch/erase', 'Erase', True, False, False),
        ('mock-patch/steady', 'Steady', True, False, False), ('mock-patch/bright', 'Bright parts', True, False, True)])

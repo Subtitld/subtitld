@@ -21,6 +21,8 @@ A layer written before piles had one 'effect' and its 'effect_settings':
 import copy
 import secrets
 
+from subtitld.modules import video_layer_key
+
 EFFECTS = 'effects'
 
 
@@ -72,12 +74,16 @@ def effects_of(cue):
     return []
 
 
-def active(cue):
-    """The effects of the pile that are switched on, in order; none for a
-    guide, which is never drawn (its pile, if it had one, waits)."""
+def active(cue, tried=None):
+    """The effects of the pile that are switched on, in order, as they are
+    made and drawn: Remove green screen is not among them but in the Video
+    it works on (modules.video_layer_key.joined). `tried`: {uid: settings}
+    in the place of an effect's own. None for a guide, which is never drawn
+    (its pile, if it had one, waits)."""
     if isinstance(cue, dict) and cue.get('role') == 'guide':
         return []
-    return [entry for entry in effects_of(cue) if entry.get('id') and entry.get('enabled', True) is not False]
+    return [entry for entry in video_layer_key.joined(effects_of(cue), tried)
+            if entry.get('id') and entry.get('enabled', True) is not False]
 
 
 def has_effects(cue):

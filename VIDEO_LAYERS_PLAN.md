@@ -529,6 +529,25 @@ one effect.
   rate, transparency or "not on this computer", Replace…, Own size, Loop,
   Fit length. Not yet: its sound, starting it from a point inside it,
   its speed.
+- **Remove green screen** (2026-12-31, `subtitld/key`,
+  `modules/video_layer_key.py`): the screen behind a person made
+  see-through. An effect of its own in the pile, not a setting of
+  Video's, working on a Video of the same pile: the nearest before it,
+  else the first after. It draws nothing itself:
+  `video_layer_chain.active` gives that Video its settings (`key`) and
+  leaves it out. Added to a layer with no Video, it asks for one. Our
+  own key, in the video engine's library (`subtitld_video.c`, "the
+  key"), on the frame as the file has it, before it is made smaller: how
+  much of a pixel is the screen's colour is taken off it, which gives
+  its transparency and takes the green off hair and skin at once. The
+  screen's colour is mapped over each frame, for one lit unevenly, and
+  the colour, which a file keeps at half size, is brought up along the
+  brightness. The same code in the preview and in renders (a file with a
+  key is decoded by the engine's decoder there too). A file that decoder
+  does not read has its frames keyed as they come. Without the library
+  there is no key: it cannot be added, and a render fails rather than
+  lay the screen over the video. It is in the render key when it is on;
+  off, that is as it was. "Show what is kept" is a preview only.
 - **Live preview** (2026-12-15): a pile of Fill alone (all its effects
   switched on in `video_layer_builtin.LIVE`) is drawn by the preview from
   its settings, so a change, and a stop dragged or a colour tried in the
