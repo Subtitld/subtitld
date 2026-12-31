@@ -83,6 +83,9 @@ class AddonRequest(QObject):
             if self._terminated:
                 return True
             ftype = frame.get('type')
+            if ftype in ('progress', 'error') and isinstance(frame.get('data'), dict):
+                # Some add-ons put these fields under `data`, as a result's are.
+                frame = {**frame['data'], **frame}
             if ftype == 'progress':
                 value = float(frame.get('value', 0.0))
                 message = str(frame.get('message', ''))
