@@ -30,6 +30,7 @@ from subtitld.modules.addons.platforms import current_platform_key
 from subtitld.modules.addons.addon_provider import (
     AddonASRProvider,
     AddonAudioSeparatorProvider,
+    AddonCameraProvider,
     AddonMediaDownloadProvider,
     AddonOCRProvider,
     AddonTranslationProvider,
@@ -46,6 +47,7 @@ from subtitld.modules.addons.provider import (
     TASK_ASR_ALIGN,
     TASK_ASR_TRANSCRIBE,
     TASK_AUDIO_SEPARATE,
+    TASK_CAMERA_RECORD,
     TASK_MEDIA_DOWNLOAD,
     TASK_OCR_RECOGNIZE,
     TASK_TRANSLATE,
@@ -74,6 +76,7 @@ ADDON_PROVIDER_CLASSES = {
     TASK_MEDIA_DOWNLOAD: AddonMediaDownloadProvider,
     TASK_VIDEO_PATCH: AddonVideoPatchProvider,
     TASK_VIDEO_TRACK: AddonVideoTrackProvider,
+    TASK_CAMERA_RECORD: AddonCameraProvider,
 }
 
 

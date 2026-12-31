@@ -245,6 +245,7 @@ _TASK_TRANSLATION_KEYS: dict[str, str] = {
     'media.download': 'addons_dialog.task_name.media.download',
     'video.patch': 'addons_dialog.task_name.video.patch',
     'video.track': 'addons_dialog.task_name.video.track',
+    'camera.record': 'addons_dialog.task_name.camera.record',
 }
 
 
@@ -286,7 +287,7 @@ def _humanize_task(task_id: str) -> str:
 def _humanize_tasks(tasks: list[str]) -> str:
     """Comma-join the human-readable label for each task id, dropping
     empties. Order preserved from the manifest."""
-    return ', '.join(_humanize_task(t) for t in tasks if t)
+    return ', '.join(_humanize_task(t) for t in tasks if t and t != 'camera.list')
 
 
 def _accelerator_name(accelerator: str) -> str:
@@ -484,6 +485,7 @@ _TASK_LABELS: dict[str, tuple[str, str]] = {
     'media.download': ('addons_dialog.filter.task.web', 'addon_task_web.svg'),
     'video.track': ('addons_dialog.filter.task.track', 'addon_task_track.svg'),
     'video.patch': ('addons_dialog.filter.task.effects', 'addon_task_effects.svg'),
+    'camera.record': ('addons_dialog.filter.task.camera', 'addon_task_camera.svg'),
 }
 
 

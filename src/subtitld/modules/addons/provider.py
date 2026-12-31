@@ -37,6 +37,8 @@ TASK_VIDEO_LIPSYNC = 'video.lipsync'
 TASK_MEDIA_DOWNLOAD = 'media.download'
 TASK_VIDEO_PATCH = 'video.patch'
 TASK_VIDEO_TRACK = 'video.track'
+TASK_CAMERA_RECORD = 'camera.record'
+TASK_CAMERA_LIST = 'camera.list'    # asked of the same add-on, never an add-on's main task
 
 
 class Provider(QObject):
@@ -582,3 +584,51 @@ class MediaDownloadProvider(Provider):
 
     def cancel(self) -> None:
         """Best-effort cancellation; `error` with code 'cancelled' follows."""
+
+
+class CameraProvider(Provider):
+    """Filming with a camera of this computer while the video plays
+    (interface/camera_recording.py). One recording at a time.
+
+    Signals
+    -------
+    cameras_found(cameras: list)
+        [{'id', 'name'}], after ``list_cameras``.
+    live(size: dict)
+        The camera gives pictures ({'width', 'height', 'fps'}); nothing is
+        recorded until ``begin``.
+    preview(jpeg: bytes)
+        What the camera sees, about 15 times a second.
+    recorded(take: dict)
+        The file: {'path', 'width', 'height', 'fps', 'frames', 'duration', 'skipped'}.
+    error(code: str, message: str)
+        Terminal failure of the recording; no ``recorded`` follows.
+    """
+
+    cameras_found = Signal(list)
+    live = Signal(dict)
+    preview = Signal(bytes)
+    recorded = Signal(dict)
+    error = Signal(str, str)
+
+    @property
+    def tasks(self) -> list[str]:
+        return [TASK_CAMERA_RECORD]
+
+    def list_cameras(self) -> None:
+        raise NotImplementedError
+
+    def open(self, params: dict) -> None:  # noqa: A003
+        """Open the camera for a recording (see ``AddonCameraProvider``)."""
+        raise NotImplementedError
+
+    def begin(self, at: float) -> None:
+        """The recording's first frame is the moment ``at`` (time.time())."""
+        raise NotImplementedError
+
+    def stop(self, at: float) -> None:
+        """The recording ends at the moment ``at``; ``recorded`` follows."""
+        raise NotImplementedError
+
+    def cancel(self) -> None:
+        """Close the camera and keep nothing; no signal follows."""

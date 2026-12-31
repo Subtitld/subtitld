@@ -1441,12 +1441,13 @@ class RecordController(QObject):
         return start, end
 
     def _target_subtitle(self, position):
-        """Wave-mode target: the subtitle under the cursor, else the selected one."""
+        """Wave-mode target: the subtitle under the cursor, else the selected
+        one (a mark, title or video layer selected is none)."""
         under = self._subtitle_at(position)
         if under is not None:
             return under
         sel = session.SUBTITLE.selected
-        return sel if isinstance(sel, dict) else None
+        return sel if isinstance(sel, dict) and cue_kinds.is_subtitle(sel) else None
 
     def _refresh_ui(self):
         """Rebuild the subtitle list + timeline the way the rest of the app does

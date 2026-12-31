@@ -465,6 +465,8 @@ class Window(_MainWindowBase):
         # self.player_widget.close()
 
         self.hide()
+        from subtitld.interface import camera_recording
+        camera_recording.let_go(self)
 
         if self.timeline_widget.audio_thread.isRunning():
             self.timeline_widget.audio_thread.cancel()

@@ -67,6 +67,8 @@ apps:
       - removable-media
       - audio-playback
       - audio-record
+      # The camera recording add-on. Not connected by itself: snap connect subtitld:camera
+      - camera
       - pulseaudio
       - network
       - opengl

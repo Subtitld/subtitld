@@ -496,7 +496,7 @@ class AddonProcess(QObject):
             log.info('AddonProcess[%s]: <- progress id=%s value=%.2f msg=%r',
                      self.addon_id, req_id,
                      float(data.get('value', 0.0)), data.get('message', ''))
-        elif ftype == 'partial':
+        elif ftype == 'partial' and not req.task.startswith('camera.'):   # a camera's come 15 times a second
             log.info('AddonProcess[%s]: <- partial id=%s', self.addon_id, req_id)
 
         terminal = req._deliver(frame)

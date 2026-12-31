@@ -14,8 +14,8 @@ Every change is one undo step and says `changed`.
 import copy
 import os
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from subtitld.interface.translation import _
 from subtitld.modules import history, session, video_layer_builtin, video_layer_chain, video_layer_effects, \
@@ -42,14 +42,15 @@ def _icon_button(icon, tooltip):
 
 
 def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id='', on_own_size=None,
-                    on_fit_length=None, on_keys=None, video=None, into=None):
+                    on_fit_length=None, on_keys=None, on_record=None, video=None, into=None):
     """The settings of `effect` for its section: Fill's, Shapes' or Image's
     own editor, or a control for each field an add-on declares.
     `on_set(settings)` with the whole settings after each change;
     `on_preview(settings or None)` while one is tried before it is kept
     (None: it ended with nothing kept); `on_own_size(settings)` when Image's
     or Video's layer is to take its picture's own size, `on_fit_length(
-    settings)` when Video's is to be as long as its file; `video()`, the
+    settings)` when Video's is to be as long as its file; `on_record()` when
+    Video's file is to be one recorded with the camera; `video()`, the
     settings of the Video Remove green screen works on, or None, and
     `into()`, how far the playhead is into the layer, in seconds; `on_keys()`
     after a change to the layer's keys alone (a shape's colour or softness
@@ -87,6 +88,8 @@ def settings_widget(effect, settings, on_set, on_preview=None, uid='', cue_id=''
             editor.own_size_asked.connect(on_own_size)
         if on_fit_length is not None:
             editor.fit_length_asked.connect(on_fit_length)
+        if on_record is not None:
+            editor.record_asked.connect(on_record)
         return editor
     if effect is not None and effect.id == video_layer_builtin.KEY:
         from subtitld.interface.video_layer_key import KeyEditor
@@ -156,6 +159,7 @@ class EffectPile(QWidget):
         self.open = set()           # the uids whose sections are open (this view's, not the project's)
         self.sections = []
         self.built_for = None
+        self.camera = None          # the controls of a recording with the camera (interface.camera_recording)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
@@ -183,6 +187,10 @@ class EffectPile(QWidget):
         if shown == self.built_for and not force:
             return
         self.built_for = shown
+        typing = self.camera is not None and self.camera.isAncestorOf(self.focusWidget() or self)
+        if self.camera is not None:         # kept, whatever becomes of its section
+            self.camera.hide()
+            self.camera.setParent(self)
         while self.list.count():
             item = self.list.takeAt(0)
             if item.widget() is not None:
@@ -195,11 +203,43 @@ class EffectPile(QWidget):
             section = self._section_for(entry, index, len(entries))
             self.list.addWidget(section)
             self.sections.append(section)
+        self._place_camera(cue, typing)
 
-    @staticmethod
-    def _signature(cue):
+    def _signature(self, cue):
+        camera = self.camera
         return id(cue), repr(video_layer_chain.light_entries(video_layer_chain.effects_of(cue))), \
-            session.CONFIG.get('language')
+            session.CONFIG.get('language'), \
+            (camera.uid if camera is not None and camera.cue_id == cue.get('id') else None)
+
+    def _place_camera(self, cue, focus=False):
+        """The camera's controls in the section of their Video; with none yet,
+        in a section of their own, which is not in the project."""
+        camera = self.camera
+        if camera is None or camera.cue_id != cue.get('id'):
+            return
+        section = next((section for section in self.sections if section.property('uid') == camera.uid), None)
+        if section is None:
+            section = _section()
+            section.setObjectName('video_layer_effect_section')
+            section.set_title(_('camera.title'))
+            remove = _icon_button('remove', _('title_bar.close'))
+            remove.setProperty('role', 'remove')
+            remove.clicked.connect(camera.shut)
+            section.header.layout().addWidget(remove)
+            section.set_expanded(True)
+            self.list.addWidget(section)
+        else:
+            if camera.placed_in != camera.uid:      # just recorded: its own section goes on open
+                self.open.add(camera.uid)
+                section.set_expanded(True)
+            button = section.findChild(QPushButton, 'video_layer_video_record')
+            if button is not None:
+                button.setEnabled(False)
+        section.set_content(camera)
+        camera.placed_in = camera.uid
+        camera.show()
+        if focus:
+            camera.accept_button.setFocus()
 
     def _section_for(self, entry, index, count):
         effect = video_layer_effects.get(entry['id'])
@@ -235,6 +275,7 @@ class EffectPile(QWidget):
                                             uid=entry['uid'], cue_id=(self.layer() or {}).get('id', ''),
                                             on_own_size=self._own_size, on_fit_length=self._fit_length,
                                             on_keys=self._keys_changed,
+                                            on_record=lambda uid=entry['uid']: self.record(uid),
                                             video=lambda uid=entry['uid']: self._video_of(uid), into=self._into))
         section.set_expanded(entry['uid'] in self.open)
         section.toggle_button.toggled.connect(lambda on, uid=entry['uid']: self._opened(uid, on))
@@ -269,6 +310,8 @@ class EffectPile(QWidget):
             action = self.add_menu.addAction(effect.name, lambda effect_id=effect.id: self.add(effect_id))
             if effect.id == video_layer_builtin.KEY and not video_layer_key.available():
                 action.setEnabled(False)
+            if effect.id == video_layer_builtin.VIDEO and not mask:
+                self.add_menu.addAction(_('camera.record_menu'), self.record)
 
     # ------------------------------------------------------------ changing
     def _edit(self, change, rebuild=True, region=False, label='', length=None):
@@ -371,6 +414,38 @@ class EffectPile(QWidget):
         editor = section.findChild(KeyEditor) if section is not None else None
         if editor is not None:
             editor.say_not_found()
+
+    def record(self, uid=''):
+        """Video, its file recorded with the camera while the video plays
+        (interface.camera_recording): put in the Video `uid`, or one added.
+        The controls are in its section."""
+        from subtitld.interface import camera_recording
+        cue = self.layer()
+        if self.camera is not None:
+            if self.camera.recording.busy() or (isinstance(cue, dict) and self.camera.cue_id == cue.get('id')
+                                                and self.camera.uid == uid):
+                return
+            self.camera.shut()
+        self.camera = camera_recording.open_for(self, cue, uid)
+        if self.camera is None:
+            return
+        self.camera.closed.connect(self._camera_closed)
+        if uid:
+            self.open.add(uid)
+        self.refresh()
+        QTimer.singleShot(0, self.camera, self._bring_camera)
+
+    def _bring_camera(self):
+        """The controls just opened scrolled to, their button included."""
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is not None and self.camera is not None:
+            area.ensureWidgetVisible(self.camera)
+
+    def _camera_closed(self):
+        self.camera = None
+        self.refresh()
 
     def _fit_length(self, settings):
         """The layer as long as Video `settings`' file, from where it starts, one undo step."""

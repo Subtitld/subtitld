@@ -131,6 +131,10 @@ app = BUNDLE(
         'CFBundleDisplayName': 'Subtitld',
         'CFBundleShortVersionString': '26.03.0.0',
         'CFBundleVersion': '26.03.0.0',
+        # macOS asks the person with these words, and ends an app that has none.
+        # An add-on's use of the camera counts as the app's that started it.
+        'NSCameraUsageDescription': 'Subtitld records you with the camera when you ask it to, over the video.',
+        'NSMicrophoneUsageDescription': 'Subtitld records your voice when you ask it to.',
         'LSApplicationCategoryType': 'public.app-category.video',
         # Subtitld's projects are its own; subtitles open in it too, without
         # taking them from the app that opens them now.

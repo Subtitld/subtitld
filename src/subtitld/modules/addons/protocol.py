@@ -46,6 +46,9 @@ class ErrorCode:
     OOM = 'oom'
     DISK_FULL = 'disk_full'
     NETWORK_UNAVAILABLE = 'network_unavailable'
+    CAMERA_MISSING = 'camera_missing'  # camera.record: none, or it was unplugged
+    CAMERA_BUSY = 'camera_busy'        # another program has it, or it gives no picture
+    CAMERA_DENIED = 'camera_denied'    # the system does not let Subtitld use it
     UNSUPPORTED_URL = 'unsupported_url'  # media.download: no video it can get at that link
     PROCESS_EXITED = 'process_exited'  # synthesised host-side when add-on dies mid-request
     TIMEOUT = 'timeout'                 # synthesised host-side
@@ -114,6 +117,13 @@ def make_stream_stop(req_id: str) -> dict:
     """Build a host->add-on frame ending an `asr.stream` request. The add-on
     flushes and emits a terminal `result` with the committed segments."""
     return {'id': req_id, 'type': 'asr.stop'}
+
+
+def make_camera_moment(req_id: str, step: str, at: float) -> dict:
+    """Build a host->add-on frame for an in-flight `camera.record` request:
+    the recording `step`s ('begin' or 'stop') at the moment `at` (Unix time,
+    in seconds), which may have just gone by or be still to come."""
+    return {'id': req_id, 'type': f'camera.{step}', 'data': {'at': float(at)}}
 
 
 def make_shutdown() -> dict:
