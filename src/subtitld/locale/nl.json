@@ -1408,6 +1408,8 @@
     "marks.category.note": "Notitie",
     "marks.category.todo": "Te doen",
     "marks.category.comment": "Opmerking",
+    "playercontrols.timeline_show_subtitles": "Ondertitels tonen",
+    "playercontrols.timeline_show_audio_clips": "Audioclips tonen",
     "playercontrols.timeline_show_marks": "Markeringen tonen",
     "playercontrols.timeline_show_titles": "Titels tonen",
     "shortcuts.add_mark_to_current_position": "Markering op de huidige positie toevoegen",

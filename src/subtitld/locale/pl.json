@@ -1408,6 +1408,8 @@
     "marks.category.note": "Notatka",
     "marks.category.todo": "Do zrobienia",
     "marks.category.comment": "Komentarz",
+    "playercontrols.timeline_show_subtitles": "Pokaż napisy",
+    "playercontrols.timeline_show_audio_clips": "Pokaż klipy audio",
     "playercontrols.timeline_show_marks": "Pokaż znaczniki",
     "playercontrols.timeline_show_titles": "Pokaż tytuły",
     "shortcuts.add_mark_to_current_position": "Dodaj znacznik w bieżącym miejscu",

@@ -1408,6 +1408,8 @@
     "marks.category.note": "Nota",
     "marks.category.todo": "Pendiente",
     "marks.category.comment": "Comentario",
+    "playercontrols.timeline_show_subtitles": "Mostrar subtítulos",
+    "playercontrols.timeline_show_audio_clips": "Mostrar los clips de audio",
     "playercontrols.timeline_show_marks": "Mostrar marcas",
     "playercontrols.timeline_show_titles": "Mostrar títulos",
     "shortcuts.add_mark_to_current_position": "Añadir una marca en la posición actual",

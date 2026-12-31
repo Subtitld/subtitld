@@ -1519,6 +1519,8 @@
     "marks.category.note": "Nota",
     "marks.category.todo": "A fazer",
     "marks.category.comment": "Comentário",
+    "playercontrols.timeline_show_subtitles": "Mostrar legendas",
+    "playercontrols.timeline_show_audio_clips": "Mostrar clipes de áudio",
     "playercontrols.timeline_show_marks": "Mostrar marcas",
     "playercontrols.timeline_show_titles": "Mostrar títulos",
     "shortcuts.add_mark_to_current_position": "Adicionar uma marca na posição atual",

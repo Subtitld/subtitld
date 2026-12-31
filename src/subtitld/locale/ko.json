@@ -1408,6 +1408,8 @@
     "marks.category.note": "메모",
     "marks.category.todo": "할 일",
     "marks.category.comment": "댓글",
+    "playercontrols.timeline_show_subtitles": "자막 표시",
+    "playercontrols.timeline_show_audio_clips": "오디오 클립 표시",
     "playercontrols.timeline_show_marks": "마크 표시",
     "playercontrols.timeline_show_titles": "타이틀 표시",
     "shortcuts.add_mark_to_current_position": "현재 위치에 마크 추가",

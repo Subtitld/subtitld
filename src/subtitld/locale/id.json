@@ -1408,6 +1408,8 @@
     "marks.category.note": "Catatan",
     "marks.category.todo": "Tugas",
     "marks.category.comment": "Komentar",
+    "playercontrols.timeline_show_subtitles": "Tampilkan subtitle",
+    "playercontrols.timeline_show_audio_clips": "Tampilkan klip audio",
     "playercontrols.timeline_show_marks": "Tampilkan penanda",
     "playercontrols.timeline_show_titles": "Tampilkan judul",
     "shortcuts.add_mark_to_current_position": "Tambahkan penanda di posisi saat ini",

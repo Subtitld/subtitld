@@ -24,14 +24,15 @@ class Place:
         self.level, self.depth, self.group = level, 1, group
 
 
-def places(lane=None):
+def places(lane=None, only=None):
     """{id(subtitle): Place} of the subtitles that overlap another on their
     row (`lane`: subtitles.speaker_lane()'s); one that overlaps none is not
-    in it. A hidden speaker's are not drawn, and take no room."""
+    in it. A hidden speaker's are not drawn, and take no room; nor do those
+    `only`, a function of a subtitle, leaves out."""
     rows = {}
     hidden = {name for name, speaker in (session.SPEAKERS or {}).items() if (speaker or {}).get('hidden')}
     for cue in cue_kinds.subtitles(session.SUBTITLE.segments):
-        if hidden and cue.get('speaker', 'A') in hidden:
+        if hidden and cue.get('speaker', 'A') in hidden or only is not None and not only(cue):
             continue
         rows.setdefault(lane(cue) if lane is not None else 0, []).append(cue)
     found = {}

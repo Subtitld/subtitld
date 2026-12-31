@@ -1056,13 +1056,14 @@ def load(self):
 
     self.playercontrols_widget_left_bottom_line.layout().addWidget(self.timeline_speaker_container)
 
-    # Whether the timeline shows the marks, the titles and the video layers (modules.cue_kinds).
+    # Whether the timeline shows the subtitles, the marks, the titles, the video layers
+    # and the audio clips (modules.cue_kinds).
     self.timeline_kinds_container = QWidget()
     self.timeline_kinds_container.setObjectName('timeline_kinds_container')
     self.timeline_kinds_container.setLayout(QHBoxLayout())
     self.timeline_kinds_container.layout().setContentsMargins(0, 0, 0, 0)
     self.timeline_kinds_container.layout().setSpacing(0)
-    for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO):
+    for kind in (*cue_kinds.KINDS, cue_kinds.AUDIO_CLIP):
         button = QPushButton()
         button.setObjectName(f'timeline_show_{kind}s_button')
         button.setCheckable(True)
@@ -1905,9 +1906,8 @@ def update(self):
     self.timeline_show_speaker_tracks_button.setChecked(session.CONFIG['timeline'].get('show_speaker_tracks', False))
     self.timeline_show_speaker_color_button.setChecked(session.CONFIG['timeline'].get('show_speaker_color', False))
     update_waveform_style_button(self)
-    self.timeline_show_marks_button.setChecked(cue_kinds.shown(cue_kinds.MARK))
-    self.timeline_show_titles_button.setChecked(cue_kinds.shown(cue_kinds.TITLE))
-    self.timeline_show_videos_button.setChecked(cue_kinds.shown(cue_kinds.VIDEO))
+    for kind in (*cue_kinds.KINDS, cue_kinds.AUDIO_CLIP):
+        getattr(self, f'timeline_show_{kind}s_button').setChecked(cue_kinds.shown(kind))
     timelinescrolling_type_update(self)
     update_snap_buttons(self)
     update_grid_buttons(self)
@@ -2451,9 +2451,9 @@ def paste_cue(self, position):
     if cue is None:
         return
     kind = cue_kinds.kind_of(cue)
-    if not cue_kinds.shown(kind):
-        cue_kinds.set_shown(kind, True)
-        getattr(self, f'timeline_show_{kind}s_button').setChecked(True)
+    show_kind(self, kind)
+    if cue.get('dubbing'):
+        show_kind(self, cue_kinds.AUDIO_CLIP)
     from subtitld.interface import motion_tracking
     session.SUBTITLE.selected = cue_clipboard.paste(cue, position, motion_tracking._safe())
     self.timeline_widget._apply_geometry()
@@ -2499,6 +2499,7 @@ def make_subtitle(self, cue):
     """Turn a title into a subtitle (modules.title_themes.make_subtitle), selected."""
     history.history_append(session.SUBTITLE.segments)
     title_themes.make_subtitle(cue)
+    show_kind(self, cue_kinds.SUBTITLE)
     _turned(self, cue)
 
 
@@ -2564,6 +2565,7 @@ def add_subtitle_button_clicked(self):
         if next_subtitle:
             duration = max(duration, next_subtitle['start'] - (session.SUBTITLE.position or 0))
     session.SUBTITLE.selected = subtitles.add_subtitle(position=session.SUBTITLE.position or 0, duration=duration, from_last_subtitle=self.add_subtitle_starting_from_last.isChecked())
+    show_kind(self, cue_kinds.SUBTITLE)
     self.left_panel_subtitleslist_textedit.setFocus(Qt.TabFocusReason)
     if self.add_subtitle_and_play.isChecked():
         self.preview_panel_player.play()
@@ -2620,6 +2622,7 @@ def slice_selected_subtitle_button_clicked(self):
     elif not self.slice_selected_subtitle_button.isChecked():
         self.timeline_widget.is_smart_splicing = False
     else:
+        show_kind(self, cue_kinds.SUBTITLE)      # it is split there, with the mouse
         self.timeline_widget.is_smart_splicing = {'mode': 'words'}
     self.timeline_widget.update()
 
@@ -3387,12 +3390,29 @@ def timeline_show_speaker_tracks_button_clicked(self):
     self.timeline_widget.update()
 
 
+def show_kind(self, kind):
+    """Cues of `kind` (or the audio clips) on the timeline again, if they were hidden: one was just made."""
+    if cue_kinds.shown(kind):
+        return
+    cue_kinds.set_shown(kind, True)
+    button = getattr(self, f'timeline_show_{kind}s_button', None)
+    if button is not None:
+        button.setChecked(True)
+    self.timeline_widget._apply_geometry()
+    self.timeline_widget.update()
+
+
 def timeline_show_kind_button_clicked(self, kind, checked):
-    """Show or hide a kind of cue on the timeline: its band and its cues,
+    """Show or hide a kind of cue on the timeline (or the audio clips): its band and its cues,
     which the mouse no longer takes while hidden."""
     cue_kinds.set_shown(kind, checked)
     selected = session.SUBTITLE.selected
-    if not checked and isinstance(selected, dict) and cue_kinds.kind_of(selected) == kind:
+    if kind == cue_kinds.SUBTITLE:
+        # The selected one stays so: the subtitles list still has it. A split on the timeline is over.
+        if not checked:
+            self.timeline_widget.is_smart_splicing = False
+            slice_selected_subtitle_button_update(self)
+    elif not checked and isinstance(selected, dict) and cue_kinds.kind_of(selected) == kind:
         session.SUBTITLE.selected = None
     self.timeline_widget._apply_geometry()
     self.timeline_widget.update()
@@ -3472,6 +3492,8 @@ def translate(self):
     update_waveform_style_button(self)
     self.timeline_show_speaker_color_button.setToolTip(_('playercontrols.timeline_show_speaker_color'))
     self.timeline_show_speaker_tracks_button.setToolTip(_('playercontrols.timeline_show_speaker_tracks'))
+    self.timeline_show_subtitles_button.setToolTip(_('playercontrols.timeline_show_subtitles'))
+    self.timeline_show_audio_clips_button.setToolTip(_('playercontrols.timeline_show_audio_clips'))
     self.timeline_show_marks_button.setToolTip(_('playercontrols.timeline_show_marks'))
     self.timeline_show_titles_button.setToolTip(_('playercontrols.timeline_show_titles'))
     self.timeline_show_videos_button.setToolTip(_('playercontrols.timeline_show_video_layers'))

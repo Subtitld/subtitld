@@ -1408,6 +1408,8 @@
     "marks.category.note": "Not",
     "marks.category.todo": "Yapılacak",
     "marks.category.comment": "Yorum",
+    "playercontrols.timeline_show_subtitles": "Altyazıları göster",
+    "playercontrols.timeline_show_audio_clips": "Ses kliplerini göster",
     "playercontrols.timeline_show_marks": "İşaretleri göster",
     "playercontrols.timeline_show_titles": "Başlıkları göster",
     "shortcuts.add_mark_to_current_position": "Geçerli konuma işaret ekle",

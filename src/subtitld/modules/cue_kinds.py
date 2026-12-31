@@ -511,15 +511,16 @@ def _timeline_config():
     return timeline if isinstance(timeline, dict) else {}
 
 
+# The subtitles' dubs: not a kind of cue, but shown on the timeline, or not, as one is.
+AUDIO_CLIP = 'audio_clip'
+
+
 def shown(kind):
-    """Whether the timeline shows (and lets the mouse take) cues of `kind`."""
-    if kind == SUBTITLE:
-        return True
+    """Whether the timeline shows (and lets the mouse take) cues of `kind`,
+    or the audio clips (AUDIO_CLIP)."""
     return bool(_timeline_config().get(f'show_{kind}s', True))
 
 
 def set_shown(kind, value):
-    if kind == SUBTITLE:
-        return
     if isinstance(session.CONFIG, dict):
         session.CONFIG.setdefault('timeline', {})[f'show_{kind}s'] = bool(value)

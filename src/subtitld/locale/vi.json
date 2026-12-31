@@ -1408,6 +1408,8 @@
     "marks.category.note": "Ghi chú",
     "marks.category.todo": "Việc cần làm",
     "marks.category.comment": "Bình luận",
+    "playercontrols.timeline_show_subtitles": "Hiện phụ đề",
+    "playercontrols.timeline_show_audio_clips": "Hiện các đoạn âm thanh",
     "playercontrols.timeline_show_marks": "Hiện các mốc",
     "playercontrols.timeline_show_titles": "Hiện tiêu đề",
     "shortcuts.add_mark_to_current_position": "Thêm mốc tại vị trí hiện tại",

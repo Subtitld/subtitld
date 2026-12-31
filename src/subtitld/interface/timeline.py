@@ -1497,7 +1497,7 @@ class Timeline(QWidget):
                 import traceback, sys
                 traceback.print_exc(file=sys.stderr)
 
-        if widget.show_speaker_tracks and widget.show_speaker_color:
+        if widget.show_speaker_tracks and widget.show_speaker_color and cue_kinds.shown(cue_kinds.SUBTITLE):
             for i, speaker in enumerate(list(session.SPEAKERS.keys())):
                 track_height = widget.subtitle_height / len(list(session.SPEAKERS.keys()))
                 
@@ -1545,8 +1545,10 @@ class Timeline(QWidget):
             if widget._present_kinds() != getattr(widget, '_kinds_present', None):
                 widget._apply_geometry()
             # The kinds of cue hidden from the timeline (its buttons).
-            hidden_kinds = {kind for kind in (cue_kinds.MARK, cue_kinds.TITLE, cue_kinds.VIDEO)
-                            if not cue_kinds.shown(kind)}
+            hidden_kinds = {kind for kind in cue_kinds.KINDS if not cue_kinds.shown(kind)}
+            # The audio clips have a button of their own: of a hidden
+            # subtitle, its clip is still drawn.
+            clips_shown = cue_kinds.shown(cue_kinds.AUDIO_CLIP)
             # Each theme's timing looked up once a paint.
             timings = {}
 
@@ -1557,7 +1559,8 @@ class Timeline(QWidget):
                     timings[key] = themes.animation(cue)
                 return timings[key]
             ordered_segments = [cue for cue in session.SUBTITLE.segments
-                                if not hidden_kinds or cue_kinds.kind_of(cue) not in hidden_kinds]
+                                if not hidden_kinds or cue_kinds.kind_of(cue) not in hidden_kinds
+                                or clips_shown and cue.get('dubbing')]
             selected_subtitle = session.SUBTITLE.selected
             if selected_subtitle in ordered_segments:
                 ordered_segments.remove(selected_subtitle)
@@ -1619,7 +1622,7 @@ class Timeline(QWidget):
             # this is ~600 dict-walks and ~6 QColor allocs per paint, on
             # the main thread, holding the GIL away from the audio
             # callback. Hoist once.
-            dubbing_enabled = session.CONFIG.get('dubbing', {}).get('enabled', False)
+            dubbing_enabled = clips_shown and session.CONFIG.get('dubbing', {}).get('enabled', False)
             quality_check_enabled = session.CONFIG.get('quality_check', {}).get('enabled', False)
             review_track = review_marks.track()
             translation_cfg = session.CONFIG.get('translation', {})
@@ -1645,6 +1648,7 @@ class Timeline(QWidget):
                 # rendering them on the timeline.
                 # Marks and titles are nobody's: no speaker hides or colours them.
                 kind = timeline_style.kind_of(subtitle)
+                clip_only = kind in hidden_kinds
                 speaker_name = subtitle.get('speaker', 'A') if kind == timeline_style.SUBTITLE else None
                 speaker_data = (session.SPEAKERS.get(speaker_name) or {}) if speaker_name else {}
                 if speaker_data.get('hidden'):
@@ -1710,7 +1714,7 @@ class Timeline(QWidget):
                     for other in over:
                         covered = QPainterPath()
                         # A little wider, for a gap that tells two boxes of one colour apart.
-                        covered.addRoundedRect(widget.box_rect(other, cascade).adjusted(-1.5, -1.5, 1.5, 1.5),
+                        covered.addRoundedRect(widget._front_rect(other, cascade).adjusted(-1.5, -1.5, 1.5, 1.5),
                                                box_radius, box_radius, Qt.AbsoluteSize)
                         uncovered = uncovered.subtracted(covered)
                     painter.setClipPath(uncovered)
@@ -1772,7 +1776,7 @@ class Timeline(QWidget):
                 # A video layer not made yet (or being made, or out of date):
                 # its box faint, filling up as a progress bar while it is made.
                 box_passes = _video_box_passes(box_rect, subtitle) if kind == timeline_style.VIDEO \
-                    else _PLAIN_BOX_PASS
+                    else () if clip_only else _PLAIN_BOX_PASS
                 for box_clip, box_opacity in box_passes:
                     if box_clip is not None:
                         painter.save()
@@ -1807,7 +1811,7 @@ class Timeline(QWidget):
                 if kind == timeline_style.VIDEO and box_rect.intersects(dirty_rect):
                     # Guides: a dotted line along them.
                     _paint_guide(painter, box_rect, box_radius, subtitle)
-                if kind == timeline_style.SUBTITLE and box_rect.intersects(dirty_rect):
+                if kind == timeline_style.SUBTITLE and not clip_only and box_rect.intersects(dirty_rect):
                     # Review (interface.review_marks): the state a line along its bottom, open notes a badge.
                     review_marks.paint_state_bar(painter, box_rect.adjusted(min(box_radius, box_rect.width() / 4), 0,
                                                                             -min(box_radius, box_rect.width() / 4), 0),
@@ -1818,13 +1822,13 @@ class Timeline(QWidget):
                 # An animated theme's intro and outro (modules.themes): a
                 # fade over the box from each end for as long as they take,
                 # in a warning red where the cue is shorter than both.
-                timing = animation_of(subtitle) if kind != timeline_style.MARK else None
+                timing = animation_of(subtitle) if kind != timeline_style.MARK and not clip_only else None
                 if timing and box_rect.intersects(dirty_rect):
                     _paint_animation_zones(painter, box_rect, box_radius, timing,
                                            float(subtitle['end']) - float(subtitle['start']), widget.width_proportion)
                 # Its keyframes (modules.keyframes): a mark for each key,
                 # as the look draws them, filled on the selected cue.
-                if subtitle.get('animation') and box_rect.intersects(dirty_rect):
+                if subtitle.get('animation') and not clip_only and box_rect.intersects(dirty_rect):
                     keyframe_widgets.paint_keys(painter, box_rect, subtitle, look.box(kind),
                                                 current_selected is subtitle, widget.devicePixelRatioF())
                 if kind == timeline_style.MARK and box_look['start_line'] != 'none':
@@ -1853,7 +1857,7 @@ class Timeline(QWidget):
                             # have no way to know the real dub duration
                             # without reading the file, so the placeholder
                             # always sits flush under the subtitle.
-                            band_ratio = 0.25
+                            band_ratio = widget.clip_band_ratio()
                             placeholder_x = subtitle['start'] * widget.width_proportion
                             placeholder_w = max(
                                 0.0,
@@ -1920,7 +1924,7 @@ class Timeline(QWidget):
                                             new_hi = _t1
                                     dub_w = max(0.0, new_hi - extent_lo) * widget.width_proportion
                             if dub_w > 1:
-                                band_ratio = 0.25
+                                band_ratio = widget.clip_band_ratio()
                                 # `dub_inset` is the outer band — used for
                                 # lock-badge / stretch-handle layout and for
                                 # clipping the waveform paint. Anchor it at
@@ -2020,8 +2024,8 @@ class Timeline(QWidget):
                                         sx0, dub_inset.top(),
                                         sw, dub_inset.height(),
                                     )
-                                    bl_inside = subtitle_start_x <= sx0 <= subtitle_end_x
-                                    br_inside = subtitle_start_x <= sx1 <= subtitle_end_x
+                                    bl_inside = not clip_only and subtitle_start_x <= sx0 <= subtitle_end_x
+                                    br_inside = not clip_only and subtitle_start_x <= sx1 <= subtitle_end_x
                                     r = 3.0
                                     px = sub_rect.x()
                                     py = sub_rect.y()
@@ -2414,6 +2418,11 @@ class Timeline(QWidget):
                                                 traceback.print_exc(file=sys.stderr)
                                 painter.restore()
 
+                if clip_only:
+                    if subtitle_locked:
+                        painter.restore()
+                    continue
+
                 if widget.show_speaker_color and speaker_color_str and not kind_places_speaker:
                     # The box's top edge in the speaker's colour, inside the
                     # box's own shape whatever its corners.
@@ -2439,8 +2448,8 @@ class Timeline(QWidget):
                     else:
                         painter.setPen(text_color_unselected)
 
-                if subtitle.get('dubbing'):
-                    subtitle_rect.setHeight(subtitle_rect.height() * 0.75)
+                if subtitle.get('dubbing') and clips_shown:
+                    subtitle_rect.setHeight(subtitle_rect.height() * (1.0 - CLIP_BAND_RATIO))
                 # A subtitle timed word by word shows its pieces where its
                 # text would be, as wide as its box, above a dub's clips.
                 pieces_box = QRectF(subtitle_rect)
@@ -2888,6 +2897,7 @@ class Timeline(QWidget):
             position = event.pos().x() / widget.width_proportion
             duration = float(session.CONFIG.get('default_new_subtitle_duration', 3.0) or 3.0)
             subtitles.add_subtitle(position=position, duration=duration)
+            playercontrols.show_kind(widget.window(), cue_kinds.SUBTITLE)
             if session.SUBTITLE.segments:
                 session.SUBTITLE.selected = session.SUBTITLE.segments[0]
             widget.empty_state_hover_x = None
@@ -3027,6 +3037,9 @@ class Timeline(QWidget):
 
     def leaveEvent(widget, event):
         changed = False
+        if widget.dub_subclip_hovered or widget.dub_subclip_edge_hovered or widget.dub_subclip_stretch_hovered:
+            widget.dub_subclip_hovered = widget.dub_subclip_edge_hovered = widget.dub_subclip_stretch_hovered = None
+            changed = True
         if widget.dub_hovered_handle is not None:
             widget.dub_hovered_handle = None
             changed = True
@@ -3277,7 +3290,6 @@ class Timeline(QWidget):
         # over a subclip body, edge, or stretch handle. Only when no
         # other drag is in progress so the cursor doesn't flicker.
         if not widget.dub_stretch_active and not widget.dub_start_is_clicked:
-            from subtitld.modules import dub_clip
             # Stretch handle takes priority — it sits inside the subclip
             # rect and partially overlaps the right-edge zone, so without
             # this the edge would always win and the bars icon would
@@ -3287,27 +3299,22 @@ class Timeline(QWidget):
             new_body = None
             new_edge = None
             if stretch_hover_hit is not None:
-                sub_segments = list(dub_clip.iter_segment_ranges(stretch_hover_hit['dub']))
-                if len(sub_segments) > 1:
-                    new_stretch = {
-                        'dub': stretch_hover_hit['dub'],
-                        'segment_index': stretch_hover_hit['segment_index'],
-                    }
+                new_stretch = {
+                    'dub': stretch_hover_hit['dub'],
+                    'segment_index': stretch_hover_hit['segment_index'],
+                }
             if new_stretch is None:
                 sub_hit = widget._dub_subclip_at_position(event.pos())
                 if sub_hit is not None:
-                    sub_segments = list(dub_clip.iter_segment_ranges(sub_hit['dub']))
-                    n_subs = len(sub_segments)
-                    # Edge hover fires for any subclip count — both
-                    # single-subclip and multi-subclip dubs are
-                    # trimmable on their edges now.
+                    # The same for a clip split into pieces and for one
+                    # that never was, though they are dragged differently.
                     if sub_hit['side'] in ('left', 'right'):
                         new_edge = {
                             'dub': sub_hit['dub'],
                             'segment_index': sub_hit['segment_index'],
                             'side': sub_hit['side'],
                         }
-                    elif sub_hit['side'] is None and n_subs > 1:
+                    else:
                         new_body = {
                             'dub': sub_hit['dub'],
                             'segment_index': sub_hit['segment_index'],
@@ -3328,8 +3335,8 @@ class Timeline(QWidget):
             # a "resize" gesture, not an edge drag). Edge hover uses
             # the custom left/right arrow cursors that match the
             # subtitle edge convention — points outward in the
-            # direction the edge will be dragged. Body hover (multi-
-            # subclip) uses the four-way move cursor. `_dub_cursor_set`
+            # direction the edge will be dragged. Body hover uses the
+            # sideways cursor: a clip only moves in time. `_dub_cursor_set`
             # tracks whether WE set the cursor on a previous move event,
             # so we know to clear it on hover-leave (QCursor equality
             # is unreliable for matching our pixmap cursors).
@@ -3343,7 +3350,7 @@ class Timeline(QWidget):
                     widget.setCursor(widget._right_arrow_cursor)
                 widget._dub_cursor_set = True
             elif new_body is not None:
-                widget.setCursor(Qt.SizeAllCursor)
+                widget.setCursor(Qt.SizeHorCursor)
                 widget._dub_cursor_set = True
             elif getattr(widget, '_dub_cursor_set', False):
                 # Bare timeline (no dub element under the cursor) uses the
@@ -3409,13 +3416,11 @@ class Timeline(QWidget):
             lock_hit = widget._dub_lock_at_position(event.pos())
             if lock_hit is not None:
                 widget.setCursor(Qt.PointingHandCursor)
-            elif widget._dub_end_handle_at_position(event.pos()) is not None:
-                widget.setCursor(Qt.SplitHCursor)
             elif widget._dub_hit_at_position(event.pos()) is not None:
-                # Don't override the four-way move cursor that the new
-                # per-subclip body hover set just above — that hit-test
-                # is more specific than _dub_hit_at_position (which fires
-                # for the whole legacy band) and should win.
+                # Don't override the cursor that the per-subclip hover set
+                # just above — that hit-test is more specific than
+                # _dub_hit_at_position (which fires for the whole legacy
+                # band) and should win.
                 if not getattr(widget, '_dub_cursor_set', False):
                     widget.setCursor(Qt.SizeHorCursor)
             else:
@@ -3756,10 +3761,10 @@ class Timeline(QWidget):
         if number is None or number == cue_kinds.layer_of(cue):
             return False
         of_its_kind = cue_kinds.of_kind(session.SUBTITLE.segments, kind)
-        if kind == cue_kinds.TITLE and number not in widget.title_lanes \
+        if (kind == cue_kinds.TITLE or widget.lanes_fill) and number not in widget.layer_lanes(kind) \
                 and not any(other is not cue and cue_kinds.layer_of(other) == number - 1 for other in of_its_kind):
-            # A new track is made over other titles only. The titles' tracks grow
-            # down from the top, so the pointer is still above the one just made.
+            # A new track is made over other titles only. The titles' tracks (and
+            # any lanes that fill the timeline) grow down from the top, so the pointer is still above the one just made.
             return False
         for other in of_its_kind:
             if other is not cue and cue_kinds.layer_of(other) == number \
@@ -3802,6 +3807,14 @@ class Timeline(QWidget):
         widget._kinds_present = present = widget._present_kinds()
         top, lane_height = widget.lanes[timeline_style.SUBTITLE]
         bottom = top + lane_height
+        widget.waveform_y = look['waveform_top']
+        widget.waveform_height = max(0, height - look['waveform_top'] - look['waveform_bottom'])
+        # Nothing on the subtitles' lane: what is shown has its room.
+        widget.lanes_fill = not cue_kinds.shown(cue_kinds.SUBTITLE) and cue_kinds.AUDIO_CLIP not in present
+        if widget.lanes_fill:
+            widget.subtitle_y, widget.subtitle_height = top, lane_height
+            widget._fill_lanes(look, present, top, bottom)
+            return
         widget._place_title_lanes(present, bottom, height)
         for kind, (band_top, band_height) in widget.lanes.items():
             if kind == timeline_style.VIDEO or kind not in present or not cue_kinds.shown(kind) \
@@ -3828,8 +3841,50 @@ class Timeline(QWidget):
             bottom = lane_bottom
         widget.lanes[timeline_style.SUBTITLE] = (top, max(10, bottom - top))
         widget.subtitle_y, widget.subtitle_height = widget.lanes[timeline_style.SUBTITLE]
-        widget.waveform_y = look['waveform_top']
-        widget.waveform_height = max(0, height - look['waveform_top'] - look['waveform_bottom'])
+
+    lanes_fill = False      # the subtitles and their clips are hidden, and the other lanes have their room
+
+    def _fill_lanes(widget, look, present, top, bottom):
+        """The lanes with no subtitle or audio clip to leave room for: the
+        video layers and the titles' tracks share it all evenly, the titles
+        on the side of the video layers the look has them on. The marks keep
+        their band beside those, and have it all when alone."""
+        def shown_numbers(kind):
+            return sorted((item[1] for item in present if isinstance(item, tuple) and item[0] == kind),
+                          reverse=True) if cue_kinds.shown(kind) else []
+
+        widget.video_lanes, widget.title_lanes = {}, {}
+        marks = cue_kinds.MARK in present and cue_kinds.shown(cue_kinds.MARK)
+        titles, videos = shown_numbers(cue_kinds.TITLE), shown_numbers(cue_kinds.VIDEO)
+        middle = (top + bottom) / 2
+        mark_box, title_box = look.box(timeline_style.MARK), look.box(timeline_style.TITLE)
+        if look.box(timeline_style.SUBTITLE)['full_height']:
+            top = min(max(top, mark_box['top']), middle)       # clear of the ruler
+        title_top, title_height = widget.lanes[timeline_style.TITLE]
+        titles_first = title_box['full_height'] or title_top + title_height / 2 < middle
+        if titles and titles_first and not title_box['full_height']:
+            top = min(top, title_top)
+        if marks and not mark_box['full_height']:
+            mark_top, mark_height = widget.lanes[timeline_style.MARK]
+            if not titles and not videos:
+                top = min(top, mark_top)
+                widget.lanes[timeline_style.MARK] = (top, max(10, bottom - top))
+            elif mark_top + mark_height / 2 < middle:
+                top = max(top, mark_top + mark_height + 2)
+            else:
+                bottom = min(bottom, mark_top - 2)
+        rows = [(widget.title_lanes, number) for number in titles]
+        rows[len(rows) if titles_first else 0:0] = [(widget.video_lanes, number) for number in videos]
+        if not rows:
+            return
+        gap = 2
+        lane_height = max(4, (bottom - top + gap) / len(rows) - gap)
+        for place, (lanes, number) in enumerate(rows):
+            lanes[number] = (top + place * (lane_height + gap), lane_height)
+        for kind, lanes in ((timeline_style.TITLE, widget.title_lanes), (timeline_style.VIDEO, widget.video_lanes)):
+            if lanes:
+                first = min(lane_top for lane_top, _height in lanes.values())
+                widget.lanes[kind] = (first, len(lanes) * (lane_height + gap) - gap)
 
     def _place_title_lanes(widget, present, bottom, height):
         """The titles' tracks, one a lane, track 1 lowest: the look's band of
@@ -3872,6 +3927,10 @@ class Timeline(QWidget):
             if kind in kinds:
                 present.update((kind, number) for number in cue_kinds.layer_numbers(session.SUBTITLE.segments, kind))
                 present.update(item for item in widget._kept_layers if item[0] == kind)
+        if not cue_kinds.shown(cue_kinds.SUBTITLE) and cue_kinds.shown(cue_kinds.AUDIO_CLIP) \
+                and session.CONFIG.get('dubbing', {}).get('enabled', False) \
+                and any(cue.get('dubbing') for cue in session.SUBTITLE.segments):
+            present.add(cue_kinds.AUDIO_CLIP)       # clips alone on the subtitles' lane
         return frozenset(present)
 
     def lane(widget, kind):
@@ -3880,7 +3939,25 @@ class Timeline(QWidget):
 
     def cascade(widget):
         """Where the subtitles that overlap go on their row (timeline_cascade)."""
-        return timeline_cascade.places(widget.subtitle_lane())
+        # With the boxes hidden, only what has a clip to show takes room.
+        only = None if cue_kinds.shown(cue_kinds.SUBTITLE) else (lambda cue: bool(cue.get('dubbing')))
+        return timeline_cascade.places(widget.subtitle_lane(), only)
+
+    def clip_band_ratio(widget):
+        """How much of a subtitle's height its audio clips take: the bottom
+        quarter, or all of it while the subtitles are hidden."""
+        return CLIP_BAND_RATIO if cue_kinds.shown(cue_kinds.SUBTITLE) else 1.0
+
+    def _front_rect(widget, subtitle, cascade):
+        """What a subtitle covers of those behind it: its box or, while the
+        subtitles are hidden, its audio clips."""
+        rect = widget.box_rect(subtitle, cascade)
+        if not cue_kinds.shown(cue_kinds.SUBTITLE) and subtitle.get('dubbing'):
+            from subtitld.modules import dub_clip
+            start, end = dub_clip.clip_extent(subtitle['dubbing'][0])
+            rect.setLeft(start * widget.width_proportion)
+            rect.setRight(end * widget.width_proportion)
+        return rect
 
     def subtitle_band(widget, subtitle, cascade=None):
         """(top, height) of a subtitle's box: its speaker's track when they
@@ -3894,8 +3971,8 @@ class Timeline(QWidget):
         return timeline_cascade.band(cascade.get(id(subtitle)), top, height)
 
     def _is_covered(widget, subtitle, pos, cascade):
-        """Whether another subtitle's box is in front of `subtitle` at `pos`."""
-        return any(widget.box_rect(other, cascade).contains(QPointF(pos))
+        """Whether another subtitle is in front of `subtitle` at `pos`."""
+        return any(widget._front_rect(other, cascade).contains(QPointF(pos))
                    for other in timeline_cascade.in_front(subtitle, cascade))
 
     def _is_spliced(widget, subtitle, cascade):
@@ -4156,16 +4233,21 @@ class Timeline(QWidget):
         widget.forget_stems()
         widget._load_or_compute_background_onsets()
 
+    def _dubbed_segments(widget):
+        """The cues whose dubs the mouse can take: none while the audio
+        clips are hidden from the timeline."""
+        return session.SUBTITLE.segments if cue_kinds.shown(cue_kinds.AUDIO_CLIP) else []
+
     def _dub_hit_at_position(widget, pos, handle_only=False, edge=None):
         """Return (subtitle, dub) if pos is over a dub clip.
         If `edge='start'`, restrict to the leftmost 8px. If `edge='end'`, restrict
         to the rightmost 8px. `handle_only=True` is an alias for edge='start'."""
         if handle_only and edge is None:
             edge = 'start'
-        band_ratio = 0.25
+        band_ratio = widget.clip_band_ratio()
         cascade = widget.cascade()
 
-        for subtitle in session.SUBTITLE.segments:
+        for subtitle in widget._dubbed_segments():
             if not subtitle.get('dubbing'):
                 continue
             dub = subtitle['dubbing'][0]
@@ -4280,7 +4362,7 @@ class Timeline(QWidget):
     def _dub_lock_at_position(widget, pos):
         """Return (subtitle, dub) when pos is inside a dub's lock-badge area."""
         cascade = widget.cascade()
-        for subtitle in session.SUBTITLE.segments:
+        for subtitle in widget._dubbed_segments():
             rect = widget._dub_lock_badge_rect(subtitle, cascade)
             if rect is not None and rect.contains(pos) and not widget._is_covered(subtitle, pos, cascade):
                 return (subtitle, subtitle['dubbing'][0])
@@ -4382,6 +4464,8 @@ class Timeline(QWidget):
                     return max(found, key=lambda item: item['start'])
                 # An empty stretch of a layer's lane takes no subtitle.
                 return False
+        if not cue_kinds.shown(cue_kinds.SUBTITLE):
+            return False
         # Of those that overlap, the box in front there.
         cascade = widget.cascade()
         if cascade:
@@ -4404,7 +4488,7 @@ class Timeline(QWidget):
         (band_top, band_bottom) — the same y-range the paint code uses,
         per-speaker-track aware so hit-tests line up with the right row."""
         sub_top, track_h = widget.subtitle_band(subtitle, cascade)
-        band_ratio = 0.25
+        band_ratio = widget.clip_band_ratio()
         return (sub_top + track_h * (1.0 - band_ratio), sub_top + track_h)
 
     def _dub_subclip_at_position(widget, pos, edge_threshold_px=5):
@@ -4423,7 +4507,7 @@ class Timeline(QWidget):
             return None
         time_at_x = pos.x() / widget.width_proportion
         cascade = widget.cascade()
-        for subtitle in session.SUBTITLE.segments:
+        for subtitle in widget._dubbed_segments():
             if not subtitle.get('dubbing'):
                 continue
             if session.SPEAKERS.get(subtitle.get('speaker', 'A'), {}).get('hidden'):
@@ -4474,7 +4558,7 @@ class Timeline(QWidget):
         best = None
         best_dx = threshold_px + 1
         cascade = widget.cascade()
-        for subtitle in session.SUBTITLE.segments:
+        for subtitle in widget._dubbed_segments():
             if not subtitle.get('dubbing'):
                 continue
             if session.SPEAKERS.get(subtitle.get('speaker', 'A'), {}).get('hidden'):
@@ -4562,7 +4646,7 @@ class Timeline(QWidget):
         if widget.width_proportion <= 0:
             return None
         cascade = widget.cascade()
-        for subtitle in session.SUBTITLE.segments:
+        for subtitle in widget._dubbed_segments():
             if not subtitle.get('dubbing'):
                 continue
             if session.SPEAKERS.get(subtitle.get('speaker', 'A'), {}).get('hidden'):
@@ -4981,7 +5065,7 @@ def update_subtitles_panel_subtitle_selected(self):
     left_panel.update(self)
 
 
-_LIVE_BAND_RATIO = 0.25          # same band as a committed dub in _paint_body
+CLIP_BAND_RATIO = 0.25           # of a subtitle's height, its audio clips' (clip_band_ratio)
 
 
 # The waveform is drawn in tiles this wide, kept up to this many bytes.
@@ -5213,9 +5297,9 @@ def _paint_live_take(widget, painter, live, target_rect):
     # never going to get.
     if show_audio:
         band = QRectF(x0,
-                      cue_rect.top() + cue_rect.height() * (1.0 - _LIVE_BAND_RATIO),
+                      cue_rect.top() + cue_rect.height() * (1.0 - CLIP_BAND_RATIO),
                       x1 - x0,
-                      cue_rect.height() * _LIVE_BAND_RATIO)
+                      cue_rect.height() * CLIP_BAND_RATIO)
         buf = live.get('buffer')
         painter.save()
         try:

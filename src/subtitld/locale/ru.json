@@ -1408,6 +1408,8 @@
     "marks.category.note": "Заметка",
     "marks.category.todo": "Сделать",
     "marks.category.comment": "Комментарий",
+    "playercontrols.timeline_show_subtitles": "Показывать субтитры",
+    "playercontrols.timeline_show_audio_clips": "Показывать аудиоклипы",
     "playercontrols.timeline_show_marks": "Показывать метки",
     "playercontrols.timeline_show_titles": "Показывать заголовки",
     "shortcuts.add_mark_to_current_position": "Добавить метку в текущей позиции",

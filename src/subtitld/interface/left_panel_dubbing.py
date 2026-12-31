@@ -9,6 +9,7 @@ from PySide6.QtCore import QThread, QObject, Signal, Qt, QSize
 
 from subtitld.interface import utils
 from subtitld.interface import left_panel
+from subtitld.interface import playercontrols
 from subtitld.interface.translation import _
 from subtitld.interface.scope_selector import ScopeFooter
 
@@ -480,6 +481,7 @@ class _EdgeTTSSpeakerPanel(QWidget):
             })
         if speeches_to_generate:
             session.set_unsaved(True)
+            playercontrols.show_kind(widget.window(), cue_kinds.AUDIO_CLIP)
             EdgeTTSEngine.generate_speeches(speeches_to_generate)
             timeline_widget = getattr(widget.window(), 'timeline_widget', None)
             if timeline_widget is not None:
@@ -595,6 +597,7 @@ class _EdgeTTSDubbingPanel(QWidget):
         speaker_dubbing = session.SPEAKERS.get(speaker_name, {}).get('dubbing', {})
         overrides = selected.get('dubbing_options', {})
         selected['locked'] = True
+        playercontrols.show_kind(widget.window(), cue_kinds.AUDIO_CLIP)
         EdgeTTSEngine.generate_speeches([{
             'uid': secrets.token_hex(4),
             'text': text_of(selected),
@@ -852,6 +855,7 @@ class _GenericTTSDubbingPanel(QWidget):
                     # prefer the addon's own auto-transcription path.
                     if ref_text and not clone_ref.should_skip_ref_text(widget.provider.id):
                         request['voice_ref_text'] = ref_text
+            playercontrols.show_kind(widget.window(), cue_kinds.AUDIO_CLIP)
             widget.provider.generate_speeches([request])
             timeline_widget = getattr(widget.window(), 'timeline_widget', None)
             if timeline_widget is not None:
@@ -1175,6 +1179,7 @@ class _GenericTTSSpeakerPanel(QWidget):
                     # across single-click and batch generation.
                     if ref_text and not clone_ref.should_skip_ref_text(widget.provider.id):
                         entry['voice_ref_text'] = ref_text
+            playercontrols.show_kind(widget.window(), cue_kinds.AUDIO_CLIP)
             widget.provider.generate_speeches(speeches_to_generate)
             timeline_widget = getattr(widget.window(), 'timeline_widget', None)
             if timeline_widget is not None:
