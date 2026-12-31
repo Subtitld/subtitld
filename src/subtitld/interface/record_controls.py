@@ -1246,6 +1246,10 @@ class RecordController(QObject):
     # ------------------------------------------------------------------
     def _begin_live_take(self, base):
         host = self._host
+        from subtitld.interface import playercontrols
+        playercontrols.show_kind(host, cue_kinds.SUBTITLE)     # the take is drawn, and lands, among them
+        if self.mode == MODE_WAVE:
+            playercontrols.show_kind(host, cue_kinds.AUDIO_CLIP)
         target = self._target_subtitle(base) if self.mode == MODE_WAVE else None
         self._live_seq += 1
         self.live_take = {

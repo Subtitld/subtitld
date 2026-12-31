@@ -1408,6 +1408,8 @@
     "marks.category.note": "Note",
     "marks.category.todo": "À faire",
     "marks.category.comment": "Commentaire",
+    "playercontrols.timeline_show_subtitles": "Afficher les sous-titres",
+    "playercontrols.timeline_show_audio_clips": "Afficher les clips audio",
     "playercontrols.timeline_show_marks": "Afficher les repères",
     "playercontrols.timeline_show_titles": "Afficher les titres",
     "shortcuts.add_mark_to_current_position": "Ajouter un repère à la position actuelle",

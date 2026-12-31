@@ -735,6 +735,8 @@ def subtitles_panel_empty_state_button_clicked(self):
     UI is replaced by the regular subtitle list."""
     duration = session.CONFIG['default_new_subtitle_duration']
     subtitles.add_subtitle(position=5.0, duration=duration)
+    from subtitld.interface import playercontrols
+    playercontrols.show_kind(self, cue_kinds.SUBTITLE)
     if session.SUBTITLE.segments:
         session.SUBTITLE.selected = session.SUBTITLE.segments[0]
     self.timeline_widget.update()
@@ -1431,6 +1433,8 @@ def regenerate_dub_for_selected(self):
                 # buttons they click, which would be a confusing bug.
                 if ref_text and not clone_ref.should_skip_ref_text(provider.id):
                     request['voice_ref_text'] = ref_text
+        from subtitld.interface import playercontrols
+        playercontrols.show_kind(self, cue_kinds.AUDIO_CLIP)
         provider.generate_speeches([request])
         self.timeline_widget.update()
 

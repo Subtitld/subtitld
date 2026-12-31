@@ -54,7 +54,7 @@ class Host(QWidget):
         panel = types.SimpleNamespace(update=lambda window: None)
         self.left_panel_stackedwidgets = types.SimpleNamespace(currentWidget=lambda: panel)
         self.subtitles_panel_qlistwidget = types.SimpleNamespace(update_content=lambda: None)
-        for kind in ('mark', 'title', 'video'):
+        for kind in cue_kinds.KINDS:
             button = QPushButton()
             button.setCheckable(True)
             setattr(self, f'timeline_show_{kind}s_button', button)

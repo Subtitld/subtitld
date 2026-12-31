@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication
 
 from subtitld.interface import theme
 from subtitld.interface.timed_text_strip import CtrlWatch
-from subtitld.modules import history, markup, segment as segments, session
+from subtitld.modules import cue_kinds, history, markup, segment as segments, session
 
 _EDGE = 5                   # px either side of an edge that grab it
 _SNAP = 6                   # px to the playhead or an onset that snap to it
@@ -130,7 +130,7 @@ def hit(widget, pos, ctrl=False):
     selected subtitle's pieces, else None. 'between' is the edge piece
     `piece` ends on where the next one starts. None while the subtitle is
     being split ("/"): the pointer is the split's."""
-    if getattr(widget, 'is_smart_splicing', False):
+    if getattr(widget, 'is_smart_splicing', False) or not cue_kinds.shown(cue_kinds.SUBTITLE):
         return None
     subtitle = _selected()
     strip = getattr(widget, '_pieces_strip', None)

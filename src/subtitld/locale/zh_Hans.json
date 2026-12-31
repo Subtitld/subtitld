@@ -1408,6 +1408,8 @@
     "marks.category.note": "备注",
     "marks.category.todo": "待办",
     "marks.category.comment": "评论",
+    "playercontrols.timeline_show_subtitles": "显示字幕",
+    "playercontrols.timeline_show_audio_clips": "显示音频片段",
     "playercontrols.timeline_show_marks": "显示标记",
     "playercontrols.timeline_show_titles": "显示标题",
     "shortcuts.add_mark_to_current_position": "在当前位置添加标记",

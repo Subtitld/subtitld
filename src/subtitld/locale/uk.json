@@ -1408,6 +1408,8 @@
     "marks.category.note": "Нотатка",
     "marks.category.todo": "Зробити",
     "marks.category.comment": "Коментар",
+    "playercontrols.timeline_show_subtitles": "Показувати субтитри",
+    "playercontrols.timeline_show_audio_clips": "Показувати аудіокліпи",
     "playercontrols.timeline_show_marks": "Показувати мітки",
     "playercontrols.timeline_show_titles": "Показувати заголовки",
     "shortcuts.add_mark_to_current_position": "Додати мітку в поточній позиції",

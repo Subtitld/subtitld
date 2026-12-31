@@ -1408,6 +1408,8 @@
     "marks.category.note": "メモ",
     "marks.category.todo": "ToDo",
     "marks.category.comment": "コメント",
+    "playercontrols.timeline_show_subtitles": "字幕を表示",
+    "playercontrols.timeline_show_audio_clips": "音声クリップを表示",
     "playercontrols.timeline_show_marks": "マークを表示",
     "playercontrols.timeline_show_titles": "タイトルを表示",
     "shortcuts.add_mark_to_current_position": "現在の位置にマークを追加",

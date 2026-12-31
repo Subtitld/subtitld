@@ -1408,6 +1408,8 @@
     "marks.category.note": "Notiz",
     "marks.category.todo": "Zu erledigen",
     "marks.category.comment": "Kommentar",
+    "playercontrols.timeline_show_subtitles": "Untertitel anzeigen",
+    "playercontrols.timeline_show_audio_clips": "Audioclips anzeigen",
     "playercontrols.timeline_show_marks": "Marken anzeigen",
     "playercontrols.timeline_show_titles": "Titel anzeigen",
     "shortcuts.add_mark_to_current_position": "Marke an der aktuellen Position hinzufügen",

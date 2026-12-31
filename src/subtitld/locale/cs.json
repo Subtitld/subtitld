@@ -1408,6 +1408,8 @@
     "marks.category.note": "Poznámka",
     "marks.category.todo": "Úkol",
     "marks.category.comment": "Komentář",
+    "playercontrols.timeline_show_subtitles": "Zobrazit titulky",
+    "playercontrols.timeline_show_audio_clips": "Zobrazit zvukové klipy",
     "playercontrols.timeline_show_marks": "Zobrazit značky",
     "playercontrols.timeline_show_titles": "Zobrazit titulky nadpisů",
     "shortcuts.add_mark_to_current_position": "Přidat značku na aktuální pozici",

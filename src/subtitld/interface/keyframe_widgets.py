@@ -30,7 +30,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPen,
 from PySide6.QtWidgets import QMenu, QToolButton
 
 from subtitld.interface.translation import _
-from subtitld.modules import history, keyframes, session, timeline_svg
+from subtitld.modules import cue_kinds, history, keyframes, session, timeline_svg
 
 # The colour of a key: as editors draw them, amber, on dark and light alike.
 KEY_COLOR = QColor('#e5a823')
@@ -384,7 +384,7 @@ def key_under(widget, point):
     from subtitld.modules import timeline_style
     look = timeline_style.current()
     for cue in session.SUBTITLE.segments:
-        if not cue.get('animation'):
+        if not cue.get('animation') or not cue_kinds.shown(cue_kinds.kind_of(cue)):
             continue
         rect = widget.box_rect(cue)
         box = look.box(timeline_style.kind_of(cue))
