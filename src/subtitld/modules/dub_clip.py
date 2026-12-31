@@ -34,6 +34,7 @@ audio callback. The audio engine reads `dub['segments']` directly.
 from __future__ import annotations
 
 import os
+import stat
 from typing import Iterable
 
 import soundfile as sf
@@ -71,18 +72,32 @@ def _audio_subclip(path: str, source_start: float = 0.0,
             'start': source_start, 'end': source_end, 'offset': offset}
 
 
+_durations = {}                 # path -> (the file's size and time when read, its duration)
+
+
 def _file_duration_seconds(path: str) -> float:
     """Read a sound file's total duration. 0.0 on any failure (missing file,
-    bad header, etc.) so callers don't need to wrap every probe in a try."""
-    if not path or not os.path.isfile(path):
+    bad header, etc.) so callers don't need to wrap every probe in a try.
+
+    The file is opened again only once it is another: the timeline asks for
+    every dub in view each time it is painted, while the video plays."""
+    try:
+        found = os.stat(path) if path else None
+    except (OSError, ValueError):
+        found = None
+    if found is None or not stat.S_ISREG(found.st_mode):
         return 0.0
+    mark = (found.st_size, found.st_mtime_ns)
+    known = _durations.get(path)
+    if known is not None and known[0] == mark:
+        return known[1]
     try:
         with sf.SoundFile(path, 'r') as f:
-            if f.samplerate <= 0:
-                return 0.0
-            return f.frames / f.samplerate
+            duration = f.frames / f.samplerate if f.samplerate > 0 else 0.0
     except Exception:
         return 0.0
+    _durations[path] = (mark, duration)
+    return duration
 
 
 def _migrate_legacy_sequential(segments: list[dict]) -> None:
